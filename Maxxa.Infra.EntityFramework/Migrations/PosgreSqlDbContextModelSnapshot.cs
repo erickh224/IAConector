@@ -593,6 +593,51 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                     b.ToTable("data_log", "api");
                 });
 
+            modelBuilder.Entity("IAConector.Domain.Models.McpServerConfig", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("ProtectedAuthorizationToken")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_authorization_token");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("url");
+
+                    b.HasKey("Id")
+                        .HasName("pk_mcp_server_configs");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_mcp_server_configs_name");
+
+                    b.ToTable("mcp_server_configs", "api");
+                });
+
             modelBuilder.Entity("IAConector.Domain.Models.User", b =>
                 {
                     b.Property<int>("Id")

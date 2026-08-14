@@ -49,6 +49,15 @@ public class AgentSessionConfiguration : IEntityTypeConfiguration<AgentSession> 
     }
 }
 
+public class McpServerConfigConfiguration : IEntityTypeConfiguration<McpServerConfig> {
+    public void Configure(EntityTypeBuilder<McpServerConfig> builder) {
+        builder.HasIndex(x => x.Name).IsUnique();
+        // Sin MaxLength: un token cifrado con DataProtection puede crecer bastante más que el
+        // original — un varchar(N) corto revienta al guardar, igual que nos pasó con closed_reason.
+        builder.Property(x => x.ProtectedAuthorizationToken).HasColumnType("text");
+    }
+}
+
 public class AgentJobConfiguration : IEntityTypeConfiguration<AgentJob> {
     public void Configure(EntityTypeBuilder<AgentJob> builder) {
         // El claim ordena por created_at dentro de status=queued; el reaper filtra por status+locked_until.

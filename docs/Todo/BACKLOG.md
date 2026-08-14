@@ -73,11 +73,12 @@ Diseño completo de esta fase: [`02-AUTENTICACION-AUTORIZACION.md`](02-AUTENTICA
 
 | ID | Mejora | Prio | Estado | Notas / Resultado |
 |----|--------|------|--------|-------------------|
-| IAC-35 | `mcp_servers[]` + `mcp_toolset` en `ClaudeClient` (beta `mcp-client-2025-11-20`) | P1 | ⬜ | Las dos mitades o error de validación |
-| IAC-36 | Tabla `mcp_server_config` + config por scope (global / por usuario) | P1 | ⬜ | |
-| IAC-37 | Credenciales MCP cifradas en reposo (DataProtection / DPAPI) | P0 | ⬜ | Nunca en `appsettings` |
-| IAC-38 | Comandos `/mcp`, `/mcp on\|off <name>` | P2 | ⬜ | |
-| IAC-39 | Registrar `mcp_tool_use` / `mcp_tool_result` en `agent_tool_calls` | P2 | ⬜ | |
+| IAC-35 | `mcp_servers[]` + `mcp_toolset` en `ClaudeClient` (beta `mcp-client-2025-11-20`) | P1 | ✅ | `ClaudeMcpServer` en abstractions; el header beta sólo se manda si hay servers configurados |
+| IAC-36 | Tabla `mcp_server_config` + config por scope (global / por usuario) | P1 | ✅ | `McpServerConfig` + migración `AddMcpServerConfig`. Sólo scope global por ahora (no hay multiusuario todavía — IAC-70) |
+| IAC-37 | Credenciales MCP cifradas en reposo (DataProtection / DPAPI) | P0 | ✅ | `IDataProtectionProvider`, claves persistidas en `%LOCALAPPDATA%\ASP.NET\DataProtection-Keys`. El token nunca se escribe por chat, sólo por `Mcp:Servers` en config (mismo lugar donde ya viven los otros secretos) |
+| IAC-38 | Comandos `/mcp`, `/mcp on\|off <name>` | P2 | ✅ | Listar: operator+. Prender/apagar: sólo owner |
+| IAC-39 | Registrar `mcp_tool_use` / `mcp_tool_result` en `agent_tool_calls` | P2 | ⬜ | Hoy queda implícito en `AgentMessage.RawContentJson` (el turno completo se persiste); falta una tabla dedicada para auditar/filtrar por tool |
+| IAC-39b | URL del MCP de Linear sin verificar | P1 | ⬜ | `https://mcp.linear.app/mcp` en el template es un placeholder de ejemplo, no confirmado contra la doc de Linear. Verificar URL y forma de auth (¿Personal API Key alcanza como bearer, o exige OAuth?) antes de dar por hecho que conecta |
 
 ## Fase 3 — MCP local + permisos
 
