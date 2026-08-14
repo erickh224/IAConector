@@ -1,5 +1,6 @@
 using System.Globalization;
 using IAConector.Application.Modules.AgentSessions;
+using IAConector.Application.Modules.Mcp;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using Maxxa.Shared.Abstractions.Chat.Models;
@@ -13,12 +14,15 @@ internal class ChatCommandManager : IChatCommandManager {
     private const string CommandAyuda = "/ayuda";
     private const string CommandQuienSoy = "/quiensoy";
     private const string CommandStart = "/start";
+    private const string CommandMcp = "/mcp";
 
     private readonly IAgentSessionManager _sessionManager;
+    private readonly IMcpServerManager _mcpServerManager;
     private readonly ICurrentChatUser _currentChatUser;
 
-    public ChatCommandManager(IAgentSessionManager sessionManager, ICurrentChatUser currentChatUser) {
+    public ChatCommandManager(IAgentSessionManager sessionManager, IMcpServerManager mcpServerManager, ICurrentChatUser currentChatUser) {
         _sessionManager = sessionManager;
+        _mcpServerManager = mcpServerManager;
         _currentChatUser = currentChatUser;
     }
 
@@ -34,6 +38,7 @@ internal class ChatCommandManager : IChatCommandManager {
             CommandNueva => await StartNewSessionAsync(channel, message.ConversationId, cancellationToken),
             CommandEstado => await BuildStatusAsync(channel, message.ConversationId, cancellationToken),
             CommandQuienSoy => BuildWhoAmI(),
+            CommandMcp => await ExecuteMcpAsync(GetCommandArguments(message.Text), cancellationToken),
             _ => BuildHelp()
         };
     }
@@ -81,16 +86,66 @@ internal class ChatCommandManager : IChatCommandManager {
         ]);
     }
 
+    private async Task<string> ExecuteMcpAsync(string arguments, CancellationToken cancellationToken) {
+        if(!_currentChatUser.IsAtLeast(ChatRoles.Operator)) {
+            return "No tenés permiso para ver esto.";
+        }
+
+        var parts = arguments.Split((char[])[' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
+        var action = parts.Length > 0 ? parts[0].ToLowerInvariant() : null;
+
+        if(action is "on" or "off") {
+            if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
+                return "Sólo el owner puede prender o apagar servers MCP.";
+            }
+
+            var name = parts.Length > 1 ? parts[1].Trim() : null;
+            if(string.IsNullOrWhiteSpace(name)) {
+                return $"Uso: /mcp {action} <nombre>";
+            }
+
+            var enabled = action == "on";
+            var updated = await _mcpServerManager.SetEnabledAsync(name, enabled, cancellationToken);
+            return updated
+                ? $"MCP '{name}' {(enabled ? "habilitado" : "deshabilitado")}."
+                : $"No existe un MCP server llamado '{name}'. Mirá /mcp para ver los configurados.";
+        }
+
+        var servers = await _mcpServerManager.ListAsync(cancellationToken);
+        if(servers.Count == 0) {
+            return "No hay servers MCP configurados. Se agregan por config (Mcp:Servers), no por chat.";
+        }
+
+        var lines = new List<string> { "*Servers MCP*" };
+        lines.AddRange(servers.Select(s =>
+            $"{(s.Enabled ? "🟢" : "⚪")} {s.Name} — {s.Url} {(s.HasCredential ? "(con credencial)" : "(sin credencial)")}"));
+        lines.Add("");
+        lines.Add("/mcp on <nombre> · /mcp off <nombre>");
+        return string.Join("\n", lines);
+    }
+
     private static string BuildHelp() {
         return string.Join("\n", [
             "*Comandos disponibles*",
             "/nuevo — cierra la conversación actual y empieza sin contexto previo",
             "/estado — mensajes, modelo y tokens consumidos de la conversación",
             "/quiensoy — tu identidad y rol",
+            "/mcp — servers MCP conectados (Linear, etc.)",
             "/ayuda — esta ayuda",
             "",
             "Cualquier otro mensaje va al asistente, que recuerda los turnos anteriores."
         ]);
+    }
+
+    /// <summary>Texto después del token del comando (y del <c>@bot</c> si venía en un grupo).</summary>
+    private static string GetCommandArguments(string? text) {
+        if(string.IsNullOrWhiteSpace(text)) {
+            return string.Empty;
+        }
+
+        var trimmed = text.Trim();
+        var spaceIndex = trimmed.IndexOfAny([' ', '\n', '\r', '\t']);
+        return spaceIndex < 0 ? string.Empty : trimmed[(spaceIndex + 1)..].Trim();
     }
 
     /// <summary>
@@ -115,7 +170,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
         token = token.ToLowerInvariant();
         return token switch {
-            CommandNueva or CommandEstado or CommandAyuda or CommandQuienSoy or CommandStart => token,
+            CommandNueva or CommandEstado or CommandAyuda or CommandQuienSoy or CommandStart or CommandMcp => token,
             _ => null
         };
     }

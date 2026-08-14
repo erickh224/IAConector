@@ -53,6 +53,10 @@ public sealed class ClaudeClient : IClaudeClient {
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{options.BaseUrl.TrimEnd('/')}/v1/messages");
             httpRequest.Headers.Add("x-api-key", options.ApiKey);
             httpRequest.Headers.Add("anthropic-version", options.ApiVersion);
+            if(request.McpServers.Count > 0) {
+                // El conector MCP es beta: sin este header, mcp_servers/mcp_toolset se ignoran o rechazan.
+                httpRequest.Headers.Add("anthropic-beta", "mcp-client-2025-11-20");
+            }
             httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload, _jsonOptions), Encoding.UTF8, "application/json");
 
             using var response = await _httpClient.SendAsync(httpRequest, cancellationToken);
@@ -159,12 +163,30 @@ public sealed class ClaudeClient : IClaudeClient {
             payload["output_config"] = new { effort = request.Effort };
         }
 
-        if(tools.Count > 0) {
-            payload["tools"] = tools.Select(t => new {
-                name = t.Name,
-                description = t.Description,
-                input_schema = t.InputSchema
+        if(request.McpServers.Count > 0) {
+            payload["mcp_servers"] = request.McpServers.Select(s => new {
+                type = "url",
+                name = s.Name,
+                url = s.Url,
+                authorization_token = s.AuthorizationToken
             }).ToArray();
+        }
+
+        // Las tools custom (ejecutadas acá) y los mcp_toolset (ejecutados por Anthropic) van en el
+        // mismo arreglo — la API los distingue por forma, no por dónde se declararon.
+        var toolEntries = new List<object>();
+        toolEntries.AddRange(tools.Select(t => new {
+            name = t.Name,
+            description = t.Description,
+            input_schema = t.InputSchema
+        }));
+        toolEntries.AddRange(request.McpServers.Select(s => new {
+            type = "mcp_toolset",
+            mcp_server_name = s.Name
+        }));
+
+        if(toolEntries.Count > 0) {
+            payload["tools"] = toolEntries;
         }
 
         return payload;

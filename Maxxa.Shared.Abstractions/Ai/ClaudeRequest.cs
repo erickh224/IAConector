@@ -19,6 +19,12 @@ public sealed class ClaudeRequest {
     public string? Model { get; init; }
 
     /// <summary>
+    /// Servidores MCP remotos habilitados para este turno. Anthropic los resuelve del lado de
+    /// ellos — no compiten por rondas con las tools que ejecuta <c>CompleteWithToolsAsync</c>.
+    /// </summary>
+    public IReadOnlyList<ClaudeMcpServer> McpServers { get; init; } = [];
+
+    /// <summary>
     /// Marca un breakpoint de caché al final del system prompt. Como el orden de render es
     /// <c>tools</c> → <c>system</c> → <c>messages</c>, cachea también el catálogo de herramientas.
     /// </summary>

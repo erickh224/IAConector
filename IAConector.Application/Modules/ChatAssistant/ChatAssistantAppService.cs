@@ -1,5 +1,6 @@
 using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.Identity;
+using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Application.Options;
 using Maxxa.Shared.Abstractions.Ai;
@@ -18,6 +19,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IChatAccessAppService _accessService;
     private readonly IAgentSessionManager _sessionManager;
     private readonly IChatCommandManager _commandManager;
+    private readonly IMcpServerManager _mcpServerManager;
     private readonly IClaudeClient _claudeClient;
     private readonly IDocumentTextExtractor _documentTextExtractor;
     private readonly ILocalKnowledgeStore _localKnowledgeStore;
@@ -34,6 +36,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IChatAccessAppService accessService,
         IAgentSessionManager sessionManager,
         IChatCommandManager commandManager,
+        IMcpServerManager mcpServerManager,
         IClaudeClient claudeClient,
         IDocumentTextExtractor documentTextExtractor,
         ILocalKnowledgeStore localKnowledgeStore,
@@ -48,6 +51,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _accessService = accessService;
         _sessionManager = sessionManager;
         _commandManager = commandManager;
+        _mcpServerManager = mcpServerManager;
         _claudeClient = claudeClient;
         _documentTextExtractor = documentTextExtractor;
         _localKnowledgeStore = localKnowledgeStore;
@@ -147,12 +151,17 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             // igual queda registro de qué se pidió.
             await _sessionManager.AppendUserMessageAsync(session, userPrompt, cancellationToken);
 
+            // MCP remoto: Anthropic resuelve estas tools del lado de ellos, así que conviven
+            // sin problema con las tools locales de más abajo (esas sí pasan por nuestro loop).
+            var mcpServers = await _mcpServerManager.GetEnabledServersAsync(cancellationToken);
+
             var request = new ClaudeRequest {
                 SystemPrompt = await BuildSystemPromptAsync(cancellationToken),
                 Messages = messages,
                 MaxTokens = _options.MaxTokens,
                 Effort = _options.Effort,
-                Model = _options.Model
+                Model = _options.Model,
+                McpServers = mcpServers
             };
 
             var pendingSends = new List<PendingLocalDocumentSend>();

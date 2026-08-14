@@ -8,6 +8,7 @@ using IAConector.Api.Services.Security;
 using IAConector.Api.Setup;
 using IAConector.Application;
 using IAConector.Application.Modules.Identity;
+using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using Maxxa.Infra.Anthropic;
 using Maxxa.Infra.Documents;
@@ -69,6 +70,10 @@ builder.Services.Configure<AgentJobProcessorOptions>(builder.Configuration.GetSe
 builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
 builder.Services.AddPersistencePostgreSql(cnn);
+builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
+// Cifra credenciales en reposo (token de MCP servers). Las claves persisten en
+// %LOCALAPPDATA%\ASP.NET\DataProtection-Keys por defecto en Windows.
+builder.Services.AddDataProtection();
 builder.Services.AddHttpContextAccessor();
 builder.Host.UseSerilog();
 builder.Configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;
@@ -157,6 +162,7 @@ using(var scope = app.Services.CreateScope()) {
         await context.ApplyMigrationsAsync();
         await SeedDb.SeedAsync(services);
         await services.GetRequiredService<IChatAccessAppService>().BootstrapAsync();
+        await services.GetRequiredService<IMcpServerManager>().BootstrapAsync();
 
     } catch(PostgresException pgEx) when(pgEx.SqlState == PostgresErrorCodes.InvalidCatalogName) {
         var db = new NpgsqlConnectionStringBuilder(cnn).Database;
