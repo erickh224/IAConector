@@ -1,0 +1,29 @@
+{
+  "$schema": "http://json.schemastore.org/vs-2017.3.host",
+  "symbolInfo": [
+    {
+      "id": "IncludeS3",
+      "name": { "text": "Amazon S3 (almacenamiento de archivos)" },
+      "description": {
+        "text": "Agrega Maxxa.Infra.AmazonS3: puerto IBlobStorage, configuración StorageOptions en appsettings y registro DI en la API. Actívalo si el servicio sube o descarga archivos en S3 (documentos, adjuntos, PDFs). Si no marcas ninguna opción, el proyecto queda solo con EF Core y PostgreSQL."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "IncludeDapper",
+      "name": { "text": "Dapper (consultas SQL directas)" },
+      "description": {
+        "text": "Agrega Maxxa.Infra.Dapper con IDapperRepository para lecturas SQL de alto rendimiento conviviendo con EF Core. UserManager puede usar Dapper en listados cuando está activo. Úsalo si necesitas queries SQL específicas además del ORM. No reemplaza EF: escrituras y migraciones siguen en Entity Framework."
+      },
+      "isVisible": true
+    },
+    {
+      "id": "IncludeHealthCheck",
+      "name": { "text": "Health checks (/health, /health-ui)" },
+      "description": {
+        "text": "Agrega Maxxa.Infra.HealthCheck: endpoint /health (JSON para Kubernetes, ECS, load balancers) y dashboard /health-ui. Comprueba conectividad a PostgreSQL. Recomendado en despliegues con orquestador o monitoreo; opcional en desarrollo local."
+      },
+      "isVisible": true
+    }
+  ]
+}

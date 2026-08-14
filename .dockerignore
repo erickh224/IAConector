@@ -1,0 +1,51 @@
+# Git
+.git
+.gitignore
+.gitattributes
+
+# IDE / editor
+.vs
+.vscode
+.idea
+.cursor
+*.user
+*.suo
+*.sln.docstates
+
+# Build output
+**/bin
+**/obj
+**/out
+**/publish
+**/TestResults
+**/*.log
+
+# Tests — no van a la imagen de producción
+IAConector.Tests
+
+# Documentación y tooling local
+docs
+README.md
+*.md
+!IAConector.Api/appsettings.template.json
+
+# Docker local (no copiar al contexto de build innecesariamente)
+docker-compose*.yml
+.env
+.env.*
+!.env.example
+
+# Secretos locales
+**/appsettings.json
+**/appsettings.Development.json
+**/appsettings.Production.json
+**/.env
+**/.env.*
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Agent / misc
+agent-transcripts
+mcps

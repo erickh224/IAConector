@@ -1,0 +1,95 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "Erick Esaa",
+  "classifications": [ "Web", "API", "Microservice" ],
+  "identity": "IAConector.Net10",
+  "name": "Maxxa Basic Microservice (.NET 10)",
+  "shortName": "maxxa-basic-net10",
+  "description": "Microservicio en capas con EF Core y PostgreSQL. Opcional: S3, Dapper y health checks.",
+  "sourceName": "IAConector",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "solution"
+  },
+  "symbols": {
+    "IncludeS3": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Amazon S3",
+      "description": "Almacenamiento en S3: proyecto Maxxa.Infra.AmazonS3, IBlobStorage y AddAmazonS3. Para servicios que suben o descargan archivos (documentos, adjuntos)."
+    },
+    "IncludeDapper": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Dapper",
+      "description": "Consultas SQL directas: Maxxa.Infra.Dapper e IDapperRepository. Lecturas optimizadas junto a EF Core; migraciones y escrituras siguen en Entity Framework."
+    },
+    "IncludeHealthCheck": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "displayName": "Health checks",
+      "description": "Monitoreo: Maxxa.Infra.HealthCheck, /health (orquestadores) y /health-ui. Verifica PostgreSQL. Recomendado en K8s/ECS/producción."
+    },
+    "skipRestore": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Omite dotnet restore al crear el proyecto"
+    }
+  },
+  "primaryOutputs": [
+    { "path": "IAConector.sln" }
+  ],
+  "sources": [
+    {
+      "source": "./",
+      "target": "./",
+      "exclude": [
+        "**/.git/**",
+        "**/bin/**",
+        "**/obj/**",
+        "**/.vs/**",
+        "**/appsettings.json",
+        "**/appsettings.Development.json",
+        "**/appsettings.Production.json"
+      ],
+      "modifiers": [
+        {
+          "condition": "(!IncludeS3)",
+          "exclude": [
+            "**/Maxxa.Infra.AmazonS3/**",
+            "**/Maxxa.Shared.Abstractions/Storage/**"
+          ]
+        },
+        {
+          "condition": "(!IncludeDapper)",
+          "exclude": [
+            "**/Maxxa.Infra.Dapper/**",
+            "**/Maxxa.Shared.Abstractions/Persistence/IDapperRepository.cs"
+          ]
+        },
+        {
+          "condition": "(!IncludeHealthCheck)",
+          "exclude": [
+            "**/Maxxa.Infra.HealthCheck/**"
+          ]
+        }
+      ]
+    }
+  ],
+  "postActions": [
+    {
+      "condition": "(!skipRestore)",
+      "description": "Restore NuGet packages",
+      "actionId": "210D431B-A78B-4D2F-B762-4ED3E3EA9025",
+      "continueOnError": true,
+      "args": {
+        "files": [ "IAConector.sln" ]
+      }
+    }
+  ]
+}

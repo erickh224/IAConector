@@ -1,0 +1,13 @@
+<Project>
+	<PropertyGroup>
+		<Nullable>enable</Nullable>
+		<RestoreProjectStyle>PackageReference</RestoreProjectStyle>
+		<DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
+		<AspNetCoreVersion>10.0.1</AspNetCoreVersion>
+		<EfCoreVersion>10.0.1</EfCoreVersion>
+		<ExtensionsVersion>10.0.1</ExtensionsVersion>
+		<NpgsqlEfVersion>10.0.0</NpgsqlEfVersion>
+		<NpgsqlVersion>10.0.0</NpgsqlVersion>
+		<CryptographyXmlVersion>10.0.11</CryptographyXmlVersion>
+	</PropertyGroup>
+</Project>

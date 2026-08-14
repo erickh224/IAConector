@@ -1,0 +1,33 @@
+using Maxxa.Infra.GoogleChat;
+using Maxxa.Infra.Telegram;
+using Maxxa.Infra.WhatsApp;
+using Maxxa.Shared.Abstractions.Chat;
+
+namespace IAConector.Api.Services.Chat;
+
+public static class ChatConnectorRegistration {
+
+    public static IServiceCollection AddChatConnectors(this IServiceCollection services) {
+        services.AddSingleton<IChatInboundAdapterProvider, ChatInboundAdapterProvider>();
+
+        services.AddSingleton<IEnumerable<IChatOutboundClient>>(sp => [
+            sp.GetRequiredService<WhatsAppOutboundClient>(),
+            sp.GetRequiredService<GoogleChatOutboundClient>(),
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
+        // Sólo Telegram implementa el indicador de "escribiendo…" por ahora; WhatsApp/Google Chat
+        // no tienen un equivalente simple. La ausencia se resuelve como no-op, no como error.
+        services.AddSingleton<IEnumerable<IChatTypingIndicator>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
+        services.AddSingleton<IEnumerable<IChatMediaDownloader>>(sp => [
+            sp.GetRequiredService<WhatsAppMediaDownloader>(),
+            sp.GetRequiredService<GoogleChatMediaDownloader>(),
+            sp.GetRequiredService<TelegramMediaDownloader>()
+        ]);
+
+        return services;
+    }
+}

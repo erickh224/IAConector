@@ -1,0 +1,153 @@
+using System.Text;
+using System.Text.Json;
+using Maxxa.Infra.Telegram.Options;
+using Microsoft.Extensions.Options;
+
+namespace Maxxa.Infra.Telegram;
+
+public sealed class TelegramBotApi {
+
+    private static readonly JsonSerializerOptions _jsonOptions = new() {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+
+    private readonly HttpClient _httpClient;
+    private readonly TelegramOptions _options;
+
+    public TelegramBotApi(HttpClient httpClient, IOptions<TelegramOptions> options) {
+        _httpClient = httpClient;
+        _options = options.Value;
+    }
+
+    public bool IsConfigured =>
+        _options.Enabled
+        && !string.IsNullOrWhiteSpace(_options.BotToken);
+
+    public async Task DeleteWebhookAsync(CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("deleteWebhook", new { drop_pending_updates = false }, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default) {
+        var payload = new {
+            offset,
+            timeout = timeoutSeconds,
+            allowed_updates = new[] { "message", "edited_message" }
+        };
+
+        using var response = await PostAsync("getUpdates", payload, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        if(!document.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            throw new InvalidOperationException($"Telegram getUpdates failed: {body}");
+        }
+
+        if(!document.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array) {
+            return [];
+        }
+
+        return result.EnumerateArray().Select(x => x.Clone()).ToList();
+    }
+
+    /// <summary>
+    /// Muestra "escribiendo…" en el chat. Best-effort: es un efecto cosmético y Telegram lo expira
+    /// solo a los ~5s, así que hay que repetirlo mientras dure el procesamiento; no se propaga un
+    /// fallo de esta llamada como error del turno.
+    /// </summary>
+    public async Task SendChatActionAsync(string chatId, string action, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendChatAction", new { chat_id = chatId, action }, cancellationToken);
+    }
+
+    public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        var payload = new Dictionary<string, object?> {
+            ["chat_id"] = chatId,
+            ["text"] = text
+        };
+
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            payload["reply_to_message_id"] = replyId;
+        }
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Telegram sendMessage failed ({(int)response.StatusCode}): {body}");
+        }
+    }
+
+    public async Task SendDocumentAsync(
+        string chatId,
+        string fileName,
+        byte[] content,
+        string? caption,
+        string? replyToMessageId,
+        string? mimeType,
+        CancellationToken cancellationToken = default) {
+        EnsureConfigured();
+        if(content.Length == 0) {
+            throw new InvalidOperationException("Cannot send an empty document to Telegram.");
+        }
+
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/sendDocument";
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(chatId), "chat_id");
+
+        if(!string.IsNullOrWhiteSpace(caption)) {
+            form.Add(new StringContent(caption), "caption");
+        }
+
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            form.Add(new StringContent(replyId.ToString()), "reply_to_message_id");
+        }
+
+        var streamContent = new ByteArrayContent(content);
+        streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
+        form.Add(streamContent, "document", fileName);
+
+        using var response = await _httpClient.PostAsync(url, form, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Telegram sendDocument failed ({(int)response.StatusCode}): {body}");
+        }
+    }
+
+    public async Task<(byte[] Content, string? FilePath)> DownloadFileAsync(string fileId, CancellationToken cancellationToken = default) {
+        using var metaResponse = await PostAsync("getFile", new { file_id = fileId }, cancellationToken);
+        var metaBody = await metaResponse.Content.ReadAsStringAsync(cancellationToken);
+        using var metaDocument = JsonDocument.Parse(metaBody);
+        if(!metaDocument.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            throw new InvalidOperationException($"Telegram getFile failed: {metaBody}");
+        }
+
+        var filePath = metaDocument.RootElement.GetProperty("result").TryGetProperty("file_path", out var pathProp)
+            ? pathProp.GetString()
+            : null;
+        if(string.IsNullOrWhiteSpace(filePath)) {
+            throw new InvalidOperationException("Telegram file_path was empty.");
+        }
+
+        var downloadUrl = $"{_options.ApiBaseUrl.TrimEnd('/')}/file/bot{_options.BotToken}/{filePath}";
+        using var downloadResponse = await _httpClient.GetAsync(downloadUrl, cancellationToken);
+        var bytes = await downloadResponse.Content.ReadAsByteArrayAsync(cancellationToken);
+        if(!downloadResponse.IsSuccessStatusCode) {
+            throw new InvalidOperationException($"Telegram file download failed ({(int)downloadResponse.StatusCode}).");
+        }
+
+        return (bytes, filePath);
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string method, object payload, CancellationToken cancellationToken) {
+        EnsureConfigured();
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/{method}";
+        var json = JsonSerializer.Serialize(payload, _jsonOptions);
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        return await _httpClient.PostAsync(url, content, cancellationToken);
+    }
+
+    private void EnsureConfigured() {
+        if(string.IsNullOrWhiteSpace(_options.BotToken)) {
+            throw new InvalidOperationException("Telegram:BotToken is not configured.");
+        }
+    }
+}

@@ -1,0 +1,48 @@
+using System.Reflection;
+using FluentValidation;
+using IAConector.Application.Behaviors;
+using IAConector.Application.Options;
+using IAConector.Application.Services.ResponseEnrichment;
+using IAConector.Application.Services.Security;
+using IAConector.Domain.Services.Security;
+using IAConector.Domain.Tools;
+using MediatR;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace IAConector.Application;
+
+public static class RegisterServicesExtensions {
+
+    public static IServiceCollection AddApplicationServiceLayer(this IServiceCollection services) {
+        services.AddCustomDefaultRegisterDependency(Assembly.GetExecutingAssembly().GetName().Name!);
+        services.AddAutoMapper(cfg => { }, Assembly.GetExecutingAssembly());
+        services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
+        services.AddMediatR(Assembly.GetExecutingAssembly());
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnHandledExceptionBehaviour<,>));
+        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehaviour<,>));
+        services.AddScoped(sp => new HttpClient());
+        services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
+        services.AddHttpContextAccessor();
+        services.AddSingleton<IResponseDateLocalizer, ResponseDateLocalizer>();
+
+        return services;
+    }
+
+    public static IServiceCollection AddRegionalSettings(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
+        services.Configure<RegionalSettingsOptions>(configuration.GetSection(RegionalSettingsOptions.SectionName));
+        return services;
+    }
+
+    public static IServiceCollection AddChatAssistant(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
+        services.Configure<Options.ChatAssistantOptions>(configuration.GetSection(Options.ChatAssistantOptions.SectionName));
+        return services;
+    }
+
+    /// <summary>Control de acceso de los canales de chat (identidades, roles y conversaciones permitidas).</summary>
+    public static IServiceCollection AddChatAccess(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
+        services.Configure<Options.ChatAccessOptions>(configuration.GetSection(Options.ChatAccessOptions.SectionName));
+        services.AddScoped<ICurrentChatUser, CurrentChatUser>();
+        return services;
+    }
+}

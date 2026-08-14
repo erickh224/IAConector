@@ -1,0 +1,8 @@
+{
+  "omnisharp.enableEditorConfigSupport": true,
+  "omnisharp.formattingOptions.newLines.openBracesOnSameLine": true,
+  "csharp.format.newLines.braces": "endOfLine",
+  "[csharp]": {
+    "editor.defaultFormatter": "ms-dotnettools.csharp"
+  }
+}

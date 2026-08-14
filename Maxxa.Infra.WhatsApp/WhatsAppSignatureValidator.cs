@@ -1,0 +1,33 @@
+using System.Security.Cryptography;
+using System.Text;
+using Maxxa.Infra.WhatsApp.Options;
+using Microsoft.Extensions.Options;
+
+namespace Maxxa.Infra.WhatsApp;
+
+internal static class WhatsAppSignatureValidator {
+
+    public static bool IsValid(string rawBody, IReadOnlyDictionary<string, string> headers, WhatsAppOptions options) {
+        if(string.IsNullOrWhiteSpace(options.AppSecret)) {
+            return true;
+        }
+
+        if(!headers.TryGetValue("X-Hub-Signature-256", out var signatureHeader) || string.IsNullOrWhiteSpace(signatureHeader)) {
+            return false;
+        }
+
+        var expectedPrefix = "sha256=";
+        if(!signatureHeader.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase)) {
+            return false;
+        }
+
+        var receivedHash = signatureHeader[expectedPrefix.Length..];
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(options.AppSecret));
+        var hash = hmac.ComputeHash(Encoding.UTF8.GetBytes(rawBody));
+        var computed = Convert.ToHexString(hash).ToLowerInvariant();
+
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.UTF8.GetBytes(computed),
+            Encoding.UTF8.GetBytes(receivedHash.ToLowerInvariant()));
+    }
+}
