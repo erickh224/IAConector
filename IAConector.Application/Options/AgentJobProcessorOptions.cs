@@ -1,0 +1,14 @@
+namespace IAConector.Application.Options;
+
+public sealed class AgentJobProcessorOptions {
+    public const string SectionName = "AgentJobProcessor";
+
+    /// <summary>Espera entre polls cuando no hay jobs pendientes.</summary>
+    public int PollingIntervalSeconds { get; set; } = 2;
+
+    /// <summary>Duración del lease de un job tomado. Debe superar el peor caso de un turno agéntico.</summary>
+    public int LeaseDurationMinutes { get; set; } = 15;
+
+    /// <summary>Cada cuántos polls sin trabajo se corre el reaper de leases vencidos (además de al arrancar).</summary>
+    public int ReapEveryNEmptyPolls { get; set; } = 30;
+}

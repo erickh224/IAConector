@@ -76,7 +76,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
                 var message = TelegramUpdateParser.TryParseUpdate(update, options);
                 if(message != null) {
-                    _backgroundProcessor.Enqueue(message);
+                    await _backgroundProcessor.EnqueueAsync(message, stoppingToken);
                 }
             }
         }

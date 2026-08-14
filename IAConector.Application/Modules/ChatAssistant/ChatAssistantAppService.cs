@@ -25,6 +25,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatMediaDownloader> _mediaDownloaders;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
+    private readonly IEnumerable<IChatProgressReporter> _progressReporters;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -40,6 +41,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatMediaDownloader> mediaDownloaders,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
+        IEnumerable<IChatProgressReporter> progressReporters,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -53,6 +55,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _mediaDownloaders = mediaDownloaders;
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
+        _progressReporters = progressReporters;
         _options = options.Value;
         _logger = logger;
     }
@@ -78,10 +81,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
         var interactionId = await _manager.CreateInteractionRecordAsync(message, access, cancellationToken);
 
-        // "Escribiendo…" mientras dura el procesamiento (adjuntos + llamada al modelo), para que
-        // el silencio de varios segundos no se sienta como que el bot no recibió el mensaje.
-        using var typingCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        var typingTask = MaintainTypingIndicatorAsync(message, typingCts.Token);
+        // "Escribiendo…" + mensaje de progreso editable mientras dura el procesamiento (adjuntos +
+        // llamada al modelo), para que el silencio de varios segundos no se sienta como que el bot
+        // no recibió el mensaje.
+        var feedback = ProcessingFeedback.Start(_typingIndicators, _progressReporters, message, _logger, cancellationToken);
 
         try {
             var contentParts = new List<ClaudeContentPart>();
@@ -166,7 +169,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             // Ya tenemos la respuesta: lo que queda es persistencia rápida, no hace falta seguir mostrando "escribiendo…".
-            await StopTypingIndicatorAsync(typingCts, typingTask);
+            await feedback.StopAsync();
 
             await _sessionManager.AppendAssistantMessageAsync(session, claudeResponse, cancellationToken);
 
@@ -221,7 +224,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         } catch(Exception ex) {
             // Cubre el camino de error: si la excepción salta antes de llamar al modelo (p. ej. en la
             // descarga de un adjunto), el indicador todavía puede estar corriendo.
-            await StopTypingIndicatorAsync(typingCts, typingTask);
+            await feedback.StopAsync();
 
             _logger.LogError(ex, "Error processing chat message {MessageId} on channel {Channel}", message.MessageId, message.Channel);
             await _manager.MarkFailedAsync(interactionId, ex.Message, cancellationToken);
@@ -245,44 +248,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             return errorOutbound;
-        }
-    }
-
-    private static readonly TimeSpan _typingRefreshInterval = TimeSpan.FromSeconds(4);
-
-    /// <summary>
-    /// Repite el aviso de "escribiendo…" hasta que se cancele el token. Telegram lo expira a los
-    /// ~5s, por eso se refresca cada 4. Si el canal no tiene indicador registrado, no hace nada.
-    /// </summary>
-    private async Task MaintainTypingIndicatorAsync(InboundChatMessage message, CancellationToken cancellationToken) {
-        var indicator = _typingIndicators.FirstOrDefault(x => x.Channel == message.Channel);
-        if(indicator == null) {
-            return;
-        }
-
-        try {
-            while(!cancellationToken.IsCancellationRequested) {
-                await indicator.SendTypingAsync(message.ConversationId, cancellationToken);
-                await Task.Delay(_typingRefreshInterval, cancellationToken);
-            }
-        } catch(OperationCanceledException) {
-            // Esperado: se cancela apenas hay respuesta para mostrar.
-        } catch(Exception ex) {
-            _logger.LogWarning(ex, "No se pudo mantener el indicador de escritura en el canal {Channel}", message.Channel);
-        }
-    }
-
-    /// <summary>Cancela el loop de "escribiendo…" y espera a que termine, sin propagar la cancelación esperada.</summary>
-    private static async Task StopTypingIndicatorAsync(CancellationTokenSource typingCts, Task typingTask) {
-        if(typingCts.IsCancellationRequested) {
-            return;
-        }
-
-        typingCts.Cancel();
-        try {
-            await typingTask;
-        } catch(OperationCanceledException) {
-            // Esperado.
         }
     }
 

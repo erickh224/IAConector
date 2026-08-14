@@ -58,6 +58,26 @@ public sealed class TelegramBotApi {
         using var response = await PostAsync("sendChatAction", new { chat_id = chatId, action }, cancellationToken);
     }
 
+    /// <summary>Como <see cref="SendTextAsync(string,string,string?,CancellationToken)"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
+    public async Task<long> SendEditableTextAsync(string chatId, string text, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendMessage", new { chat_id = chatId, text }, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            throw new InvalidOperationException($"Telegram sendMessage failed ({(int)response.StatusCode}): {body}");
+        }
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
+    }
+
+    /// <summary>
+    /// Best-effort: si el mensaje ya no existe o el texto es idéntico al actual, Telegram
+    /// devuelve error — no debe interrumpir el turno por eso.
+    /// </summary>
+    public async Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
+    }
+
     public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default) {
         var payload = new Dictionary<string, object?> {
             ["chat_id"] = chatId,

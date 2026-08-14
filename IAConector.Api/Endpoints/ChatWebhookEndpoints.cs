@@ -23,7 +23,7 @@ public static class ChatWebhookEndpoints {
             if(!result.IsValid) return Results.Unauthorized();
 
             foreach(var message in result.Messages) {
-                backgroundProcessor.Enqueue(message);
+                await backgroundProcessor.EnqueueAsync(message, httpContext.RequestAborted);
             }
 
             return Results.Ok();
@@ -65,7 +65,7 @@ public static class ChatWebhookEndpoints {
             }
 
             foreach(var message in result.Messages) {
-                backgroundProcessor.Enqueue(message);
+                await backgroundProcessor.EnqueueAsync(message, httpContext.RequestAborted);
             }
 
             return Results.Ok();

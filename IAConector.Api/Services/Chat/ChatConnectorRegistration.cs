@@ -16,9 +16,14 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
-        // Sólo Telegram implementa el indicador de "escribiendo…" por ahora; WhatsApp/Google Chat
-        // no tienen un equivalente simple. La ausencia se resuelve como no-op, no como error.
+        // Sólo Telegram implementa el indicador de "escribiendo…" y el mensaje de progreso editable
+        // por ahora; WhatsApp/Google Chat no tienen un equivalente simple. La ausencia se resuelve
+        // como no-op, no como error.
         services.AddSingleton<IEnumerable<IChatTypingIndicator>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
+        services.AddSingleton<IEnumerable<IChatProgressReporter>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
