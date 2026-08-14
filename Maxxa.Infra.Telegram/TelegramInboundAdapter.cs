@@ -1,0 +1,50 @@
+using Maxxa.Infra.Telegram.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Microsoft.Extensions.Options;
+
+namespace Maxxa.Infra.Telegram;
+
+public sealed class TelegramInboundAdapter : IChatInboundAdapter {
+
+    public const string SecretTokenHeaderName = "X-Telegram-Bot-Api-Secret-Token";
+
+    private readonly TelegramOptions _options;
+
+    public TelegramInboundAdapter(IOptions<TelegramOptions> options) {
+        _options = options.Value;
+    }
+
+    public ChatChannel Channel => ChatChannel.Telegram;
+
+    public Task<InboundWebhookResult> ParseWebhookAsync(InboundWebhookRequest request, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled) {
+            return Task.FromResult(new InboundWebhookResult {
+                IsValid = false,
+                ErrorMessage = "Telegram connector is disabled."
+            });
+        }
+
+        if(_options.UsePolling) {
+            return Task.FromResult(new InboundWebhookResult {
+                IsValid = false,
+                ErrorMessage = "Telegram webhook is disabled while UsePolling=true."
+            });
+        }
+
+        if(!string.IsNullOrWhiteSpace(_options.WebhookSecretToken)) {
+            request.Headers.TryGetValue(SecretTokenHeaderName, out var secret);
+            if(!string.Equals(secret, _options.WebhookSecretToken, StringComparison.Ordinal)) {
+                return Task.FromResult(new InboundWebhookResult {
+                    IsValid = false,
+                    ErrorMessage = "Invalid Telegram webhook secret token."
+                });
+            }
+        }
+
+        var messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options);
+        return Task.FromResult(new InboundWebhookResult {
+            Messages = messages
+        });
+    }
+}

@@ -1,0 +1,165 @@
+using System.Text.Json;
+using Maxxa.Infra.Telegram.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+
+namespace Maxxa.Infra.Telegram;
+
+public static class TelegramUpdateParser {
+
+    public static IReadOnlyList<InboundChatMessage> ParseWebhookBody(string rawBody, TelegramOptions options) {
+        if(string.IsNullOrWhiteSpace(rawBody)) {
+            return [];
+        }
+
+        using var document = JsonDocument.Parse(rawBody);
+        var message = TryParseUpdate(document.RootElement, options);
+        return message == null ? [] : [message];
+    }
+
+    public static InboundChatMessage? TryParseUpdate(JsonElement update, TelegramOptions options) {
+        JsonElement messageElement;
+        if(update.TryGetProperty("message", out var message)) {
+            messageElement = message;
+        } else if(update.TryGetProperty("edited_message", out var edited)) {
+            messageElement = edited;
+        } else {
+            return null;
+        }
+
+        if(!messageElement.TryGetProperty("message_id", out var messageIdProp)) {
+            return null;
+        }
+
+        var messageId = messageIdProp.ValueKind == JsonValueKind.Number
+            ? messageIdProp.GetInt64().ToString()
+            : messageIdProp.GetString();
+        if(string.IsNullOrWhiteSpace(messageId)) {
+            return null;
+        }
+
+        if(!messageElement.TryGetProperty("chat", out var chat) || !chat.TryGetProperty("id", out var chatIdProp)) {
+            return null;
+        }
+
+        var conversationId = chatIdProp.ValueKind == JsonValueKind.Number
+            ? chatIdProp.GetInt64().ToString()
+            : chatIdProp.GetString() ?? "unknown";
+
+        var chatType = chat.TryGetProperty("type", out var typeProp) ? typeProp.GetString() ?? "private" : "private";
+        var isPrivate = chatType.Equals("private", StringComparison.OrdinalIgnoreCase);
+
+        string senderId = "unknown";
+        string? displayName = null;
+        if(messageElement.TryGetProperty("from", out var from)) {
+            if(from.TryGetProperty("id", out var fromIdProp)) {
+                senderId = fromIdProp.ValueKind == JsonValueKind.Number
+                    ? fromIdProp.GetInt64().ToString()
+                    : fromIdProp.GetString() ?? "unknown";
+            }
+
+            var first = from.TryGetProperty("first_name", out var firstProp) ? firstProp.GetString() : null;
+            var last = from.TryGetProperty("last_name", out var lastProp) ? lastProp.GetString() : null;
+            var username = from.TryGetProperty("username", out var userProp) ? userProp.GetString() : null;
+            displayName = string.Join(' ', new[] { first, last }.Where(x => !string.IsNullOrWhiteSpace(x)));
+            if(string.IsNullOrWhiteSpace(displayName)) {
+                displayName = username;
+            }
+        }
+
+        var receivedAt = messageElement.TryGetProperty("date", out var dateProp) && dateProp.TryGetInt64(out var unix)
+            ? DateTimeOffset.FromUnixTimeSeconds(unix).UtcDateTime
+            : DateTime.UtcNow;
+
+        string? text = null;
+        if(messageElement.TryGetProperty("text", out var textProp)) {
+            text = textProp.GetString();
+        } else if(messageElement.TryGetProperty("caption", out var captionProp)) {
+            text = captionProp.GetString();
+        }
+
+        var attachments = new List<ChatAttachment>();
+        if(messageElement.TryGetProperty("photo", out var photos) && photos.ValueKind == JsonValueKind.Array) {
+            JsonElement? best = null;
+            var bestSize = -1L;
+            foreach(var photo in photos.EnumerateArray()) {
+                var size = photo.TryGetProperty("file_size", out var sizeProp) && sizeProp.TryGetInt64(out var s) ? s : 0;
+                if(size >= bestSize && photo.TryGetProperty("file_id", out _)) {
+                    best = photo;
+                    bestSize = size;
+                }
+            }
+
+            if(best is { } photoBest) {
+                attachments.Add(CreateAttachment(photoBest, "image/jpeg", null));
+            }
+        } else if(messageElement.TryGetProperty("document", out var document)) {
+            var mime = document.TryGetProperty("mime_type", out var mimeProp) ? mimeProp.GetString() ?? "application/octet-stream" : "application/octet-stream";
+            var fileName = document.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
+            attachments.Add(CreateAttachment(document, mime, fileName));
+        } else if(messageElement.TryGetProperty("voice", out var voice)) {
+            attachments.Add(CreateAttachment(voice, "audio/ogg", "voice.ogg"));
+        } else if(messageElement.TryGetProperty("audio", out var audio)) {
+            var mime = audio.TryGetProperty("mime_type", out var mimeProp) ? mimeProp.GetString() ?? "audio/mpeg" : "audio/mpeg";
+            var fileName = audio.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
+            attachments.Add(CreateAttachment(audio, mime, fileName));
+        }
+
+        var mentioned = IsBotMentioned(messageElement, text, options, isPrivate);
+
+        return new InboundChatMessage {
+            MessageId = messageId,
+            Channel = ChatChannel.Telegram,
+            ConversationId = conversationId,
+            Sender = new ChatUser { Id = senderId, DisplayName = displayName },
+            Text = text,
+            Attachments = attachments,
+            IsBotMentioned = mentioned,
+            IsGroupConversation = !isPrivate,
+            ReceivedAtUtc = receivedAt
+        };
+    }
+
+    private static bool IsBotMentioned(JsonElement messageElement, string? text, TelegramOptions options, bool isPrivate) {
+        if(isPrivate && options.ProcessAllPrivateChats) {
+            return true;
+        }
+
+        if(!string.IsNullOrWhiteSpace(options.BotUsername) && !string.IsNullOrWhiteSpace(text)) {
+            if(text.Contains($"@{options.BotUsername}", StringComparison.OrdinalIgnoreCase)) {
+                return true;
+            }
+        }
+
+        if(messageElement.TryGetProperty("entities", out var entities) && entities.ValueKind == JsonValueKind.Array) {
+            foreach(var entity in entities.EnumerateArray()) {
+                var type = entity.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+                if(type is "mention" or "text_mention" or "bot_command") {
+                    return true;
+                }
+            }
+        }
+
+        if(messageElement.TryGetProperty("caption_entities", out var captionEntities) && captionEntities.ValueKind == JsonValueKind.Array) {
+            foreach(var entity in captionEntities.EnumerateArray()) {
+                var type = entity.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
+                if(type is "mention" or "text_mention" or "bot_command") {
+                    return true;
+                }
+            }
+        }
+
+        return !options.RequireTriggerInGroups;
+    }
+
+    private static ChatAttachment CreateAttachment(JsonElement media, string mimeType, string? fileName) {
+        var fileId = media.TryGetProperty("file_id", out var idProp) ? idProp.GetString() ?? string.Empty : string.Empty;
+        long? size = media.TryGetProperty("file_size", out var sizeProp) && sizeProp.TryGetInt64(out var s) ? s : null;
+        return new ChatAttachment {
+            ExternalMediaId = fileId,
+            MimeType = mimeType,
+            FileName = fileName,
+            SizeBytes = size
+        };
+    }
+}

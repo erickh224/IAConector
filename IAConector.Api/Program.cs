@@ -1,0 +1,180 @@
+using System.Text.Json.Serialization;
+
+
+using IAConector.Api.Endpoints;
+using IAConector.Api.Filters;
+using IAConector.Api.Services.Chat;
+using IAConector.Api.Services.Security;
+using IAConector.Api.Setup;
+using IAConector.Application;
+using IAConector.Application.Modules.Identity;
+using Maxxa.Infra.Anthropic;
+using Maxxa.Infra.Documents;
+using Maxxa.Infra.GoogleChat;
+using Maxxa.Infra.Telegram;
+using Maxxa.Infra.WhatsApp;
+using IAConector.Application.Services.ResponseEnrichment;
+using IAConector.Domain.Services.Security;
+using IAConector.Domain.Tools;
+using Maxxa.Infra.EntityFramework;
+using Maxxa.Infra.EntityFramework.Seeds;
+
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.OpenApi;
+
+using Npgsql;
+
+using Serilog;
+using Serilog.Events;
+
+var builder = WebApplication.CreateBuilder(args);
+
+var cnn = PostgreSqlOptionsConfigurator.NormalizeConnectionString(
+    builder.Configuration.GetConnectionString("DefaultConnection")
+    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required (appsettings.json or env ConnectionStrings__DefaultConnection)."));
+
+var configLog = new LoggerConfiguration()
+    .MinimumLevel.Warning()
+    .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Error)
+    .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Query", LogEventLevel.Error)
+    .Enrich.FromLogContext()
+    .Enrich.WithThreadId()
+    .Enrich.WithMachineName()
+    .Enrich.WithEnvironmentUserName()
+    .WriteTo.Console()
+    .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
+
+Log.Logger = configLog.CreateLogger();
+
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddRegionalSettings(builder.Configuration);
+builder.Services.AddChatAssistant(builder.Configuration);
+builder.Services.AddChatAccess(builder.Configuration);
+builder.Services.AddApplicationServiceLayer();
+builder.Services.AddClaude(builder.Configuration);
+builder.Services.AddDocumentExtraction();
+builder.Services.AddLocalKnowledge(builder.Configuration);
+builder.Services.AddWhatsApp(builder.Configuration);
+builder.Services.AddGoogleChat(builder.Configuration);
+builder.Services.AddTelegram(builder.Configuration);
+builder.Services.AddChatConnectors();
+builder.Services.AddSingleton<ChatWebhookBackgroundProcessor>();
+builder.Services.AddHostedService<TelegramPollingHostedService>();
+builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
+builder.Services.AddPersistencePostgreSql(cnn);
+builder.Services.AddHttpContextAccessor();
+builder.Host.UseSerilog();
+builder.Configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;
+builder.Services.AddAllElasticApm();
+builder.Services.AddSingleton<LocalDatesEnrichingConverterFactory>();
+builder.Services.AddSingleton<IPostConfigureOptions<Microsoft.AspNetCore.Mvc.JsonOptions>, ConfigureLocalDatesJsonOptions>();
+builder.Services.AddSingleton<IPostConfigureOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>, ConfigureLocalDatesHttpJsonOptions>();
+
+builder.Services.AddAntiforgery(options => {
+    options.HeaderName = "X-XSRF-TOKEN";
+});
+
+builder.Services.AddCors(options => {
+    options.AddPolicy("AllowAllOrigins", builder => {
+        builder.AllowAnyOrigin()
+               .AllowAnyMethod()
+               .AllowAnyHeader();
+    });
+});
+
+builder.Services.AddSwaggerGen(c => {
+    c.SwaggerDoc("v1", new OpenApiInfo {
+        Title = $"{ServiceInfo.ServiceName} API",
+        Version = "v1"
+    });
+
+    c.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme {
+        Description = $"Ingrese su API Key en el encabezado utilizando el formato '{ServiceInfo.ApiKeyHeaderName}: {{api_key}}'",
+        Name = ServiceInfo.ApiKeyHeaderName,
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.ApiKey
+    });
+
+    c.AddSecurityRequirement(document => new OpenApiSecurityRequirement {
+        [new OpenApiSecuritySchemeReference("ApiKey", document)] = []
+    });
+});
+
+builder.Services.AddControllers(options => {
+    options.Filters.Add(typeof(CustomExceptionBehaviour));
+
+}).AddJsonOptions(options => {
+    MaxxaJsonSerializerOptions.Configure(options.JsonSerializerOptions);
+});
+
+builder.Services.ConfigureHttpJsonOptions(options => {
+    MaxxaJsonSerializerOptions.Configure(options.SerializerOptions);
+});
+
+var app = builder.Build();
+
+app.UseCors("AllowAllOrigins");
+app.UseSwagger(options => {
+    options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
+    options.PreSerializeFilters.Add((document, request) => {
+        var scheme = request.Scheme;
+        var host = request.Host.Value;
+        document.Servers = [
+            new OpenApiServer { Url = $"{scheme}://{host}" }
+        ];
+    });
+});
+app.UseSwaggerUI(options => {
+    options.SwaggerEndpoint("/swagger/v1/swagger.json", $"{ServiceInfo.ServiceName} API v1");
+    options.RoutePrefix = "swagger";
+    options.DisplayRequestDuration();
+    options.ConfigObject.TryItOutEnabled = true;
+});
+
+app.UseMiddleware<ApiKeyMiddleware>();
+app.UseMiddleware<LoggingMiddleware>();
+app.UseMiddleware<CustomErrorHandlingMiddleware>();
+if(!app.Environment.IsDevelopment()) {
+    app.UseHttpsRedirection();
+}
+app.UseRouting();
+if(!app.Environment.IsDevelopment()) {
+    app.UseAntiforgery();
+}
+app.UseWebSockets();
+
+using(var scope = app.Services.CreateScope()) {
+    var services = scope.ServiceProvider;
+    try {
+        var context = services.GetService<PosgreSqlDbContext>()!;
+        await context.ApplyMigrationsAsync();
+        await SeedDb.SeedAsync(services);
+        await services.GetRequiredService<IChatAccessAppService>().BootstrapAsync();
+
+    } catch(PostgresException pgEx) when(pgEx.SqlState == PostgresErrorCodes.InvalidCatalogName) {
+        var db = new NpgsqlConnectionStringBuilder(cnn).Database;
+        throw new InvalidOperationException(
+            $"La base de datos '{db}' no existe en el servidor PostgreSQL. " +
+            "Crea la BD antes de arrancar (p. ej. CREATE DATABASE testnet10;) o corrige Database= en ConnectionStrings:DefaultConnection.",
+            pgEx);
+    } catch(Exception vEx) {
+        Console.WriteLine($"An error occurred while migrating or initializing the database: {vEx.Message}");
+        throw;
+    }
+}
+
+#region Controllers (opcional — descomentar UsersController.cs y comentar MapUserEndpoints)
+app.MapControllers();
+#endregion
+
+#region Endpoints (por defecto — Minimal APIs)
+app.MapUserEndpoints();
+app.MapClaudeTestEndpoints();
+app.MapChatWebhookEndpoints();
+#endregion
+
+app.Run();
