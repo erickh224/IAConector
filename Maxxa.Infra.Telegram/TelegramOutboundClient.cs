@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Maxxa.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatProgressReporter {
 
     private const int MaxTelegramMessageLength = 4096;
     private const string TypingAction = "typing";
@@ -39,6 +39,23 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
         }
 
         await _botApi.SendChatActionAsync(conversationId, TypingAction, cancellationToken);
+    }
+
+    public async Task<string?> StartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled) {
+            return null;
+        }
+
+        var messageId = await _botApi.SendEditableTextAsync(conversationId, text, cancellationToken);
+        return messageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public async Task UpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled || !long.TryParse(messageHandle, out var messageId)) {
+            return;
+        }
+
+        await _botApi.EditMessageTextAsync(conversationId, messageId, text, cancellationToken);
     }
 
     public async Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) {

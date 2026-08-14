@@ -1,0 +1,33 @@
+using Maxxa.Shared.Abstractions.Chat.Models;
+
+namespace Maxxa.Shared.Abstractions.Persistence;
+
+/// <summary>Un job tomado de la cola, listo para procesar.</summary>
+public sealed class ClaimedAgentJob {
+    public required Guid Id { get; init; }
+    public required InboundChatMessage Message { get; init; }
+    public required int Attempts { get; init; }
+    public required int MaxAttempts { get; init; }
+}
+
+/// <summary>
+/// Cola durable de mensajes entrantes. El claim es atómico a nivel de fila (transacción +
+/// <c>FOR UPDATE SKIP LOCKED</c>), así que sirve aunque corra más de un worker a la vez.
+/// </summary>
+public interface IAgentJobQueue {
+    Task<Guid> EnqueueAsync(InboundChatMessage message, int maxAttempts = 3, CancellationToken cancellationToken = default);
+
+    /// <summary>Reclama el próximo job en cola, si hay alguno. Null si no hay nada pendiente.</summary>
+    Task<ClaimedAgentJob?> ClaimNextAsync(string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default);
+
+    Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default);
+
+    /// <summary>Marca un intento fallido. Si quedan reintentos, vuelve a <c>queued</c>; si no, a <c>failed</c>.</summary>
+    Task FailAsync(Guid jobId, string error, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Recupera jobs cuyo lease venció (worker caído a mitad de proceso). Se llama al arrancar
+    /// y periódicamente. Devuelve cuántos se tocaron.
+    /// </summary>
+    Task<int> ReapExpiredLeasesAsync(CancellationToken cancellationToken = default);
+}

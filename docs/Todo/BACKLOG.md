@@ -41,14 +41,16 @@ Diseño completo de esta fase: [`02-AUTENTICACION-AUTORIZACION.md`](02-AUTENTICA
 | IAC-11 | Entidades `AgentSession` + `AgentMessage` + persistencia del `content` completo | P1 | ✅ | Migración `AddAgentSessions`. `AgentSessionManager` en `Modules/AgentSessions/` |
 | IAC-12 | Comandos `/nuevo`, `/estado`, `/ayuda`, `/quiensoy` | P1 | ✅ | `ChatCommandManager`. Se resuelven sin llamar al modelo. `/cancelar` llega con la cola (IAC-14) |
 | IAC-13 | Expiración de sesión por inactividad | P2 | ✅ | `ChatAssistant:SessionIdleTimeoutMinutes` (120 por defecto). Se evalúa al tomar la sesión |
-| IAC-14 | Tabla `agent_jobs` + `AgentJobProcessorService` con lease y reintentos | P1 | ⬜ | Reemplaza el `Task.Run` de `ChatWebhookBackgroundProcessor` |
-| IAC-15 | Recuperación al arranque de jobs con lease vencido | P1 | ⬜ | |
-| IAC-16 | `sendChatAction: typing` mientras corre el job | P2 | ✅ | `IChatTypingIndicator` (nueva abstracción, sólo Telegram la implementa por ahora). Se refresca cada 4s durante adjuntos + llamada al modelo, vía `ChatAssistantAppService.MaintainTypingIndicatorAsync` |
-| IAC-17 | Mensaje de progreso editable (`editMessageText`), throttled a 3–5s | P1 | ⬜ | Sin esto, 10 min de silencio parecen un cuelgue |
+| IAC-14 | Tabla `agent_jobs` + `AgentJobProcessorService` con lease y reintentos | P1 | ✅ | Reemplaza el `Task.Run` de `ChatWebhookBackgroundProcessor`. Claim atómico vía `UPDATE ... RETURNING` + `FOR UPDATE SKIP LOCKED` (sirve con más de un worker). WhatsApp y Telegram ahora encolan; Google Chat sigue síncrono (no puede pasar por cola, responde en el mismo request) |
+| IAC-15 | Recuperación al arranque de jobs con lease vencido | P1 | ✅ | `IAgentJobQueue.ReapExpiredLeasesAsync`: al arrancar y cada `ReapEveryNEmptyPolls` polls vacíos. Con reintentos disponibles vuelve a `queued`; si no, a `failed` |
+| IAC-16 | `sendChatAction: typing` mientras corre el job | P2 | ✅ | `IChatTypingIndicator` (nueva abstracción, sólo Telegram la implementa por ahora). Unificado con IAC-17 en `ProcessingFeedback` |
+| IAC-17 | Mensaje de progreso editable (`editMessageText`), throttled a 3–5s | P1 | ✅ | `IChatProgressReporter` + `ProcessingFeedback` (`Modules/ChatAssistant/`): a partir del 2do tick (~4s) manda un mensaje con el tiempo transcurrido y lo va editando; al terminar lo cierra con un aviso en vez de dejarlo colgado. La respuesta real llega como mensaje aparte |
 | IAC-18 | Trocear respuestas > 4096 caracteres en vez de truncar | P2 | ⬜ | Hoy `MaxResponseChars` corta y avisa |
 | IAC-19 | `TelegramUpdateParser` soporta `callback_query` + `edited_message` | P1 | ⬜ | Necesario para los botones de aprobación |
 | IAC-19b | El historial no incluye el contenido de los adjuntos | P2 | ⬜ | El adjunto aplica sólo al turno en que llega: en el siguiente, el modelo ya no lo ve. Guardar 100k caracteres por mensaje sería peor |
 | IAC-19c | Los turnos intermedios de herramientas no quedan en el historial | P2 | ⬜ | Se persiste el turno final del asistente; los `tool_use`/`tool_result` de las rondas intermedias se pierden |
+| IAC-19d | `AgentJobProcessorService` sin timeout duro por job | P2 | ⬜ | Hoy depende del `Anthropic:TimeoutSeconds` (600s) + el lease/reaper para recuperar workers caídos. Un job que cuelga sin tirar excepción ocupa el lease hasta que venza |
+| IAC-19e | Sin superficie de inspección de `agent_jobs` (listar, ver detalle, reintentar a mano) | P3 | ⬜ | Hoy sólo se puede mirar por SQL. El repo hermano tiene `CommandQueueAppService` con list/detail — copiar la forma si hace falta |
 
 ## Cliente de Anthropic (puesta al día)
 

@@ -49,6 +49,14 @@ public class AgentSessionConfiguration : IEntityTypeConfiguration<AgentSession> 
     }
 }
 
+public class AgentJobConfiguration : IEntityTypeConfiguration<AgentJob> {
+    public void Configure(EntityTypeBuilder<AgentJob> builder) {
+        // El claim ordena por created_at dentro de status=queued; el reaper filtra por status+locked_until.
+        builder.HasIndex(x => new { x.Status, x.CreatedAt });
+        builder.HasIndex(x => new { x.Status, x.LockedUntil });
+    }
+}
+
 public class AgentMessageConfiguration : IEntityTypeConfiguration<AgentMessage> {
     public void Configure(EntityTypeBuilder<AgentMessage> builder) {
         builder.HasIndex(x => new { x.SessionId, x.Sequence }).IsUnique();

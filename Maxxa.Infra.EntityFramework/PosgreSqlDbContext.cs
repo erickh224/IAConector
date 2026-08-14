@@ -126,6 +126,7 @@ public class PosgreSqlDbContext : DbContext {
     public DbSet<ChatConversation> ChatConversations { get; set; }
     public DbSet<AgentSession> AgentSessions { get; set; }
     public DbSet<AgentMessage> AgentMessages { get; set; }
+    public DbSet<AgentJob> AgentJobs { get; set; }
 
     #endregion
 
