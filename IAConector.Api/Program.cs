@@ -78,6 +78,7 @@ builder.Services.AddSingleton<ChatWebhookBackgroundProcessor>();
 builder.Services.AddHostedService<TelegramPollingHostedService>();
 builder.Services.Configure<AgentJobProcessorOptions>(builder.Configuration.GetSection(AgentJobProcessorOptions.SectionName));
 builder.Services.AddHostedService<AgentJobProcessorService>();
+builder.Services.AddHostedService<HerdrDelegationWatcherService>();
 builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
 builder.Services.AddPersistencePostgreSql(cnn);
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));

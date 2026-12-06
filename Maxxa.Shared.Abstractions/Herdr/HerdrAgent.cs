@@ -8,4 +8,6 @@ public sealed record HerdrAgent(
     string Status,
     string Title,
     string Cwd,
-    bool Focused);
+    bool Focused,
+    string Name = "",
+    long StateSeq = 0);

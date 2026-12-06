@@ -18,4 +18,20 @@ public sealed class HerdrSessionsOptions {
     public int RadarTailLines { get; set; } = 6;
 
     public int RadarTailChars { get; set; } = 500;
+
+    public List<string> WritableSessionNames { get; set; } = [];
+
+    public int DelegationPollSeconds { get; set; } = 3;
+
+    public int DelegationStartGraceSeconds { get; set; } = 20;
+
+    public int DelegationTimeoutMinutes { get; set; } = 120;
+
+    public int DelegationReadLines { get; set; } = 200;
+
+    public int DelegationReplyChars { get; set; } = 3000;
+
+    public bool AllowCreateSessions { get; set; }
+
+    public string CreateSessionsWorkspaceId { get; set; } = string.Empty;
 }

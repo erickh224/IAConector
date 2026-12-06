@@ -33,6 +33,10 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
+        services.AddSingleton<IEnumerable<IChatButtonPrompt>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
         services.AddSingleton<IEnumerable<IChatMediaDownloader>>(sp => [
             sp.GetRequiredService<WhatsAppMediaDownloader>(),
             sp.GetRequiredService<GoogleChatMediaDownloader>(),

@@ -4,57 +4,155 @@ using Maxxa.Shared.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
+internal sealed record HerdrToolContext(IHerdrSessionManager Manager, IHerdrDelegationCoordinator Coordinator, HerdrRequester Requester);
+
 internal static class HerdrClaudeTools {
 
     public const string ListSessions = "herdr_list_sessions";
     public const string ReadSession = "herdr_read_session";
+    public const string DelegateTask = "herdr_delegate_task";
+    public const string ListDelegations = "herdr_list_delegations";
+    public const string CloseSession = "herdr_close_session";
+    public const string CreateSession = "herdr_create_session";
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    public static IReadOnlyList<ClaudeToolDefinition> All { get; } = [
-        new ClaudeToolDefinition {
-            Name = ListSessions,
-            Description =
-                "Radar de las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal). " +
-                "Devuelve por sesión: número, título, estado (working = trabajando, idle = esperando), carpeta, " +
-                "resumen (recap) si el agente dejó uno, y sus últimas líneas. Solo lectura: no escribe en ninguna sesión.",
-            InputSchema = new Dictionary<string, object> {
-                ["type"] = "object",
-                ["properties"] = new Dictionary<string, object>()
-            }
-        },
-        new ClaudeToolDefinition {
-            Name = ReadSession,
-            Description =
-                "Lee lo último que muestra la pantalla de una sesión de herdr, sin escribirle nada. " +
-                "Úsala cuando el radar no alcance para entender en qué va una sesión.",
-            InputSchema = new Dictionary<string, object> {
-                ["type"] = "object",
-                ["properties"] = new Dictionary<string, object> {
-                    ["session"] = new Dictionary<string, object> {
-                        ["type"] = "string",
-                        ["description"] = "Número de la sesión según el radar, o su pane_id (ej. 'w3:p2')."
-                    },
-                    ["lines"] = new Dictionary<string, object> {
-                        ["type"] = "integer",
-                        ["description"] = "Cuántas líneas leer. Opcional; por defecto 40."
-                    }
-                },
-                ["required"] = new[] { "session" }
-            }
+    private static readonly ClaudeToolDefinition ListSessionsTool = new() {
+        Name = ListSessions,
+        Description =
+            "Radar de las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal). " +
+            "Devuelve por sesión: número, nombre de la pestaña, título, estado (working = trabajando, idle/done = libre, blocked = esperando un permiso), " +
+            "si se puede escribir en ella (writable), carpeta, resumen (recap) y sus últimas líneas. Solo lectura.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object>()
         }
-    ];
+    };
 
-    public static bool Handles(string toolName) {
-        return toolName is ListSessions or ReadSession;
+    private static readonly ClaudeToolDefinition ReadSessionTool = new() {
+        Name = ReadSession,
+        Description =
+            "Lee lo último que muestra la pantalla de una sesión de herdr, sin escribirle nada. " +
+            "Úsala cuando el radar no alcance para entender en qué va una sesión, o para sacar información de una sesión y pasársela a otra.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object> {
+                ["session"] = SessionProperty(),
+                ["lines"] = new Dictionary<string, object> {
+                    ["type"] = "integer",
+                    ["description"] = "Cuántas líneas leer. Opcional; por defecto 40."
+                }
+            },
+            ["required"] = new[] { "session" }
+        }
+    };
+
+    private static readonly ClaudeToolDefinition DelegateTaskTool = new() {
+        Name = DelegateTask,
+        Description =
+            "Escribe una instrucción en una sesión de herdr para que su agente la ejecute, como si el usuario la tecleara. " +
+            "Solo funciona en sesiones writable. Siempre pide aprobación al usuario con botones antes de enviar. " +
+            "Si la sesión está ocupada, la instrucción queda en cola. Cuando el agente termina (o pide un permiso), " +
+            "el usuario recibe el aviso directamente; no hace falta que esperes ni que vuelvas a consultar.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object> {
+                ["session"] = SessionProperty(),
+                ["instruction"] = new Dictionary<string, object> {
+                    ["type"] = "string",
+                    ["description"] = "Instrucción completa y autocontenida para el agente de esa sesión, en español."
+                }
+            },
+            ["required"] = new[] { "session", "instruction" }
+        }
+    };
+
+    private static readonly ClaudeToolDefinition ListDelegationsTool = new() {
+        Name = ListDelegations,
+        Description = "Lista las instrucciones que enviaste a sesiones de herdr y que siguen en curso: en cola, trabajando o esperando un permiso.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object>()
+        }
+    };
+
+    private static readonly ClaudeToolDefinition CloseSessionTool = new() {
+        Name = CloseSession,
+        Description =
+            "Cierra la pestaña de herdr de una sesión (su terminal y su agente). Solo funciona en sesiones writable " +
+            "y siempre pide aprobación con botones antes de cerrar.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object> {
+                ["session"] = SessionProperty()
+            },
+            ["required"] = new[] { "session" }
+        }
+    };
+
+    private static readonly ClaudeToolDefinition CreateSessionTool = new() {
+        Name = CreateSession,
+        Description =
+            "Abre una pestaña nueva en herdr con un agente Claude, opcionalmente con una primera instrucción. " +
+            "La sesión nueva queda writable. Siempre pide aprobación con botones.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object> {
+                ["label"] = new Dictionary<string, object> {
+                    ["type"] = "string",
+                    ["description"] = "Nombre corto de la pestaña."
+                },
+                ["cwd"] = new Dictionary<string, object> {
+                    ["type"] = "string",
+                    ["description"] = "Carpeta de trabajo, absoluta o relativa a la carpeta permitida. Opcional."
+                },
+                ["instruction"] = new Dictionary<string, object> {
+                    ["type"] = "string",
+                    ["description"] = "Primera instrucción para el agente nuevo. Opcional."
+                }
+            },
+            ["required"] = new[] { "label" }
+        }
+    };
+
+    public static IReadOnlyList<ClaudeToolDefinition> For(bool allowCreateSessions) {
+        List<ClaudeToolDefinition> tools = [ListSessionsTool, ReadSessionTool, DelegateTaskTool, ListDelegationsTool, CloseSessionTool];
+        if(allowCreateSessions) {
+            tools.Add(CreateSessionTool);
+        }
+
+        return tools;
     }
 
-    public static async Task<string> ExecuteAsync(IHerdrSessionManager manager, ClaudeToolCall call, CancellationToken cancellationToken) {
+    public static bool Handles(string toolName) {
+        return toolName is ListSessions or ReadSession or DelegateTask or ListDelegations or CloseSession or CreateSession;
+    }
+
+    public static bool RequiresApproval(string toolName) {
+        return toolName is DelegateTask or CloseSession or CreateSession;
+    }
+
+    public static async Task<string> DescribeForApprovalAsync(IHerdrDelegationCoordinator coordinator, ClaudeToolCall call, CancellationToken cancellationToken) {
+        using var input = Parse(call.InputJson);
+        var root = input.RootElement;
         return call.Name switch {
-            ListSessions => await ListAsync(manager, cancellationToken),
-            ReadSession => await ReadAsync(manager, call.InputJson, cancellationToken),
+            DelegateTask => await coordinator.DescribeDelegationAsync(RequireSession(root), RequireString(root, "instruction"), cancellationToken),
+            CloseSession => await coordinator.DescribeCloseAsync(RequireSession(root), cancellationToken),
+            CreateSession => coordinator.DescribeCreate(RequireString(root, "label"), OptionalString(root, "cwd"), OptionalString(root, "instruction")),
+            _ => throw new InvalidOperationException($"'{call.Name}' no necesita aprobación.")
+        };
+    }
+
+    public static async Task<string> ExecuteAsync(HerdrToolContext context, ClaudeToolCall call, CancellationToken cancellationToken) {
+        return call.Name switch {
+            ListSessions => await ListAsync(context.Manager, cancellationToken),
+            ReadSession => await ReadAsync(context.Manager, call.InputJson, cancellationToken),
+            DelegateTask => await DelegateAsync(context, call.InputJson, cancellationToken),
+            ListDelegations => ListPending(context.Coordinator),
+            CloseSession => await CloseAsync(context, call.InputJson, cancellationToken),
+            CreateSession => await CreateAsync(context, call.InputJson, cancellationToken),
             _ => throw new InvalidOperationException($"Herramienta de herdr desconocida: '{call.Name}'.")
         };
     }
@@ -64,8 +162,10 @@ internal static class HerdrClaudeTools {
         var sessions = radar.Select(entry => new {
             number = entry.Session.Number,
             pane_id = entry.Session.Agent.PaneId,
+            tab = entry.Session.TabLabel,
             title = entry.Session.Agent.Title,
             status = entry.Session.Agent.Status,
+            writable = entry.Session.Writable,
             workspace_id = entry.Session.Agent.WorkspaceId,
             cwd = entry.Session.Agent.Cwd,
             recap = entry.Recap,
@@ -76,16 +176,9 @@ internal static class HerdrClaudeTools {
     }
 
     private static async Task<string> ReadAsync(IHerdrSessionManager manager, string? inputJson, CancellationToken cancellationToken) {
-        using var input = JsonDocument.Parse(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson);
+        using var input = Parse(inputJson);
         var root = input.RootElement;
-
-        var selector = root.TryGetProperty("session", out var sessionProp)
-            ? sessionProp.ValueKind == JsonValueKind.Number ? sessionProp.GetRawText() : sessionProp.GetString()
-            : null;
-        if(string.IsNullOrWhiteSpace(selector)) {
-            throw new InvalidOperationException("herdr_read_session requiere 'session'.");
-        }
-
+        var selector = RequireSession(root);
         int? lines = root.TryGetProperty("lines", out var linesProp) && linesProp.ValueKind == JsonValueKind.Number && linesProp.TryGetInt32(out var parsedLines) ? parsedLines : null;
 
         var reading = await manager.ReadAsync(selector, lines, cancellationToken)
@@ -93,11 +186,85 @@ internal static class HerdrClaudeTools {
 
         return JsonSerializer.Serialize(new {
             number = reading.Session.Number,
+            tab = reading.Session.TabLabel,
             title = reading.Session.Agent.Title,
             status = reading.Session.Agent.Status,
             lines = reading.Lines,
             truncated = reading.Truncated,
             text = reading.Text
         }, JsonOptions);
+    }
+
+    private static async Task<string> DelegateAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
+        using var input = Parse(inputJson);
+        var root = input.RootElement;
+        var ticket = await context.Coordinator.DelegateAsync(RequireSession(root), RequireString(root, "instruction"), context.Requester, cancellationToken);
+        return JsonSerializer.Serialize(new {
+            delegation_id = ticket.Id,
+            session = ticket.Session.Number,
+            name = ticket.Session.DisplayName,
+            status = ticket.Queued ? "en cola" : "enviada",
+            queue_position = ticket.Queued ? ticket.QueuePosition : 0,
+            note = "El usuario recibirá un aviso cuando el agente termine o pida un permiso."
+        }, JsonOptions);
+    }
+
+    private static string ListPending(IHerdrDelegationCoordinator coordinator) {
+        var pending = coordinator.ListActive().Select(d => new {
+            delegation_id = d.Id,
+            session = d.Number,
+            name = d.SessionName,
+            state = d.State,
+            minutes = (int)d.Age.TotalMinutes,
+            instruction = d.Instruction
+        }).ToList();
+        return JsonSerializer.Serialize(new { count = pending.Count, delegations = pending }, JsonOptions);
+    }
+
+    private static async Task<string> CloseAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
+        using var input = Parse(inputJson);
+        return await context.Coordinator.CloseSessionAsync(RequireSession(input.RootElement), cancellationToken);
+    }
+
+    private static async Task<string> CreateAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
+        using var input = Parse(inputJson);
+        var root = input.RootElement;
+        var created = await context.Coordinator.CreateSessionAsync(
+            RequireString(root, "label"), OptionalString(root, "cwd"), OptionalString(root, "instruction"), context.Requester, cancellationToken);
+        return JsonSerializer.Serialize(new {
+            pane_id = created.PaneId,
+            label = created.Label,
+            cwd = created.Cwd,
+            instruction_queued = created.QueuedDelegationId != null
+        }, JsonOptions);
+    }
+
+    private static Dictionary<string, object> SessionProperty() {
+        return new Dictionary<string, object> {
+            ["type"] = "string",
+            ["description"] = "Número de la sesión según el radar, o su pane_id (ej. 'w3:pD')."
+        };
+    }
+
+    private static JsonDocument Parse(string? inputJson) {
+        return JsonDocument.Parse(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson);
+    }
+
+    private static string RequireSession(JsonElement root) {
+        var selector = root.TryGetProperty("session", out var sessionProp)
+            ? sessionProp.ValueKind == JsonValueKind.Number ? sessionProp.GetRawText() : sessionProp.GetString()
+            : null;
+        return string.IsNullOrWhiteSpace(selector)
+            ? throw new InvalidOperationException("Falta 'session'.")
+            : selector;
+    }
+
+    private static string RequireString(JsonElement root, string name) {
+        return OptionalString(root, name) ?? throw new InvalidOperationException($"Falta '{name}'.");
+    }
+
+    private static string? OptionalString(JsonElement root, string name) {
+        var value = root.TryGetProperty(name, out var prop) && prop.ValueKind == JsonValueKind.String ? prop.GetString() : null;
+        return string.IsNullOrWhiteSpace(value) ? null : value;
     }
 }

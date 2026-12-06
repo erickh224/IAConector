@@ -50,6 +50,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IAgentModeManager _agentModeManager;
     private readonly AgentModeOptions _agentModeOptions;
     private readonly IHerdrSessionManager _herdrSessionManager;
+    private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly IEnumerable<IChatMediaDownloader> _mediaDownloaders;
@@ -79,6 +80,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IAgentModeManager agentModeManager,
         IOptions<AgentModeOptions> agentModeOptions,
         IHerdrSessionManager herdrSessionManager,
+        IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
         IEnumerable<IChatMediaDownloader> mediaDownloaders,
@@ -106,6 +108,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _agentModeManager = agentModeManager;
         _agentModeOptions = agentModeOptions.Value;
         _herdrSessionManager = herdrSessionManager;
+        _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
         _mediaDownloaders = mediaDownloaders;
@@ -241,7 +244,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             if(IsHerdrAvailable()) {
-                toolDefinitions.AddRange(HerdrClaudeTools.All);
+                toolDefinitions.AddRange(HerdrClaudeTools.For(_herdrOptions.AllowCreateSessions));
             }
 
             ClaudeResponse claudeResponse;
@@ -448,6 +451,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             decision = ToolPolicyAction.Ask;
         }
 
+        if(HerdrClaudeTools.RequiresApproval(call.Name) && decision == ToolPolicyAction.Allow) {
+            decision = ToolPolicyAction.Ask;
+        }
+
         var outcome = "allowed";
         string? resultText = null;
         var isError = false;
@@ -459,8 +466,18 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             if(decision == ToolPolicyAction.Ask) {
+                var approvalSummary = SummarizeArguments(call.InputJson);
+                if(HerdrClaudeTools.RequiresApproval(call.Name)) {
+                    if(!IsHerdrAvailable()) {
+                        throw new InvalidOperationException("Las sesiones de herdr solo están disponibles para el owner con Herdr:Enabled.");
+                    }
+
+                    outcome = "invalid";
+                    approvalSummary = await HerdrClaudeTools.DescribeForApprovalAsync(_herdrDelegationCoordinator, call, cancellationToken);
+                }
+
                 var approval = await _approvalGate.RequestApprovalAsync(
-                    message.Channel.ToString(), message.ConversationId, call.Name, SummarizeArguments(call.InputJson), cancellationToken);
+                    message.Channel.ToString(), message.ConversationId, call.Name, approvalSummary, message.Sender.Id, cancellationToken);
 
                 outcome = approval switch {
                     ApprovalDecision.Approved => "approved",
@@ -500,7 +517,11 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     throw new InvalidOperationException("Las sesiones de herdr solo están disponibles para el owner con Herdr:Enabled.");
                 }
 
-                resultText = await HerdrClaudeTools.ExecuteAsync(_herdrSessionManager, call, cancellationToken);
+                var herdrContext = new HerdrToolContext(
+                    _herdrSessionManager,
+                    _herdrDelegationCoordinator,
+                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id));
+                resultText = await HerdrClaudeTools.ExecuteAsync(herdrContext, call, cancellationToken);
                 return resultText;
             }
 
@@ -781,13 +802,18 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
         if(IsHerdrAvailable()) {
             prompt +=
-                " También ves, en solo lectura, las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal). " +
-                $"Usa {HerdrClaudeTools.ListSessions} para el radar (título, estado, resumen y últimas líneas de cada una) y " +
+                " También coordinas las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal), como su delegado. " +
+                $"Usa {HerdrClaudeTools.ListSessions} para el radar (pestaña, estado, si es writable, resumen y últimas líneas) y " +
                 $"{HerdrClaudeTools.ReadSession} para leer más de una en particular. " +
                 "Cuando te pregunten en qué va el trabajo, responde con un resumen breve y ordenado por sesión, sin copiar pantallas completas. " +
-                "Cuando te pidan delegar o mandar una tarea, identifica con el radar a qué sesión corresponde, propón cuál (número y título) " +
-                "y redacta la instrucción clara y autocontenida que le enviarías; si dudas entre varias, pregunta. " +
-                "Todavía no puedes escribir en las sesiones: nunca digas que enviaste o ejecutaste algo en ellas.";
+                "Cuando te pidan delegar o mandar una tarea, identifica con el radar a qué sesión corresponde y redacta una instrucción clara y autocontenida; " +
+                $"luego llama a {HerdrClaudeTools.DelegateTask}: el usuario verá la sesión y la instrucción con botones para aprobar o rechazar. " +
+                "Si dudas entre varias sesiones, pregunta antes. Solo puedes escribir en sesiones writable; las demás son de solo lectura y no debes intentarlo. " +
+                "Si hace falta información de otra sesión, léela primero e incluye lo relevante dentro de la instrucción. " +
+                "Cuando la herramienta confirme el envío, di que quedó enviada (o en cola) y que le avisarás al terminar; no inventes el resultado. " +
+                $"Si rechazan la aprobación, pregunta qué ajustar. Para cerrar la pestaña de una sesión usa {HerdrClaudeTools.CloseSession}, y " +
+                $"{HerdrClaudeTools.ListDelegations} para ver lo que sigue en curso." +
+                (_herdrOptions.AllowCreateSessions ? $" Para abrir una sesión nueva usa {HerdrClaudeTools.CreateSession}." : string.Empty);
         }
 
         if(!_localKnowledgeStore.IsEnabled && localServerNames.Count == 0) {

@@ -1,3 +1,4 @@
+using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Services.Approvals;
 using Maxxa.Infra.Telegram;
 using Maxxa.Infra.Telegram.Options;
@@ -11,6 +12,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
     private readonly IApprovalGate _approvalGate;
+    private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly ILogger<TelegramPollingHostedService> _logger;
 
     public TelegramPollingHostedService(
@@ -18,11 +20,13 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         IOptionsMonitor<TelegramOptions> options,
         ChatWebhookBackgroundProcessor backgroundProcessor,
         IApprovalGate approvalGate,
+        IHerdrDelegationCoordinator herdrDelegationCoordinator,
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
         _backgroundProcessor = backgroundProcessor;
         _approvalGate = approvalGate;
+        _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _logger = logger;
     }
 
@@ -51,6 +55,11 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     /// del botón, y edita el mensaje para que no quede ahí invitando a apretarlo de nuevo.
     /// </summary>
     private async Task HandleCallbackQueryAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+        if(callback.Data.StartsWith(HerdrDelegationButtons.Prefix, StringComparison.Ordinal)) {
+            await HandleHerdrButtonAsync(botApi, callback, cancellationToken);
+            return;
+        }
+
         if(!callback.Data.StartsWith(TelegramOutboundClient.ApprovalCallbackPrefix, StringComparison.Ordinal)) {
             await botApi.AnswerCallbackQueryAsync(callback.Id, cancellationToken: cancellationToken);
             return;
@@ -64,17 +73,34 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         }
 
         var approved = parts[0] == "approve";
-        var resolved = _approvalGate.TryResolve(approvalId, approved);
+        var resolved = _approvalGate.TryResolve(approvalId, approved, callback.FromId);
 
         var ackText = resolved
             ? (approved ? "Permitido." : "Rechazado.")
-            : "Este pedido ya venció o fue resuelto.";
+            : "Este pedido ya venció, ya se resolvió o no es tuyo.";
         await botApi.AnswerCallbackQueryAsync(callback.Id, ackText, cancellationToken);
 
         var resolutionText = resolved
-            ? (approved ? "✅ Permitido por vos." : "❌ Rechazado por vos.")
-            : "⏱️ Este pedido ya venció (se resolvió solo o expiró).";
-        await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, resolutionText, cancellationToken);
+            ? (approved ? "✅ Lo permitiste." : "❌ Lo rechazaste.")
+            : null;
+        if(resolutionText != null) {
+            await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, resolutionText, cancellationToken);
+        }
+    }
+
+    private async Task HandleHerdrButtonAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+        HerdrButtonOutcome outcome;
+        try {
+            outcome = await _herdrDelegationCoordinator.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "No se pudo aplicar el botón de herdr {Data}.", callback.Data);
+            outcome = new HerdrButtonOutcome("No pude enviarlo a la sesión.", $"⚠️ No pude enviarlo a la sesión: {ex.Message}");
+        }
+
+        await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
+        if(outcome.ReplacementText != null) {
+            await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
+        }
     }
 
     private async Task RunPollingLoopAsync(CancellationToken stoppingToken) {
