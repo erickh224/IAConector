@@ -1,19 +1,33 @@
+using System.Text.Json;
+using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.Identity.Dtos;
+using IAConector.Application.Modules.ToolAudit;
+using IAConector.Application.Modules.ToolAudit.Dtos;
+using IAConector.Application.Modules.ToolPolicy;
+using IAConector.Application.Modules.Workspaces;
+using IAConector.Application.Modules.Workspaces.Dtos;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Agents;
+using IAConector.Application.Services.Approvals;
+using IAConector.Domain.Tools;
+using Maxxa.Shared.Abstractions.Agents;
 using Maxxa.Shared.Abstractions.Ai;
 using Maxxa.Shared.Abstractions.Chat;
 using Maxxa.Shared.Abstractions.Chat.Models;
 using Maxxa.Shared.Abstractions.Documents;
 using Maxxa.Shared.Abstractions.Knowledge;
+using Maxxa.Shared.Abstractions.Mcp;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
 internal class ChatAssistantAppService : IChatAssistantAppService {
+
+    private const string RunAgentTaskToolName = "run_agent_task";
 
     private readonly IChatAssistantManager _manager;
     private readonly IChatAccessAppService _accessService;
@@ -24,6 +38,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IDocumentTextExtractor _documentTextExtractor;
     private readonly ILocalKnowledgeStore _localKnowledgeStore;
     private readonly IAgentPlaybookLoader _agentPlaybookLoader;
+    private readonly IMcpLocalToolProvider _mcpLocalToolProvider;
+    private readonly IToolPolicyManager _toolPolicyManager;
+    private readonly IApprovalGate _approvalGate;
+    private readonly ILocalAgentRunner _localAgentRunner;
+    private readonly IWorkspaceCatalogManager _workspaceCatalogManager;
+    private readonly IAgentTaskSessionTracker _agentTaskSessionTracker;
+    private readonly IToolAuditManager _toolAuditManager;
+    private readonly IAgentModeManager _agentModeManager;
+    private readonly AgentModeOptions _agentModeOptions;
     private readonly IEnumerable<IChatMediaDownloader> _mediaDownloaders;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
@@ -41,6 +64,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IDocumentTextExtractor documentTextExtractor,
         ILocalKnowledgeStore localKnowledgeStore,
         IAgentPlaybookLoader agentPlaybookLoader,
+        IMcpLocalToolProvider mcpLocalToolProvider,
+        IToolPolicyManager toolPolicyManager,
+        IApprovalGate approvalGate,
+        ILocalAgentRunner localAgentRunner,
+        IWorkspaceCatalogManager workspaceCatalogManager,
+        IAgentTaskSessionTracker agentTaskSessionTracker,
+        IToolAuditManager toolAuditManager,
+        IAgentModeManager agentModeManager,
+        IOptions<AgentModeOptions> agentModeOptions,
         IEnumerable<IChatMediaDownloader> mediaDownloaders,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
@@ -56,6 +88,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _documentTextExtractor = documentTextExtractor;
         _localKnowledgeStore = localKnowledgeStore;
         _agentPlaybookLoader = agentPlaybookLoader;
+        _mcpLocalToolProvider = mcpLocalToolProvider;
+        _toolPolicyManager = toolPolicyManager;
+        _approvalGate = approvalGate;
+        _localAgentRunner = localAgentRunner;
+        _workspaceCatalogManager = workspaceCatalogManager;
+        _agentTaskSessionTracker = agentTaskSessionTracker;
+        _toolAuditManager = toolAuditManager;
+        _agentModeManager = agentModeManager;
+        _agentModeOptions = agentModeOptions.Value;
         _mediaDownloaders = mediaDownloaders;
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
@@ -81,6 +122,12 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         if(_commandManager.IsCommand(message.Text)) {
             var commandReply = await _commandManager.ExecuteAsync(message, cancellationToken);
             return await SendSimpleReplyAsync(message, commandReply, cancellationToken);
+        }
+
+        // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
+        // se lo lleva entero Claude Code local, con lo que esa instancia tenga configurado.
+        if(await _agentModeManager.IsEnabledAsync(message.Channel.ToString(), message.ConversationId, cancellationToken)) {
+            return await HandleAgentModeMessageAsync(message, cancellationToken);
         }
 
         var interactionId = await _manager.CreateInteractionRecordAsync(message, access, cancellationToken);
@@ -154,9 +201,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             // MCP remoto: Anthropic resuelve estas tools del lado de ellos, así que conviven
             // sin problema con las tools locales de más abajo (esas sí pasan por nuestro loop).
             var mcpServers = await _mcpServerManager.GetEnabledServersAsync(cancellationToken);
+            var localMcpTools = await _mcpLocalToolProvider.ListToolsAsync(cancellationToken);
 
             var request = new ClaudeRequest {
-                SystemPrompt = await BuildSystemPromptAsync(cancellationToken),
+                SystemPrompt = await BuildSystemPromptAsync(localMcpTools, cancellationToken),
                 Messages = messages,
                 MaxTokens = _options.MaxTokens,
                 Effort = _options.Effort,
@@ -165,12 +213,28 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             };
 
             var pendingSends = new List<PendingLocalDocumentSend>();
-            ClaudeResponse claudeResponse;
+            var toolDefinitions = new List<ClaudeToolDefinition>();
             if(_localKnowledgeStore.IsEnabled) {
+                toolDefinitions.AddRange(LocalKnowledgeClaudeTools.All);
+            }
+
+            toolDefinitions.AddRange(localMcpTools.Select(t => new ClaudeToolDefinition {
+                Name = t.QualifiedName,
+                Description = t.Description ?? $"Tool '{t.ToolName}' del MCP local '{t.ServerName}'.",
+                InputSchema = t.InputSchema
+            }));
+
+            var workspaceRepositories = _workspaceCatalogManager.ListRepositories();
+            if(workspaceRepositories.Count > 0) {
+                toolDefinitions.Add(BuildRunAgentTaskToolDefinition(workspaceRepositories));
+            }
+
+            ClaudeResponse claudeResponse;
+            if(toolDefinitions.Count > 0) {
                 claudeResponse = await _claudeClient.CompleteWithToolsAsync(
                     request,
-                    LocalKnowledgeClaudeTools.All,
-                    (call, ct) => LocalKnowledgeClaudeTools.ExecuteAsync(_localKnowledgeStore, call, pendingSends, ct),
+                    toolDefinitions,
+                    (call, ct) => ExecuteGatedToolAsync(call, message, pendingSends, ct),
                     _localKnowledgeStore.MaxToolRounds,
                     cancellationToken);
             } else {
@@ -260,6 +324,313 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
+    /// <summary>
+    /// Modo agente: todo el mensaje se lo lleva Claude Code local (permission-mode amplio, sin la
+    /// política allow/ask/deny de acá — la aprobación real fue prender el modo, sólo el owner puede
+    /// hacerlo). El session_id se persiste para <c>--resume</c>: cada mensaje siguiente continúa la
+    /// misma conversación con Claude Code, no arranca de cero.
+    /// </summary>
+    private async Task<OutboundChatMessage?> HandleAgentModeMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        var channel = message.Channel.ToString();
+        var userPrompt = BuildUserPrompt(message);
+
+        if(string.IsNullOrWhiteSpace(_agentModeOptions.DefaultWorkingDirectory) || !Directory.Exists(_agentModeOptions.DefaultWorkingDirectory)) {
+            var configError = "Modo agente sin `AgentMode:DefaultWorkingDirectory` configurado (o la carpeta no existe). Avisale al owner.";
+            return await SendSimpleReplyAsync(message, configError, cancellationToken);
+        }
+
+        var state = await _agentModeManager.GetAsync(channel, message.ConversationId, cancellationToken);
+        var feedback = ProcessingFeedback.Start(_typingIndicators, _progressReporters, message, _logger, cancellationToken);
+
+        string? finalText = null;
+        string? sessionId = null;
+        var failed = false;
+
+        try {
+            await foreach(var agentEvent in _localAgentRunner.RunAsync(new AgentTaskRequest {
+                Prompt = userPrompt,
+                WorkingDirectory = _agentModeOptions.DefaultWorkingDirectory,
+                ResumeSessionId = state?.ClaudeSessionId,
+                PermissionMode = _agentModeOptions.PermissionMode,
+                TimeoutSeconds = _agentModeOptions.TimeoutSeconds
+            }, cancellationToken)) {
+                sessionId ??= agentEvent.SessionId;
+                if(agentEvent.Kind is AgentEventKind.Completed or AgentEventKind.Failed) {
+                    finalText = agentEvent.Text;
+                    failed = agentEvent.Kind == AgentEventKind.Failed;
+                }
+            }
+        } catch(Exception ex) {
+            _logger.LogError(ex, "Modo agente: error corriendo Claude Code local para {Channel}/{ConversationId}", channel, message.ConversationId);
+            failed = true;
+            finalText = "Ocurrió un error corriendo el modo agente. Probá de nuevo o revisá los logs.";
+        } finally {
+            await feedback.StopAsync();
+            if(sessionId != null) {
+                await _agentModeManager.UpdateSessionAsync(channel, message.ConversationId, sessionId, cancellationToken);
+            }
+
+            await _toolAuditManager.RecordAsync(new ToolExecutionAuditEntry {
+                Channel = channel,
+                ConversationId = message.ConversationId,
+                SenderId = message.Sender.Id,
+                ToolName = "agent_mode_message",
+                ArgumentsSummary = SummarizeArguments(userPrompt),
+                PolicyDecision = ToolPolicyAction.Allow,
+                Outcome = failed ? "failed" : "executed",
+                IsError = failed,
+                ResultSummary = finalText
+            }, cancellationToken);
+        }
+
+        var responseText = finalText ?? "(sin respuesta)";
+        if(responseText.Length > _options.MaxResponseChars) {
+            responseText = responseText[.._options.MaxResponseChars] + "\n\n[... respuesta truncada ...]";
+        }
+
+        var outbound = new OutboundChatMessage {
+            Channel = message.Channel,
+            ConversationId = message.ConversationId,
+            ReplyToMessageId = message.MessageId,
+            Text = responseText
+        };
+
+        if(ShouldSendViaOutboundClient(message.Channel)) {
+            var outboundClient = _outboundClients.FirstOrDefault(c => c.Channel == message.Channel);
+            if(outboundClient != null) {
+                await outboundClient.SendTextAsync(outbound, cancellationToken);
+            }
+        }
+
+        return outbound;
+    }
+
+    /// <summary>
+    /// Punto único por el que pasa CUALQUIER tool (local knowledge o MCP local) antes de ejecutarse:
+    /// política allow/ask/deny primero, y recién si corresponde, la ejecución real. Al modelo le
+    /// llega el rechazo como <c>tool_result is_error</c> (vía excepción, que el loop de
+    /// <c>ClaudeClient</c> ya traduce), nunca como un permiso silencioso.
+    /// </summary>
+    private async Task<string> ExecuteGatedToolAsync(
+        ClaudeToolCall call,
+        InboundChatMessage message,
+        List<PendingLocalDocumentSend> pendingSends,
+        CancellationToken cancellationToken) {
+        var decision = _toolPolicyManager.Evaluate(call.Name);
+        if(call.Name == RunAgentTaskToolName && decision == ToolPolicyAction.Allow) {
+            // Nunca en automático, pase lo que pase en la config: correr código real en un repo
+            // SIEMPRE necesita un humano que apriete el botón. Un "deny" explícito sí se respeta.
+            decision = ToolPolicyAction.Ask;
+        }
+
+        var outcome = "allowed";
+        string? resultText = null;
+        var isError = false;
+
+        try {
+            if(decision == ToolPolicyAction.Deny) {
+                outcome = "denied";
+                throw new InvalidOperationException($"La política de herramientas rechaza '{call.Name}'.");
+            }
+
+            if(decision == ToolPolicyAction.Ask) {
+                var approval = await _approvalGate.RequestApprovalAsync(
+                    message.Channel.ToString(), message.ConversationId, call.Name, SummarizeArguments(call.InputJson), cancellationToken);
+
+                outcome = approval switch {
+                    ApprovalDecision.Approved => "approved",
+                    ApprovalDecision.Rejected => "rejected",
+                    ApprovalDecision.TimedOut => "timed_out",
+                    _ => "unavailable"
+                };
+
+                if(approval != ApprovalDecision.Approved) {
+                    var reason = approval switch {
+                        ApprovalDecision.Rejected => "el usuario la rechazó",
+                        ApprovalDecision.TimedOut => "nadie respondió a tiempo",
+                        _ => "no se pudo pedir aprobación en este canal"
+                    };
+                    throw new InvalidOperationException($"Ejecución de '{call.Name}' cancelada: {reason}.");
+                }
+            }
+
+            if(call.Name.StartsWith("mcp__", StringComparison.Ordinal)) {
+                var result = await _mcpLocalToolProvider.CallToolAsync(call.Name, call.InputJson, cancellationToken);
+                isError = result.IsError;
+                resultText = result.Text;
+                if(result.IsError) {
+                    throw new InvalidOperationException(result.Text);
+                }
+
+                return result.Text;
+            }
+
+            if(call.Name == RunAgentTaskToolName) {
+                resultText = await ExecuteRunAgentTaskAsync(call, message, cancellationToken);
+                return resultText;
+            }
+
+            resultText = await LocalKnowledgeClaudeTools.ExecuteAsync(_localKnowledgeStore, call, pendingSends, cancellationToken);
+            return resultText;
+        } catch(Exception ex) {
+            isError = true;
+            resultText ??= ex.Message;
+            throw;
+        } finally {
+            await _toolAuditManager.RecordAsync(new ToolExecutionAuditEntry {
+                Channel = message.Channel.ToString(),
+                ConversationId = message.ConversationId,
+                SenderId = message.Sender.Id,
+                ToolName = call.Name,
+                ArgumentsSummary = SummarizeArguments(call.InputJson),
+                PolicyDecision = decision,
+                Outcome = outcome,
+                IsError = isError,
+                ResultSummary = resultText
+            }, cancellationToken);
+        }
+    }
+
+    private static ClaudeToolDefinition BuildRunAgentTaskToolDefinition(IReadOnlyList<WorkspaceRepositorySummary> repositories) {
+        var names = string.Join(", ", repositories.Select(r => r.Name));
+        return new ClaudeToolDefinition {
+            Name = RunAgentTaskToolName,
+            Description =
+                "Ejecuta una tarea de programación real en un repositorio local usando Claude Code (lee, edita, corre builds y tests). " +
+                "Usala cuando el pedido implique modificar archivos, ejecutar comandos, o iterar hasta que algo compile o pasen los tests. " +
+                "Para preguntas de sólo lectura, preferí las tools de MCP local si están disponibles. " +
+                $"Repos disponibles: {names}. Siempre requiere aprobación humana antes de correr.",
+            InputSchema = new Dictionary<string, object> {
+                ["type"] = "object",
+                ["properties"] = new Dictionary<string, object> {
+                    ["repository"] = new Dictionary<string, object> {
+                        ["type"] = "string",
+                        ["description"] = $"Nombre exacto del repo, uno de: {names}."
+                    },
+                    ["task"] = new Dictionary<string, object> {
+                        ["type"] = "string",
+                        ["description"] = "Instrucción completa y autocontenida para el agente de código — no asumas que tiene contexto previo."
+                    },
+                    ["continue_session"] = new Dictionary<string, object> {
+                        ["type"] = "boolean",
+                        ["description"] = "true para continuar la última tarea de este mismo repo en esta conversación, en vez de arrancar de cero."
+                    }
+                },
+                ["required"] = new[] { "repository", "task" }
+            }
+        };
+    }
+
+    private async Task<string> ExecuteRunAgentTaskAsync(ClaudeToolCall call, InboundChatMessage message, CancellationToken cancellationToken) {
+        using var input = JsonDocument.Parse(string.IsNullOrWhiteSpace(call.InputJson) ? "{}" : call.InputJson);
+        var root = input.RootElement;
+
+        var repository = root.TryGetProperty("repository", out var repoProp) ? repoProp.GetString() : null;
+        var task = root.TryGetProperty("task", out var taskProp) ? taskProp.GetString() : null;
+        var continueSession = root.TryGetProperty("continue_session", out var continueProp) && continueProp.ValueKind == JsonValueKind.True;
+
+        if(string.IsNullOrWhiteSpace(repository) || string.IsNullOrWhiteSpace(task)) {
+            throw new InvalidOperationException("run_agent_task requiere 'repository' y 'task'.");
+        }
+
+        var workingDirectory = _workspaceCatalogManager.ResolvePath(repository);
+        if(workingDirectory == null) {
+            var available = string.Join(", ", _workspaceCatalogManager.ListRepositories().Select(r => r.Name));
+            throw new InvalidOperationException($"'{repository}' no está en el catálogo de workspaces. Repos disponibles: {available}.");
+        }
+
+        var channel = message.Channel.ToString();
+        var resumeSessionId = continueSession ? _agentTaskSessionTracker.TryGet(channel, message.ConversationId, repository) : null;
+
+        var progress = _progressReporters.FirstOrDefault(p => p.Channel == message.Channel);
+        var progressHandle = progress != null
+            ? await progress.StartAsync(message.ConversationId, $"🤖 Corriendo tarea en '{repository}'…", cancellationToken)
+            : null;
+
+        var filesTouched = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string? finalText = null;
+        string? sessionId = null;
+        double? costUsd = null;
+        var failed = false;
+        var lastProgressUpdateUtc = DateTime.MinValue;
+
+        await foreach(var agentEvent in _localAgentRunner.RunAsync(new AgentTaskRequest {
+            Prompt = task,
+            WorkingDirectory = workingDirectory,
+            ResumeSessionId = resumeSessionId
+        }, cancellationToken)) {
+            sessionId ??= agentEvent.SessionId;
+
+            if(agentEvent.Kind == AgentEventKind.ToolUse) {
+                if(agentEvent.ToolName is "Edit" or "Write" && TryGetToolInputFilePath(agentEvent.ToolInputJson, out var touchedPath)) {
+                    filesTouched.Add(touchedPath);
+                }
+
+                if(progress != null && progressHandle != null && DateTime.UtcNow - lastProgressUpdateUtc > TimeSpan.FromSeconds(3)) {
+                    await progress.UpdateAsync(message.ConversationId, progressHandle, $"🤖 '{repository}': usando {agentEvent.ToolName}…", cancellationToken);
+                    lastProgressUpdateUtc = DateTime.UtcNow;
+                }
+            } else if(agentEvent.Kind is AgentEventKind.Completed or AgentEventKind.Failed) {
+                finalText = agentEvent.Text;
+                costUsd = agentEvent.TotalCostUsd;
+                failed = agentEvent.Kind == AgentEventKind.Failed;
+            }
+        }
+
+        if(sessionId != null) {
+            _agentTaskSessionTracker.Set(channel, message.ConversationId, repository, sessionId);
+        }
+
+        if(progress != null && progressHandle != null) {
+            var finalStatus = failed ? $"❌ Tarea en '{repository}' falló." : $"✅ Tarea en '{repository}' terminada.";
+            await progress.UpdateAsync(message.ConversationId, progressHandle, finalStatus, cancellationToken);
+        }
+
+        // Al modelo le vuelve un resumen (texto final de Claude Code + archivos tocados + costo), nunca el log completo:
+        // si no, el contexto se llena de ruido en tareas largas.
+        var summary = JsonSerializer.Serialize(new {
+            repository,
+            session_id = sessionId,
+            succeeded = !failed,
+            files_touched = filesTouched.ToArray(),
+            cost_usd = costUsd,
+            result = finalText ?? "(sin resultado)"
+        });
+
+        if(failed) {
+            throw new InvalidOperationException(summary);
+        }
+
+        return summary;
+    }
+
+    private static bool TryGetToolInputFilePath(string? toolInputJson, out string filePath) {
+        filePath = string.Empty;
+        if(string.IsNullOrWhiteSpace(toolInputJson)) {
+            return false;
+        }
+
+        try {
+            using var document = JsonDocument.Parse(toolInputJson);
+            if(document.RootElement.TryGetProperty("file_path", out var pathProp) && pathProp.ValueKind == JsonValueKind.String) {
+                filePath = pathProp.GetString() ?? string.Empty;
+                return !string.IsNullOrEmpty(filePath);
+            }
+        } catch(JsonException) {
+            // input no-JSON o inesperado: no es crítico, simplemente no se registra el archivo tocado.
+        }
+
+        return false;
+    }
+
+    private static string SummarizeArguments(string inputJson) {
+        if(string.IsNullOrWhiteSpace(inputJson)) {
+            return "(sin argumentos)";
+        }
+
+        return inputJson.Length > 300 ? inputJson[..300] + "…" : inputJson;
+    }
+
     private Task<OutboundChatMessage?> BuildAccessDeniedOutboundAsync(
         InboundChatMessage message,
         ChatAccessDecision access,
@@ -326,19 +697,35 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    private async Task<string> BuildSystemPromptAsync(CancellationToken cancellationToken) {
-        if(!_localKnowledgeStore.IsEnabled) {
-            return _options.SystemPrompt;
+    private async Task<string> BuildSystemPromptAsync(IReadOnlyList<McpToolDescriptor> localMcpTools, CancellationToken cancellationToken) {
+        var prompt = _options.SystemPrompt;
+
+        if(_localKnowledgeStore.IsEnabled) {
+            prompt +=
+                " Tienes acceso a un sandbox local llamado IA-test con documentos del usuario. " +
+                "Cuando te pidan listar, buscar, leer o analizar documentos de esa carpeta, usa las herramientas " +
+                "list_local_documents, search_local_documents y read_local_document. " +
+                "Cuando el usuario pida el archivo, descargarlo, mandárselo o adjuntarlo, usa send_local_document. " +
+                "Cita la ruta relativa del archivo cuando bases la respuesta en un documento. " +
+                "No inventes contenido de archivos que no hayas leído con las herramientas. " +
+                "IA-test es UN sandbox entre varios posibles: no asumas que 'no existe en IA-test' significa " +
+                "'no existe en ningún lado' si hay otras herramientas de archivos disponibles (ver más abajo). " +
+                "Antes de responder, respeta el guion operativo inyectado más abajo (rol, accesos, límites y tono).";
         }
 
-        var prompt = _options.SystemPrompt +
-            " Tienes acceso a un sandbox local llamado IA-test con documentos del usuario. " +
-            "Cuando te pidan listar, buscar, leer o analizar documentos de esa carpeta, usa las herramientas " +
-            "list_local_documents, search_local_documents y read_local_document. " +
-            "Cuando el usuario pida el archivo, descargarlo, mandárselo o adjuntarlo, usa send_local_document. " +
-            "Cita la ruta relativa del archivo cuando bases la respuesta en un documento. " +
-            "No inventes contenido de archivos que no hayas leído con las herramientas. " +
-            "Antes de responder, respeta el guion operativo inyectado más abajo (rol, accesos, límites y tono).";
+        // Nombres de server distintos (config Mcp:Local) para no repetir "filesystem" si hay más de uno.
+        var localServerNames = localMcpTools.Select(t => t.ServerName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if(localServerNames.Count > 0) {
+            prompt +=
+                $" Además, tenés herramientas conectadas a la máquina local vía MCP (servers: {string.Join(", ", localServerNames)}), " +
+                "con nombre mcp__<server>__<tool> — cada una accede a una carpeta o recurso real de la máquina, distinto de IA-test. " +
+                "Fijate en el nombre y la descripción de cada una en la lista de herramientas disponible: si el pedido no encaja " +
+                "con IA-test (otra carpeta, otro nombre), probá con la tool de MCP local correspondiente antes de asumir que algo no existe.";
+        }
+
+        if(!_localKnowledgeStore.IsEnabled && localServerNames.Count == 0) {
+            return prompt;
+        }
 
         var playbook = await _agentPlaybookLoader.LoadSystemInstructionsAsync(cancellationToken);
         if(string.IsNullOrWhiteSpace(playbook)) {

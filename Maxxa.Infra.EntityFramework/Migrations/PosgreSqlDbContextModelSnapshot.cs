@@ -160,6 +160,55 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                     b.ToTable("agent_messages", "api");
                 });
 
+            modelBuilder.Entity("IAConector.Domain.Models.AgentModeState", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ClaudeSessionId")
+                        .HasColumnType("text")
+                        .HasColumnName("claude_session_id");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("boolean")
+                        .HasColumnName("enabled");
+
+                    b.Property<DateTime?>("LastActivityAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_activity_at");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_agent_mode_states");
+
+                    b.HasIndex("Channel", "ConversationId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_agent_mode_states_channel_conversation_id");
+
+                    b.ToTable("agent_mode_states", "api");
+                });
+
             modelBuilder.Entity("IAConector.Domain.Models.AgentSession", b =>
                 {
                     b.Property<Guid>("Id")
@@ -600,6 +649,16 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<DateTime?>("AccessTokenExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("access_token_expires_at_utc");
+
+                    b.Property<string>("AuthKind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("auth_kind");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -614,9 +673,32 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
 
+                    b.Property<string>("OAuthAuthorizationEndpoint")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("o_auth_authorization_endpoint");
+
+                    b.Property<string>("OAuthClientId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("o_auth_client_id");
+
+                    b.Property<string>("OAuthTokenEndpoint")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("o_auth_token_endpoint");
+
                     b.Property<string>("ProtectedAuthorizationToken")
                         .HasColumnType("text")
                         .HasColumnName("protected_authorization_token");
+
+                    b.Property<string>("ProtectedOAuthClientSecret")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_o_auth_client_secret");
+
+                    b.Property<string>("ProtectedRefreshToken")
+                        .HasColumnType("text")
+                        .HasColumnName("protected_refresh_token");
 
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -636,6 +718,77 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasDatabaseName("ix_mcp_server_configs_name");
 
                     b.ToTable("mcp_server_configs", "api");
+                });
+
+            modelBuilder.Entity("IAConector.Domain.Models.ToolExecutionAudit", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ArgumentsSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("arguments_summary");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ConversationId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("conversation_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsError")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_error");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("outcome");
+
+                    b.Property<string>("PolicyDecision")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("policy_decision");
+
+                    b.Property<string>("ResultSummary")
+                        .HasColumnType("text")
+                        .HasColumnName("result_summary");
+
+                    b.Property<string>("SenderId")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("sender_id");
+
+                    b.Property<string>("ToolName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("tool_name");
+
+                    b.HasKey("Id")
+                        .HasName("pk_tool_execution_audits");
+
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_tool_execution_audits_created_at");
+
+                    b.HasIndex("Channel", "ConversationId", "CreatedAt")
+                        .HasDatabaseName("ix_tool_execution_audits_channel_conversation_id_created_at");
+
+                    b.ToTable("tool_execution_audits", "api");
                 });
 
             modelBuilder.Entity("IAConector.Domain.Models.User", b =>

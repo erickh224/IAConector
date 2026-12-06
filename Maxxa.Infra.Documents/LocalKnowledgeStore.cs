@@ -1,6 +1,7 @@
 using System.Text;
 using Maxxa.Infra.Documents.Options;
 using Maxxa.Shared.Abstractions.Knowledge;
+using Maxxa.Shared.Abstractions.Sandbox;
 using Microsoft.Extensions.Options;
 
 namespace Maxxa.Infra.Documents;
@@ -215,12 +216,13 @@ public sealed class LocalKnowledgeStore : ILocalKnowledgeStore {
     }
 
     private static string ResolveDirectory(string root, string? relativeDirectory, LocalKnowledgeOptions options) {
-        if(string.IsNullOrWhiteSpace(relativeDirectory) || relativeDirectory is "." or "/" or "\\") {
-            return root;
+        string full;
+        try {
+            full = WorkspaceGuard.ResolveWithinRoot(root, relativeDirectory);
+        } catch(UnauthorizedAccessException) {
+            throw new InvalidOperationException("Ruta fuera del sandbox IA-test.");
         }
 
-        var full = Path.GetFullPath(Path.Combine(root, NormalizeRelative(relativeDirectory)));
-        EnsureUnderRoot(root, full);
         EnsureNotHiddenPlaybook(root, full, options);
         if(!Directory.Exists(full)) {
             throw new DirectoryNotFoundException($"No existe la carpeta '{ToRelativePath(root, full)}' dentro de IA-test.");
@@ -230,19 +232,9 @@ public sealed class LocalKnowledgeStore : ILocalKnowledgeStore {
     }
 
     private static string ResolveFile(string root, string relativePath) {
-        var full = Path.GetFullPath(Path.Combine(root, NormalizeRelative(relativePath)));
-        EnsureUnderRoot(root, full);
-        return full;
-    }
-
-    private static string NormalizeRelative(string relativePath) {
-        return relativePath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar).TrimStart(Path.DirectorySeparatorChar);
-    }
-
-    private static void EnsureUnderRoot(string root, string fullPath) {
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if(!fullPath.Equals(root, StringComparison.OrdinalIgnoreCase)
-            && !fullPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) {
+        try {
+            return WorkspaceGuard.ResolveWithinRoot(root, relativePath);
+        } catch(UnauthorizedAccessException) {
             throw new InvalidOperationException("Ruta fuera del sandbox IA-test.");
         }
     }
@@ -265,8 +257,7 @@ public sealed class LocalKnowledgeStore : ILocalKnowledgeStore {
     }
 
     private static string ToRelativePath(string root, string fullPath) {
-        var relative = Path.GetRelativePath(root, fullPath);
-        return relative.Replace('\\', '/');
+        return WorkspaceGuard.ToRelativePath(root, fullPath);
     }
 
     private static bool IsAllowedTextExtension(string filePath, LocalKnowledgeOptions options) {

@@ -32,7 +32,7 @@ public sealed class TelegramBotApi {
         var payload = new {
             offset,
             timeout = timeoutSeconds,
-            allowed_updates = new[] { "message", "edited_message" }
+            allowed_updates = new[] { "message", "edited_message", "callback_query" }
         };
 
         using var response = await PostAsync("getUpdates", payload, cancellationToken);
@@ -76,6 +76,33 @@ public sealed class TelegramBotApi {
     /// </summary>
     public async Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
+    }
+
+    /// <summary>Mensaje con botones inline (ej. aprobación Permitir/Rechazar). callbackData viaja tal cual en el callback_query.</summary>
+    public async Task SendTextWithButtonsAsync(string chatId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = new {
+            chat_id = chatId,
+            text,
+            reply_markup = new {
+                inline_keyboard = new[] {
+                    buttons.Select(b => new { text = b.Text, callback_data = b.CallbackData }).ToArray()
+                }
+            }
+        };
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Telegram sendMessage (con botones) failed ({(int)response.StatusCode}): {body}");
+        }
+    }
+
+    /// <summary>
+    /// Apaga el "cargando…" del botón apretado. Best-effort: Telegram lo tolera aunque llegue tarde
+    /// o el callback_query ya haya expirado, no debe interrumpir la resolución de la aprobación.
+    /// </summary>
+    public async Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
 
     public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default) {

@@ -17,6 +17,45 @@ public static class TelegramUpdateParser {
         return message == null ? [] : [message];
     }
 
+    /// <summary>Null si el update no es un botón apretado (o le falta algún campo obligatorio).</summary>
+    public static TelegramCallbackQuery? TryParseCallbackQuery(JsonElement update) {
+        if(!update.TryGetProperty("callback_query", out var callback)) {
+            return null;
+        }
+
+        var id = callback.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
+        var data = callback.TryGetProperty("data", out var dataProp) ? dataProp.GetString() : null;
+        if(string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(data)) {
+            return null;
+        }
+
+        if(!callback.TryGetProperty("message", out var message)
+            || !message.TryGetProperty("message_id", out var messageIdProp)
+            || !messageIdProp.TryGetInt64(out var messageId)
+            || !message.TryGetProperty("chat", out var chat)
+            || !chat.TryGetProperty("id", out var chatIdProp)) {
+            return null;
+        }
+
+        var chatId = chatIdProp.ValueKind == JsonValueKind.Number ? chatIdProp.GetInt64().ToString() : chatIdProp.GetString();
+        if(string.IsNullOrWhiteSpace(chatId)) {
+            return null;
+        }
+
+        string fromId = "unknown";
+        if(callback.TryGetProperty("from", out var from) && from.TryGetProperty("id", out var fromIdProp)) {
+            fromId = fromIdProp.ValueKind == JsonValueKind.Number ? fromIdProp.GetInt64().ToString() : fromIdProp.GetString() ?? "unknown";
+        }
+
+        return new TelegramCallbackQuery {
+            Id = id,
+            ChatId = chatId,
+            MessageId = messageId,
+            FromId = fromId,
+            Data = data
+        };
+    }
+
     public static InboundChatMessage? TryParseUpdate(JsonElement update, TelegramOptions options) {
         JsonElement messageElement;
         if(update.TryGetProperty("message", out var message)) {

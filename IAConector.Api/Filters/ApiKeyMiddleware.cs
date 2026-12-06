@@ -34,7 +34,10 @@ public class ApiKeyMiddleware {
             // con la API key activa devolverían 401 y los mensajes se perderían sin síntoma visible.
             // Cada canal se autentica con su propio mecanismo: WebhookSecretToken (Telegram),
             // firma HMAC con AppSecret (WhatsApp) y JWT del request (Google Chat).
-            "/api/v1/webhooks"
+            "/api/v1/webhooks",
+            // El navegador del usuario llega acá redirigido por Linear (u otro AS): no manda nuestro
+            // header. Se protege con el flowId de un solo uso (state de OAuth), no con la API key.
+            "/api/v1/mcp/oauth-callback"
         };
 
         // Swagger sólo se abre en desarrollo. En productivo sigue detrás de la API key

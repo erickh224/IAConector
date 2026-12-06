@@ -1,9 +1,13 @@
 using System.Globalization;
+using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Options;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using Maxxa.Shared.Abstractions.Chat.Models;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
@@ -12,18 +16,38 @@ internal class ChatCommandManager : IChatCommandManager {
     private const string CommandNueva = "/nuevo";
     private const string CommandEstado = "/estado";
     private const string CommandAyuda = "/ayuda";
+    private const string CommandHelp = "/help";
     private const string CommandQuienSoy = "/quiensoy";
     private const string CommandStart = "/start";
     private const string CommandMcp = "/mcp";
+    private const string CommandAgente = "/agente";
+
+    /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
+    private const string OAuthCallbackPath = "/api/v1/mcp/oauth-callback";
 
     private readonly IAgentSessionManager _sessionManager;
     private readonly IMcpServerManager _mcpServerManager;
+    private readonly IMcpOAuthFlowCache _mcpOAuthFlowCache;
+    private readonly IAgentModeManager _agentModeManager;
+    private readonly McpOptions _mcpOptions;
     private readonly ICurrentChatUser _currentChatUser;
+    private readonly ILogger<ChatCommandManager> _logger;
 
-    public ChatCommandManager(IAgentSessionManager sessionManager, IMcpServerManager mcpServerManager, ICurrentChatUser currentChatUser) {
+    public ChatCommandManager(
+        IAgentSessionManager sessionManager,
+        IMcpServerManager mcpServerManager,
+        IMcpOAuthFlowCache mcpOAuthFlowCache,
+        IAgentModeManager agentModeManager,
+        IOptions<McpOptions> mcpOptions,
+        ICurrentChatUser currentChatUser,
+        ILogger<ChatCommandManager> logger) {
         _sessionManager = sessionManager;
         _mcpServerManager = mcpServerManager;
+        _mcpOAuthFlowCache = mcpOAuthFlowCache;
+        _agentModeManager = agentModeManager;
+        _mcpOptions = mcpOptions.Value;
         _currentChatUser = currentChatUser;
+        _logger = logger;
     }
 
     public bool IsCommand(string? text) {
@@ -39,6 +63,7 @@ internal class ChatCommandManager : IChatCommandManager {
             CommandEstado => await BuildStatusAsync(channel, message.ConversationId, cancellationToken),
             CommandQuienSoy => BuildWhoAmI(),
             CommandMcp => await ExecuteMcpAsync(GetCommandArguments(message.Text), cancellationToken),
+            CommandAgente => await ExecuteAgentModeAsync(channel, message.ConversationId, GetCommandArguments(message.Text), cancellationToken),
             _ => BuildHelp()
         };
     }
@@ -94,6 +119,19 @@ internal class ChatCommandManager : IChatCommandManager {
         var parts = arguments.Split((char[])[' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
         var action = parts.Length > 0 ? parts[0].ToLowerInvariant() : null;
 
+        if(action == "connect") {
+            if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
+                return "Sólo el owner puede conectar servers MCP.";
+            }
+
+            var name = parts.Length > 1 ? parts[1].Trim() : null;
+            if(string.IsNullOrWhiteSpace(name)) {
+                return "Uso: /mcp connect <nombre>";
+            }
+
+            return await StartOAuthConnectAsync(name, cancellationToken);
+        }
+
         if(action is "on" or "off") {
             if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
                 return "Sólo el owner puede prender o apagar servers MCP.";
@@ -120,20 +158,80 @@ internal class ChatCommandManager : IChatCommandManager {
         lines.AddRange(servers.Select(s =>
             $"{(s.Enabled ? "🟢" : "⚪")} {s.Name} — {s.Url} {(s.HasCredential ? "(con credencial)" : "(sin credencial)")}"));
         lines.Add("");
-        lines.Add("/mcp on <nombre> · /mcp off <nombre>");
+        lines.Add("/mcp on <nombre> · /mcp off <nombre> · /mcp connect <nombre>");
         return string.Join("\n", lines);
+    }
+
+    private async Task<string> ExecuteAgentModeAsync(string channel, string conversationId, string arguments, CancellationToken cancellationToken) {
+        if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
+            return "Sólo el owner puede prender el modo agente.";
+        }
+
+        var action = arguments.Trim().ToLowerInvariant();
+        if(action is "on" or "off") {
+            var enabled = action == "on";
+            await _agentModeManager.SetEnabledAsync(channel, conversationId, enabled, cancellationToken);
+            return enabled
+                ? "🤖 Modo agente *prendido*. Cada mensaje que mandes de acá en más lo procesa Claude Code local, con acceso amplio a tu máquina (no sólo lectura). /agente off para volver al chat normal."
+                : "Modo agente apagado. Volviste al chat normal.";
+        }
+
+        var isEnabled = await _agentModeManager.IsEnabledAsync(channel, conversationId, cancellationToken);
+        return string.Join("\n", [
+            $"Modo agente: {(isEnabled ? "🤖 prendido" : "⚪ apagado")}.",
+            "/agente on · /agente off"
+        ]);
+    }
+
+    private async Task<string> StartOAuthConnectAsync(string name, CancellationToken cancellationToken) {
+        if(string.IsNullOrWhiteSpace(_mcpOptions.PublicBaseUrl)) {
+            return "Falta configurar Mcp:PublicBaseUrl (la URL pública/local del bot) antes de poder conectar por OAuth.";
+        }
+
+        var redirectUri = $"{_mcpOptions.PublicBaseUrl.TrimEnd('/')}{OAuthCallbackPath}";
+        var flowId = _mcpOAuthFlowCache.NewFlowId();
+        _logger.LogInformation("/mcp connect {Name}: armando authorization url (redirect_uri={RedirectUri}, flowId={FlowId})", name, redirectUri, flowId);
+
+        try {
+            var prepared = await _mcpServerManager.PrepareOAuthAuthorizationAsync(name, redirectUri, flowId, cancellationToken);
+            _mcpOAuthFlowCache.Store(flowId, name, prepared.CodeVerifier, redirectUri);
+            _logger.LogInformation("/mcp connect {Name}: authorization url lista: {Url}", name, prepared.AuthorizationUrl);
+
+            return string.Join("\n", [
+                $"Abrí este link en un navegador (no en Telegram) para conectar '{name}':",
+                prepared.AuthorizationUrl,
+                "",
+                "Vence en 10 minutos y sirve una sola vez."
+            ]);
+        } catch(InvalidOperationException ex) {
+            _logger.LogError(ex, "/mcp connect {Name}: falló al preparar la autorización OAuth", name);
+            return $"No se pudo iniciar la conexión OAuth de '{name}': {ex.Message}";
+        }
     }
 
     private static string BuildHelp() {
         return string.Join("\n", [
             "*Comandos disponibles*",
+            "",
+            "*Conversación*",
             "/nuevo — cierra la conversación actual y empieza sin contexto previo",
             "/estado — mensajes, modelo y tokens consumidos de la conversación",
             "/quiensoy — tu identidad y rol",
-            "/mcp — servers MCP conectados (Linear, etc.)",
-            "/ayuda — esta ayuda",
             "",
-            "Cualquier otro mensaje va al asistente, que recuerda los turnos anteriores."
+            "*Herramientas conectadas*",
+            "/mcp — lista los servers MCP remotos (Linear, etc.) y si están prendidos",
+            "/mcp on <nombre> · /mcp off <nombre> — prender/apagar uno (sólo owner)",
+            "/mcp connect <nombre> — conectar uno nuevo por OAuth (sólo owner)",
+            "",
+            "*Modo agente*",
+            "/agente — ver si está prendido o apagado",
+            "/agente on — prende: cada mensaje que mandes de acá en más lo procesa Claude Code local, con acceso amplio a la máquina y a lo que tengas conectado ahí (Gmail, Linear, archivos, etc.) — sólo owner",
+            "/agente off — vuelve al chat normal (más rápido, sin ese acceso amplio) — sólo owner",
+            "",
+            "*Ayuda*",
+            "/ayuda o /help — este mensaje",
+            "",
+            "Cualquier otro mensaje va al asistente, que recuerda los turnos anteriores y también puede pedirte tareas de código sobre este repo si hace falta."
         ]);
     }
 
@@ -170,7 +268,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
         token = token.ToLowerInvariant();
         return token switch {
-            CommandNueva or CommandEstado or CommandAyuda or CommandQuienSoy or CommandStart or CommandMcp => token,
+            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente => token,
             _ => null
         };
     }

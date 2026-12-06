@@ -8,6 +8,12 @@ public sealed class McpOptions {
     public const string SectionName = "Mcp";
 
     public List<McpServerBootstrapOptions> Servers { get; set; } = [];
+
+    /// <summary>
+    /// Base pública usada para armar el redirect_uri de OAuth y los links de "/mcp connect"
+    /// (ej. https://localhost:7180). Sin esto no se puede iniciar un flow OAuth.
+    /// </summary>
+    public string? PublicBaseUrl { get; set; }
 }
 
 public sealed class McpServerBootstrapOptions {

@@ -11,10 +11,14 @@ using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using Maxxa.Infra.Anthropic;
+using Maxxa.Infra.ClaudeCode;
 using Maxxa.Infra.Documents;
 using Maxxa.Infra.GoogleChat;
+using Maxxa.Infra.Mcp;
+using Maxxa.Infra.OpenAi;
 using Maxxa.Infra.Telegram;
 using Maxxa.Infra.WhatsApp;
+using Maxxa.Shared.Abstractions.Mcp;
 using IAConector.Application.Services.ResponseEnrichment;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
@@ -43,6 +47,10 @@ var configLog = new LoggerConfiguration()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Error)
     .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Query", LogEventLevel.Error)
+    // El piso global es Warning para no inundar con ruido de EFCore/Kestrel, pero eso también
+    // se comía todos los LogInformation del código propio. Sin este override, cosas como el
+    // resultado de un registro OAuth dinámico nunca llegaban a la consola.
+    .MinimumLevel.Override("IAConector", LogEventLevel.Information)
     .Enrich.FromLogContext()
     .Enrich.WithThreadId()
     .Enrich.WithMachineName()
@@ -58,6 +66,7 @@ builder.Services.AddChatAssistant(builder.Configuration);
 builder.Services.AddChatAccess(builder.Configuration);
 builder.Services.AddApplicationServiceLayer();
 builder.Services.AddClaude(builder.Configuration);
+builder.Services.AddOpenAiSpeechToText(builder.Configuration);
 builder.Services.AddDocumentExtraction();
 builder.Services.AddLocalKnowledge(builder.Configuration);
 builder.Services.AddWhatsApp(builder.Configuration);
@@ -71,6 +80,11 @@ builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
 builder.Services.AddPersistencePostgreSql(cnn);
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
+builder.Services.Configure<ToolPolicyOptions>(builder.Configuration.GetSection(ToolPolicyOptions.SectionName));
+builder.Services.Configure<WorkspaceOptions>(builder.Configuration.GetSection(WorkspaceOptions.SectionName));
+builder.Services.Configure<AgentModeOptions>(builder.Configuration.GetSection(AgentModeOptions.SectionName));
+builder.Services.AddMcpLocal(builder.Configuration);
+builder.Services.AddClaudeCodeAgentRunner(builder.Configuration);
 // Cifra credenciales en reposo (token de MCP servers). Las claves persisten en
 // %LOCALAPPDATA%\ASP.NET\DataProtection-Keys por defecto en Windows.
 builder.Services.AddDataProtection();
@@ -163,6 +177,7 @@ using(var scope = app.Services.CreateScope()) {
         await SeedDb.SeedAsync(services);
         await services.GetRequiredService<IChatAccessAppService>().BootstrapAsync();
         await services.GetRequiredService<IMcpServerManager>().BootstrapAsync();
+        await services.GetRequiredService<IMcpLocalToolProvider>().WarmUpAsync();
 
     } catch(PostgresException pgEx) when(pgEx.SqlState == PostgresErrorCodes.InvalidCatalogName) {
         var db = new NpgsqlConnectionStringBuilder(cnn).Database;
@@ -184,6 +199,7 @@ app.MapControllers();
 app.MapUserEndpoints();
 app.MapClaudeTestEndpoints();
 app.MapChatWebhookEndpoints();
+app.MapMcpOAuthEndpoints();
 #endregion
 
 app.Run();
