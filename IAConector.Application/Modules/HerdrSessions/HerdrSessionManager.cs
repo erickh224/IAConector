@@ -7,6 +7,9 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
+    private const int RadarParallelReads = 4;
+    private const string WorkingStatus = "working";
+
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrSessionsOptions _options;
 
@@ -31,25 +34,57 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             .ToList();
     }
 
-    public async Task<HerdrSessionReading?> ReadAsync(string selector, int? lines, CancellationToken cancellationToken = default) {
+    public async Task<HerdrSessionReading?> ReadAsync(string numberOrPaneId, int? lines, CancellationToken cancellationToken = default) {
         var sessions = await ListAsync(cancellationToken);
-        var session = FindSession(sessions, selector.Trim());
+        var session = FindSession(sessions, numberOrPaneId.Trim());
         if(session == null) {
             return null;
         }
 
         var maxLines = Math.Max(1, _options.MaxReadLines);
         var requestedLines = Math.Clamp(lines ?? _options.DefaultReadLines, 1, maxLines);
-        var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, requestedLines, cancellationToken);
-        var text = raw.TrimEnd();
-
-        var maxChars = Math.Max(1, _options.MaxReadChars);
-        var truncated = text.Length > maxChars;
-        if(truncated) {
-            text = text[^maxChars..];
-        }
+        var raw = await ReadScreenAsync(session, requestedLines, cancellationToken);
+        var (text, truncated) = KeepEnd(AgentScreenTrimmer.StripChrome(raw), _options.MaxReadChars);
 
         return new HerdrSessionReading(session, requestedLines, text, truncated);
+    }
+
+    public async Task<IReadOnlyList<HerdrRadarEntry>> BuildRadarAsync(CancellationToken cancellationToken = default) {
+        var sessions = await ListAsync(cancellationToken);
+        using var throttle = new SemaphoreSlim(RadarParallelReads);
+        var entries = await Task.WhenAll(sessions.Select(async session => {
+            await throttle.WaitAsync(cancellationToken);
+            try {
+                return await BuildRadarEntryAsync(session, cancellationToken);
+            } finally {
+                throttle.Release();
+            }
+        }));
+
+        return entries;
+    }
+
+    private async Task<HerdrRadarEntry> BuildRadarEntryAsync(HerdrSession session, CancellationToken cancellationToken) {
+        try {
+            var raw = await ReadScreenAsync(session, Math.Max(1, _options.RadarReadLines), cancellationToken);
+            var content = AgentScreenTrimmer.StripChrome(raw);
+            var (tail, _) = KeepEnd(AgentScreenTrimmer.Tail(content, Math.Max(1, _options.RadarTailLines)), _options.RadarTailChars);
+            return new HerdrRadarEntry(session, AgentScreenTrimmer.ExtractRecap(content), tail);
+        } catch(InvalidOperationException ex) {
+            return new HerdrRadarEntry(session, null, $"(no se pudo leer: {ex.Message})");
+        }
+    }
+
+    private Task<string> ReadScreenAsync(HerdrSession session, int lines, CancellationToken cancellationToken) {
+        var source = string.Equals(session.Agent.Status, WorkingStatus, StringComparison.OrdinalIgnoreCase)
+            ? HerdrReadSource.Visible
+            : HerdrReadSource.History;
+        return _herdrClient.ReadAsync(session.Agent.PaneId, lines, source, cancellationToken);
+    }
+
+    private static (string Text, bool Truncated) KeepEnd(string text, int maxChars) {
+        var limit = Math.Max(1, maxChars);
+        return text.Length > limit ? (text[^limit..], true) : (text, false);
     }
 
     private static HerdrSession? FindSession(IReadOnlyList<HerdrSession> sessions, string selector) {

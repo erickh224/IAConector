@@ -24,9 +24,10 @@ internal sealed class HerdrCliClient : IHerdrClient {
         return HerdrAgentListParser.Parse(output);
     }
 
-    public Task<string> ReadAsync(string paneId, int lines, CancellationToken cancellationToken = default) {
+    public Task<string> ReadAsync(string paneId, int lines, HerdrReadSource source, CancellationToken cancellationToken = default) {
+        var sourceArgument = source == HerdrReadSource.Visible ? "visible" : "recent-unwrapped";
         return RunAsync(
-            ["agent", "read", paneId, "--source", "recent-unwrapped", "--lines", lines.ToString(CultureInfo.InvariantCulture), "--format", "text"],
+            ["agent", "read", paneId, "--source", sourceArgument, "--lines", lines.ToString(CultureInfo.InvariantCulture), "--format", "text"],
             cancellationToken);
     }
 
