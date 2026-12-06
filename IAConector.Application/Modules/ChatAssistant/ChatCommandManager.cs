@@ -214,9 +214,10 @@ internal class ChatCommandManager : IChatCommandManager {
 
         var lines = new List<string> { $"Sesiones de herdr ({sessions.Count})", "" };
         lines.AddRange(sessions.Select(session =>
-            $"{session.Number}. {StatusIcon(session.Agent.Status)} {session.Agent.Title} · {StatusLabel(session.Agent.Status)}"));
+            $"{session.Number}. {StatusIcon(session.Agent.Status)} {session.DisplayName} · {session.Agent.Title} · {StatusLabel(session.Agent.Status)}{(session.Writable ? " · ✏️" : string.Empty)}"));
         lines.Add("");
         lines.Add("/leer <número> para ver su pantalla (opcional: /leer <número> <líneas>).");
+        lines.Add("✏️ = puedo escribir en ella si me pides delegarle una tarea.");
         return string.Join("\n", lines);
     }
 
@@ -273,7 +274,8 @@ internal class ChatCommandManager : IChatCommandManager {
     private static string StatusIcon(string status) {
         return status switch {
             "working" => "⏳",
-            "idle" => "💤",
+            "idle" or "done" => "💤",
+            "blocked" => "⏸️",
             _ => "❔"
         };
     }
@@ -281,7 +283,9 @@ internal class ChatCommandManager : IChatCommandManager {
     private static string StatusLabel(string status) {
         return status switch {
             "working" => "trabajando",
-            "idle" => "esperando",
+            "idle" => "libre",
+            "done" => "terminó",
+            "blocked" => "esperando un permiso",
             "" => "sin estado",
             _ => status
         };

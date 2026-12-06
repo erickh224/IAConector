@@ -15,8 +15,8 @@ public enum ApprovalDecision {
 /// proceso pierde los pedidos pendientes, aceptable para una instancia única de desarrollo.
 /// </summary>
 public interface IApprovalGate {
-    Task<ApprovalDecision> RequestApprovalAsync(string channel, string conversationId, string toolName, string argumentsSummary, CancellationToken cancellationToken = default);
+    Task<ApprovalDecision> RequestApprovalAsync(string channel, string conversationId, string toolName, string argumentsSummary, string? requesterId = null, CancellationToken cancellationToken = default);
 
     /// <summary>Resuelve un pedido pendiente (llamado desde el callback_query del botón). False si ya no existía (vencido o duplicado).</summary>
-    bool TryResolve(Guid approvalId, bool approved);
+    bool TryResolve(Guid approvalId, bool approved, string? fromUserId = null);
 }

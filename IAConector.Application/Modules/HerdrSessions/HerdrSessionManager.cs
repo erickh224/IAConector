@@ -12,10 +12,12 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrSessionsOptions _options;
+    private readonly HerdrCreatedSessionRegistry _createdSessions;
 
-    public HerdrSessionManager(IHerdrClient herdrClient, IOptions<HerdrSessionsOptions> options) {
+    public HerdrSessionManager(IHerdrClient herdrClient, IOptions<HerdrSessionsOptions> options, HerdrCreatedSessionRegistry createdSessions) {
         _herdrClient = herdrClient;
         _options = options.Value;
+        _createdSessions = createdSessions;
     }
 
     public async Task<IReadOnlyList<HerdrSession>> ListAsync(CancellationToken cancellationToken = default) {
@@ -25,13 +27,45 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
         }
 
         var agents = await _herdrClient.ListAgentsAsync(cancellationToken);
+        var tabLabels = await LoadTabLabelsAsync(cancellationToken);
         return agents
             .Where(agent => IsUnderRoot(agent.Cwd, root))
             .OrderBy(agent => agent.WorkspaceId, StringComparer.Ordinal)
             .ThenBy(agent => agent.TabId, StringComparer.Ordinal)
             .ThenBy(agent => agent.PaneId, StringComparer.Ordinal)
-            .Select((agent, index) => new HerdrSession(index + 1, agent))
+            .Select((agent, index) => {
+                var label = tabLabels.GetValueOrDefault(agent.TabId, string.Empty);
+                return new HerdrSession(index + 1, agent, label, IsWritable(agent, label));
+            })
             .ToList();
+    }
+
+    public async Task<HerdrSession?> FindAsync(string numberOrPaneId, CancellationToken cancellationToken = default) {
+        var sessions = await ListAsync(cancellationToken);
+        return FindSession(sessions, numberOrPaneId.Trim());
+    }
+
+    public bool IsAllowedDirectory(string path) {
+        var root = NormalizeRoot(_options.AllowedRootPath);
+        return root != null && IsUnderRoot(path, root);
+    }
+
+    private bool IsWritable(HerdrAgent agent, string tabLabel) {
+        return _createdSessions.Contains(agent.PaneId)
+            || _options.WritableSessionNames.Any(name =>
+                string.Equals(name, agent.Name, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, tabLabel, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private async Task<Dictionary<string, string>> LoadTabLabelsAsync(CancellationToken cancellationToken) {
+        try {
+            var tabs = await _herdrClient.ListTabsAsync(cancellationToken) ?? [];
+            return tabs
+                .GroupBy(tab => tab.TabId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal);
+        } catch(InvalidOperationException) {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
     }
 
     public async Task<HerdrSessionReading?> ReadAsync(string numberOrPaneId, int? lines, CancellationToken cancellationToken = default) {

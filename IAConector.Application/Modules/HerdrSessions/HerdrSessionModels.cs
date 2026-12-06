@@ -2,7 +2,9 @@ using Maxxa.Shared.Abstractions.Herdr;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-public sealed record HerdrSession(int Number, HerdrAgent Agent);
+public sealed record HerdrSession(int Number, HerdrAgent Agent, string TabLabel = "", bool Writable = false) {
+    public string DisplayName => TabLabel.Length > 0 ? TabLabel : Agent.Name.Length > 0 ? Agent.Name : Agent.Title;
+}
 
 public sealed record HerdrSessionReading(HerdrSession Session, int Lines, string Text, bool Truncated);
 

@@ -29,10 +29,39 @@ public static class HerdrAgentListParser {
                 GetString(agent, "agent_status"),
                 title.Length > 0 ? title : GetString(agent, "terminal_title"),
                 GetString(agent, "cwd"),
-                agent.TryGetProperty("focused", out var focused) && focused.ValueKind == JsonValueKind.True));
+                agent.TryGetProperty("focused", out var focused) && focused.ValueKind == JsonValueKind.True,
+                GetString(agent, "name"),
+                agent.TryGetProperty("state_change_seq", out var seq) && seq.TryGetInt64(out var seqValue) ? seqValue : 0));
         }
 
         return parsed;
+    }
+
+    public static IReadOnlyList<HerdrTab> ParseTabs(string json) {
+        using var document = JsonDocument.Parse(json);
+        if(!document.RootElement.TryGetProperty("result", out var result)
+            || !result.TryGetProperty("tabs", out var tabs)
+            || tabs.ValueKind != JsonValueKind.Array) {
+            return [];
+        }
+
+        return tabs.EnumerateArray()
+            .Select(tab => new HerdrTab(GetString(tab, "tab_id"), GetString(tab, "workspace_id"), GetString(tab, "label")))
+            .Where(tab => tab.TabId.Length > 0)
+            .ToList();
+    }
+
+    public static string ParseCreatedRootPaneId(string json) {
+        using var document = JsonDocument.Parse(json);
+        if(document.RootElement.TryGetProperty("result", out var result)
+            && result.TryGetProperty("root_pane", out var rootPane)) {
+            var paneId = GetString(rootPane, "pane_id");
+            if(paneId.Length > 0) {
+                return paneId;
+            }
+        }
+
+        throw new InvalidOperationException("herdr no devolvió el panel de la pestaña creada.");
     }
 
     private static string GetString(JsonElement element, string name) {

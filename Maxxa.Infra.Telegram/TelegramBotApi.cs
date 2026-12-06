@@ -97,6 +97,22 @@ public sealed class TelegramBotApi {
         }
     }
 
+    public async Task SendTextWithButtonRowsAsync(string chatId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = new {
+            chat_id = chatId,
+            text,
+            reply_markup = new {
+                inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
+            }
+        };
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new InvalidOperationException($"Telegram sendMessage (con botones) failed ({(int)response.StatusCode}): {body}");
+        }
+    }
+
     /// <summary>
     /// Apaga el "cargando…" del botón apretado. Best-effort: Telegram lo tolera aunque llegue tarde
     /// o el callback_query ya haya expirado, no debe interrumpir la resolución de la aprobación.

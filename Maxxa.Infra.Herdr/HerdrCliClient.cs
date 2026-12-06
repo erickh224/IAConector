@@ -11,6 +11,8 @@ namespace Maxxa.Infra.Herdr;
 
 internal sealed class HerdrCliClient : IHerdrClient {
 
+    private const int AgentStartTimeoutSeconds = 75;
+
     private readonly IOptionsMonitor<HerdrClientOptions> _options;
     private readonly ILogger<HerdrCliClient> _logger;
 
@@ -31,7 +33,34 @@ internal sealed class HerdrCliClient : IHerdrClient {
             cancellationToken);
     }
 
-    private async Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken) {
+    public async Task<IReadOnlyList<HerdrTab>> ListTabsAsync(CancellationToken cancellationToken = default) {
+        var output = await RunAsync(["tab", "list"], cancellationToken);
+        return HerdrAgentListParser.ParseTabs(output);
+    }
+
+    public async Task PromptAsync(string paneId, string text, CancellationToken cancellationToken = default) {
+        var safeText = text.TrimStart().StartsWith('-') ? $"Instrucción: {text.Trim()}" : text.Trim();
+        await RunAsync(["agent", "prompt", paneId, safeText], cancellationToken);
+    }
+
+    public async Task SendKeysAsync(string paneId, IReadOnlyList<string> keys, CancellationToken cancellationToken = default) {
+        await RunAsync(["agent", "send-keys", paneId, .. keys], cancellationToken);
+    }
+
+    public async Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default) {
+        var output = await RunAsync(["tab", "create", "--workspace", workspaceId, "--cwd", cwd, "--label", label, "--no-focus"], cancellationToken);
+        return HerdrAgentListParser.ParseCreatedRootPaneId(output);
+    }
+
+    public async Task StartAgentAsync(string paneId, string name, CancellationToken cancellationToken = default) {
+        await RunAsync(["agent", "start", name, "--kind", "claude", "--pane", paneId, "--timeout", "60000"], cancellationToken, AgentStartTimeoutSeconds);
+    }
+
+    public async Task CloseTabAsync(string tabId, CancellationToken cancellationToken = default) {
+        await RunAsync(["tab", "close", tabId], cancellationToken);
+    }
+
+    private async Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, int? timeoutSeconds = null) {
         var options = _options.CurrentValue;
         var startInfo = new ProcessStartInfo {
             FileName = options.ExecutablePath,
@@ -54,7 +83,8 @@ internal sealed class HerdrCliClient : IHerdrClient {
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(options.TimeoutSeconds));
+        var effectiveTimeout = timeoutSeconds ?? options.TimeoutSeconds;
+        timeoutCts.CancelAfter(TimeSpan.FromSeconds(effectiveTimeout));
 
         var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
         var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
@@ -62,7 +92,7 @@ internal sealed class HerdrCliClient : IHerdrClient {
             await process.WaitForExitAsync(timeoutCts.Token);
         } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
             TryKill(process);
-            throw new InvalidOperationException($"herdr no respondió en {options.TimeoutSeconds}s.");
+            throw new InvalidOperationException($"herdr no respondió en {effectiveTimeout}s.");
         }
 
         var stdout = await stdoutTask;

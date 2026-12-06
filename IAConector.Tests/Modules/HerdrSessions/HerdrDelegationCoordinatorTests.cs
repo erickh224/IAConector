@@ -1,0 +1,226 @@
+using FluentAssertions;
+using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Maxxa.Shared.Abstractions.Herdr;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Options;
+using Moq;
+
+namespace IAConector.Tests.Modules.HerdrSessions;
+
+public class HerdrDelegationCoordinatorTests {
+
+    private const string Root = @"C:\Users\dev\source";
+    private const string Owner = "1001";
+
+    private static readonly HerdrRequester Requester = new(ChatChannel.Telegram, "chat-1", Owner);
+
+    private readonly Mock<IHerdrClient> _herdrClientMock = new();
+    private readonly Mock<IChatOutboundClient> _outboundMock = new();
+    private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
+    private readonly ManualTimeProvider _time = new();
+    private readonly HerdrSessionsOptions _options = new() {
+        Enabled = true,
+        AllowedRootPath = Root,
+        WritableSessionNames = ["prueba"],
+        DelegationStartGraceSeconds = 20,
+        DelegationTimeoutMinutes = 120
+    };
+
+    private readonly List<string> _sentTexts = [];
+    private readonly List<(string Text, IReadOnlyList<ChatButton> Buttons)> _sentButtons = [];
+    private HerdrAgent _pruebaAgent = new("w1:p2", "w1", "w1:t2", "claude", "idle", "Claude Code", Root, false, "prueba", 10);
+    private readonly HerdrAgent _workAgent = new("w1:p1", "w1", "w1:t1", "claude", "idle", "Trabajo real", Root, false, "", 5);
+
+    public HerdrDelegationCoordinatorTests() {
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_workAgent, _pruebaAgent]);
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            new HerdrTab("w1:t1", "w1", "Soportes"),
+            new HerdrTab("w1:t2", "w1", "prueba")
+        ]);
+        _outboundMock.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => _sentTexts.Add(m.Text))
+            .Returns(Task.CompletedTask);
+        _buttonsMock.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        _buttonsMock.Setup(x => x.SendWithButtonsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<ChatButton>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, IReadOnlyList<ChatButton>, CancellationToken>((_, text, buttons, _) => _sentButtons.Add((text, buttons)))
+            .Returns(Task.CompletedTask);
+    }
+
+    private IHerdrDelegationCoordinator CreateSut() {
+        var registry = new HerdrCreatedSessionRegistry();
+        var services = new ServiceCollection();
+        services.AddSingleton(_herdrClientMock.Object);
+        services.AddSingleton(registry);
+        services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
+        services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
+        var provider = services.BuildServiceProvider();
+
+        return new HerdrDelegationCoordinator(
+            provider.GetRequiredService<IServiceScopeFactory>(),
+            _herdrClientMock.Object,
+            registry,
+            [_outboundMock.Object],
+            [_buttonsMock.Object],
+            new StaticOptionsMonitor(_options),
+            _time,
+            NullLogger<HerdrDelegationCoordinator>.Instance);
+    }
+
+    private void SetPrueba(string status, long seq) {
+        _pruebaAgent = _pruebaAgent with { Status = status, StateSeq = seq };
+    }
+
+    [Fact]
+    public async Task DelegateAsync_ToReadOnlySession_ThrowsWithoutWriting() {
+        var act = () => CreateSut().DelegateAsync("1", "borra todo", Requester);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
+        _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DescribeDelegationAsync_ToReadOnlySession_Throws() {
+        var act = () => CreateSut().DescribeDelegationAsync("w1:p1", "hola");
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
+    }
+
+    [Fact]
+    public async Task DelegateAsync_ToIdleWritableSession_SendsPromptImmediately() {
+        var ticket = await CreateSut().DelegateAsync("2", "crea hola.txt", Requester);
+
+        ticket.Queued.Should().BeFalse();
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "crea hola.txt", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TickAsync_AfterAgentWorksAndFinishes_NotifiesSummary() {
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "crea hola.txt", Requester);
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("❯ crea hola.txt\n● Write(hola.txt)\n● Listo, creé hola.txt.\n✻ Cooked for 4s");
+
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        _sentTexts.Should().BeEmpty();
+
+        _time.Advance(TimeSpan.FromSeconds(8));
+        SetPrueba("done", 12);
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle();
+        _sentTexts[0].Should().Contain("prueba (#2) terminó").And.Contain("Write(hola.txt)").And.Contain("Listo, creé hola.txt.");
+        sut.ListActive().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TickAsync_RightAfterSending_DoesNotFinishOnPreviousDoneState() {
+        SetPrueba("done", 10);
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "crea hola.txt", Requester);
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await sut.TickAsync();
+
+        _sentTexts.Should().BeEmpty();
+        sut.ListActive().Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task DelegateAsync_WhenSessionBusy_QueuesAndSendsWhenItFrees() {
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+
+        var ticket = await sut.DelegateAsync("2", "segunda tarea", Requester);
+
+        ticket.Queued.Should().BeTrue();
+        _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        SetPrueba("idle", 11);
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "segunda tarea", It.IsAny<CancellationToken>()), Times.Once);
+        _sentTexts.Should().ContainSingle().Which.Should().Contain("en cola");
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenAgentBlocked_SendsPermissionButtonsAndButtonSendsKey() {
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Do you want to proceed?\n❯ 1. Yes\n  2. No");
+
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        _sentButtons.Should().ContainSingle();
+        var (text, buttons) = _sentButtons[0];
+        text.Should().Contain("Do you want to proceed?");
+        buttons.Select(b => b.Text).Should().Equal("1. Yes", "2. No", "Esc (cancelar)");
+
+        var outcome = await sut.HandleButtonAsync(buttons[0].CallbackData, Owner);
+
+        outcome.ReplacementText.Should().Contain("1. Yes");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_FromAnotherUser_IsRejected() {
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("¿Seguro?\n❯ 1. Sí\n  2. No");
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+
+        var outcome = await sut.HandleButtonAsync(_sentButtons[0].Buttons[0].CallbackData, "9999");
+
+        outcome.Ack.Should().Contain("Solo quien pidió");
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CloseSessionAsync_OnReadOnlySession_ThrowsWithoutClosing() {
+        var act = () => CreateSut().CloseSessionAsync("1");
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
+        _herdrClientMock.Verify(x => x.CloseTabAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CloseSessionAsync_OnWritableSession_ClosesItsTab() {
+        var message = await CreateSut().CloseSessionAsync("2");
+
+        message.Should().Contain("w1:t2");
+        _herdrClientMock.Verify(x => x.CloseTabAsync("w1:t2", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void DescribeCreate_WhenDisabled_Throws() {
+        var act = () => CreateSut().DescribeCreate("nueva", null, null);
+
+        act.Should().Throw<InvalidOperationException>().WithMessage("*desactivado*");
+    }
+
+    private sealed class ManualTimeProvider : TimeProvider {
+        private DateTimeOffset _now = new(2026, 12, 6, 3, 0, 0, TimeSpan.Zero);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public void Advance(TimeSpan delta) => _now += delta;
+    }
+
+    private sealed class StaticOptionsMonitor(HerdrSessionsOptions value) : IOptionsMonitor<HerdrSessionsOptions> {
+        public HerdrSessionsOptions CurrentValue => value;
+
+        public HerdrSessionsOptions Get(string? name) => value;
+
+        public IDisposable? OnChange(Action<HerdrSessionsOptions, string?> listener) => null;
+    }
+}

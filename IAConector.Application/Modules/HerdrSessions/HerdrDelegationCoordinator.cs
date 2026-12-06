@@ -1,0 +1,558 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+using IAConector.Application.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Maxxa.Shared.Abstractions.Herdr;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace IAConector.Application.Modules.HerdrSessions;
+
+internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoordinator {
+
+    private const string ButtonPrefix = HerdrDelegationButtons.Prefix;
+
+    private const string EscapeChoice = "esc";
+    private const string EnterChoice = "enter";
+    private const int MaxInstructionChars = 4000;
+    private const int PermissionScreenLines = 40;
+    private const int ResumeGraceSeconds = 5;
+    private const int MaxListedActions = 6;
+    private const int MaxButtonLabelChars = 48;
+    private const int InstructionPreviewChars = 160;
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IHerdrClient _herdrClient;
+    private readonly HerdrCreatedSessionRegistry _createdSessions;
+    private readonly IEnumerable<IChatOutboundClient> _outboundClients;
+    private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
+    private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
+    private readonly TimeProvider _timeProvider;
+    private readonly ILogger<HerdrDelegationCoordinator> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly List<HerdrDelegation> _delegations = [];
+
+    public HerdrDelegationCoordinator(
+        IServiceScopeFactory scopeFactory,
+        IHerdrClient herdrClient,
+        HerdrCreatedSessionRegistry createdSessions,
+        IEnumerable<IChatOutboundClient> outboundClients,
+        IEnumerable<IChatButtonPrompt> buttonPrompts,
+        IOptionsMonitor<HerdrSessionsOptions> options,
+        TimeProvider timeProvider,
+        ILogger<HerdrDelegationCoordinator> logger) {
+        _scopeFactory = scopeFactory;
+        _herdrClient = herdrClient;
+        _createdSessions = createdSessions;
+        _outboundClients = outboundClients;
+        _buttonPrompts = buttonPrompts;
+        _options = options;
+        _timeProvider = timeProvider;
+        _logger = logger;
+    }
+
+    private HerdrSessionsOptions Options => _options.CurrentValue;
+
+    public async Task<string> DescribeDelegationAsync(string session, string instruction, CancellationToken cancellationToken = default) {
+        var target = await RequireWritableSessionAsync(session, cancellationToken);
+        var text = NormalizeInstruction(instruction);
+        var busy = !IsReady(target.Agent.Status) || HasPendingFor(target.Agent.PaneId);
+        var queueNote = busy ? "\n\nLa sesión está ocupada: quedará en cola y la envío apenas se libere." : string.Empty;
+        return $"Enviar a la sesión #{target.Number} · {target.DisplayName} ({target.Agent.PaneId})\n\nInstrucción:\n{text}{queueNote}\n\nSi quieres cambiar algo, rechaza y dime qué ajustar.";
+    }
+
+    public async Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
+        var text = NormalizeInstruction(instruction);
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var target = await RequireWritableSessionAsync(session, cancellationToken);
+            var delegation = new HerdrDelegation {
+                Id = NewId(),
+                PaneId = target.Agent.PaneId,
+                SessionName = target.DisplayName,
+                Number = target.Number,
+                Instruction = text,
+                Requester = requester,
+                CreatedAt = _timeProvider.GetUtcNow()
+            };
+
+            var pendingBefore = _delegations.Count(d => d.PaneId == delegation.PaneId);
+            lock(_delegations) {
+                _delegations.Add(delegation);
+            }
+            if(pendingBefore == 0 && IsReady(target.Agent.Status)) {
+                try {
+                    await SendPromptAsync(delegation, target, cancellationToken);
+                } catch(InvalidOperationException) {
+                    Remove(delegation);
+                    throw;
+                }
+
+                return new HerdrDelegationTicket(delegation.Id, target, false, 0);
+            }
+
+            return new HerdrDelegationTicket(delegation.Id, target, true, pendingBefore + 1);
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public IReadOnlyList<HerdrDelegationSnapshot> ListActive() {
+        var now = _timeProvider.GetUtcNow();
+        lock(_delegations) {
+            return _delegations
+                .Select(d => new HerdrDelegationSnapshot(d.Id, d.Number, d.SessionName, d.PaneId, StateLabel(d.State), d.Instruction, now - d.CreatedAt))
+                .ToList();
+        }
+    }
+
+    public async Task TickAsync(CancellationToken cancellationToken = default) {
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            if(_delegations.Count == 0) {
+                return;
+            }
+
+            IReadOnlyList<HerdrSession> sessions;
+            try {
+                sessions = await ListSessionsAsync(cancellationToken);
+            } catch(InvalidOperationException ex) {
+                _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para seguir las delegaciones.");
+                return;
+            }
+
+            foreach(var paneId in _delegations.Select(d => d.PaneId).Distinct().ToList()) {
+                var session = sessions.FirstOrDefault(s => s.Agent.PaneId == paneId);
+                var pending = _delegations.Where(d => d.PaneId == paneId).ToList();
+                if(session == null) {
+                    foreach(var lost in pending) {
+                        Remove(lost);
+                        await NotifyAsync(lost, $"⚠️ La sesión {lost.SessionName} ya no está abierta. Descarté la instrucción: {Preview(lost.Instruction)}", cancellationToken);
+                    }
+
+                    continue;
+                }
+
+                foreach(var delegation in pending) {
+                    delegation.Number = session.Number;
+                }
+
+                var active = pending.FirstOrDefault(d => d.State != HerdrDelegationState.Queued);
+                if(active != null) {
+                    await AdvanceAsync(active, session, cancellationToken);
+                    continue;
+                }
+
+                if(IsReady(session.Agent.Status)) {
+                    await SendQueuedAsync(pending[0], session, cancellationToken);
+                }
+            }
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public async Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
+        var parts = callbackData.StartsWith(ButtonPrefix, StringComparison.Ordinal)
+            ? callbackData[ButtonPrefix.Length..].Split(':', 2)
+            : [];
+        if(parts.Length != 2) {
+            return new HerdrButtonOutcome("Botón inválido.", null);
+        }
+
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var delegation = _delegations.FirstOrDefault(d => d.Id == parts[0]);
+            if(delegation == null) {
+                return new HerdrButtonOutcome("Esta solicitud ya terminó.", "⏱️ Esta solicitud ya terminó o venció.");
+            }
+
+            if(!string.Equals(delegation.Requester.UserId, fromUserId, StringComparison.Ordinal)) {
+                return new HerdrButtonOutcome("Solo quien pidió la tarea puede responder.", null);
+            }
+
+            if(delegation.State != HerdrDelegationState.Blocked || !delegation.PermissionChoices.TryGetValue(parts[1], out var label)) {
+                return new HerdrButtonOutcome("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta.");
+            }
+
+            var session = await FindSessionAsync(delegation.PaneId, cancellationToken);
+            if(session is not { Writable: true }) {
+                return new HerdrButtonOutcome("Esa sesión ya no se puede escribir.", null);
+            }
+
+            await _herdrClient.SendKeysAsync(delegation.PaneId, [parts[1]], cancellationToken);
+            delegation.State = HerdrDelegationState.Sent;
+            delegation.ResumedAt = _timeProvider.GetUtcNow();
+            delegation.PermissionChoices.Clear();
+            return new HerdrButtonOutcome("Enviado.", $"▶️ Respondí «{label}» en {delegation.SessionName}. Te aviso cuando termine.");
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public async Task<string> DescribeCloseAsync(string session, CancellationToken cancellationToken = default) {
+        var (target, tabPanes) = await RequireClosableAsync(session, cancellationToken);
+        var label = target.TabLabel.Length > 0 ? target.TabLabel : target.Agent.TabId;
+        var panes = tabPanes.Count > 1 ? $" (incluye {tabPanes.Count} paneles)" : string.Empty;
+        return $"Cerrar la pestaña «{label}» ({target.Agent.TabId}) de la sesión #{target.Number} · {target.DisplayName}{panes}.\n\nSe cierra la terminal con todo lo que tenga abierto.";
+    }
+
+    public async Task<string> CloseSessionAsync(string session, CancellationToken cancellationToken = default) {
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var (target, tabPanes) = await RequireClosableAsync(session, cancellationToken);
+            await _herdrClient.CloseTabAsync(target.Agent.TabId, cancellationToken);
+            int dropped;
+            lock(_delegations) {
+                dropped = _delegations.RemoveAll(d => tabPanes.Contains(d.PaneId));
+            }
+            var label = target.TabLabel.Length > 0 ? target.TabLabel : target.Agent.TabId;
+            var droppedNote = dropped > 0 ? $" Descarté {dropped} instrucción(es) pendiente(s) de esa sesión." : string.Empty;
+            return $"Cerré la pestaña «{label}» ({target.Agent.TabId}).{droppedNote}";
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public string DescribeCreate(string label, string? cwd, string? instruction) {
+        var (safeLabel, directory) = ValidateCreate(label, cwd);
+        var instructionNote = string.IsNullOrWhiteSpace(instruction) ? string.Empty : $"\n\nY cuando el agente esté listo le envío:\n{NormalizeInstruction(instruction)}";
+        return $"Crear la pestaña «{safeLabel}» en el workspace {Options.CreateSessionsWorkspaceId}, con un agente Claude en {directory}.{instructionNote}";
+    }
+
+    public async Task<HerdrCreatedSession> CreateSessionAsync(string label, string? cwd, string? instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
+        var (safeLabel, directory) = ValidateCreate(label, cwd);
+        var text = string.IsNullOrWhiteSpace(instruction) ? null : NormalizeInstruction(instruction);
+
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var paneId = await _herdrClient.CreateTabAsync(Options.CreateSessionsWorkspaceId, directory, safeLabel, cancellationToken);
+            _createdSessions.Add(paneId);
+            await _herdrClient.StartAgentAsync(paneId, $"{AgentNameSlug(safeLabel)}-{NewId()[..4]}", cancellationToken);
+
+            string? delegationId = null;
+            if(text != null) {
+                var delegation = new HerdrDelegation {
+                    Id = NewId(),
+                    PaneId = paneId,
+                    SessionName = safeLabel,
+                    Instruction = text,
+                    Requester = requester,
+                    CreatedAt = _timeProvider.GetUtcNow()
+                };
+                lock(_delegations) {
+                    _delegations.Add(delegation);
+                }
+                delegationId = delegation.Id;
+            }
+
+            return new HerdrCreatedSession(paneId, safeLabel, directory, delegationId);
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    private async Task AdvanceAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        var now = _timeProvider.GetUtcNow();
+        var sentAt = delegation.SentAt ?? now;
+        if(session.Agent.StateSeq != 0 && session.Agent.StateSeq != delegation.SentSeq) {
+            delegation.SawActivity = true;
+        }
+
+        if(now - sentAt > TimeSpan.FromMinutes(Math.Max(1, Options.DelegationTimeoutMinutes))) {
+            Remove(delegation);
+            await NotifyAsync(delegation, $"⌛ Dejé de seguir a {delegation.SessionName} (#{session.Number}): lleva más de {Options.DelegationTimeoutMinutes} min. Revísala con /leer {session.Number}.", cancellationToken);
+            return;
+        }
+
+        switch(session.Agent.Status.ToLowerInvariant()) {
+            case "working":
+                delegation.SawActivity = true;
+                if(delegation.State == HerdrDelegationState.Blocked) {
+                    delegation.State = HerdrDelegationState.Sent;
+                    delegation.PermissionChoices.Clear();
+                }
+
+                break;
+            case "blocked":
+                delegation.SawActivity = true;
+                var resumedRecently = delegation.ResumedAt is { } resumed && now - resumed < TimeSpan.FromSeconds(ResumeGraceSeconds);
+                if(delegation.State != HerdrDelegationState.Blocked && !resumedRecently) {
+                    delegation.State = HerdrDelegationState.Blocked;
+                    await NotifyPermissionAsync(delegation, session, cancellationToken);
+                }
+
+                break;
+            case "idle":
+            case "done":
+                if(delegation.SawActivity || now - sentAt >= TimeSpan.FromSeconds(Math.Max(1, Options.DelegationStartGraceSeconds))) {
+                    Remove(delegation);
+                    await NotifyFinishedAsync(delegation, session, now - sentAt, cancellationToken);
+                }
+
+                break;
+        }
+    }
+
+    private async Task SendQueuedAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        if(!session.Writable) {
+            Remove(delegation);
+            await NotifyAsync(delegation, $"⚠️ La sesión {session.DisplayName} ya no se puede escribir. Descarté la instrucción en cola.", cancellationToken);
+            return;
+        }
+
+        try {
+            await SendPromptAsync(delegation, session, cancellationToken);
+            await NotifyAsync(delegation, $"📤 {session.DisplayName} (#{session.Number}) quedó libre: le envié tu instrucción en cola.\n📝 {Preview(delegation.Instruction)}", cancellationToken);
+        } catch(InvalidOperationException ex) {
+            Remove(delegation);
+            await NotifyAsync(delegation, $"⚠️ No pude enviar la instrucción en cola a {session.DisplayName}: {ex.Message}", cancellationToken);
+        }
+    }
+
+    private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        await _herdrClient.PromptAsync(session.Agent.PaneId, delegation.Instruction, cancellationToken);
+        delegation.State = HerdrDelegationState.Sent;
+        delegation.SentAt = _timeProvider.GetUtcNow();
+        delegation.SentSeq = session.Agent.StateSeq;
+        delegation.SawActivity = false;
+    }
+
+    private async Task NotifyPermissionAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        string screen;
+        try {
+            screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            screen = $"(no pude leer la pantalla: {ex.Message})";
+        }
+
+        var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
+        var choices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) está esperando tu respuesta.\n\n");
+        if(prompt != null) {
+            text.Append(prompt.Question.Length > 0 ? prompt.Question : "(sin texto de pregunta)");
+            foreach(var option in prompt.Options) {
+                choices[option.Key] = $"{option.Key}. {option.Label}";
+            }
+        } else {
+            text.Append(AgentScreenTrimmer.Tail(screen, 12));
+            choices[EnterChoice] = "Enter (opción marcada)";
+        }
+
+        choices[EscapeChoice] = "Esc (cancelar)";
+        delegation.PermissionChoices = choices;
+
+        var buttons = choices
+            .Select(choice => new ChatButton(Shorten(choice.Value, MaxButtonLabelChars), $"{ButtonPrefix}{delegation.Id}:{choice.Key}"))
+            .ToList();
+        await NotifyWithButtonsAsync(delegation, text.ToString(), buttons, cancellationToken);
+    }
+
+    private async Task NotifyFinishedAsync(HerdrDelegation delegation, HerdrSession session, TimeSpan elapsed, CancellationToken cancellationToken) {
+        AgentTurn turn;
+        try {
+            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, Math.Max(1, Options.DelegationReadLines), HerdrReadSource.History, cancellationToken);
+            turn = AgentTurnReader.ReadLastTurn(AgentScreenTrimmer.StripChrome(raw), Math.Max(100, Options.DelegationReplyChars));
+        } catch(InvalidOperationException ex) {
+            turn = new AgentTurn([], $"(no pude leer la respuesta: {ex.Message})");
+        }
+
+        var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó · {FormatElapsed(elapsed)}\n");
+        text.Append($"📝 {Preview(delegation.Instruction)}\n");
+        if(turn.Actions.Count > 0) {
+            var listed = string.Join(", ", turn.Actions.Take(MaxListedActions).Select(a => Shorten(a, 60)));
+            var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
+            text.Append($"🔧 {listed}{extra}\n");
+        }
+
+        text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
+        await NotifyAsync(delegation, text.ToString(), cancellationToken);
+    }
+
+    private async Task NotifyAsync(HerdrDelegation delegation, string text, CancellationToken cancellationToken) {
+        var client = _outboundClients.FirstOrDefault(c => c.Channel == delegation.Requester.Channel);
+        if(client == null) {
+            _logger.LogWarning("No hay cliente de salida para {Channel}; no se pudo avisar de la delegación {Id}.", delegation.Requester.Channel, delegation.Id);
+            return;
+        }
+
+        try {
+            await client.SendTextAsync(new OutboundChatMessage {
+                Channel = delegation.Requester.Channel,
+                ConversationId = delegation.Requester.ConversationId,
+                Text = text
+            }, cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException) {
+            _logger.LogError(ex, "No se pudo avisar de la delegación {Id}.", delegation.Id);
+        }
+    }
+
+    private async Task NotifyWithButtonsAsync(HerdrDelegation delegation, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
+        var prompt = _buttonPrompts.FirstOrDefault(p => p.Channel == delegation.Requester.Channel);
+        if(prompt == null) {
+            await NotifyAsync(delegation, text + "\n\nEste canal no tiene botones: responde en la terminal.", cancellationToken);
+            return;
+        }
+
+        try {
+            await prompt.SendWithButtonsAsync(delegation.Requester.ConversationId, text, buttons, cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException) {
+            _logger.LogError(ex, "No se pudieron mandar los botones de la delegación {Id}.", delegation.Id);
+        }
+    }
+
+    private async Task<HerdrSession> RequireWritableSessionAsync(string session, CancellationToken cancellationToken) {
+        var target = await FindSessionAsync(session, cancellationToken)
+            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
+        if(!target.Writable) {
+            throw new InvalidOperationException($"La sesión #{target.Number} · {target.DisplayName} es de solo lectura. Solo puedo escribir en: {WritableNamesLabel()}.");
+        }
+
+        return target;
+    }
+
+    private async Task<(HerdrSession Target, IReadOnlySet<string> TabPanes)> RequireClosableAsync(string session, CancellationToken cancellationToken) {
+        var sessions = await ListSessionsAsync(cancellationToken);
+        var target = FindIn(sessions, session)
+            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
+        var tabSessions = sessions.Where(s => s.Agent.TabId == target.Agent.TabId).ToList();
+        if(tabSessions.Any(s => !s.Writable)) {
+            throw new InvalidOperationException($"No puedo cerrar la pestaña de la sesión #{target.Number} · {target.DisplayName}: es de solo lectura. Solo puedo cerrar: {WritableNamesLabel()}.");
+        }
+
+        return (target, tabSessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal));
+    }
+
+    private (string Label, string Directory) ValidateCreate(string label, string? cwd) {
+        if(!Options.AllowCreateSessions || string.IsNullOrWhiteSpace(Options.CreateSessionsWorkspaceId)) {
+            throw new InvalidOperationException("Crear sesiones está desactivado (Herdr:AllowCreateSessions y Herdr:CreateSessionsWorkspaceId).");
+        }
+
+        var safeLabel = LabelPattern().Replace(label ?? string.Empty, string.Empty).Trim();
+        if(safeLabel.Length == 0) {
+            throw new InvalidOperationException("La pestaña nueva necesita un nombre con letras o números.");
+        }
+
+        safeLabel = safeLabel.Length > 30 ? safeLabel[..30].TrimEnd() : safeLabel;
+        var root = Path.GetFullPath(Options.AllowedRootPath);
+        var directory = string.IsNullOrWhiteSpace(cwd)
+            ? root
+            : Path.GetFullPath(Path.IsPathRooted(cwd) ? cwd : Path.Combine(root, cwd));
+
+        using var scope = _scopeFactory.CreateScope();
+        var manager = scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>();
+        if(!manager.IsAllowedDirectory(directory)) {
+            throw new InvalidOperationException($"La carpeta '{directory}' está fuera de la permitida ({root}).");
+        }
+
+        if(!Directory.Exists(directory)) {
+            throw new InvalidOperationException($"La carpeta '{directory}' no existe.");
+        }
+
+        return (safeLabel, directory);
+    }
+
+    private async Task<IReadOnlyList<HerdrSession>> ListSessionsAsync(CancellationToken cancellationToken) {
+        using var scope = _scopeFactory.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>().ListAsync(cancellationToken);
+    }
+
+    private async Task<HerdrSession?> FindSessionAsync(string session, CancellationToken cancellationToken) {
+        return FindIn(await ListSessionsAsync(cancellationToken), session);
+    }
+
+    private static HerdrSession? FindIn(IReadOnlyList<HerdrSession> sessions, string selector) {
+        var trimmed = selector.Trim().TrimStart('#');
+        if(int.TryParse(trimmed, NumberStyles.None, CultureInfo.InvariantCulture, out var number)) {
+            return sessions.FirstOrDefault(s => s.Number == number);
+        }
+
+        return sessions.FirstOrDefault(s => string.Equals(s.Agent.PaneId, trimmed, StringComparison.OrdinalIgnoreCase))
+            ?? sessions.SingleOrDefaultIfUnique(s =>
+                string.Equals(s.TabLabel, trimmed, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(s.Agent.Name, trimmed, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private bool HasPendingFor(string paneId) {
+        lock(_delegations) {
+            return _delegations.Any(d => d.PaneId == paneId);
+        }
+    }
+
+    private void Remove(HerdrDelegation delegation) {
+        lock(_delegations) {
+            _delegations.Remove(delegation);
+        }
+    }
+
+    private string WritableNamesLabel() {
+        var names = Options.WritableSessionNames.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
+        return names.Count == 0 ? "ninguna (configura Herdr:WritableSessionNames)" : string.Join(", ", names);
+    }
+
+    private static string NormalizeInstruction(string instruction) {
+        var text = (instruction ?? string.Empty).Trim();
+        if(text.Length == 0) {
+            throw new InvalidOperationException("La instrucción está vacía.");
+        }
+
+        if(text.Length > MaxInstructionChars) {
+            throw new InvalidOperationException($"La instrucción es demasiado larga ({text.Length} caracteres; máximo {MaxInstructionChars}).");
+        }
+
+        return text;
+    }
+
+    private static bool IsReady(string status) {
+        return status.Equals("idle", StringComparison.OrdinalIgnoreCase) || status.Equals("done", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string StateLabel(HerdrDelegationState state) {
+        return state switch {
+            HerdrDelegationState.Queued => "en cola",
+            HerdrDelegationState.Sent => "trabajando",
+            _ => "esperando tu permiso"
+        };
+    }
+
+    private static string NewId() {
+        return Guid.NewGuid().ToString("N")[..8];
+    }
+
+    private static string AgentNameSlug(string label) {
+        var slug = new string(label.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
+        return slug.Length == 0 ? "sesion" : slug;
+    }
+
+    private static string Preview(string text) {
+        var singleLine = text.ReplaceLineEndings(" ");
+        return Shorten(singleLine, InstructionPreviewChars);
+    }
+
+    private static string Shorten(string text, int maxChars) {
+        return text.Length <= maxChars ? text : text[..(maxChars - 1)].TrimEnd() + "…";
+    }
+
+    private static string FormatElapsed(TimeSpan elapsed) {
+        if(elapsed.TotalSeconds < 60) {
+            return $"{Math.Max(1, (int)elapsed.TotalSeconds)} s";
+        }
+
+        return elapsed.TotalMinutes < 60
+            ? $"{(int)elapsed.TotalMinutes} min {elapsed.Seconds} s"
+            : $"{(int)elapsed.TotalHours} h {elapsed.Minutes} min";
+    }
+
+    [GeneratedRegex(@"[^\p{L}\p{N} _\-]")]
+    private static partial Regex LabelPattern();
+}
+
+internal static class HerdrSessionSelectorExtensions {
+    public static HerdrSession? SingleOrDefaultIfUnique(this IEnumerable<HerdrSession> sessions, Func<HerdrSession, bool> predicate) {
+        var matches = sessions.Where(predicate).Take(2).ToList();
+        return matches.Count == 1 ? matches[0] : null;
+    }
+}
