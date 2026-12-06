@@ -11,6 +11,8 @@ public sealed class TelegramBotApi {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
+    private const string HtmlParseMode = "HTML";
+
     private readonly HttpClient _httpClient;
     private readonly TelegramOptions _options;
 
@@ -121,11 +123,24 @@ public sealed class TelegramBotApi {
         using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
 
-    public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default) {
+    public async Task SendFormattedTextAsync(string chatId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        try {
+            await SendTextAsync(chatId, html, replyToMessageId, cancellationToken, HtmlParseMode);
+        } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
+            await SendTextAsync(chatId, plainFallback, replyToMessageId, cancellationToken);
+        }
+    }
+
+    public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default, string? parseMode = null) {
         var payload = new Dictionary<string, object?> {
             ["chat_id"] = chatId,
             ["text"] = text
         };
+
+        if(parseMode != null) {
+            payload["parse_mode"] = parseMode;
+            payload["link_preview_options"] = new { is_disabled = true };
+        }
 
         if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
             payload["reply_to_message_id"] = replyId;

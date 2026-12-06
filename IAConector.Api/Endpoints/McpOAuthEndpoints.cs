@@ -32,8 +32,8 @@ public static class McpOAuthEndpoints {
 
             var ok = await mcpServerManager.CompleteOAuthAuthorizationAsync(flow.ServerName, code, flow.CodeVerifier, flow.RedirectUri, cancellationToken);
             return ok
-                ? Results.Text(BuildHtml("Listo", $"'{flow.ServerName}' quedó conectado. Ya podés cerrar esta pestaña y volver a Telegram."), "text/html")
-                : Results.Text(BuildHtml("No se pudo conectar", $"Fallo el intercambio del código con '{flow.ServerName}'. Revisá los logs del bot."), "text/html");
+                ? Results.Text(BuildHtml("Listo", $"'{flow.ServerName}' quedó conectado. Ya puedes cerrar esta pestaña y volver a Telegram."), "text/html")
+                : Results.Text(BuildHtml("No se pudo conectar", $"Fallo el intercambio del código con '{flow.ServerName}'. Revisa los logs del bot."), "text/html");
         }).WithTags(groupName).WithMetadata(new EndpointNameMetadata($"{groupName}_Callback"));
     }
 

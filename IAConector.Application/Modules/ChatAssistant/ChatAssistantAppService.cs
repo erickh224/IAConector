@@ -286,7 +286,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 responseText = "No puedo ayudarte con eso.";
             } else if(claudeResponse.ToolRoundsExhausted) {
                 responseText = string.IsNullOrWhiteSpace(responseText)
-                    ? "Me quedé sin rondas de herramientas antes de terminar. Probá acotando el pedido."
+                    ? "Me quedé sin rondas de herramientas antes de terminar. Prueba acotando el pedido."
                     : responseText + "\n\n_(Corté por límite de rondas de herramientas; puede faltar información.)_";
             } else if(claudeResponse.IsTruncated) {
                 responseText += "\n\n_(Respuesta cortada por límite de tokens.)_";
@@ -391,7 +391,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         } catch(Exception ex) {
             _logger.LogError(ex, "Modo agente: error corriendo Claude Code local para {Channel}/{ConversationId}", channel, message.ConversationId);
             failed = true;
-            finalText = "Ocurrió un error corriendo el modo agente. Probá de nuevo o revisá los logs.";
+            finalText = "Ocurrió un error corriendo el modo agente. Prueba de nuevo o revisa los logs.";
         } finally {
             await feedback.StopAsync();
             if(sessionId != null) {
@@ -574,8 +574,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             Name = RunAgentTaskToolName,
             Description =
                 "Ejecuta una tarea de programación real en un repositorio local usando Claude Code (lee, edita, corre builds y tests). " +
-                "Usala cuando el pedido implique modificar archivos, ejecutar comandos, o iterar hasta que algo compile o pasen los tests. " +
-                "Para preguntas de sólo lectura, preferí las tools de MCP local si están disponibles. " +
+                "Úsala cuando el pedido implique modificar archivos, ejecutar comandos, o iterar hasta que algo compile o pasen los tests. " +
+                "Para preguntas de sólo lectura, prefiere las tools de MCP local si están disponibles. " +
                 $"Repos disponibles: {names}. Siempre requiere aprobación humana antes de correr.",
             InputSchema = new Dictionary<string, object> {
                 ["type"] = "object",
@@ -775,7 +775,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     }
 
     private async Task<string> BuildSystemPromptAsync(IReadOnlyList<McpToolDescriptor> localMcpTools, CancellationToken cancellationToken) {
-        var prompt = _options.SystemPrompt;
+        var prompt = _options.SystemPrompt +
+            " Usa español neutro con tuteo, nunca voseo. Tus respuestas se leen en un chat de teléfono: usa Markdown simple " +
+            "(negritas, cursivas, listas, `código` y bloques de código). Evita tablas anchas: si una tabla tendría más de 3 columnas " +
+            "o celdas largas, preséntala como lista.";
 
         if(_localKnowledgeStore.IsEnabled) {
             prompt +=
@@ -794,10 +797,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         var localServerNames = localMcpTools.Select(t => t.ServerName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if(localServerNames.Count > 0) {
             prompt +=
-                $" Además, tenés herramientas conectadas a la máquina local vía MCP (servers: {string.Join(", ", localServerNames)}), " +
+                $" Además, tienes herramientas conectadas a la máquina local vía MCP (servers: {string.Join(", ", localServerNames)}), " +
                 "con nombre mcp__<server>__<tool> — cada una accede a una carpeta o recurso real de la máquina, distinto de IA-test. " +
-                "Fijate en el nombre y la descripción de cada una en la lista de herramientas disponible: si el pedido no encaja " +
-                "con IA-test (otra carpeta, otro nombre), probá con la tool de MCP local correspondiente antes de asumir que algo no existe.";
+                "Fíjate en el nombre y la descripción de cada una en la lista de herramientas disponible: si el pedido no encaja " +
+                "con IA-test (otra carpeta, otro nombre), prueba con la tool de MCP local correspondiente antes de asumir que algo no existe.";
         }
 
         if(IsHerdrAvailable()) {

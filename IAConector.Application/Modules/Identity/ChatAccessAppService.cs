@@ -188,15 +188,15 @@ internal class ChatAccessAppService : IChatAccessAppService {
     private void LogDenied(string channel, string externalUserId, string? displayName, InboundChatMessage message, string outcome) {
         _logger.LogWarning(
             "Acceso denegado ({Outcome}): canal={Channel} usuario={UserId} nombre={DisplayName} conversacion={ConversationId}. " +
-            "Para autorizarlo agregá a ChatAccess:Owners → {{ \"channel\": \"{Channel}\", \"externalUserId\": \"{UserId}\" }} " +
-            "o aprobá la identidad en la tabla api.chat_identities.",
+            "Para autorizarlo agrega a ChatAccess:Owners → {{ \"channel\": \"{Channel}\", \"externalUserId\": \"{UserId}\" }} " +
+            "o aprueba la identidad en la tabla api.chat_identities.",
             outcome, channel, externalUserId, displayName ?? "(sin nombre)", message.ConversationId, channel, externalUserId);
     }
 
     private void LogDeniedConversation(string channel, InboundChatMessage message) {
         _logger.LogWarning(
             "Acceso denegado (conversación grupal no autorizada): canal={Channel} conversacion={ConversationId}. " +
-            "Para permitirla agregá a ChatAccess:Conversations → {{ \"channel\": \"{Channel}\", \"externalConversationId\": \"{ConversationId}\", \"status\": \"allowed\" }}.",
+            "Para permitirla agrega a ChatAccess:Conversations → {{ \"channel\": \"{Channel}\", \"externalConversationId\": \"{ConversationId}\", \"status\": \"allowed\" }}.",
             channel, message.ConversationId, channel, message.ConversationId);
     }
 
@@ -205,6 +205,6 @@ internal class ChatAccessAppService : IChatAccessAppService {
     }
 
     private static string UnauthorizedReply() {
-        return "No tenés acceso habilitado a este asistente.";
+        return "No tienes acceso habilitado a este asistente.";
     }
 }
