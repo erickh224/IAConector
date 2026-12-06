@@ -14,6 +14,7 @@ using Maxxa.Infra.Anthropic;
 using Maxxa.Infra.ClaudeCode;
 using Maxxa.Infra.Documents;
 using Maxxa.Infra.GoogleChat;
+using Maxxa.Infra.Herdr;
 using Maxxa.Infra.Mcp;
 using Maxxa.Infra.OpenAi;
 using Maxxa.Infra.Telegram;
@@ -85,6 +86,8 @@ builder.Services.Configure<WorkspaceOptions>(builder.Configuration.GetSection(Wo
 builder.Services.Configure<AgentModeOptions>(builder.Configuration.GetSection(AgentModeOptions.SectionName));
 builder.Services.AddMcpLocal(builder.Configuration);
 builder.Services.AddClaudeCodeAgentRunner(builder.Configuration);
+builder.Services.Configure<HerdrSessionsOptions>(builder.Configuration.GetSection(HerdrSessionsOptions.SectionName));
+builder.Services.AddHerdrClient(builder.Configuration);
 // Cifra credenciales en reposo (token de MCP servers). Las claves persisten en
 // %LOCALAPPDATA%\ASP.NET\DataProtection-Keys por defecto en Windows.
 builder.Services.AddDataProtection();

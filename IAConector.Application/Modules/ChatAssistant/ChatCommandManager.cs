@@ -1,6 +1,7 @@
 using System.Globalization;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
+using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Domain.Services.Security;
@@ -21,6 +22,8 @@ internal class ChatCommandManager : IChatCommandManager {
     private const string CommandStart = "/start";
     private const string CommandMcp = "/mcp";
     private const string CommandAgente = "/agente";
+    private const string CommandSesiones = "/sesiones";
+    private const string CommandLeer = "/leer";
 
     /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
     private const string OAuthCallbackPath = "/api/v1/mcp/oauth-callback";
@@ -29,7 +32,9 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IMcpServerManager _mcpServerManager;
     private readonly IMcpOAuthFlowCache _mcpOAuthFlowCache;
     private readonly IAgentModeManager _agentModeManager;
+    private readonly IHerdrSessionManager _herdrSessionManager;
     private readonly McpOptions _mcpOptions;
+    private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ILogger<ChatCommandManager> _logger;
 
@@ -38,14 +43,18 @@ internal class ChatCommandManager : IChatCommandManager {
         IMcpServerManager mcpServerManager,
         IMcpOAuthFlowCache mcpOAuthFlowCache,
         IAgentModeManager agentModeManager,
+        IHerdrSessionManager herdrSessionManager,
         IOptions<McpOptions> mcpOptions,
+        IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
         ILogger<ChatCommandManager> logger) {
         _sessionManager = sessionManager;
         _mcpServerManager = mcpServerManager;
         _mcpOAuthFlowCache = mcpOAuthFlowCache;
         _agentModeManager = agentModeManager;
+        _herdrSessionManager = herdrSessionManager;
         _mcpOptions = mcpOptions.Value;
+        _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
         _logger = logger;
     }
@@ -64,6 +73,8 @@ internal class ChatCommandManager : IChatCommandManager {
             CommandQuienSoy => BuildWhoAmI(),
             CommandMcp => await ExecuteMcpAsync(GetCommandArguments(message.Text), cancellationToken),
             CommandAgente => await ExecuteAgentModeAsync(channel, message.ConversationId, GetCommandArguments(message.Text), cancellationToken),
+            CommandSesiones => await ListHerdrSessionsAsync(cancellationToken),
+            CommandLeer => await ReadHerdrSessionAsync(GetCommandArguments(message.Text), cancellationToken),
             _ => BuildHelp()
         };
     }
@@ -183,6 +194,99 @@ internal class ChatCommandManager : IChatCommandManager {
         ]);
     }
 
+    private async Task<string> ListHerdrSessionsAsync(CancellationToken cancellationToken) {
+        var denied = CheckHerdrAccess();
+        if(denied != null) {
+            return denied;
+        }
+
+        IReadOnlyList<HerdrSession> sessions;
+        try {
+            sessions = await _herdrSessionManager.ListAsync(cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "/sesiones: no se pudo consultar herdr");
+            return $"No pude consultar herdr: {ex.Message}";
+        }
+
+        if(sessions.Count == 0) {
+            return "No hay sesiones de herdr dentro de la carpeta permitida.";
+        }
+
+        var lines = new List<string> { $"Sesiones de herdr ({sessions.Count})", "" };
+        lines.AddRange(sessions.Select(session =>
+            $"{session.Number}. {StatusIcon(session.Agent.Status)} {session.Agent.Title} · {StatusLabel(session.Agent.Status)}"));
+        lines.Add("");
+        lines.Add("/leer <número> para ver su pantalla (opcional: /leer <número> <líneas>).");
+        return string.Join("\n", lines);
+    }
+
+    private async Task<string> ReadHerdrSessionAsync(string arguments, CancellationToken cancellationToken) {
+        var denied = CheckHerdrAccess();
+        if(denied != null) {
+            return denied;
+        }
+
+        var parts = arguments.Split((char[])[' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        if(parts.Length == 0) {
+            return "Uso: /leer <número> [líneas]. Mira los números con /sesiones.";
+        }
+
+        int? lines = null;
+        if(parts.Length > 1) {
+            if(!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var parsedLines)) {
+                return "Las líneas tienen que ser un número. Ejemplo: /leer 3 80";
+            }
+            lines = parsedLines;
+        }
+
+        HerdrSessionReading? reading;
+        try {
+            reading = await _herdrSessionManager.ReadAsync(parts[0], lines, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "/leer {Selector}: no se pudo leer la sesión de herdr", parts[0]);
+            return $"No pude leer la sesión: {ex.Message}";
+        }
+
+        if(reading == null) {
+            return $"No encontré la sesión '{parts[0]}'. Mira los números con /sesiones.";
+        }
+
+        var header = $"{reading.Session.Number}. {reading.Session.Agent.Title} · {StatusLabel(reading.Session.Agent.Status)} · últimas {reading.Lines} líneas";
+        if(reading.Truncated) {
+            header += " (recortado, se muestra el final)";
+        }
+
+        var body = string.IsNullOrWhiteSpace(reading.Text) ? "(pantalla vacía)" : reading.Text;
+        return $"{header}\n\n{body}";
+    }
+
+    private string? CheckHerdrAccess() {
+        if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
+            return "Solo el owner puede ver las sesiones de herdr.";
+        }
+
+        return _herdrOptions.Enabled
+            ? null
+            : "La integración con herdr está apagada (Herdr:Enabled).";
+    }
+
+    private static string StatusIcon(string status) {
+        return status switch {
+            "working" => "⏳",
+            "idle" => "💤",
+            _ => "❔"
+        };
+    }
+
+    private static string StatusLabel(string status) {
+        return status switch {
+            "working" => "trabajando",
+            "idle" => "esperando",
+            "" => "sin estado",
+            _ => status
+        };
+    }
+
     private async Task<string> StartOAuthConnectAsync(string name, CancellationToken cancellationToken) {
         if(string.IsNullOrWhiteSpace(_mcpOptions.PublicBaseUrl)) {
             return "Falta configurar Mcp:PublicBaseUrl (la URL pública/local del bot) antes de poder conectar por OAuth.";
@@ -228,6 +332,10 @@ internal class ChatCommandManager : IChatCommandManager {
             "/agente on — prende: cada mensaje que mandes de acá en más lo procesa Claude Code local, con acceso amplio a la máquina y a lo que tengas conectado ahí (Gmail, Linear, archivos, etc.) — sólo owner",
             "/agente off — vuelve al chat normal (más rápido, sin ese acceso amplio) — sólo owner",
             "",
+            "*Sesiones de herdr*",
+            "/sesiones — lista las sesiones de agentes abiertas en herdr y su estado (solo owner)",
+            "/leer <número> [líneas] — muestra lo último de la pantalla de una sesión, sin escribirle nada (solo owner)",
+            "",
             "*Ayuda*",
             "/ayuda o /help — este mensaje",
             "",
@@ -268,7 +376,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
         token = token.ToLowerInvariant();
         return token switch {
-            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente => token,
+            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente or CommandSesiones or CommandLeer => token,
             _ => null
         };
     }

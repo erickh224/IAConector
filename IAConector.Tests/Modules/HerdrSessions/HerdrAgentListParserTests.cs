@@ -1,0 +1,56 @@
+using FluentAssertions;
+using Maxxa.Infra.Herdr;
+
+namespace IAConector.Tests.Modules.HerdrSessions;
+
+public class HerdrAgentListParserTests {
+
+    [Fact]
+    public void Parse_WithAgents_MapsFieldsAndPrefersStrippedTitle() {
+        const string json = """
+            {"id":"cli:agent:list","result":{"agents":[
+              {"agent":"claude","agent_status":"working","cwd":"C:\\Users\\dev\\source\\repos","focused":true,
+               "pane_id":"w3:p2","tab_id":"w3:t2","workspace_id":"w3",
+               "terminal_title":"◐ Límite de líneas","terminal_title_stripped":"Límite de líneas"}
+            ],"type":"agent_list"}}
+            """;
+
+        var agents = HerdrAgentListParser.Parse(json);
+
+        agents.Should().ContainSingle();
+        var agent = agents[0];
+        agent.PaneId.Should().Be("w3:p2");
+        agent.WorkspaceId.Should().Be("w3");
+        agent.TabId.Should().Be("w3:t2");
+        agent.Agent.Should().Be("claude");
+        agent.Status.Should().Be("working");
+        agent.Title.Should().Be("Límite de líneas");
+        agent.Cwd.Should().Be(@"C:\Users\dev\source\repos");
+        agent.Focused.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Parse_WithoutStrippedTitle_FallsBackToTerminalTitle() {
+        const string json = """{"result":{"agents":[{"pane_id":"w1:p1","terminal_title":"Sesión"}]}}""";
+
+        var agents = HerdrAgentListParser.Parse(json);
+
+        agents.Single().Title.Should().Be("Sesión");
+    }
+
+    [Fact]
+    public void Parse_SkipsAgentsWithoutPaneId() {
+        const string json = """{"result":{"agents":[{"agent":"claude"},{"pane_id":"w1:p1"}]}}""";
+
+        var agents = HerdrAgentListParser.Parse(json);
+
+        agents.Should().ContainSingle().Which.PaneId.Should().Be("w1:p1");
+    }
+
+    [Fact]
+    public void Parse_WithoutAgentsArray_ReturnsEmpty() {
+        var agents = HerdrAgentListParser.Parse("""{"result":{"type":"agent_list"}}""");
+
+        agents.Should().BeEmpty();
+    }
+}

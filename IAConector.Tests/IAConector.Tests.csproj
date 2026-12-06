@@ -29,6 +29,7 @@
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
 		<ProjectReference Include="..\IAConector.Domain\IAConector.Domain.csproj" />
 		<ProjectReference Include="..\Maxxa.Shared.Abstractions\Maxxa.Shared.Abstractions.csproj" />
+		<ProjectReference Include="..\Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj" />
 	</ItemGroup>
 
 </Project>
