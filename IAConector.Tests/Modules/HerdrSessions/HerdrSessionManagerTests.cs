@@ -19,8 +19,8 @@ public class HerdrSessionManagerTests {
         return new HerdrSessionManager(_herdrClientMock.Object, Microsoft.Extensions.Options.Options.Create(options));
     }
 
-    private static HerdrAgent Agent(string paneId, string cwd, string workspaceId = "w1", string tabId = "w1:t1") {
-        return new HerdrAgent(paneId, workspaceId, tabId, "claude", "idle", $"Sesión {paneId}", cwd, false);
+    private static HerdrAgent Agent(string paneId, string cwd, string workspaceId = "w1", string tabId = "w1:t1", string status = "idle") {
+        return new HerdrAgent(paneId, workspaceId, tabId, "claude", status, $"Sesión {paneId}", cwd, false);
     }
 
     private void SetupAgents(params HerdrAgent[] agents) {
@@ -65,7 +65,7 @@ public class HerdrSessionManagerTests {
     [InlineData("W1:P2")]
     public async Task ReadAsync_FindsSessionByNumberOrPaneId(string selector) {
         SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 40, It.IsAny<CancellationToken>())).ReturnsAsync("pantalla\n\n");
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 40, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("pantalla\n\n");
 
         var reading = await CreateSut().ReadAsync(selector, null);
 
@@ -78,7 +78,7 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ReadAsync_ClampsRequestedLinesToMax() {
         SetupAgents(Agent("w1:p1", Root));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 200, It.IsAny<CancellationToken>())).ReturnsAsync("ok");
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 200, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("ok");
 
         var reading = await CreateSut().ReadAsync("1", 5000);
 
@@ -88,12 +88,65 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ReadAsync_WhenTextTooLong_KeepsTheEnd() {
         SetupAgents(Agent("w1:p1", Root));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, It.IsAny<CancellationToken>())).ReturnsAsync("inicio-final");
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("inicio-final");
 
         var reading = await CreateSut(o => o.MaxReadChars = 5).ReadAsync("1", null);
 
         reading!.Text.Should().Be("final");
         reading.Truncated.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ReadAsync_StripsAgentChrome() {
+        SetupAgents(Agent("w1:p1", Root));
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("respuesta\n──────────────\n❯ \n──────────────\nbarra de estado");
+
+        var reading = await CreateSut().ReadAsync("1", null);
+
+        reading!.Text.Should().Be("respuesta");
+    }
+
+    // herdr rechaza leer historial de un agente que está trabajando; solo deja leer lo visible.
+    [Fact]
+    public async Task ReadAsync_WhenAgentIsWorking_ReadsVisibleScreen() {
+        SetupAgents(Agent("w1:p1", Root, status: "working"));
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync("en curso");
+
+        var reading = await CreateSut().ReadAsync("1", null);
+
+        reading!.Text.Should().Be("en curso");
+    }
+
+    [Fact]
+    public async Task BuildRadarAsync_ReturnsRecapAndShortTailPerSession() {
+        SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("l1\nl2\nl3\n※ recap: Arreglando el webhook de saldo\n──────────────\n❯ \n──────────────\nestado");
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("solo texto");
+
+        var radar = await CreateSut(o => o.RadarTailLines = 2).BuildRadarAsync();
+
+        radar.Should().HaveCount(2);
+        radar[0].Recap.Should().Be("Arreglando el webhook de saldo");
+        radar[0].Tail.Should().Be("l3\n※ recap: Arreglando el webhook de saldo");
+        radar[1].Recap.Should().BeNull();
+        radar[1].Tail.Should().Be("solo texto");
+    }
+
+    [Fact]
+    public async Task BuildRadarAsync_WhenOneSessionFails_KeepsTheRest() {
+        SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("herdr no respondió"));
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("ok");
+
+        var radar = await CreateSut().BuildRadarAsync();
+
+        radar[0].Tail.Should().Contain("no se pudo leer").And.Contain("herdr no respondió");
+        radar[1].Tail.Should().Be("ok");
     }
 
     [Fact]
@@ -103,6 +156,6 @@ public class HerdrSessionManagerTests {
         var reading = await CreateSut().ReadAsync("w1:p1", null);
 
         reading.Should().BeNull();
-        _herdrClientMock.Verify(x => x.ReadAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdrClientMock.Verify(x => x.ReadAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

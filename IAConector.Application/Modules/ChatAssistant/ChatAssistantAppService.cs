@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
+using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.Identity.Dtos;
@@ -12,6 +13,7 @@ using IAConector.Application.Modules.Workspaces.Dtos;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Agents;
 using IAConector.Application.Services.Approvals;
+using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using Maxxa.Shared.Abstractions.Agents;
 using Maxxa.Shared.Abstractions.Ai;
@@ -47,6 +49,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IToolAuditManager _toolAuditManager;
     private readonly IAgentModeManager _agentModeManager;
     private readonly AgentModeOptions _agentModeOptions;
+    private readonly IHerdrSessionManager _herdrSessionManager;
+    private readonly HerdrSessionsOptions _herdrOptions;
+    private readonly ICurrentChatUser _currentChatUser;
     private readonly IEnumerable<IChatMediaDownloader> _mediaDownloaders;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
@@ -73,6 +78,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IToolAuditManager toolAuditManager,
         IAgentModeManager agentModeManager,
         IOptions<AgentModeOptions> agentModeOptions,
+        IHerdrSessionManager herdrSessionManager,
+        IOptions<HerdrSessionsOptions> herdrOptions,
+        ICurrentChatUser currentChatUser,
         IEnumerable<IChatMediaDownloader> mediaDownloaders,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
@@ -97,6 +105,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _toolAuditManager = toolAuditManager;
         _agentModeManager = agentModeManager;
         _agentModeOptions = agentModeOptions.Value;
+        _herdrSessionManager = herdrSessionManager;
+        _herdrOptions = herdrOptions.Value;
+        _currentChatUser = currentChatUser;
         _mediaDownloaders = mediaDownloaders;
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
@@ -227,6 +238,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             var workspaceRepositories = _workspaceCatalogManager.ListRepositories();
             if(workspaceRepositories.Count > 0) {
                 toolDefinitions.Add(BuildRunAgentTaskToolDefinition(workspaceRepositories));
+            }
+
+            if(IsHerdrAvailable()) {
+                toolDefinitions.AddRange(HerdrClaudeTools.All);
             }
 
             ClaudeResponse claudeResponse;
@@ -470,6 +485,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 return resultText;
             }
 
+            if(HerdrClaudeTools.Handles(call.Name)) {
+                if(!IsHerdrAvailable()) {
+                    throw new InvalidOperationException("Las sesiones de herdr solo están disponibles para el owner con Herdr:Enabled.");
+                }
+
+                resultText = await HerdrClaudeTools.ExecuteAsync(_herdrSessionManager, call, cancellationToken);
+                return resultText;
+            }
+
             resultText = await LocalKnowledgeClaudeTools.ExecuteAsync(_localKnowledgeStore, call, pendingSends, cancellationToken);
             return resultText;
         } catch(Exception ex) {
@@ -489,6 +513,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 ResultSummary = resultText
             }, cancellationToken);
         }
+    }
+
+    private bool IsHerdrAvailable() {
+        return _herdrOptions.Enabled && _currentChatUser.IsAtLeast(ChatRoles.Owner);
     }
 
     private static ClaudeToolDefinition BuildRunAgentTaskToolDefinition(IReadOnlyList<WorkspaceRepositorySummary> repositories) {
@@ -721,6 +749,17 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 "con nombre mcp__<server>__<tool> — cada una accede a una carpeta o recurso real de la máquina, distinto de IA-test. " +
                 "Fijate en el nombre y la descripción de cada una en la lista de herramientas disponible: si el pedido no encaja " +
                 "con IA-test (otra carpeta, otro nombre), probá con la tool de MCP local correspondiente antes de asumir que algo no existe.";
+        }
+
+        if(IsHerdrAvailable()) {
+            prompt +=
+                " También ves, en solo lectura, las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal). " +
+                $"Usa {HerdrClaudeTools.ListSessions} para el radar (título, estado, resumen y últimas líneas de cada una) y " +
+                $"{HerdrClaudeTools.ReadSession} para leer más de una en particular. " +
+                "Cuando te pregunten en qué va el trabajo, responde con un resumen breve y ordenado por sesión, sin copiar pantallas completas. " +
+                "Cuando te pidan delegar o mandar una tarea, identifica con el radar a qué sesión corresponde, propón cuál (número y título) " +
+                "y redacta la instrucción clara y autocontenida que le enviarías; si dudas entre varias, pregunta. " +
+                "Todavía no puedes escribir en las sesiones: nunca digas que enviaste o ejecutaste algo en ellas.";
         }
 
         if(!_localKnowledgeStore.IsEnabled && localServerNames.Count == 0) {
