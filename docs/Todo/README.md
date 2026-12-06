@@ -10,6 +10,7 @@
 | [`00-ARQUITECTURA-OBJETIVO.md`](00-ARQUITECTURA-OBJETIVO.md) | A dónde va el producto: "Claude con acceso a mi máquina desde el celular". Diagrama, piezas nuevas y las 5 decisiones de diseño que mandan. |
 | [`01-PLAN-AGENTE-LOCAL-MCP.md`](01-PLAN-AGENTE-LOCAL-MCP.md) | **El plan de implementación.** 6 fases, entregables por fase, archivos concretos a tocar, criterios de aceptación. |
 | [`02-AUTENTICACION-AUTORIZACION.md`](02-AUTENTICACION-AUTORIZACION.md) | Cómo se evita que cualquiera use el bot: identidades, roles, enrolamiento, grupos y aprobaciones. Detalle de la Fase 0. |
+| [`03-CLAUDE-LOCAL-Y-MCP.md`](03-CLAUDE-LOCAL-Y-MCP.md) | Guía práctica: cómo agregar MCP servers a la CLI de `claude` de esta máquina (Gmail, etc.) y cómo los usan `run_agent_task` y el modo agente — comandos verificados a mano, no supuestos. |
 | [`BACKLOG.md`](BACKLOG.md) | Todas las mejoras con ID (`IAC-XX`), prioridad y estado. Es el tablero: acá se agrega todo lo nuevo que se nos ocurra. |
 | [`RIESGOS-SEGURIDAD.md`](RIESGOS-SEGURIDAD.md) | Los P0 que hay que cerrar **antes** de darle a Claude shell y filesystem de la máquina. Leerlo antes de la Fase 3. |
 
