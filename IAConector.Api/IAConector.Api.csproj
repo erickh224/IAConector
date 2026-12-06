@@ -39,6 +39,7 @@
 		<ProjectReference Include="..\Maxxa.Infra.EntityFramework\Maxxa.Infra.EntityFramework.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.ClaudeCode\Maxxa.Infra.ClaudeCode.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.GoogleChat\Maxxa.Infra.GoogleChat.csproj" />
+		<ProjectReference Include="..\Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.Mcp\Maxxa.Infra.Mcp.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.Telegram\Maxxa.Infra.Telegram.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.WhatsApp\Maxxa.Infra.WhatsApp.csproj" />
