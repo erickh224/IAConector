@@ -14,6 +14,7 @@ internal static class HerdrClaudeTools {
     public const string ListDelegations = "herdr_list_delegations";
     public const string CloseSession = "herdr_close_session";
     public const string CreateSession = "herdr_create_session";
+    public const string SetPermissionMode = "herdr_set_permission_mode";
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
@@ -92,6 +93,26 @@ internal static class HerdrClaudeTools {
         }
     };
 
+    private static readonly ClaudeToolDefinition SetPermissionModeTool = new() {
+        Name = SetPermissionMode,
+        Description =
+            "Cambia el modo de permisos del Claude Code de una sesión writable: 'auto' (el agente aprueba solo sus acciones y no llegan botones) " +
+            "o 'manual' (pide permiso y llegan botones). Úsala cuando el usuario quiera que una sesión trabaje sin pedirle aprobaciones, o al revés. " +
+            "Siempre pide aprobación con botones. No funciona mientras la sesión espera un permiso.",
+        InputSchema = new Dictionary<string, object> {
+            ["type"] = "object",
+            ["properties"] = new Dictionary<string, object> {
+                ["session"] = SessionProperty(),
+                ["mode"] = new Dictionary<string, object> {
+                    ["type"] = "string",
+                    ["enum"] = new[] { "auto", "manual" },
+                    ["description"] = "Modo de destino."
+                }
+            },
+            ["required"] = new[] { "session", "mode" }
+        }
+    };
+
     private static readonly ClaudeToolDefinition CreateSessionTool = new() {
         Name = CreateSession,
         Description =
@@ -118,7 +139,7 @@ internal static class HerdrClaudeTools {
     };
 
     public static IReadOnlyList<ClaudeToolDefinition> For(bool allowCreateSessions) {
-        List<ClaudeToolDefinition> tools = [ListSessionsTool, ReadSessionTool, DelegateTaskTool, ListDelegationsTool, CloseSessionTool];
+        List<ClaudeToolDefinition> tools = [ListSessionsTool, ReadSessionTool, DelegateTaskTool, ListDelegationsTool, CloseSessionTool, SetPermissionModeTool];
         if(allowCreateSessions) {
             tools.Add(CreateSessionTool);
         }
@@ -127,11 +148,11 @@ internal static class HerdrClaudeTools {
     }
 
     public static bool Handles(string toolName) {
-        return toolName is ListSessions or ReadSession or DelegateTask or ListDelegations or CloseSession or CreateSession;
+        return toolName is ListSessions or ReadSession or DelegateTask or ListDelegations or CloseSession or CreateSession or SetPermissionMode;
     }
 
     public static bool RequiresApproval(string toolName) {
-        return toolName is DelegateTask or CloseSession or CreateSession;
+        return toolName is DelegateTask or CloseSession or CreateSession or SetPermissionMode;
     }
 
     public static async Task<string> DescribeForApprovalAsync(IHerdrDelegationCoordinator coordinator, ClaudeToolCall call, CancellationToken cancellationToken) {
@@ -141,6 +162,7 @@ internal static class HerdrClaudeTools {
             DelegateTask => await coordinator.DescribeDelegationAsync(RequireSession(root), RequireString(root, "instruction"), cancellationToken),
             CloseSession => await coordinator.DescribeCloseAsync(RequireSession(root), cancellationToken),
             CreateSession => coordinator.DescribeCreate(RequireString(root, "label"), OptionalString(root, "cwd"), OptionalString(root, "instruction")),
+            SetPermissionMode => await coordinator.DescribePermissionModeAsync(RequireSession(root), RequireMode(root), cancellationToken),
             _ => throw new InvalidOperationException($"'{call.Name}' no necesita aprobación.")
         };
     }
@@ -153,6 +175,7 @@ internal static class HerdrClaudeTools {
             ListDelegations => ListPending(context.Coordinator),
             CloseSession => await CloseAsync(context, call.InputJson, cancellationToken),
             CreateSession => await CreateAsync(context, call.InputJson, cancellationToken),
+            SetPermissionMode => await SetModeAsync(context, call.InputJson, cancellationToken),
             _ => throw new InvalidOperationException($"Herramienta de herdr desconocida: '{call.Name}'.")
         };
     }
@@ -237,6 +260,18 @@ internal static class HerdrClaudeTools {
             cwd = created.Cwd,
             instruction_queued = created.QueuedDelegationId != null
         }, JsonOptions);
+    }
+
+    private static async Task<string> SetModeAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
+        using var input = Parse(inputJson);
+        var root = input.RootElement;
+        return await context.Coordinator.SetPermissionModeAsync(RequireSession(root), RequireMode(root), cancellationToken);
+    }
+
+    private static AgentPermissionMode RequireMode(JsonElement root) {
+        return AgentPermissionModeReader.TryParse(OptionalString(root, "mode"), out var mode)
+            ? mode
+            : throw new InvalidOperationException("'mode' tiene que ser 'auto' o 'manual'.");
     }
 
     private static Dictionary<string, object> SessionProperty() {

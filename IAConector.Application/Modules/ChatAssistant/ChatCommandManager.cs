@@ -24,6 +24,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private const string CommandAgente = "/agente";
     private const string CommandSesiones = "/sesiones";
     private const string CommandLeer = "/leer";
+    private const string CommandModo = "/modo";
 
     /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
     private const string OAuthCallbackPath = "/api/v1/mcp/oauth-callback";
@@ -33,6 +34,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IMcpOAuthFlowCache _mcpOAuthFlowCache;
     private readonly IAgentModeManager _agentModeManager;
     private readonly IHerdrSessionManager _herdrSessionManager;
+    private readonly IHerdrDelegationCoordinator _herdrCoordinator;
     private readonly McpOptions _mcpOptions;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
@@ -44,6 +46,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IMcpOAuthFlowCache mcpOAuthFlowCache,
         IAgentModeManager agentModeManager,
         IHerdrSessionManager herdrSessionManager,
+        IHerdrDelegationCoordinator herdrCoordinator,
         IOptions<McpOptions> mcpOptions,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
@@ -53,6 +56,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _mcpOAuthFlowCache = mcpOAuthFlowCache;
         _agentModeManager = agentModeManager;
         _herdrSessionManager = herdrSessionManager;
+        _herdrCoordinator = herdrCoordinator;
         _mcpOptions = mcpOptions.Value;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
@@ -75,6 +79,7 @@ internal class ChatCommandManager : IChatCommandManager {
             CommandAgente => await ExecuteAgentModeAsync(channel, message.ConversationId, GetCommandArguments(message.Text), cancellationToken),
             CommandSesiones => await ListHerdrSessionsAsync(cancellationToken),
             CommandLeer => await ReadHerdrSessionAsync(GetCommandArguments(message.Text), cancellationToken),
+            CommandModo => await ExecutePermissionModeAsync(GetCommandArguments(message.Text), cancellationToken),
             _ => BuildHelp()
         };
     }
@@ -261,6 +266,35 @@ internal class ChatCommandManager : IChatCommandManager {
         return $"{header}\n\n{body}";
     }
 
+    private async Task<string> ExecutePermissionModeAsync(string arguments, CancellationToken cancellationToken) {
+        var denied = CheckHerdrAccess();
+        if(denied != null) {
+            return denied;
+        }
+
+        var parts = arguments.Split((char[])[' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+        if(parts.Length == 0) {
+            return "Uso: /modo <número> para ver el modo de permisos de una sesión, o /modo <número> auto|manual para cambiarlo. Mira los números con /sesiones.";
+        }
+
+        try {
+            if(parts.Length == 1) {
+                var current = await _herdrCoordinator.GetPermissionModeAsync(parts[0], cancellationToken);
+                var number = parts[0].TrimStart('#');
+                return $"La sesión {number} está en modo {AgentPermissionModeReader.Label(current)}.\n/modo {number} auto · /modo {number} manual";
+            }
+
+            if(!AgentPermissionModeReader.TryParse(parts[1], out var target)) {
+                return "El modo tiene que ser auto o manual. Ejemplo: /modo 9 auto";
+            }
+
+            return await _herdrCoordinator.SetPermissionModeAsync(parts[0], target, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "/modo {Arguments}: no se pudo consultar o cambiar el modo", arguments);
+            return $"No pude cambiar el modo: {ex.Message}";
+        }
+    }
+
     private string? CheckHerdrAccess() {
         if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
             return "Solo el owner puede ver las sesiones de herdr.";
@@ -339,6 +373,7 @@ internal class ChatCommandManager : IChatCommandManager {
             "*Sesiones de herdr*",
             "/sesiones — lista las sesiones de agentes abiertas en herdr y su estado (solo owner)",
             "/leer <número> [líneas] — muestra lo último de la pantalla de una sesión, sin escribirle nada (solo owner)",
+            "/modo <número> [auto|manual] — ve o cambia el modo de permisos de una sesión writable: en auto el agente no te pide aprobaciones (solo owner)",
             "",
             "*Ayuda*",
             "/ayuda o /help — este mensaje",
@@ -380,7 +415,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
         token = token.ToLowerInvariant();
         return token switch {
-            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente or CommandSesiones or CommandLeer => token,
+            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente or CommandSesiones or CommandLeer or CommandModo => token,
             _ => null
         };
     }
