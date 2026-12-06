@@ -27,7 +27,9 @@ public class HerdrDelegationCoordinatorTests {
         AllowedRootPath = Root,
         WritableSessionNames = ["prueba"],
         DelegationStartGraceSeconds = 20,
-        DelegationTimeoutMinutes = 120
+        DelegationTimeoutMinutes = 120,
+        PermissionModeStepMilliseconds = 0,
+        DelegationReplyHint = ""
     };
 
     private readonly List<string> _sentTexts = [];
@@ -96,6 +98,15 @@ public class HerdrDelegationCoordinatorTests {
 
         ticket.Queued.Should().BeFalse();
         _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "crea hola.txt", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task DelegateAsync_WithReplyHint_AppendsItAfterInstruction() {
+        _options.DelegationReplyHint = "Responde breve.";
+
+        await CreateSut().DelegateAsync("2", "lista tareas", Requester);
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "lista tareas\n\nResponde breve.", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -199,6 +210,61 @@ public class HerdrDelegationCoordinatorTests {
 
         message.Should().Contain("w1:t2");
         _herdrClientMock.Verify(x => x.CloseTabAsync("w1:t2", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task SetPermissionModeAsync_ToAuto_CyclesUntilFooterShowsAutoMode() {
+        _herdrClientMock.SetupSequence(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("❯ \n? for shortcuts")
+            .ReturnsAsync("❯ \n⏵⏵ accept edits on (shift+tab to cycle)")
+            .ReturnsAsync("❯ \n⏸ plan mode on (shift+tab to cycle)")
+            .ReturnsAsync("❯ \n⏵⏵ auto mode on (shift+tab to cycle)");
+
+        var message = await CreateSut().SetPermissionModeAsync("2", AgentPermissionMode.Auto);
+
+        message.Should().Contain("quedó en modo automático");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "shift+tab"), It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task SetPermissionModeAsync_WhenAlreadyInMode_SendsNoKeys() {
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("⏵⏵ auto mode on (shift+tab to cycle)");
+
+        var message = await CreateSut().SetPermissionModeAsync("2", AgentPermissionMode.Auto);
+
+        message.Should().Contain("ya estaba");
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetPermissionModeAsync_WhenModeNeverAppears_StopsAfterFullCycle() {
+        _herdrClientMock.SetupSequence(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("? for shortcuts")
+            .ReturnsAsync("⏵⏵ accept edits on")
+            .ReturnsAsync("? for shortcuts");
+
+        var message = await CreateSut().SetPermissionModeAsync("2", AgentPermissionMode.Auto);
+
+        message.Should().Contain("No pude");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task SetPermissionModeAsync_OnReadOnlySession_ThrowsWithoutKeys() {
+        var act = () => CreateSut().SetPermissionModeAsync("1", AgentPermissionMode.Auto);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task SetPermissionModeAsync_WhileWaitingForPermission_Throws() {
+        SetPrueba("blocked", 11);
+
+        var act = () => CreateSut().SetPermissionModeAsync("2", AgentPermissionMode.Auto);
+
+        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*esperando un permiso*");
     }
 
     [Fact]

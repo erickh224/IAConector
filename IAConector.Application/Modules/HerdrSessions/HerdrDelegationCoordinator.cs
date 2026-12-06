@@ -23,6 +23,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private const int MaxListedActions = 6;
     private const int MaxButtonLabelChars = 48;
     private const int InstructionPreviewChars = 160;
+    private const int MaxModeCycleSteps = 6;
+    private const int ModeFooterReadLines = 12;
+    private const string CycleModeKey = "shift+tab";
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
@@ -217,6 +220,52 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
+    public async Task<AgentPermissionMode> GetPermissionModeAsync(string session, CancellationToken cancellationToken = default) {
+        var target = await FindSessionAsync(session, cancellationToken)
+            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
+        return await ReadPermissionModeAsync(target.Agent.PaneId, cancellationToken);
+    }
+
+    public async Task<string> DescribePermissionModeAsync(string session, AgentPermissionMode target, CancellationToken cancellationToken = default) {
+        RequireSupportedMode(target);
+        var (found, current) = await RequireModeChangeAsync(session, cancellationToken);
+        var note = target == AgentPermissionMode.Auto
+            ? "\n\nEn modo automático Claude Code decide solo qué acciones aprobar, así que de esa sesión ya no te llegarán botones de permiso salvo en casos que él considere riesgosos."
+            : "\n\nEn modo manual el agente te pide permiso antes de cada acción sensible y te llegan los botones.";
+        return $"Cambiar el modo de permisos de la sesión #{found.Number} · {found.DisplayName}: de {AgentPermissionModeReader.Label(current)} a {AgentPermissionModeReader.Label(target)}.{note}";
+    }
+
+    public async Task<string> SetPermissionModeAsync(string session, AgentPermissionMode target, CancellationToken cancellationToken = default) {
+        RequireSupportedMode(target);
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var (found, initial) = await RequireModeChangeAsync(session, cancellationToken);
+            var name = $"#{found.Number} · {found.DisplayName}";
+            var targetLabel = AgentPermissionModeReader.Label(target);
+            if(initial == target) {
+                return $"La sesión {name} ya estaba en modo {targetLabel}.";
+            }
+
+            var current = initial;
+            for(var step = 0; step < MaxModeCycleSteps; step++) {
+                await _herdrClient.SendKeysAsync(found.Agent.PaneId, [CycleModeKey], cancellationToken);
+                await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, Options.PermissionModeStepMilliseconds)), cancellationToken);
+                current = await ReadPermissionModeAsync(found.Agent.PaneId, cancellationToken);
+                if(current == target) {
+                    return $"Listo: la sesión {name} quedó en modo {targetLabel}.";
+                }
+
+                if(current == initial) {
+                    break;
+                }
+            }
+
+            return $"No pude dejar la sesión {name} en modo {targetLabel}: quedó en {AgentPermissionModeReader.Label(current)}. Puede que esa versión de Claude Code no tenga ese modo.";
+        } finally {
+            _gate.Release();
+        }
+    }
+
     public string DescribeCreate(string label, string? cwd, string? instruction) {
         var (safeLabel, directory) = ValidateCreate(label, cwd);
         var instructionNote = string.IsNullOrWhiteSpace(instruction) ? string.Empty : $"\n\nY cuando el agente esté listo le envío:\n{NormalizeInstruction(instruction)}";
@@ -314,7 +363,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
-        await _herdrClient.PromptAsync(session.Agent.PaneId, delegation.Instruction, cancellationToken);
+        var hint = Options.DelegationReplyHint?.Trim();
+        var prompt = string.IsNullOrEmpty(hint) ? delegation.Instruction : $"{delegation.Instruction}\n\n{hint}";
+        await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
         delegation.State = HerdrDelegationState.Sent;
         delegation.SentAt = _timeProvider.GetUtcNow();
         delegation.SentSeq = session.Agent.StateSeq;
@@ -424,6 +475,26 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         return (target, tabSessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal));
+    }
+
+    private async Task<(HerdrSession Session, AgentPermissionMode Current)> RequireModeChangeAsync(string session, CancellationToken cancellationToken) {
+        var target = await RequireWritableSessionAsync(session, cancellationToken);
+        if(target.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)) {
+            throw new InvalidOperationException($"La sesión #{target.Number} · {target.DisplayName} está esperando un permiso. Respóndelo primero y después cambio el modo.");
+        }
+
+        return (target, await ReadPermissionModeAsync(target.Agent.PaneId, cancellationToken));
+    }
+
+    private async Task<AgentPermissionMode> ReadPermissionModeAsync(string paneId, CancellationToken cancellationToken) {
+        var screen = await _herdrClient.ReadAsync(paneId, ModeFooterReadLines, HerdrReadSource.Visible, cancellationToken);
+        return AgentPermissionModeReader.Detect(screen);
+    }
+
+    private static void RequireSupportedMode(AgentPermissionMode target) {
+        if(target is not (AgentPermissionMode.Auto or AgentPermissionMode.Manual)) {
+            throw new InvalidOperationException("Solo puedo dejar una sesión en modo automático o manual.");
+        }
     }
 
     private (string Label, string Directory) ValidateCreate(string label, string? cwd) {
