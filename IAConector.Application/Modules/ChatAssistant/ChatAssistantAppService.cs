@@ -214,7 +214,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
             // MCP remoto: Anthropic resuelve estas tools del lado de ellos, así que conviven
             // sin problema con las tools locales de más abajo (esas sí pasan por nuestro loop).
-            var mcpServers = await _mcpServerManager.GetEnabledServersAsync(cancellationToken);
+            var mcpServers = (await _mcpServerManager.GetEnabledServersAsync(cancellationToken))
+                .Where(server => !McpAuthFailureDetector.IsCoolingDown(server.Name, DateTimeOffset.UtcNow))
+                .ToList();
             var localMcpTools = await _mcpLocalToolProvider.ListToolsAsync(cancellationToken);
 
             var request = new ClaudeRequest {
@@ -262,7 +264,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     CacheSystemPrompt = request.CacheSystemPrompt
                 };
                 claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, pendingSends, cancellationToken);
-                mcpFallbackNotice = $"(El conector {failedServer} no autenticó, así que respondí sin él. Reconéctalo con /mcp connect {failedServer}.)";
+                McpAuthFailureDetector.MarkFailed(failedServer, DateTimeOffset.UtcNow);
+                mcpFallbackNotice = $"(El conector {failedServer} no autenticó, así que respondí sin él y lo dejo fuera {McpAuthFailureDetector.Cooldown.TotalMinutes:0} min. Reconéctalo con /mcp connect {failedServer}.)";
             }
 
             // Ya tenemos la respuesta: lo que queda es persistencia rápida, no hace falta seguir mostrando "escribiendo…".
