@@ -128,6 +128,8 @@ public class PosgreSqlDbContext : DbContext {
     public DbSet<AgentMessage> AgentMessages { get; set; }
     public DbSet<AgentJob> AgentJobs { get; set; }
     public DbSet<McpServerConfig> McpServerConfigs { get; set; }
+    public DbSet<ToolExecutionAudit> ToolExecutionAudits { get; set; }
+    public DbSet<AgentModeState> AgentModeStates { get; set; }
 
     #endregion
 

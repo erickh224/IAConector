@@ -1,7 +1,10 @@
 using System.Reflection;
 using FluentValidation;
 using IAConector.Application.Behaviors;
+using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Agents;
+using IAConector.Application.Services.Approvals;
 using IAConector.Application.Services.ResponseEnrichment;
 using IAConector.Application.Services.Security;
 using IAConector.Domain.Services.Security;
@@ -25,6 +28,12 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
         services.AddHttpContextAccessor();
         services.AddSingleton<IResponseDateLocalizer, ResponseDateLocalizer>();
+        services.AddMemoryCache();
+        services.AddSingleton<IMcpOAuthFlowCache, McpOAuthFlowCache>();
+        // Singleton a propósito: los pedidos de aprobación pendientes tienen que sobrevivir entre el
+        // scope que los crea (el turno que llamó a la tool) y el que los resuelve (el callback_query).
+        services.AddSingleton<IApprovalGate, ApprovalGate>();
+        services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
 
         return services;
     }

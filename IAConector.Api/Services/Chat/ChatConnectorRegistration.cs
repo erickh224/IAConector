@@ -27,6 +27,12 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
+        // Botones de aprobación: sólo Telegram por ahora. Sin esto en un canal, IApprovalGate
+        // rechaza automáticamente cualquier tool en política "ask" para ese canal.
+        services.AddSingleton<IEnumerable<IChatApprovalPrompt>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
         services.AddSingleton<IEnumerable<IChatMediaDownloader>>(sp => [
             sp.GetRequiredService<WhatsAppMediaDownloader>(),
             sp.GetRequiredService<GoogleChatMediaDownloader>(),

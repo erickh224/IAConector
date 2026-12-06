@@ -5,10 +5,13 @@ using Microsoft.Extensions.Options;
 
 namespace Maxxa.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatProgressReporter {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatProgressReporter, IChatApprovalPrompt {
 
     private const int MaxTelegramMessageLength = 4096;
     private const string TypingAction = "typing";
+
+    /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
+    public const string ApprovalCallbackPrefix = "approval:";
 
     private readonly TelegramBotApi _botApi;
     private readonly TelegramOptions _options;
@@ -56,6 +59,20 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
         }
 
         await _botApi.EditMessageTextAsync(conversationId, messageId, text, cancellationToken);
+    }
+
+    public async Task SendAsync(string conversationId, Guid approvalId, string toolName, string argumentsSummary, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled) {
+            return;
+        }
+
+        var text = $"🔒 *Pedido de aprobación*\nTool: `{toolName}`\nArgumentos: {argumentsSummary}\n\n¿Permitir esta ejecución?";
+        var buttons = new (string Text, string CallbackData)[] {
+            ("✅ Permitir", $"{ApprovalCallbackPrefix}approve:{approvalId}"),
+            ("❌ Rechazar", $"{ApprovalCallbackPrefix}reject:{approvalId}")
+        };
+
+        await _botApi.SendTextWithButtonsAsync(conversationId, text, buttons, cancellationToken);
     }
 
     public async Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) {

@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using IAConector.Domain.Models.Auditing;
+using IAConector.Domain.Tools;
 
 namespace IAConector.Domain.Models;
 
@@ -23,10 +24,34 @@ public class McpServerConfig : IHasCreationTime, IHasModificationTime {
     public bool Enabled { get; set; }
 
     /// <summary>
-    /// Token cifrado con <c>IDataProtector</c> (nunca en texto plano en la base). Null = server
-    /// sin autenticación.
+    /// Token cifrado con <c>IDataProtector</c> (nunca en texto plano en la base). Es el valor que
+    /// viaja como bearer en cada request — para <see cref="McpAuthKind.OAuth"/> es el access_token
+    /// vigente, refrescado automáticamente antes de expirar. Null = server sin autenticación.
     /// </summary>
     public string? ProtectedAuthorizationToken { get; set; }
+
+    /// <summary><see cref="McpAuthKind"/>. Determina cómo se resuelve/renueva el token de arriba.</summary>
+    [MaxLength(20)]
+    public string AuthKind { get; set; } = McpAuthKind.Static;
+
+    /// <summary>Refresh token cifrado (sólo <see cref="McpAuthKind.OAuth"/>).</summary>
+    public string? ProtectedRefreshToken { get; set; }
+
+    /// <summary>Vencimiento del access_token actual. Null si no aplica (auth estática o sin auth).</summary>
+    public DateTime? AccessTokenExpiresAtUtc { get; set; }
+
+    /// <summary>client_id obtenido por registro dinámico (RFC 7591) contra el authorization server.</summary>
+    [MaxLength(200)]
+    public string? OAuthClientId { get; set; }
+
+    /// <summary>client_secret cifrado, si el authorization server lo emitió (cliente confidencial).</summary>
+    public string? ProtectedOAuthClientSecret { get; set; }
+
+    [MaxLength(500)]
+    public string? OAuthAuthorizationEndpoint { get; set; }
+
+    [MaxLength(500)]
+    public string? OAuthTokenEndpoint { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
