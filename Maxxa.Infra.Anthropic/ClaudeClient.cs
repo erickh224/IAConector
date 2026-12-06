@@ -48,14 +48,14 @@ public sealed class ClaudeClient : IClaudeClient {
         var rounds = Math.Max(0, maxToolRounds);
 
         for(var round = 0; ; round++) {
-            var payload = BuildPayload(request, model, messages, tools);
+            var payload = BuildPayload(request, model, messages, tools, options.ThinkingPrefixMismatchBehavior);
 
             using var httpRequest = new HttpRequestMessage(HttpMethod.Post, $"{options.BaseUrl.TrimEnd('/')}/v1/messages");
             httpRequest.Headers.Add("x-api-key", options.ApiKey);
             httpRequest.Headers.Add("anthropic-version", options.ApiVersion);
-            if(request.McpServers.Count > 0) {
-                // El conector MCP es beta: sin este header, mcp_servers/mcp_toolset se ignoran o rechazan.
-                httpRequest.Headers.Add("anthropic-beta", "mcp-client-2025-11-20");
+            var betas = BuildBetas(request, options.ThinkingPrefixMismatchBehavior);
+            if(betas.Count > 0) {
+                httpRequest.Headers.Add("anthropic-beta", string.Join(",", betas));
             }
             httpRequest.Content = new StringContent(JsonSerializer.Serialize(payload, _jsonOptions), Encoding.UTF8, "application/json");
 
@@ -146,8 +146,24 @@ public sealed class ClaudeClient : IClaudeClient {
         }
     }
 
+    private const string McpClientBeta = "mcp-client-2025-11-20";
+    private const string ThinkingBindingBeta = "thinking-binding-controls-2026-08-01";
+
+    private static List<string> BuildBetas(ClaudeRequest request, string? prefixMismatchBehavior) {
+        var betas = new List<string>();
+        if(request.McpServers.Count > 0) {
+            betas.Add(McpClientBeta);
+        }
+
+        if(!string.IsNullOrWhiteSpace(prefixMismatchBehavior)) {
+            betas.Add(ThinkingBindingBeta);
+        }
+
+        return betas;
+    }
+
     private static Dictionary<string, object?> BuildPayload(
-        ClaudeRequest request, string model, List<object> messages, IReadOnlyList<ClaudeToolDefinition> tools) {
+        ClaudeRequest request, string model, List<object> messages, IReadOnlyList<ClaudeToolDefinition> tools, string? prefixMismatchBehavior) {
         var payload = new Dictionary<string, object?> {
             ["model"] = model,
             ["max_tokens"] = request.MaxTokens,
@@ -161,6 +177,13 @@ public sealed class ClaudeClient : IClaudeClient {
 
         if(!string.IsNullOrWhiteSpace(request.Effort)) {
             payload["output_config"] = new { effort = request.Effort };
+        }
+
+        if(!string.IsNullOrWhiteSpace(prefixMismatchBehavior)) {
+            payload["thinking"] = new {
+                type = "adaptive",
+                block_binding = new { prefix_mismatch_behavior = prefixMismatchBehavior }
+            };
         }
 
         if(request.McpServers.Count > 0) {

@@ -13,4 +13,6 @@ public sealed class AnthropicOptions {
     /// con herramientas: la request muere sola antes de que el modelo termine.
     /// </summary>
     public int TimeoutSeconds { get; set; } = 600;
+
+    public string ThinkingPrefixMismatchBehavior { get; set; } = "drop_block";
 }
