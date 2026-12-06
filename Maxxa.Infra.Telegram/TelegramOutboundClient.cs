@@ -8,6 +8,7 @@ namespace Maxxa.Infra.Telegram;
 public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt {
 
     private const int MaxTelegramMessageLength = 4096;
+    private const int FormattedChunkChars = 3800;
     private const string TypingAction = "typing";
 
     /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
@@ -28,10 +29,13 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
-        var chunks = SplitMessage(message.Text, MaxTelegramMessageLength);
         var replyTo = message.ReplyToMessageId;
-        foreach(var chunk in chunks) {
-            await _botApi.SendTextAsync(message.ConversationId, chunk, replyTo, cancellationToken);
+        foreach(var chunk in TelegramMarkdown.Split(message.Text, FormattedChunkChars)) {
+            if(chunk.Length == 0) {
+                continue;
+            }
+
+            await _botApi.SendFormattedTextAsync(message.ConversationId, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
             replyTo = null;
         }
     }
@@ -97,17 +101,5 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             document.ReplyToMessageId,
             document.MimeType,
             cancellationToken);
-    }
-
-    private static IEnumerable<string> SplitMessage(string text, int maxLength) {
-        if(string.IsNullOrEmpty(text)) {
-            yield return string.Empty;
-            yield break;
-        }
-
-        for(var i = 0; i < text.Length; i += maxLength) {
-            var length = Math.Min(maxLength, text.Length - i);
-            yield return text.Substring(i, length);
-        }
     }
 }

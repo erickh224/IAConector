@@ -124,7 +124,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
     private async Task<string> ExecuteMcpAsync(string arguments, CancellationToken cancellationToken) {
         if(!_currentChatUser.IsAtLeast(ChatRoles.Operator)) {
-            return "No tenés permiso para ver esto.";
+            return "No tienes permiso para ver esto.";
         }
 
         var parts = arguments.Split((char[])[' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries);
@@ -183,7 +183,7 @@ internal class ChatCommandManager : IChatCommandManager {
             var enabled = action == "on";
             await _agentModeManager.SetEnabledAsync(channel, conversationId, enabled, cancellationToken);
             return enabled
-                ? "🤖 Modo agente *prendido*. Cada mensaje que mandes de acá en más lo procesa Claude Code local, con acceso amplio a tu máquina (no sólo lectura). /agente off para volver al chat normal."
+                ? "🤖 Modo agente *prendido*. Cada mensaje que mandes desde ahora lo procesa Claude Code local, con acceso amplio a tu máquina (no sólo lectura). /agente off para volver al chat normal."
                 : "Modo agente apagado. Volviste al chat normal.";
         }
 
@@ -333,7 +333,7 @@ internal class ChatCommandManager : IChatCommandManager {
             "",
             "*Modo agente*",
             "/agente — ver si está prendido o apagado",
-            "/agente on — prende: cada mensaje que mandes de acá en más lo procesa Claude Code local, con acceso amplio a la máquina y a lo que tengas conectado ahí (Gmail, Linear, archivos, etc.) — sólo owner",
+            "/agente on — prende: cada mensaje que mandes desde ahora lo procesa Claude Code local, con acceso amplio a la máquina y a lo que tengas conectado ahí (Gmail, Linear, archivos, etc.) — sólo owner",
             "/agente off — vuelve al chat normal (más rápido, sin ese acceso amplio) — sólo owner",
             "",
             "*Sesiones de herdr*",

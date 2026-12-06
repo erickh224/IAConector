@@ -30,6 +30,7 @@
 		<ProjectReference Include="..\IAConector.Domain\IAConector.Domain.csproj" />
 		<ProjectReference Include="..\Maxxa.Shared.Abstractions\Maxxa.Shared.Abstractions.csproj" />
 		<ProjectReference Include="..\Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj" />
+		<ProjectReference Include="..\Maxxa.Infra.Telegram\Maxxa.Infra.Telegram.csproj" />
 	</ItemGroup>
 
 </Project>
