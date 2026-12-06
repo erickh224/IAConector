@@ -245,15 +245,21 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             ClaudeResponse claudeResponse;
-            if(toolDefinitions.Count > 0) {
-                claudeResponse = await _claudeClient.CompleteWithToolsAsync(
-                    request,
-                    toolDefinitions,
-                    (call, ct) => ExecuteGatedToolAsync(call, message, pendingSends, ct),
-                    _localKnowledgeStore.MaxToolRounds,
-                    cancellationToken);
-            } else {
-                claudeResponse = await _claudeClient.CompleteAsync(request, cancellationToken);
+            string? mcpFallbackNotice = null;
+            try {
+                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, pendingSends, cancellationToken);
+            } catch(InvalidOperationException ex) when(request.McpServers.Count > 0 && McpAuthFailureDetector.TryGetServerName(ex.Message, out var failedServer)) {
+                _logger.LogWarning("El MCP remoto '{Server}' no autenticó; se reintenta sin MCP remotos.", failedServer);
+                request = new ClaudeRequest {
+                    SystemPrompt = request.SystemPrompt,
+                    Messages = request.Messages,
+                    MaxTokens = request.MaxTokens,
+                    Effort = request.Effort,
+                    Model = request.Model,
+                    CacheSystemPrompt = request.CacheSystemPrompt
+                };
+                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, pendingSends, cancellationToken);
+                mcpFallbackNotice = $"(El conector {failedServer} no autenticó, así que respondí sin él. Reconéctalo con /mcp connect {failedServer}.)";
             }
 
             // Ya tenemos la respuesta: lo que queda es persistencia rápida, no hace falta seguir mostrando "escribiendo…".
@@ -266,6 +272,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 responseText = pendingSends.Count == 1
                     ? $"Te envío el archivo `{pendingSends[0].File.FileName}`."
                     : $"Te envío {pendingSends.Count} archivos adjuntos.";
+            }
+
+            if(mcpFallbackNotice != null) {
+                responseText = string.IsNullOrWhiteSpace(responseText) ? mcpFallbackNotice : $"{responseText}\n\n{mcpFallbackNotice}";
             }
 
             if(claudeResponse.IsRefusal) {
@@ -513,6 +523,24 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 ResultSummary = resultText
             }, cancellationToken);
         }
+    }
+
+    private Task<ClaudeResponse> CallClaudeAsync(
+        ClaudeRequest request,
+        List<ClaudeToolDefinition> toolDefinitions,
+        InboundChatMessage message,
+        List<PendingLocalDocumentSend> pendingSends,
+        CancellationToken cancellationToken) {
+        if(toolDefinitions.Count == 0) {
+            return _claudeClient.CompleteAsync(request, cancellationToken);
+        }
+
+        return _claudeClient.CompleteWithToolsAsync(
+            request,
+            toolDefinitions,
+            (call, ct) => ExecuteGatedToolAsync(call, message, pendingSends, ct),
+            _localKnowledgeStore.MaxToolRounds,
+            cancellationToken);
     }
 
     private bool IsHerdrAvailable() {
