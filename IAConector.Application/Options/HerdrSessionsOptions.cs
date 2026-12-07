@@ -33,7 +33,7 @@ public sealed class HerdrSessionsOptions {
 
     public int PermissionModeStepMilliseconds { get; set; } = 700;
 
-    public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve, con viñetas y sin tablas.";
+    public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve y con viñetas; si usas una tabla, que tenga hasta 3 columnas y celdas concisas.";
 
     public bool AllowCreateSessions { get; set; }
 
