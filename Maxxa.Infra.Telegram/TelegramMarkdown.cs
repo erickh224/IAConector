@@ -8,33 +8,47 @@ public static partial class TelegramMarkdown {
     private const string Fence = "```";
     private const char CodePlaceholder = '\u0001';
 
+    /// <summary>
+    /// Ancho máximo (en caracteres) de una tabla para mostrarla alineada en un bloque de ancho fijo.
+    /// En un teléfono, un bloque <c>&lt;pre&gt;</c> de Telegram muestra unos 35-40 caracteres por línea; una tabla
+    /// más ancha se parte en varias líneas visuales y sus columnas se mezclan, así que se muestra como tarjetas.
+    /// </summary>
+    public const int MobileTableWidth = 36;
+
+    /// <summary>
+    /// Corta el Markdown en trozos que, ya convertidos, caben en un mensaje de Telegram. Mide cada trozo por lo
+    /// que ocupa en Markdown y por el texto visible tras convertirlo (Telegram cuenta este último), y nunca deja
+    /// una tabla sin su encabezado: si una tabla no cabe, la parte en varias tablas que repiten el encabezado.
+    /// </summary>
     public static IReadOnlyList<string> Split(string markdown, int maxChars) {
         var text = (markdown ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
-        if(text.Length <= maxChars) {
+        if(Cost(text) <= maxChars) {
             return [text];
         }
 
         var chunks = new List<string>();
         var current = new StringBuilder();
-        foreach(var block in SplitBlocks(text)) {
-            if(current.Length > 0 && current.Length + block.Length + 2 > maxChars) {
+        var currentCost = 0;
+        foreach(var (unit, separator) in SplitUnits(text, maxChars)) {
+            var unitCost = Cost(unit);
+            if(current.Length > 0 && currentCost + separator.Length + unitCost > maxChars) {
                 chunks.Add(current.ToString().TrimEnd());
                 current.Clear();
+                currentCost = 0;
             }
 
-            if(block.Length > maxChars) {
-                foreach(var piece in HardSplit(block, maxChars)) {
-                    chunks.Add(piece);
-                }
-
+            if(unitCost > maxChars) {
+                chunks.AddRange(HardSplit(unit, maxChars));
                 continue;
             }
 
             if(current.Length > 0) {
-                current.Append("\n\n");
+                current.Append(separator);
+                currentCost += separator.Length;
             }
 
-            current.Append(block);
+            current.Append(unit);
+            currentCost += unitCost;
         }
 
         if(current.Length > 0) {
@@ -70,7 +84,7 @@ public static partial class TelegramMarkdown {
                 }
 
                 i--;
-                output.Add($"<pre>{Escape(RenderTable(rows))}</pre>");
+                output.Add(RenderTable(rows));
                 continue;
             }
 
@@ -126,19 +140,28 @@ public static partial class TelegramMarkdown {
         return CodePlaceholderPattern().Replace(html, match => $"<code>{Escape(codeSpans[int.Parse(match.Groups["index"].Value, System.Globalization.CultureInfo.InvariantCulture)])}</code>");
     }
 
+    /// <summary>
+    /// Una tabla que cabe en <see cref="MobileTableWidth"/> sale alineada en un bloque de ancho fijo. Si es más
+    /// ancha, cada fila sale como una tarjeta: la primera celda en negrita como título y las demás como
+    /// «Encabezado: valor», con el formato inline de las celdas (negritas, código, enlaces).
+    /// </summary>
     private static string RenderTable(IReadOnlyList<string> rows) {
-        var cells = rows
-            .Where(row => !TableSeparatorPattern().IsMatch(row))
-            .Select(row => row.Trim().Trim('|').Split('|').Select(cell => CleanCell(cell)).ToArray())
-            .ToList();
-        var columns = cells.Max(row => row.Length);
-        var widths = Enumerable.Range(0, columns)
-            .Select(column => cells.Max(row => column < row.Length ? row[column].Length : 0))
+        var cells = ParseTable(rows);
+        var plain = cells.Select(row => row.Select(CleanCell).ToArray()).ToList();
+        var widths = Enumerable.Range(0, plain[0].Length)
+            .Select(column => plain.Max(row => row[column].Length))
             .ToArray();
+        var tableWidth = widths.Sum() + 2 * (widths.Length - 1);
 
+        return tableWidth <= MobileTableWidth || cells.Count < 2
+            ? $"<pre>{Escape(RenderAligned(plain, widths))}</pre>"
+            : RenderCards(cells);
+    }
+
+    private static string RenderAligned(IReadOnlyList<string[]> cells, int[] widths) {
         var rendered = new List<string>();
         for(var r = 0; r < cells.Count; r++) {
-            rendered.Add(string.Join("  ", Enumerable.Range(0, columns).Select(c => (c < cells[r].Length ? cells[r][c] : string.Empty).PadRight(widths[c]))).TrimEnd());
+            rendered.Add(string.Join("  ", cells[r].Select((cell, c) => cell.PadRight(widths[c]))).TrimEnd());
             if(r == 0 && cells.Count > 1) {
                 rendered.Add(string.Join("  ", widths.Select(w => new string('─', Math.Max(1, w)))));
             }
@@ -147,8 +170,68 @@ public static partial class TelegramMarkdown {
         return string.Join('\n', rendered);
     }
 
+    private static string RenderCards(IReadOnlyList<string[]> cells) {
+        var headers = cells[0].Select(CleanCell).ToArray();
+        var cards = new List<string>();
+        foreach(var row in cells.Skip(1)) {
+            var lines = new List<string>();
+            var title = FormatCell(row[0].Replace("**", string.Empty, StringComparison.Ordinal));
+            if(title.Length > 0) {
+                lines.Add($"<b>{title}</b>");
+            }
+
+            for(var c = title.Length > 0 ? 1 : 0; c < row.Length; c++) {
+                var value = FormatCell(row[c]);
+                if(value.Length == 0) {
+                    continue;
+                }
+
+                lines.Add(headers[c].Length > 0 ? $"<i>{Escape(headers[c])}:</i> {value}" : value);
+            }
+
+            if(lines.Count > 0) {
+                cards.Add(string.Join('\n', lines));
+            }
+        }
+
+        return string.Join("\n\n", cards);
+    }
+
+    /// <summary>Celdas crudas (sin la fila separadora), con todas las filas del mismo largo y <c>\|</c> como pipe literal.</summary>
+    private static List<string[]> ParseTable(IReadOnlyList<string> rows) {
+        var parsed = rows
+            .Where(row => !TableSeparatorPattern().IsMatch(row))
+            .Select(row => {
+                var inner = row.Trim();
+                inner = inner[1..];
+                if(inner.EndsWith('|') && !inner.EndsWith("\\|", StringComparison.Ordinal)) {
+                    inner = inner[..^1];
+                }
+
+                return CellSeparatorPattern().Split(inner)
+                    .Select(cell => cell.Replace("\\|", "|", StringComparison.Ordinal).Trim())
+                    .ToArray();
+            })
+            .ToList();
+
+        if(parsed.Count == 0) {
+            return [[string.Empty]];
+        }
+
+        var columns = parsed.Max(row => row.Length);
+        return parsed
+            .Select(row => row.Length == columns ? row : [.. row, .. Enumerable.Repeat(string.Empty, columns - row.Length)])
+            .ToList();
+    }
+
+    private static string FormatCell(string cell) {
+        return FormatInline(LineBreakPattern().Replace(cell, "\n").Trim());
+    }
+
     private static string CleanCell(string cell) {
-        return cell.Trim().Replace("**", string.Empty, StringComparison.Ordinal).Replace("`", string.Empty, StringComparison.Ordinal);
+        return LineBreakPattern().Replace(cell, " ").Trim()
+            .Replace("**", string.Empty, StringComparison.Ordinal)
+            .Replace("`", string.Empty, StringComparison.Ordinal);
     }
 
     private static bool IsTableRow(string line) {
@@ -163,11 +246,56 @@ public static partial class TelegramMarkdown {
             .Replace(">", "&gt;", StringComparison.Ordinal);
     }
 
+    /// <summary>Lo que ocupa un trozo como Markdown (respaldo en texto plano) o ya convertido (lo que cuenta Telegram), lo mayor.</summary>
+    private static int Cost(string markdown) {
+        return Math.Max(markdown.Length, VisibleLength(markdown));
+    }
+
+    private static int VisibleLength(string markdown) {
+        return HtmlTagPattern().Replace(ToHtml(markdown), string.Empty)
+            .Replace("&lt;", "<", StringComparison.Ordinal)
+            .Replace("&gt;", ">", StringComparison.Ordinal)
+            .Replace("&amp;", "&", StringComparison.Ordinal)
+            .Length;
+    }
+
+    /// <summary>
+    /// Parte el texto en unidades que se pueden mandar en mensajes distintos: párrafos separados por línea en blanco
+    /// (sin cortar bloques de código). Si un párrafo no cabe y tiene una tabla, la tabla pasa a ser unidad propia y se
+    /// parte por filas. Cada unidad trae el separador que la unía a la anterior, para no cambiar el espaciado.
+    /// </summary>
+    private static List<(string Unit, string Separator)> SplitUnits(string text, int maxChars) {
+        var units = new List<(string Unit, string Separator)>();
+        foreach(var block in SplitBlocks(text)) {
+            if(Cost(block) <= maxChars) {
+                units.Add((block, "\n\n"));
+                continue;
+            }
+
+            var separator = "\n\n";
+            foreach(var (segment, isTable) in SplitTableSegments(block)) {
+                if(!isTable) {
+                    units.Add((segment, separator));
+                } else {
+                    var first = true;
+                    foreach(var part in SplitTable(segment.Split('\n'), maxChars)) {
+                        // Entre trozos de la misma tabla va línea en blanco: pegados se leerían como una sola tabla.
+                        units.Add((part, first ? separator : "\n\n"));
+                        first = false;
+                    }
+                }
+
+                separator = "\n";
+            }
+        }
+
+        return units;
+    }
+
     private static IEnumerable<string> SplitBlocks(string text) {
-        var lines = text.Split('\n');
         var block = new List<string>();
         var inFence = false;
-        foreach(var line in lines) {
+        foreach(var line in text.Split('\n')) {
             if(line.TrimStart().StartsWith(Fence, StringComparison.Ordinal)) {
                 inFence = !inFence;
             }
@@ -186,6 +314,61 @@ public static partial class TelegramMarkdown {
 
         if(block.Count > 0) {
             yield return string.Join('\n', block);
+        }
+    }
+
+    /// <summary>Separa un párrafo en tramos de tabla y tramos de texto (las filas dentro de un bloque de código no cuentan).</summary>
+    private static IEnumerable<(string Segment, bool IsTable)> SplitTableSegments(string block) {
+        var segment = new List<string>();
+        var segmentIsTable = false;
+        var inFence = false;
+        foreach(var line in block.Split('\n')) {
+            var isFenceLine = line.TrimStart().StartsWith(Fence, StringComparison.Ordinal);
+            var isTable = !inFence && !isFenceLine && IsTableRow(line);
+            if(segment.Count > 0 && isTable != segmentIsTable) {
+                yield return (string.Join('\n', segment), segmentIsTable);
+                segment.Clear();
+            }
+
+            segmentIsTable = isTable;
+            segment.Add(line);
+            if(isFenceLine) {
+                inFence = !inFence;
+            }
+        }
+
+        if(segment.Count > 0) {
+            yield return (string.Join('\n', segment), segmentIsTable);
+        }
+    }
+
+    /// <summary>Si la tabla no cabe en un mensaje, la parte en tablas más chicas que repiten el encabezado.</summary>
+    private static IEnumerable<string> SplitTable(IReadOnlyList<string> rows, int maxChars) {
+        var whole = string.Join('\n', rows);
+        if(Cost(whole) <= maxChars || rows.Count < 2) {
+            yield return whole;
+            yield break;
+        }
+
+        var header = new List<string> { rows[0] };
+        var start = 1;
+        if(TableSeparatorPattern().IsMatch(rows[1])) {
+            header.Add(rows[1]);
+            start = 2;
+        }
+
+        var current = new List<string>();
+        for(var i = start; i < rows.Count; i++) {
+            if(current.Count > 0 && Cost(string.Join('\n', [.. header, .. current, rows[i]])) > maxChars) {
+                yield return string.Join('\n', [.. header, .. current]);
+                current.Clear();
+            }
+
+            current.Add(rows[i]);
+        }
+
+        if(current.Count > 0) {
+            yield return string.Join('\n', [.. header, .. current]);
         }
     }
 
@@ -247,4 +430,13 @@ public static partial class TelegramMarkdown {
 
     [GeneratedRegex(@"^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)*\|?\s*$")]
     private static partial Regex TableSeparatorPattern();
+
+    [GeneratedRegex(@"(?<!\\)\|")]
+    private static partial Regex CellSeparatorPattern();
+
+    [GeneratedRegex(@"<br\s*/?>", RegexOptions.IgnoreCase)]
+    private static partial Regex LineBreakPattern();
+
+    [GeneratedRegex("<[^>]*>")]
+    private static partial Regex HtmlTagPattern();
 }

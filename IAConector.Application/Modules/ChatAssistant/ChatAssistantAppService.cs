@@ -780,8 +780,11 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private async Task<string> BuildSystemPromptAsync(IReadOnlyList<McpToolDescriptor> localMcpTools, CancellationToken cancellationToken) {
         var prompt = _options.SystemPrompt +
             " Usa español neutro con tuteo, nunca voseo. Tus respuestas se leen en un chat de teléfono: usa Markdown simple " +
-            "(negritas, cursivas, listas, `código` y bloques de código). Evita tablas anchas: si una tabla tendría más de 3 columnas " +
-            "o celdas largas, preséntala como lista.";
+            "(negritas, cursivas, listas, `código` y bloques de código). Cuando el usuario pida una tabla, o compares varios elementos " +
+            "por los mismos campos, usa una tabla Markdown de hasta 3 columnas, con encabezados cortos (1 a 3 palabras) y celdas " +
+            "concisas: una idea por celda, de menos de 80 caracteres y sin saltos de línea. Pon en la primera columna el nombre que " +
+            "identifica la fila. El bot adapta la tabla al teléfono: si es angosta la muestra alineada y si es ancha muestra cada fila " +
+            "como tarjeta, con la primera columna de título. Si hacen falta más de 3 columnas, usa una lista.";
 
         if(_localKnowledgeStore.IsEnabled) {
             prompt +=
@@ -812,6 +815,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 $"Usa {HerdrClaudeTools.ListSessions} para el radar (pestaña, estado, si es writable, resumen y últimas líneas) y " +
                 $"{HerdrClaudeTools.ReadSession} para leer más de una en particular. " +
                 "Cuando te pregunten en qué va el trabajo, responde con un resumen breve y ordenado por sesión, sin copiar pantallas completas. " +
+                "Si te piden una tabla de las sesiones, usa exactamente estas columnas: «Space/pestaña» (el nombre de la pestaña), " +
+                "«Tarea y descripción» (qué es la tarea, no en qué va) y «Pendiente por hacer» (en qué quedó y si espera alguna acción " +
+                "del usuario, como aprobar un permiso, responder una pregunta o revisar un resultado). Saca los datos del radar y, si no " +
+                $"alcanzan, de {HerdrClaudeTools.ReadSession}; si no sabes algo, escribe «sin datos» en vez de suponerlo. " +
                 "Cuando te pidan delegar o mandar una tarea, identifica con el radar a qué sesión corresponde y redacta una instrucción clara y autocontenida; " +
                 $"luego llama a {HerdrClaudeTools.DelegateTask}: el usuario verá la sesión y la instrucción con botones para aprobar o rechazar. " +
                 "Si dudas entre varias sesiones, pregunta antes. Solo puedes escribir en sesiones writable; las demás son de solo lectura y no debes intentarlo. " +
