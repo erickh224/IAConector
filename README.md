@@ -1,131 +1,109 @@
-# Maxxa Basic Template (.NET 10)
+# IAConector
 
-Plantilla base para microservicios Maxxa con arquitectura en capas, contratos compartidos (`Maxxa.Shared.Abstractions`) y adapters de infraestructura intercambiables.
+Puente entre tus chats (Telegram, WhatsApp, Google Chat) y Claude. Corre en tu propio PC: le escribes al bot desde
+el teléfono y él conversa con Claude, usa tus conectores MCP, lee documentos locales y, si lo activas, maneja
+agentes de Claude Code que corren en tu máquina a través de herdr.
+
+> Instalación y configuración paso a paso: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
+
+## Qué puede hacer
+
+| Área | Qué hace |
+|------|----------|
+| Chat con Claude | Conversa con historial por chat; `/nuevo` empieza de cero y `/estado` muestra tokens y modelo |
+| Adjuntos | Fotos, PDF y documentos de texto van a Claude; las notas de voz se transcriben (OpenAI) |
+| Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
+| Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`), desconocidos quedan pendientes |
+| Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
+| Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
+| Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
+| herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
+| Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo |
+| Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
+| Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
+| Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |
+
+Comandos del chat: `/ayuda` lista todos. Los principales son `/nuevo`, `/estado`, `/quiensoy`, `/mcp`, `/agente`,
+`/sesiones`, `/leer` y `/modo`.
+
+## Qué no hace (límites conocidos)
+
+- **No es un servicio en la nube.** Vive en tu PC: si el PC o el proceso se apagan, el bot no responde.
+- **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409).
+- **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en Docker.
+- **No es una base de conocimiento con búsqueda semántica.** Los documentos locales se buscan por texto; no hay
+  embeddings ni citas a fuentes indexadas.
+- **No expone su propio servidor MCP**: consume conectores, no los publica.
+- **Los conectores MCP remotos sin credenciales no se usan.** Si uno falla al autenticar, queda marcado
+  «hay que reconectarlo» hasta que lo conectes de nuevo.
+- **WhatsApp y Google Chat son MVP**: funcionan, pero el canal más probado es Telegram. El modo Forum es solo de Telegram.
+- **Borrar un tema en Telegram no toca herdr.** La sesión sigue viva; el bot recrea el tema una vez y, si lo
+  vuelves a borrar, lo deja en silencio.
+- **Límites de Telegram**: los mensajes largos se parten (4096 caracteres) y en grupos se respetan ~20 mensajes por minuto.
+
+## Stack
+
+| Capa | Tecnología |
+|------|------------|
+| Runtime | .NET 10, ASP.NET Core (minimal APIs + hosted services) |
+| Persistencia | PostgreSQL 16, EF Core + Npgsql (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
+| IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
+| Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
+| Pruebas | xUnit, FluentAssertions, Moq |
+| Opcional | Docker / docker compose, Elastic APM |
 
 ## Estructura
 
 ```
 IAConector.sln
-├── IAConector.Api              → Composition root (HTTP, DI, Swagger)
-├── IAConector.Application      → Casos de uso (Manager, AppService)
-├── IAConector.Domain           → Entidades y reglas puras
-├── Maxxa.Shared.Abstractions            → Ports (IUnitOfWork, IBlobStorage, specs)
-├── Maxxa.Infra.EntityFramework          → Adapter PostgreSQL + EF Core
-├── Maxxa.Infra.Dapper                   → Consultas SQL rápidas (reads)
-├── Maxxa.Infra.AmazonS3                 → Adapter almacenamiento S3 (opcional al generar)
-├── Maxxa.Infra.HealthCheck              → Health checks PostgreSQL + UI (infra compartida)
-└── IAConector.Tests            → Pruebas unitarias (xUnit + Moq)
+├── IAConector.Api                 → Composition root: endpoints, webhooks, hosted services (polling, cola, watchers)
+├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
+├── IAConector.Domain              → Entidades
+├── Maxxa.Shared.Abstractions      → Contratos (ports) compartidos
+├── Maxxa.Infra.EntityFramework    → PostgreSQL + EF Core + migraciones
+├── Maxxa.Infra.Anthropic          → Cliente de la API de Claude
+├── Maxxa.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
+├── Maxxa.Infra.Mcp                → Servidores MCP locales (stdio)
+├── Maxxa.Infra.Herdr              → Cliente de la CLI de herdr
+├── Maxxa.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
+├── Maxxa.Infra.OpenAi             → Transcripción de voz
+├── Maxxa.Infra.Documents          → Extracción de texto de adjuntos
+└── IAConector.Tests               → Pruebas unitarias
 ```
+
+La base salió de una plantilla en capas: `Application` no referencia `Maxxa.Infra.*`, y `Api` es el único lugar que
+arma las dependencias. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Inicio rápido
 
-### Prerrequisitos
-
-Ver [docs/PREREQUISITES.md](docs/PREREQUISITES.md) — requiere **.NET 10 SDK** y **Visual Studio 2026** (no VS 2022).
-
-### Después de `dotnet new` (importante para Visual Studio)
-
-Antes de abrir la solución en Visual Studio, restaura paquetes por terminal:
-
-```powershell
-cd MiServicio
-dotnet restore MiServicio.sln
-```
-
-Si abres VS sin `dotnet restore`, verás errores `NETSDK1064` (falta `project.assets.json`). El restore desde VS a veces se cuelga; la CLI es más fiable.
-
-### Ejecutar localmente
-
-Copia el catastro a archivos locales (solo la primera vez):
-
 ```powershell
 cd IAConector.Api
-Copy-Item appsettings.template.json appsettings.json -ErrorAction SilentlyContinue
-Copy-Item appsettings.template.json appsettings.Development.json -ErrorAction SilentlyContinue
-# Completar ConnectionStrings, ApiKeys, etc. — no commitear esos archivos
-```
-
-```powershell
-dotnet restore IAConector.sln
+Copy-Item appsettings.template.json appsettings.Development.json   # completar según docs/INSTALACION.md
+cd ..
 dotnet build IAConector.sln
 dotnet test IAConector.sln
-dotnet run --project IAConector.Api
+dotnet run --project IAConector.Api --launch-profile http          # http://localhost:5180
 ```
 
-Swagger: `https://localhost:<puerto>/swagger`
+En el log debe aparecer `Telegram polling started.`
 
-### Docker (local o GoCD)
+## Configuración y secretos
 
-```powershell
-cp .env.example .env   # opcional
-docker compose up --build
-# Swagger: http://localhost:8080/swagger
-```
+- `IAConector.Api/appsettings.template.json` es el catastro de **todas** las claves, sin credenciales. Es el único
+  appsettings que va al repo.
+- `appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json`, `.env` y `.env.Development`
+  están en `.gitignore`: se crean copiando el template y se quedan en tu máquina.
+- Nunca subas tokens del bot, llaves de Anthropic/OpenAI ni cadenas de conexión reales.
 
-Solo imagen (CI/GoCD): `docker build -t maxxa/basic-template:latest .`
-
-Guía completa: [docs/DOCKER.md](docs/DOCKER.md).
-
-**API Key:** incluida pero **desactivada** por defecto. Ver [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md).
-
-### Generar un nuevo microservicio
-
-Esta carpeta es la **plantilla** `maxxa-basic-net10`. Para instalarla y generar proyectos:
-
-- Repositorio: https://github.com/MasAval/templates-net
-- Guía de uso: [docs/TEMPLATE-USAGE.md](../../../../docs/TEMPLATE-USAGE.md)
-- Playbook IA: [docs/AI-SCAFFOLD-WORKFLOW.md](../../../../docs/AI-SCAFFOLD-WORKFLOW.md)
-
-```bash
-git clone https://github.com/MasAval/templates-net.git
-cd templates-net
-dotnet new install ./MaxxaTemplatePack/templates/basic-net10 --force
-dotnet new maxxa-basic-net10 -n MiServicio -o ./MiServicio
-dotnet new maxxa-basic-net10 -n MiServicioDocs -o ./MiServicioDocs --s3   # S3 opcional
-```
-
-> Para .NET 8, usa la plantilla hermana `maxxa-basic` en `templates/basic-net8`.
-
-## Pruebas unitarias
-
-```powershell
-dotnet test IAConector.sln
-```
-
-Guía completa: [docs/UNIT-TESTING.md](docs/UNIT-TESTING.md).
-
-## Estilo de código
-
-```powershell
-dotnet format IAConector.sln whitespace
-```
-
-Ver [docs/CODE-STYLE.md](docs/CODE-STYLE.md).
-
-## Documentación técnica
+## Documentación
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, dependencias, ports vs adapters |
-| [docs/CRUD-GUIDE.md](docs/CRUD-GUIDE.md) | Cómo crear un módulo CRUD paso a paso |
-| [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | .NET 10 SDK, VS 2026, PostgreSQL |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Bot de Telegram, grupo con temas, permisos, appsettings y primer arranque |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Catastro de configuración y API Key |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas y dependencias |
+| [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | SDK y herramientas de desarrollo |
 | [docs/UNIT-TESTING.md](docs/UNIT-TESTING.md) | Pruebas unitarias |
 | [docs/CODE-STYLE.md](docs/CODE-STYLE.md) | Formato y convenciones |
-| [docs/DOCKER.md](docs/DOCKER.md) | Dockerfile, compose, GoCD |
-
-Documentación de **plantillas** (uso, mantenimiento, publicación): carpeta `docs/` en la raíz del repo [templates-net](https://github.com/MasAval/templates-net).
-
-## Módulo de referencia
-
-El template incluye el módulo **User** como ejemplo CRUD completo y demostración de **transacciones multi-entidad** (`UserManager` + endpoints `transaction_demo/*`).
-
-## Reglas de arquitectura
-
-1. **Application no referencia `Maxxa.Infra.*`**
-2. **Api** es el único composition root (`AddPersistencePostgreSql`, `AddAmazonS3`)
-3. Contratos en **Maxxa.Shared.Abstractions**; implementaciones en **Maxxa.Infra.***
-4. Módulos de negocio en `Application/Modules/{Entidad}/`
-5. **JSON API en `snake_case`** — ver [ARCHITECTURE.md](docs/ARCHITECTURE.md#serialización-json--regla-obligatoria)
-6. **Endpoints por defecto**; Controllers opcionales
-7. **Docker** — ver [DOCKER.md](docs/DOCKER.md)
+| [docs/DOCKER.md](docs/DOCKER.md) | Imagen y docker compose |
+| [docs/Todo](docs/Todo) | Planes, backlog y riesgos de seguridad |
