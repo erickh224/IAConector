@@ -13,7 +13,7 @@ using Moq;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
 
-public class HerdrDelegationCoordinatorTests {
+public partial class HerdrDelegationCoordinatorTests {
 
     private const string Root = @"C:\Users\dev\source";
     private const string Owner = "1001";
@@ -67,6 +67,7 @@ public class HerdrDelegationCoordinatorTests {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<IHerdrDelegationStore>(_store);
+        services.AddSingleton(_accessMock.Object);
         var provider = services.BuildServiceProvider();
 
         return new HerdrDelegationCoordinator(

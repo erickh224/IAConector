@@ -56,6 +56,12 @@ internal sealed class HerdrDelegation {
     /// <summary>Escrito en el tema de la sesión: va tal cual al agente y su respuesta vuelve sin encabezado.</summary>
     public bool Direct { get; init; }
 
+    /// <summary>
+    /// Sin instrucción: el bot no le pidió nada a la sesión, solo atiende el permiso que pide un turno escrito en la
+    /// terminal. No avisa el fin del turno (lo hace el espejo del transcript) y la responde quien pueda escribir en la sesión.
+    /// </summary>
+    public bool IsWatch => Instruction.Length == 0;
+
     public string? TranscriptFile { get; set; }
 
     /// <summary>Tamaño del transcript al enviar: la respuesta es lo que se escribió desde ahí.</summary>

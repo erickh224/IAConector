@@ -87,9 +87,17 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             var topics = await _topics.SyncAsync(sessions, cancellationToken);
             await _topicIcons.ApplyAsync(topics, cancellationToken);
 
-            var delegated = _delegations.ListActive().Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
+            var active = _delegations.ListActive();
+            var topicOf = OpenTopics(topics);
+            await PresentBlockedAsync(sessions, topicOf, active, cancellationToken);
+
+            var delegated = active.Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());
             foreach(var activity in events) {
+                if(activity.Kind == HerdrActivityKind.WaitingInput && AnswersWithButtons(activity.Session, topicOf)) {
+                    continue;
+                }
+
                 var text = activity.Kind == HerdrActivityKind.Finished
                     ? await DescribeFinishedAsync(activity.Session, cancellationToken)
                     : await DescribeWaitingAsync(activity.Session, cancellationToken);
@@ -101,6 +109,52 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         } finally {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Toda sesión bloqueada con tema y que se pueda escribir recibe su diálogo con botones, aunque nadie la haya
+    /// delegado; también la que ya esperaba antes de reiniciar el bot. Se revisa en cada ciclo por estado, no por evento:
+    /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. La que ya tiene una delegación
+    /// no se toca: esa delegación muestra y reintenta su propio diálogo.
+    /// </summary>
+    private async Task PresentBlockedAsync(IReadOnlyList<HerdrSession> sessions, IReadOnlyDictionary<string, ChatRecipient> topicOf, IReadOnlyList<HerdrDelegationSnapshot> active, CancellationToken cancellationToken) {
+        var delegatedKeys = active.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
+        foreach(var session in sessions) {
+            if(!HerdrAgentStatus.Normalize(session.Agent.Status).Equals(HerdrAgentStatus.Blocked, StringComparison.Ordinal)
+                || !AnswersWithButtons(session, topicOf)
+                || delegatedKeys.Contains(session.Key)
+                || IsIgnored(session)) {
+                continue;
+            }
+
+            var topic = topicOf[session.Key];
+            try {
+                await _delegations.PresentBlockedAsync(session, topic.Channel, topic.ConversationId, cancellationToken);
+            } catch(Exception ex) when(ex is not OperationCanceledException) {
+                _logger.LogWarning(ex, "No se pudo mostrar el permiso pendiente de la sesión {PaneId}.", session.Agent.PaneId);
+            }
+        }
+    }
+
+    private static bool AnswersWithButtons(HerdrSession session, IReadOnlyDictionary<string, ChatRecipient> topicOf) {
+        return session.Writable && topicOf.ContainsKey(session.Key);
+    }
+
+    private bool IsIgnored(HerdrSession session) {
+        return Options.ActivityIgnoredSessionNames.Any(name =>
+            string.Equals(name, session.Agent.Name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, session.TabLabel, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private Dictionary<string, ChatRecipient> OpenTopics(IReadOnlyList<HerdrSessionTopic> topics) {
+        var open = new Dictionary<string, ChatRecipient>(StringComparer.Ordinal);
+        foreach(var (session, link) in topics) {
+            if(_router.TopicOf(link) is { } topic) {
+                open[session.Key] = topic;
+            }
+        }
+
+        return open;
     }
 
     public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, ChatChannel channel, string fromUserId, CancellationToken cancellationToken = default) {

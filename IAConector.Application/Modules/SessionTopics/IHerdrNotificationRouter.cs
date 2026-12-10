@@ -1,5 +1,6 @@
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Application.Modules.SessionTopics;
 
@@ -18,4 +19,7 @@ public interface IHerdrNotificationRouter {
     Task<ChatRecipient?> ReplaceMissingTopicAsync(HerdrSession session, CancellationToken cancellationToken = default);
 
     bool IsOwner(ChatChannel channel, string userId);
+
+    /// <summary>La conversación del tema de una sesión si está abierto y el modo Forum está activo; si no, null.</summary>
+    ChatRecipient? TopicOf(SessionTopicLink link);
 }
