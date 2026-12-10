@@ -100,6 +100,18 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task DelegateDirectAsync_AcceptsAFullTelegramMessageAndRejectsHugeOnes() {
+        var sut = CreateSut();
+        var fullMessage = new string('a', 4096);
+
+        await sut.DelegateDirectAsync("2", fullMessage, Requester);
+        var huge = () => sut.DelegateDirectAsync("2", new string('b', 16001), Requester);
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", fullMessage, It.IsAny<CancellationToken>()), Times.Once);
+        await huge.Should().ThrowAsync<InvalidOperationException>().WithMessage("*demasiado larga*");
+    }
+
+    [Fact]
     public async Task Queued_instruction_never_goes_to_another_session_that_reuses_the_pane() {
         _pruebaAgent = _pruebaAgent with { TerminalId = "term_p", Status = "working" };
         var sut = CreateSut();

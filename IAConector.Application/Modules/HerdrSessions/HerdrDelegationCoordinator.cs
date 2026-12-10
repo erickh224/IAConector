@@ -17,7 +17,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private const string EscapeChoice = "esc";
     private const string EnterChoice = "enter";
-    private const int MaxInstructionChars = 4000;
+    private const int MaxInstructionChars = 16000;
     private const int PermissionScreenLines = 40;
     private const int ResumeGraceSeconds = 5;
     private const int MaxListedActions = 6;
