@@ -3,13 +3,39 @@
 Funciones que comparten publish.ps1 y supervisor.ps1 para manejar la versión publicada del bot.
 
 .DESCRIPTION
-publish.ps1 deja la versión nueva en <carpeta>.next con un archivo .ready; Install-StagedRelease la pone en <carpeta>
-y deja la anterior en <carpeta>.old. Mientras el bot corre desde <carpeta>, Windows no deja renombrarla: la versión
-nueva espera en .next hasta que el bot se detenga.
+publish.ps1 compila en <carpeta>.building y, solo si sale bien, la pasa a <carpeta>.next con un archivo .ready;
+Install-StagedRelease la pone en <carpeta> y deja la anterior en <carpeta>.old. Mientras el bot corre desde <carpeta>,
+Windows no deja renombrarla: la versión nueva espera en .next hasta que el bot se detenga.
+
+publish.ps1 -Restart deja <carpeta>.restart antes de bajar el bot, para que el supervisor sepa que esa salida fue
+pedida y no la cuente como caída.
 #>
+
+$SupervisorMutexName = 'Local\IAConector.Supervisor'
 
 function Get-StagedReleasePath([string]$AppPath) {
     return "$AppPath.next"
+}
+
+function Get-BuildingReleasePath([string]$AppPath) {
+    return "$AppPath.building"
+}
+
+function Get-RestartRequestPath([string]$AppPath) {
+    return "$AppPath.restart"
+}
+
+function Test-SupervisorRunning {
+    $existing = $null
+    try {
+        if([System.Threading.Mutex]::TryOpenExisting($SupervisorMutexName, [ref]$existing)) {
+            $existing.Dispose()
+            return $true
+        }
+        return $false
+    } catch [System.UnauthorizedAccessException] {
+        return $true
+    }
 }
 
 function Get-PreviousReleasePath([string]$AppPath) {
@@ -59,6 +85,10 @@ function Install-StagedRelease([string]$AppPath) {
         }
         return [pscustomobject]@{ Applied = $false; Description = $description; Error = $message }
     }
+}
+
+function Test-StagedReleaseReady([string]$AppPath) {
+    return Test-Path -LiteralPath (Get-ReadyMarkerPath (Get-StagedReleasePath $AppPath))
 }
 
 function Get-ProcessRunningFrom([string]$AppPath) {
