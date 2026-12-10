@@ -7,6 +7,13 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
 
     public bool Fail { get; set; }
 
+    public bool FailLoads { get; set; }
+
+    public bool FailSaves { get; set; }
+
+    /// <summary>Filas que la base rechaza siempre (por ejemplo, un valor que no cabe en su columna).</summary>
+    public Func<StoredHerdrDelegation, bool>? Reject { get; set; }
+
     /// <summary>Mientras no se complete, cada escritura espera (o hasta que la cancelen).</summary>
     public TaskCompletionSource? Hang { get; set; }
 
@@ -21,7 +28,7 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
     }
 
     public Task<IReadOnlyList<StoredHerdrDelegation>> LoadAsync(DateTimeOffset endedSince, CancellationToken cancellationToken = default) {
-        ThrowIfFailing();
+        ThrowIfFailing(FailLoads);
         lock(_rows) {
             return Task.FromResult<IReadOnlyList<StoredHerdrDelegation>>(
                 _rows.Values.Where(r => r.EndedAt == null || r.EndedAt >= endedSince).OrderBy(r => r.CreatedAt).ToList());
@@ -33,7 +40,11 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
             await hang.Task.WaitAsync(cancellationToken);
         }
 
-        ThrowIfFailing();
+        ThrowIfFailing(FailSaves);
+        if(Reject?.Invoke(delegation) == true) {
+            throw new InvalidOperationException("value too long for type character varying(128)");
+        }
+
         lock(_rows) {
             _rows[delegation.Id] = delegation with { PermissionChoices = new Dictionary<string, string>(delegation.PermissionChoices) };
             Saves++;
@@ -41,7 +52,7 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
     }
 
     public Task PurgeEndedAsync(DateTimeOffset endedBefore, CancellationToken cancellationToken = default) {
-        ThrowIfFailing();
+        ThrowIfFailing(FailLoads);
         lock(_rows) {
             foreach(var id in _rows.Values.Where(r => r.EndedAt < endedBefore).Select(r => r.Id).ToList()) {
                 _rows.Remove(id);
@@ -51,8 +62,8 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
         return Task.CompletedTask;
     }
 
-    private void ThrowIfFailing() {
-        if(Fail) {
+    private void ThrowIfFailing(bool failing) {
+        if(Fail || failing) {
             throw new InvalidOperationException("La base no responde.");
         }
     }

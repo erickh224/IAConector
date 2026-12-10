@@ -59,6 +59,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private static readonly HerdrButtonOutcome NotYoursOutcome = new("Solo quien pidió la tarea puede responder.", null);
     private static readonly HerdrButtonOutcome ReshownOutcome = new("Te mandé la pregunta actual.", "⏱️ Ese botón ya no servía, pero la sesión sigue esperando: te mandé la pregunta actual con botones nuevos.");
     private static readonly HerdrButtonOutcome NotReshownOutcome = new("No pude mandarte la pregunta actual.", "⚠️ La sesión sigue esperando y no pude mandarte la pregunta actual: la reintento en unos segundos.");
+    private static readonly HerdrButtonOutcome ResumingOutcome = new("Estoy retomando las delegaciones: intenta en unos segundos.", null);
+    private static readonly HerdrButtonOutcome HerdrUnavailableOutcome = new("herdr no respondió: intenta de nuevo en unos segundos.", null);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
@@ -119,6 +121,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return EnqueueAsync(session, text, requester, direct: true, cancellationToken);
     }
 
+    /// <summary>
+    /// Mientras las delegaciones guardadas no se cargan, la instrucción va a la cola aunque la sesión esté libre: puede
+    /// haber una anterior de esa sesión aún sin cargar, y ambas terminarían avisando el mismo turno.
+    /// </summary>
     private async Task<HerdrDelegationTicket> EnqueueAsync(string session, string instruction, HerdrRequester requester, bool direct, CancellationToken cancellationToken) {
         var text = NormalizeInstruction(instruction);
         await EnsureLoadedAsync(InteractiveStoreBudget, cancellationToken);
@@ -143,7 +149,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 _delegations.Add(delegation);
             }
 
-            if(pendingBefore == 0 && IsReady(target.Agent.Status)) {
+            if(_loaded && pendingBefore == 0 && IsReady(target.Agent.Status)) {
                 try {
                     await SendPromptAsync(delegation, target, cancellationToken);
                 } catch(InvalidOperationException) {
@@ -301,6 +307,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
+    private async Task<IReadOnlyList<HerdrSession>?> TryListSessionsForButtonAsync(CancellationToken cancellationToken) {
+        try {
+            return await ListSessionsAsync(cancellationToken);
+        } catch(Exception ex) when(ex is InvalidOperationException or JsonException) {
+            _logger.LogWarning("herdr no respondió al atender un botón de permiso: {Error}", ex.Message);
+            return null;
+        }
+    }
+
     public async Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
         if(ParseButton(callbackData) is not { } button) {
             return new HerdrButtonOutcome("Botón inválido.", null);
@@ -309,7 +324,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         await EnsureLoadedAsync(InteractiveStoreBudget, cancellationToken);
         var delegation = Find(button.DelegationId);
         if(delegation == null) {
-            return await ReopenEndedAsync(button, fromUserId, cancellationToken);
+            return _loaded || _ended.ContainsKey(button.DelegationId)
+                ? await ReopenEndedAsync(button, fromUserId, cancellationToken)
+                : ResumingOutcome;
         }
 
         if(!IsRequester(delegation.Requester, fromUserId)) {
@@ -346,7 +363,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return NotWaitingOutcome;
         }
 
-        var session = FindTracked(await ListSessionsAsync(cancellationToken), delegation);
+        if(await TryListSessionsForButtonAsync(cancellationToken) is not { } sessions) {
+            return HerdrUnavailableOutcome;
+        }
+
+        var session = FindTracked(sessions, delegation);
         if(session is not { Writable: true }) {
             return new HerdrButtonOutcome("Esa sesión ya no se puede escribir.", null);
         }
@@ -374,7 +395,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 : new HerdrButtonOutcome("No pude mandarte la pregunta nueva.", "⚠️ La pregunta cambió y no pude mandarte la nueva: la reintento en unos segundos.");
         }
 
-        await _herdrClient.SendKeysAsync(delegation.PaneId, [button.Key], cancellationToken);
+        try {
+            await _herdrClient.SendKeysAsync(delegation.PaneId, [button.Key], cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning("No pude enviar la respuesta del permiso a {PaneId}: {Error}", delegation.PaneId, ex.Message);
+            return HerdrUnavailableOutcome;
+        }
+
         delegation.State = HerdrDelegationState.Sent;
         delegation.ResumedAt = _timeProvider.GetUtcNow();
         delegation.PermissionChoices.Clear();
@@ -394,7 +421,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return NotYoursOutcome;
         }
 
-        var session = FindTracked(await ListSessionsAsync(cancellationToken), ended.TerminalId, ended.PaneId);
+        if(await TryListSessionsForButtonAsync(cancellationToken) is not { } sessions) {
+            return HerdrUnavailableOutcome;
+        }
+
+        var session = FindTracked(sessions, ended.TerminalId, ended.PaneId);
         if(session is not { Writable: true } || !IsBlocked(session.Agent.Status)) {
             return EndedOutcome;
         }
@@ -920,12 +951,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return;
             }
 
-            var resumed = 0;
+            int resumed;
             lock(_sync) {
-                foreach(var row in stored.Where(r => r.EndedAt == null && _delegations.All(d => d.Id != r.Id))) {
-                    _delegations.Add(HerdrDelegation.FromStored(row));
-                    resumed++;
-                }
+                var older = stored
+                    .Where(r => r.EndedAt == null && _delegations.All(d => d.Id != r.Id))
+                    .Select(HerdrDelegation.FromStored)
+                    .ToList();
+                _delegations.InsertRange(0, older);
+                resumed = older.Count;
             }
 
             foreach(var row in stored.Where(r => r.EndedAt != null)) {

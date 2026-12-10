@@ -590,6 +590,88 @@ public class HerdrDelegationCoordinatorTests {
         _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Button_pressed_before_the_saved_delegations_load_keeps_its_buttons_and_works_once_they_do() {
+        await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _store.FailLoads = true;
+        var restarted = CreateSut();
+
+        var early = await restarted.HandleButtonAsync(yes, Owner);
+
+        early.Should().Be(new HerdrButtonOutcome("Estoy retomando las delegaciones: intenta en unos segundos.", null));
+        VerifyNoKeysSent();
+
+        _store.FailLoads = false;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await restarted.TickAsync();
+        var outcome = await restarted.HandleButtonAsync(yes, Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Instruction_given_before_the_saved_delegations_load_waits_behind_them() {
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "primera", Requester);
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        SetPrueba("idle", 12);
+        _store.FailLoads = true;
+        var restarted = CreateSut();
+
+        var ticket = await restarted.DelegateDirectAsync("2", "segunda", Requester);
+        _store.FailLoads = false;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await restarted.TickAsync();
+
+        ticket.Queued.Should().BeTrue();
+        _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), "segunda", It.IsAny<CancellationToken>()), Times.Never);
+        restarted.ListActive().Select(d => (d.Instruction, d.State)).Should().Equal(("primera", "trabajando"), ("segunda", "en cola"));
+    }
+
+    [Fact]
+    public async Task Button_pressed_while_herdr_does_not_answer_keeps_its_buttons_for_a_retry() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner);
+
+        outcome.ReplacementText.Should().BeNull();
+        VerifyNoKeysSent();
+
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_workAgent, _pruebaAgent]);
+        (await sut.HandleButtonAsync(yes, Owner)).Ack.Should().Be("Enviado.");
+    }
+
+    [Fact]
+    public async Task Button_whose_key_cannot_be_sent_keeps_its_buttons_and_the_prompt_stays_open() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _herdrClientMock.Setup(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner);
+
+        outcome.ReplacementText.Should().BeNull();
+        sut.ListActive().Single().State.Should().Be("esperando tu permiso");
+
+        _herdrClientMock.Setup(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
+        (await sut.HandleButtonAsync(yes, Owner)).Ack.Should().Be("Enviado.");
+    }
+
+    [Fact]
+    public async Task Old_button_of_an_ended_delegation_while_herdr_does_not_answer_keeps_its_buttons() {
+        var (sut, oldYes) = await FinishedAfterAnsweringAsync();
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
+
+        var outcome = await sut.HandleButtonAsync(oldYes, Owner);
+
+        outcome.ReplacementText.Should().BeNull();
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));
