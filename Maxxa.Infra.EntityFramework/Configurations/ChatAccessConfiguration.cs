@@ -93,3 +93,10 @@ public class AgentModeStateConfiguration : IEntityTypeConfiguration<AgentModeSta
         builder.HasIndex(x => new { x.Channel, x.ConversationId }).IsUnique();
     }
 }
+
+public class SessionTopicConfiguration : IEntityTypeConfiguration<SessionTopic> {
+    public void Configure(EntityTypeBuilder<SessionTopic> builder) {
+        builder.HasIndex(x => new { x.Channel, x.ChatId, x.PaneId }).IsUnique();
+        builder.HasIndex(x => new { x.Channel, x.ChatId, x.ThreadId });
+    }
+}

@@ -130,6 +130,7 @@ public class PosgreSqlDbContext : DbContext {
     public DbSet<McpServerConfig> McpServerConfigs { get; set; }
     public DbSet<ToolExecutionAudit> ToolExecutionAudits { get; set; }
     public DbSet<AgentModeState> AgentModeStates { get; set; }
+    public DbSet<SessionTopic> SessionTopics { get; set; }
 
     #endregion
 

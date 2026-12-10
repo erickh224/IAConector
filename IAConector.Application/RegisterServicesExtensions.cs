@@ -3,6 +3,7 @@ using FluentValidation;
 using IAConector.Application.Behaviors;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Agents;
 using IAConector.Application.Services.Approvals;
@@ -38,6 +39,8 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
+        services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();
+        services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.TryAddSingleton(TimeProvider.System);
 

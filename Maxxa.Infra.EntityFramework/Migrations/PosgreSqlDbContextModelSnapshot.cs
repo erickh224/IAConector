@@ -720,6 +720,66 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                     b.ToTable("mcp_server_configs", "api");
                 });
 
+            modelBuilder.Entity("IAConector.Domain.Models.SessionTopic", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("channel");
+
+                    b.Property<string>("ChatId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("chat_id");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<bool>("IsOpen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_open");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("PaneId")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("pane_id");
+
+                    b.Property<long>("ThreadId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("thread_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_session_topics");
+
+                    b.HasIndex("Channel", "ChatId", "PaneId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_session_topics_channel_chat_id_pane_id");
+
+                    b.HasIndex("Channel", "ChatId", "ThreadId")
+                        .HasDatabaseName("ix_session_topics_channel_chat_id_thread_id");
+
+                    b.ToTable("session_topics", "api");
+                });
+
             modelBuilder.Entity("IAConector.Domain.Models.ToolExecutionAudit", b =>
                 {
                     b.Property<Guid>("Id")
