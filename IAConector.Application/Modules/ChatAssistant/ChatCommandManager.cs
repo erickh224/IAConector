@@ -87,6 +87,10 @@ internal class ChatCommandManager : IChatCommandManager {
         };
     }
 
+    public Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
+        return _agentCommands.HandleButtonAsync(presser, callbackData, cancellationToken);
+    }
+
     /// <summary>El tema de una sesión desde el que se escribió; null en General, en el chat privado o si quien escribe no puede usar herdr.</summary>
     private async Task<SessionConversationScope?> ResolveSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(message.ThreadId == null || !_herdrOptions.Enabled || !_currentChatUser.IsAtLeast(ChatRoles.Owner)) {

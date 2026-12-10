@@ -25,13 +25,18 @@ public class AgentSessionCommandTests : IDisposable {
     private readonly Mock<ICurrentChatUser> _user = new();
     private readonly TopicScreenSettings _screenSettings = new();
     private readonly List<IReadOnlyList<string>> _sentKeys = [];
-    private readonly string _projects = Path.Combine(Path.GetTempPath(), $"iac-ultimo-{Guid.NewGuid():N}");
+    private readonly Mock<IHerdrDelegationCoordinator> _coordinator = new();
+    private readonly ChatCommandButtons _buttons = new();
+    private readonly List<HerdrDelegationSnapshot> _active = [];
+    private readonly string _claudeHome = Path.Combine(Path.GetTempPath(), $"iac-commands-{Guid.NewGuid():N}");
+    private string Projects => Path.Combine(_claudeHome, "projects");
 
     public AgentSessionCommandTests() {
         _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
         _herdr.Setup(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .Callback<string, IReadOnlyList<string>, CancellationToken>((_, keys, _) => _sentKeys.Add(keys))
             .Returns(Task.CompletedTask);
+        _coordinator.Setup(x => x.ListActive()).Returns(() => _active);
     }
 
     [Fact]
@@ -227,14 +232,149 @@ public class AgentSessionCommandTests : IDisposable {
         reply.Should().Contain("te muestro la pantalla").And.Contain("lo que hay en pantalla");
     }
 
+    [Fact]
+    public async Task Limpiar_asks_first_and_clears_only_when_confirmed() {
+        Live(Session());
+        var sut = CreateSut();
+
+        var asked = await sut.ExecuteAsync(BotCommandCatalog.Limpiar, "", Message("/limpiar"), Topic());
+        _herdr.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        var buttons = asked.Keyboard!.Single();
+        buttons.Select(b => b.Text).Should().Equal("Sí, limpiar", "Cancelar");
+
+        var outcome = await sut.HandleButtonAsync(Message("botón"), buttons[0].CallbackData);
+
+        _herdr.Verify(x => x.PromptAsync("w3:p1", "/clear", It.IsAny<CancellationToken>()), Times.Once);
+        outcome.ReplacementText.Should().Contain("Limpié");
+        (await sut.HandleButtonAsync(Message("botón"), buttons[0].CallbackData)).Ack.Should().Contain("venció");
+    }
+
+    [Fact]
+    public async Task Cancelar_leaves_the_session_alone() {
+        Live(Session());
+        var sut = CreateSut();
+        var asked = await sut.ExecuteAsync(BotCommandCatalog.Limpiar, "", Message("/limpiar"), Topic());
+
+        var outcome = await sut.HandleButtonAsync(Message("botón"), asked.Keyboard!.Single()[1].CallbackData);
+
+        outcome.ReplacementText.Should().StartWith("Cancelado");
+        _herdr.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Limpiar_confirmed_after_the_agent_started_working_does_not_clear() {
+        Live(Session());
+        var sut = CreateSut();
+        var asked = await sut.ExecuteAsync(BotCommandCatalog.Limpiar, "", Message("/limpiar"), Topic());
+        Live(Session(status: "working"));
+
+        var outcome = await sut.HandleButtonAsync(Message("botón"), asked.Keyboard!.Single()[0].CallbackData);
+
+        outcome.ReplacementText.Should().Contain("trabajando");
+        _herdr.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("working", false)]
+    [InlineData("blocked", false)]
+    [InlineData("idle", true)]
+    public async Task Limpiar_is_refused_while_the_session_is_busy(string status, bool withDelegation) {
+        Live(Session(status: status));
+        if(withDelegation) {
+            _active.Add(new HerdrDelegationSnapshot("d1", 4, "Soportes", "w3:p1", "Sent", "algo", TimeSpan.FromMinutes(1), "term_a"));
+        }
+
+        var result = await CreateSut().ExecuteAsync(BotCommandCatalog.Limpiar, "", Message("/limpiar"), Topic());
+
+        result.Keyboard.Should().BeNull();
+        result.Reply.Should().Contain("No la limpio");
+    }
+
+    [Fact]
+    public async Task A_button_only_works_for_who_asked_for_it() {
+        Live(Session());
+        var sut = CreateSut();
+        var asked = await sut.ExecuteAsync(BotCommandCatalog.Limpiar, "", Message("/limpiar"), Topic());
+
+        var outcome = await sut.HandleButtonAsync(Message("botón", userId: "2002"), asked.Keyboard!.Single()[0].CallbackData);
+
+        outcome.Ack.Should().Contain("Solo quien pidió");
+        _herdr.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Resumir_sends_compact_to_an_idle_session() {
+        Live(Session());
+
+        var reply = await Run(BotCommandCatalog.Resumir, "", Topic());
+
+        _herdr.Verify(x => x.PromptAsync("w3:p1", "/compact", It.IsAny<CancellationToken>()), Times.Once);
+        reply.Should().Contain("/compact");
+    }
+
+    [Fact]
+    public async Task Skills_lists_user_project_and_plugin_skills_and_a_press_sends_it() {
+        var project = Path.Combine(_claudeHome, "repo");
+        SkillFile(Path.Combine(_claudeHome, "skills", "deploy"), "---\nname: deploy\ndescription: >\n  Publica la app\n  en dev\n---\n# Deploy");
+        SkillFile(Path.Combine(_claudeHome, "skills", "interna"), "---\nname: interna\nuser-invocable: false\n---\n");
+        SkillFile(Path.Combine(project, ".claude", "skills", "migrar"), "---\ndescription: Corre las migraciones\n---\n");
+        var plugin = Path.Combine(_claudeHome, "plugin-cache", "revisor");
+        SkillFile(Path.Combine(plugin, "skills", "pr"), "---\nname: pr\ndescription: Revisa el PR\n---\n");
+        Directory.CreateDirectory(Path.Combine(_claudeHome, "plugins"));
+        File.WriteAllText(Path.Combine(_claudeHome, "plugins", "installed_plugins.json"), System.Text.Json.JsonSerializer.Serialize(new { plugins = new Dictionary<string, object> { ["revisor@market"] = new[] { new { installPath = plugin } } } }));
+        Live(Session(cwd: project));
+        _sessions.Setup(x => x.IsAllowedDirectory(project)).Returns(true);
+        _coordinator.Setup(x => x.DelegateDirectAsync("term_a", "/revisor:pr", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", Session(), false, 0));
+        var sut = CreateSut();
+
+        var listed = await sut.ExecuteAsync(BotCommandCatalog.Skills, "", Message("/skills"), Topic());
+        var buttons = listed.Keyboard!.SelectMany(r => r).ToList();
+        var outcome = await sut.HandleButtonAsync(Message("botón"), buttons.Single(b => b.Text == "/revisor:pr").CallbackData);
+
+        buttons.Select(b => b.Text).Should().Equal("/deploy", "/migrar", "/revisor:pr");
+        listed.Keyboard!.First().Should().HaveCount(2);
+        listed.Reply.Should().Contain("/deploy — Publica la app en dev");
+        outcome.Ack.Should().Be("Mandé /revisor:pr.");
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "/revisor:pr", It.Is<HerdrRequester>(r => r.ConversationId == Conversation && r.UserId == "1001"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Skills_of_a_folder_outside_the_allowed_root_are_not_read() {
+        var project = Path.Combine(_claudeHome, "fuera");
+        SkillFile(Path.Combine(project, ".claude", "skills", "secreta"), "---\nname: secreta\n---\n");
+        SkillFile(Path.Combine(_claudeHome, "skills", "deploy"), "---\nname: deploy\n---\n");
+        Live(Session(cwd: project));
+
+        var listed = await CreateSut().ExecuteAsync(BotCommandCatalog.Skills, "", Message("/skills"), Topic());
+
+        listed.Keyboard!.SelectMany(r => r).Select(b => b.Text).Should().Equal("/deploy");
+    }
+
+    [Fact]
+    public async Task Skills_filter_by_name_or_description() {
+        SkillFile(Path.Combine(_claudeHome, "skills", "deploy"), "---\nname: deploy\ndescription: Publica la app\n---\n");
+        SkillFile(Path.Combine(_claudeHome, "skills", "tests"), "---\nname: tests\ndescription: Corre la suite\n---\n");
+        Live(Session());
+
+        var listed = await CreateSut().ExecuteAsync(BotCommandCatalog.Skills, "suite", Message("/skills suite"), Topic());
+
+        listed.Keyboard!.SelectMany(r => r).Select(b => b.Text).Should().Equal("/tests");
+    }
+
+    private static void SkillFile(string folder, string content) {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "SKILL.md"), content);
+    }
+
     public void Dispose() {
-        if(Directory.Exists(_projects)) {
-            Directory.Delete(_projects, recursive: true);
+        if(Directory.Exists(_claudeHome)) {
+            Directory.Delete(_claudeHome, recursive: true);
         }
     }
 
     private void Transcript(string sessionId, params string[] lines) {
-        var project = Directory.CreateDirectory(Path.Combine(_projects, "C--src"));
+        var project = Directory.CreateDirectory(Path.Combine(Projects, "C--src"));
         File.WriteAllLines(Path.Combine(project.FullName, $"{sessionId}.jsonl"), lines);
     }
 
@@ -269,27 +409,34 @@ public class AgentSessionCommandTests : IDisposable {
             _sessions.Object,
             _herdr.Object,
             _screenSettings,
-            new ClaudeTranscriptLocator(new StaticOptions<HerdrSessionsOptions>(new HerdrSessionsOptions { ClaudeProjectsPath = _projects })),
+            new ClaudeTranscriptLocator(Monitor()),
+            _coordinator.Object,
+            _buttons,
+            new ClaudeSkillCatalog(Monitor()),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true }),
             _user.Object,
             NullLogger<AgentSessionCommandManager>.Instance);
+    }
+
+    private StaticOptions<HerdrSessionsOptions> Monitor() {
+        return new StaticOptions<HerdrSessionsOptions>(new HerdrSessionsOptions { ClaudeProjectsPath = Projects });
     }
 
     private static SessionConversationScope Topic() {
         return new SessionConversationScope("w3:p1", "term_a", "Soportes", 4);
     }
 
-    private static HerdrSession Session(string status = "idle", bool writable = true, string? agentSessionId = null) {
-        return new HerdrSession(4, new HerdrAgent("w3:p1", "w3", "w3:t1", "claude", status, "Claude Code", @"C:\src", false, TerminalId: "term_a", AgentSessionId: agentSessionId), "Soportes", writable);
+    private static HerdrSession Session(string status = "idle", bool writable = true, string? agentSessionId = null, string cwd = @"C:\src") {
+        return new HerdrSession(4, new HerdrAgent("w3:p1", "w3", "w3:t1", "claude", status, "Claude Code", cwd, false, TerminalId: "term_a", AgentSessionId: agentSessionId), "Soportes", writable);
     }
 
-    private static InboundChatMessage Message(string text) {
+    private static InboundChatMessage Message(string text, string userId = "1001") {
         return new InboundChatMessage {
             MessageId = "7",
             Channel = ChatChannel.Telegram,
             ConversationId = Conversation,
             ThreadId = 45,
-            Sender = new ChatUser { Id = "1001" },
+            Sender = new ChatUser { Id = userId },
             Text = text
         };
     }

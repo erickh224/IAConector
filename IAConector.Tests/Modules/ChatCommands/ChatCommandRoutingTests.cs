@@ -143,5 +143,9 @@ public class ChatCommandRoutingTests {
             Calls.Add((command, arguments, topic?.Selector));
             return Task.FromResult(ChatCommandResult.Text("ok"));
         }
+
+        public Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
+            return Task.FromResult(new ChatButtonOutcome("ok", null));
+        }
     }
 }

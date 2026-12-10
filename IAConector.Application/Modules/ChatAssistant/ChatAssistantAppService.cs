@@ -61,6 +61,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
     private readonly IEnumerable<IChatProgressReporter> _progressReporters;
     private readonly IEnumerable<IChatReactions> _reactions;
+    private readonly IEnumerable<IChatKeyboardPrompt> _keyboards;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -93,6 +94,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatTypingIndicator> typingIndicators,
         IEnumerable<IChatProgressReporter> progressReporters,
         IEnumerable<IChatReactions> reactions,
+        IEnumerable<IChatKeyboardPrompt> keyboards,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -123,6 +125,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _typingIndicators = typingIndicators;
         _progressReporters = progressReporters;
         _reactions = reactions;
+        _keyboards = keyboards;
         _options = options.Value;
         _logger = logger;
     }
@@ -143,7 +146,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         // Los comandos se resuelven sin llamar al modelo: no gastan tokens ni ensucian el historial.
         var command = await _commandManager.TryExecuteAsync(message, cancellationToken);
         if(command.Handled) {
-            return command.Reply == null ? null : await SendSimpleReplyAsync(message, command.Reply, cancellationToken);
+            return command.Reply == null ? null : await SendCommandReplyAsync(message, command, cancellationToken);
         }
 
         var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
@@ -822,6 +825,24 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     }
 
     /// <summary>Responde algo que no vino del modelo (comandos, rechazos) por el canal correspondiente.</summary>
+    /// <summary>Con botones si el comando los trae y el canal los tiene; si no, o si fallan, solo el texto.</summary>
+    private async Task<OutboundChatMessage?> SendCommandReplyAsync(InboundChatMessage message, ChatCommandResult command, CancellationToken cancellationToken) {
+        var keyboard = command.Keyboard != null && ShouldSendViaOutboundClient(message.Channel)
+            ? _keyboards.FirstOrDefault(k => k.Channel == message.Channel)
+            : null;
+        if(keyboard == null) {
+            return await SendSimpleReplyAsync(message, command.Reply!, cancellationToken);
+        }
+
+        try {
+            await keyboard.SendKeyboardAsync(message.ConversationId, command.Reply!, command.Keyboard!, message.MessageId, cancellationToken);
+            return new OutboundChatMessage { Channel = message.Channel, ConversationId = message.ConversationId, ReplyToMessageId = message.MessageId, Text = command.Reply! };
+        } catch(Exception ex) when(ex is HttpRequestException or InvalidOperationException) {
+            _logger.LogWarning(ex, "No se pudieron mandar los botones del comando; va solo el texto.");
+            return await SendSimpleReplyAsync(message, command.Reply!, cancellationToken);
+        }
+    }
+
     private async Task<OutboundChatMessage?> SendSimpleReplyAsync(InboundChatMessage message, string text, CancellationToken cancellationToken) {
         var outbound = new OutboundChatMessage {
             Channel = message.Channel,

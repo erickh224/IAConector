@@ -1,3 +1,5 @@
+using IAConector.Application.Modules.ChatAssistant;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Services.Approvals;
@@ -56,7 +58,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
-            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
+            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, ChatCommandButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
         _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
     }
@@ -122,6 +124,11 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             return;
         }
 
+        if(callback.Data.StartsWith(ChatCommandButtons.Prefix, StringComparison.Ordinal)) {
+            await HandleCommandButtonAsync(callback, answer, cancellationToken);
+            return;
+        }
+
         if(!callback.Data.StartsWith(TelegramOutboundClient.ApprovalCallbackPrefix, StringComparison.Ordinal)) {
             await answer.AnswerAsync(null, cancellationToken);
             return;
@@ -182,6 +189,23 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             } else {
                 await _botApi.SendTextAsync(callback.ChatId, callback.ThreadId, reply, null, cancellationToken: cancellationToken);
             }
+        }
+    }
+
+    /// <summary>Botones de comandos (/limpiar, /skills): en un scope propio, con quien apretó autorizado como el usuario actual.</summary>
+    private async Task HandleCommandButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
+        using var scope = _scopeFactory.CreateScope();
+        var presser = _callbackGuard.ToAccessProbe(callback);
+        var access = await scope.ServiceProvider.GetRequiredService<IChatAccessAppService>().AuthorizeAsync(presser, cancellationToken);
+        if(!access.Allowed) {
+            await answer.AnswerAsync(TelegramCallbackGuard.NotAllowedAck, cancellationToken);
+            return;
+        }
+
+        var outcome = await scope.ServiceProvider.GetRequiredService<IChatCommandManager>().HandleButtonAsync(presser, callback.Data, cancellationToken);
+        await answer.AnswerAsync(outcome.Ack, cancellationToken);
+        if(outcome.ReplacementText != null) {
+            await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
         }
     }
 

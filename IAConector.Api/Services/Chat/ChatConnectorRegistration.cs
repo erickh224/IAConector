@@ -46,6 +46,10 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
+        services.AddSingleton<IEnumerable<IChatKeyboardPrompt>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
         // Temas de un chat (grupo de temas por sesión de herdr): sólo Telegram en modo Forum.
         services.AddSingleton<IEnumerable<IChatTopicGateway>>(sp => [
             sp.GetRequiredService<TelegramTopicGateway>()

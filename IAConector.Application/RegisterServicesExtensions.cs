@@ -48,6 +48,8 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.AddSingleton<TopicScreenSettings>();
+        services.AddSingleton<ChatCommandButtons>();
+        services.AddSingleton<ClaudeSkillCatalog>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

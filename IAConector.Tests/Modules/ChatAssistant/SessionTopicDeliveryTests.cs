@@ -41,6 +41,7 @@ public class SessionTopicDeliveryTests {
     private readonly Mock<IChatOutboundClient> _outbound = new();
     private readonly Mock<IChatCommandManager> _commands = new();
     private readonly List<IChatReactions> _reactions = [];
+    private readonly List<IChatKeyboardPrompt> _keyboards = [];
     private readonly List<string> _replies = [];
 
     public SessionTopicDeliveryTests() {
@@ -92,6 +93,22 @@ public class SessionTopicDeliveryTests {
         reply.Should().BeNull();
         _replies.Should().BeEmpty();
         reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_command_with_buttons_answers_with_a_keyboard_and_falls_back_to_text_without_one() {
+        ChatButton[] row = [new("Sí, limpiar", "cc:a"), new("Cancelar", "cc:b")];
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatCommandResult.WithButtons("¿Limpio?", [row]));
+
+        await CreateSut().HandleInboundAsync(Message("/limpiar"));
+        var keyboard = new Mock<IChatKeyboardPrompt>();
+        keyboard.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        _keyboards.Add(keyboard.Object);
+        await CreateSut().HandleInboundAsync(Message("/limpiar"));
+
+        _replies.Should().Equal("¿Limpio?");
+        keyboard.Verify(x => x.SendKeyboardAsync(Conversation, "¿Limpio?", It.Is<IReadOnlyList<IReadOnlyList<ChatButton>>>(r => r.Single().Count == 2), "7", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -218,6 +235,7 @@ public class SessionTopicDeliveryTests {
             [],
             [],
             _reactions,
+            _keyboards,
             Microsoft.Extensions.Options.Options.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }

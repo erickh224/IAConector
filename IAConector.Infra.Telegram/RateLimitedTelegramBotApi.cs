@@ -115,6 +115,14 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "deleteForumTopic", () => _inner.DeleteForumTopicAsync(chatId, messageThreadId, cancellationToken), cancellationToken);
     }
 
+    public Task SendTextWithKeyboardAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<IReadOnlyList<TelegramInlineButton>> rows, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendMessage", () => _inner.SendTextWithKeyboardAsync(chatId, messageThreadId, text, rows, replyToMessageId, cancellationToken), cancellationToken);
+    }
+
+    public Task SetMyCommandsAsync(IReadOnlyList<TelegramBotCommand> commands, string? chatId, CancellationToken cancellationToken = default) {
+        return _inner.SetMyCommandsAsync(commands, chatId, cancellationToken);
+    }
+
     public Task<IReadOnlyList<(string Emoji, string CustomEmojiId)>> GetForumTopicIconStickersAsync(CancellationToken cancellationToken = default) {
         return _inner.GetForumTopicIconStickersAsync(cancellationToken);
     }

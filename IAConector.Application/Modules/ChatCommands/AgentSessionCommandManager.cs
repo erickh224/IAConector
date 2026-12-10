@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
 using IAConector.Application.Modules.ChatAssistant;
@@ -24,11 +25,17 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     private const int PermissionScreenLines = 40;
     private const long TranscriptTailBytes = 8 * 1024 * 1024;
     private const int MaxLastAnswerChars = 44_000;
+    private const int MaxSkillButtons = 90;
+    private const int SkillButtonsPerRow = 2;
+    private const int MaxSkillButtonChars = 32;
 
     private readonly IHerdrSessionManager _sessions;
     private readonly IHerdrClient _herdrClient;
     private readonly TopicScreenSettings _screenSettings;
     private readonly ClaudeTranscriptLocator _transcripts;
+    private readonly IHerdrDelegationCoordinator _coordinator;
+    private readonly ChatCommandButtons _buttons;
+    private readonly ClaudeSkillCatalog _skills;
     private readonly HerdrSessionsOptions _options;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ILogger<AgentSessionCommandManager> _logger;
@@ -38,6 +45,9 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         IHerdrClient herdrClient,
         TopicScreenSettings screenSettings,
         ClaudeTranscriptLocator transcripts,
+        IHerdrDelegationCoordinator coordinator,
+        ChatCommandButtons buttons,
+        ClaudeSkillCatalog skills,
         IOptions<HerdrSessionsOptions> options,
         ICurrentChatUser currentChatUser,
         ILogger<AgentSessionCommandManager> logger) {
@@ -45,6 +55,9 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         _herdrClient = herdrClient;
         _screenSettings = screenSettings;
         _transcripts = transcripts;
+        _coordinator = coordinator;
+        _buttons = buttons;
+        _skills = skills;
         _options = options.Value;
         _currentChatUser = currentChatUser;
         _logger = logger;
@@ -73,6 +86,9 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
                 BotCommandCatalog.Parar => ChatCommandResult.Text(await StopAsync(session, cancellationToken)),
                 BotCommandCatalog.Teclas => ChatCommandResult.Text(await SendKeysAsync(session, target.Rest, cancellationToken)),
                 BotCommandCatalog.Pantalla => ChatCommandResult.Text(await ReadScreenAsync(session, message.ConversationId, cancellationToken)),
+                BotCommandCatalog.Limpiar => ConfirmClear(session, message),
+                BotCommandCatalog.Resumir => ChatCommandResult.Text(await CompactAsync(session, cancellationToken)),
+                BotCommandCatalog.Skills => ListSkills(session, message, target.Rest),
                 BotCommandCatalog.Ultimo => ChatCommandResult.Text(await LastAnswerAsync(session, message.ConversationId, inTopic: topic != null, cancellationToken)),
                 _ => ChatCommandResult.NotCommand
             };
@@ -80,6 +96,64 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             _logger.LogWarning(ex, "/{Command}: herdr falló con la sesión {Session}", command, session.Key);
             return ChatCommandResult.Text($"⚠️ No pude hablar con herdr: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Solo quien pidió el botón, en el mismo chat, y si sigue siendo owner. La sesión se vuelve a buscar por su
+    /// terminal y se revisa de nuevo que esté libre: entre el comando y el botón pudo empezar a trabajar.
+    /// </summary>
+    public async Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
+        var denied = CheckAccess();
+        if(denied != null) {
+            return new ChatButtonOutcome(denied, null);
+        }
+
+        var action = _buttons.Find(callbackData);
+        if(action == null) {
+            return new ChatButtonOutcome("Este botón ya venció: pide el comando de nuevo.", null);
+        }
+
+        if(action.UserId != presser.Sender.Id || action.ConversationId != presser.ConversationId) {
+            return new ChatButtonOutcome("Solo quien pidió el comando puede usar este botón.", null);
+        }
+
+        if(action.Kind == ChatCommandButtons.CancelClear) {
+            _buttons.Forget(callbackData);
+            return new ChatButtonOutcome("Cancelado.", $"Cancelado: no limpié «{action.SessionName}».");
+        }
+
+        try {
+            var session = await _sessions.FindAsync(action.TerminalId, cancellationToken);
+            if(session == null || !session.Writable) {
+                return new ChatButtonOutcome("La sesión ya no está abierta.", $"⚠️ «{action.SessionName}» ya no está abierta.");
+            }
+
+            return action.Kind switch {
+                ChatCommandButtons.Clear => await ClearAsync(session, callbackData, cancellationToken),
+                ChatCommandButtons.Skill => await SendSkillAsync(session, action, presser, cancellationToken),
+                _ => new ChatButtonOutcome("Botón desconocido.", null)
+            };
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "Botón {Data}: herdr falló con la sesión {Session}", callbackData, action.TerminalId);
+            return new ChatButtonOutcome("No pude hablar con herdr: intenta de nuevo.", null);
+        }
+    }
+
+    private async Task<ChatButtonOutcome> ClearAsync(HerdrSession session, string callbackData, CancellationToken cancellationToken) {
+        var busy = BusyReason(session);
+        if(busy != null) {
+            return new ChatButtonOutcome("No la limpié: está ocupada.", $"{busy} No la limpié; pide /limpiar de nuevo cuando termine.");
+        }
+
+        _buttons.Forget(callbackData);
+        await _herdrClient.PromptAsync(session.Agent.PaneId, "/clear", cancellationToken);
+        return new ChatButtonOutcome("Listo.", $"🧹 Limpié la conversación de «{session.DisplayName}».");
+    }
+
+    private async Task<ChatButtonOutcome> SendSkillAsync(HerdrSession session, ChatCommandButtonAction action, InboundChatMessage presser, CancellationToken cancellationToken) {
+        var requester = new HerdrRequester(presser.Channel, action.ConversationId, presser.Sender.Id);
+        var ticket = await _coordinator.DelegateDirectAsync(session.Key, "/" + action.Value, requester, cancellationToken);
+        return new ChatButtonOutcome(ticket.Queued ? $"/{action.Value} en cola: va cuando se libere." : $"Mandé /{action.Value}.", null);
     }
 
     private string? CheckAccess() {
@@ -175,6 +249,78 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
 
         await _herdrClient.SendKeysAsync(session.Agent.PaneId, keys, cancellationToken);
         return $"⌨️ Mandé {string.Join(" ", keys)} a «{session.DisplayName}».";
+    }
+
+    private ChatCommandResult ConfirmClear(HerdrSession session, InboundChatMessage message) {
+        var busy = BusyReason(session);
+        if(busy != null) {
+            return ChatCommandResult.Text($"{busy} No la limpio a mitad de una tarea: espera a que termine o usa /parar.");
+        }
+
+        var yes = _buttons.Register(ButtonAction(ChatCommandButtons.Clear, session, message));
+        var no = _buttons.Register(ButtonAction(ChatCommandButtons.CancelClear, session, message));
+        return ChatCommandResult.WithButtons(
+            $"🧹 ¿Limpio la conversación de «{session.DisplayName}»? El agente pierde el contexto actual (/clear).",
+            [[new ChatButton("Sí, limpiar", yes), new ChatButton("Cancelar", no)]]);
+    }
+
+    private async Task<string> CompactAsync(HerdrSession session, CancellationToken cancellationToken) {
+        var busy = BusyReason(session);
+        if(busy != null) {
+            return $"{busy} Pídelo cuando termine.";
+        }
+
+        await _herdrClient.PromptAsync(session.Agent.PaneId, "/compact", cancellationToken);
+        return $"🗜️ Mandé /compact a «{session.DisplayName}»: resume su contexto en unos segundos.";
+    }
+
+    /// <summary>Por qué no conviene mandarle un comando de sesión ahora: trabaja, espera un permiso o tiene una tarea del bot en curso.</summary>
+    private string? BusyReason(HerdrSession session) {
+        var status = HerdrAgentStatus.Normalize(session.Agent.Status);
+        if(status == HerdrAgentStatus.Working) {
+            return $"⏳ «{session.DisplayName}» está trabajando.";
+        }
+
+        if(status == HerdrAgentStatus.Blocked) {
+            return $"⏸️ «{session.DisplayName}» está esperando un permiso (/si, /no).";
+        }
+
+        var terminal = session.Agent.TerminalId;
+        var pending = _coordinator.ListActive().Any(d => terminal is { Length: > 0 } ? d.TerminalId == terminal : d.PaneId == session.Agent.PaneId);
+        return pending ? $"⏳ «{session.DisplayName}» tiene una tarea en curso." : null;
+    }
+
+    private ChatCommandResult ListSkills(HerdrSession session, InboundChatMessage message, string filter) {
+        var projectDir = session.Agent.Cwd is { Length: > 0 } cwd && _sessions.IsAllowedDirectory(cwd) ? cwd : null;
+        var skills = ClaudeSkillCatalog.Filter(_skills.List(projectDir), filter);
+        if(skills.Count == 0) {
+            return ChatCommandResult.Text(filter.Length > 0
+                ? $"No hay skills que digan «{filter}». Prueba /skills sin filtro."
+                : "No encontré skills en ~/.claude ni en la carpeta del proyecto. Igual puedes escribir cualquier /comando en el tema.");
+        }
+
+        var shown = skills.Take(MaxSkillButtons).ToList();
+        var rows = shown
+            .Select(skill => new ChatButton(ButtonLabel(skill.Name), _buttons.Register(ButtonAction(ChatCommandButtons.Skill, session, message, skill.Name))))
+            .Chunk(SkillButtonsPerRow)
+            .Select(row => (IReadOnlyList<ChatButton>)row)
+            .ToList();
+        var more = skills.Count > shown.Count ? $" Muestro {shown.Count}: filtra con /skills <texto>." : string.Empty;
+        var list = string.Join("\n", shown.Select(s => s.Description.Length > 0 ? $"/{s.Name} — {Shorten(s.Description, 80)}" : $"/{s.Name}"));
+        return ChatCommandResult.WithButtons($"🧩 Skills para «{session.DisplayName}» ({skills.Count}). Toca una para mandarla.{more}\n\n{list}", rows);
+    }
+
+    private static ChatCommandButtonAction ButtonAction(string kind, HerdrSession session, InboundChatMessage message, string? value = null) {
+        return new ChatCommandButtonAction(kind, message.ConversationId, message.Sender.Id, session.Key, session.DisplayName, value);
+    }
+
+    private static string ButtonLabel(string skillName) {
+        return Shorten("/" + skillName, MaxSkillButtonChars);
+    }
+
+    private static string Shorten(string text, int max) {
+        var line = text.ReplaceLineEndings(" ").Trim();
+        return line.Length <= max ? line : line[..(max - 1)].TrimEnd() + "…";
     }
 
     private async Task<string> ReadScreenAsync(HerdrSession session, string conversationId, CancellationToken cancellationToken) {
