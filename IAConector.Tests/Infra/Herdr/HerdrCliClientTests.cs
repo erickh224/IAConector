@@ -186,6 +186,35 @@ public class HerdrCliClientTests {
     }
 
     [Fact]
+    public async Task SendText_WritesLiteralTextToThePane() {
+        await CreateSut().SendTextAsync("w1:p1", "usa la rama develop");
+
+        _runner.Calls.Single().Should().Equal("pane", "send-text", "w1:p1", "usa la rama develop");
+    }
+
+    [Fact]
+    public async Task SendText_KeepsTextThatLooksLikeAFlagAsIs() {
+        await CreateSut().SendTextAsync("w1:p1", "--help");
+
+        _runner.Calls.Single().Should().Equal("pane", "send-text", "w1:p1", "--help");
+    }
+
+    [Fact]
+    public async Task SendText_TurnsLineBreaksIntoSpacesSoNothingIsSubmitted() {
+        await CreateSut().SendTextAsync("w1:p1", "primera línea  \r\n   segunda\nfinal\r");
+
+        _runner.Calls.Single()[3].Should().Be("primera línea segunda final ");
+    }
+
+    [Fact]
+    public async Task SendText_WithoutText_DoesNotCallHerdr() {
+        var act = () => CreateSut().SendTextAsync("w1:p1", string.Empty);
+
+        await act.Should().ThrowAsync<ArgumentException>();
+        _runner.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task CreateTab_PassesWorkspaceCwdLabelAndNoFocus() {
         _runner.Result = new HerdrProcessResult(0, """{"result":{"root_pane":{"pane_id":"w2:p5"}}}""", string.Empty);
 

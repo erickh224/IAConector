@@ -13,6 +13,12 @@ public interface IHerdrClient {
 
     Task SendKeysAsync(string paneId, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Escribe texto literal en el panel sin enviarlo: no agrega Enter, y cada salto de línea (con los espacios que lo
+    /// rodean) pasa a ser un espacio, porque en la terminal un salto de línea enviaría el texto.
+    /// </summary>
+    Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default);
+
     Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default);
 
     Task StartAgentAsync(string paneId, string name, CancellationToken cancellationToken = default);

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.RegularExpressions;
 using IAConector.Infra.Herdr.Options;
 using IAConector.Abstractions.Herdr;
 using Microsoft.Extensions.Logging;
@@ -7,7 +8,7 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Herdr;
 
-internal sealed class HerdrCliClient : IHerdrClient {
+internal sealed partial class HerdrCliClient : IHerdrClient {
 
     private const int AgentStartTimeoutSeconds = 75;
     private const int MaxLoggedStderrChars = 1000;
@@ -53,6 +54,15 @@ internal sealed class HerdrCliClient : IHerdrClient {
         await RunAsync(["agent", "send-keys", paneId, .. keys], cancellationToken);
     }
 
+    public async Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default) {
+        var singleLine = LineBreak().Replace(text, " ");
+        if(singleLine.Length == 0) {
+            throw new ArgumentException("No hay texto para escribir en el panel.", nameof(text));
+        }
+
+        await RunAsync(["pane", "send-text", paneId, singleLine], cancellationToken);
+    }
+
     public async Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default) {
         var output = await RunAsync(["tab", "create", "--workspace", workspaceId, "--cwd", cwd, "--label", label, "--no-focus"], cancellationToken);
         return HerdrAgentListParser.ParseCreatedRootPaneId(output);
@@ -88,6 +98,9 @@ internal sealed class HerdrCliClient : IHerdrClient {
 
         return result.Stdout;
     }
+
+    [GeneratedRegex(@"[ \t]*(\r\n|\r|\n)\s*")]
+    private static partial Regex LineBreak();
 
     private static string Truncate(string text, int maxChars) {
         return text.Length > maxChars ? text[..maxChars] : text;
