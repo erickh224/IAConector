@@ -68,7 +68,7 @@ public class AgentJobRunnerTests {
         var runner = Runner();
         await runner.RunAsync(job, Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
-        var flushed = await runner.FlushPendingCompletionsAsync(CancellationToken.None);
+        var flushed = await runner.FlushPendingAsync(CancellationToken.None);
 
         flushed.Should().BeTrue();
         _queue.Completed.Should().Equal(job.Id);
@@ -81,7 +81,7 @@ public class AgentJobRunnerTests {
         var runner = Runner();
         await runner.RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
-        var flushed = await runner.FlushPendingCompletionsAsync(CancellationToken.None);
+        var flushed = await runner.FlushPendingAsync(CancellationToken.None);
 
         flushed.Should().BeFalse();
     }
@@ -124,14 +124,103 @@ public class AgentJobRunnerTests {
         await run;
 
         _queue.Renewals.Should().ContainSingle();
+        _queue.Completed.Should().BeEmpty();
+        _queue.Failed.Should().BeEmpty();
     }
 
-    private AgentJobRunner Runner() {
+    [Fact]
+    public async Task Lost_lease_cancels_the_turn_and_leaves_the_job_to_its_new_owner() {
+        _queue.LeaseStillOwned = false;
+        var turnCancelled = false;
+        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Returns(async (InboundChatMessage _, CancellationToken token) => {
+                try {
+                    await Task.Delay(Timeout.Infinite, token);
+                } catch(OperationCanceledException) {
+                    turnCancelled = true;
+                    throw;
+                }
+
+                return null;
+            });
+
+        await Runner().RunAsync(Job(), Worker, TimeSpan.FromMilliseconds(30), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+
+        turnCancelled.Should().BeTrue();
+        _queue.Completed.Should().BeEmpty();
+        _queue.Failed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Failed_renewal_is_retried_soon_instead_of_after_a_whole_interval() {
+        _queue.RenewFailures = 1;
+        var release = new TaskCompletionSource();
+        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Returns(async () => {
+                await release.Task;
+                return null;
+            });
+
+        var run = Runner(renewalRetryDelay: TimeSpan.FromMilliseconds(10)).RunAsync(Job(), Worker, TimeSpan.FromSeconds(3), CancellationToken.None);
+        await WaitUntilAsync(() => _queue.RenewalTimes.Count >= 2);
+        release.SetResult();
+        await run;
+
+        var times = _queue.RenewalTimes.ToArray();
+        (times[1] - times[0]).Should().BeLessThan(TimeSpan.FromMilliseconds(500));
+        _queue.Completed.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Turn_that_finished_is_completed_even_if_shutdown_started_right_after() {
+        using var cts = new CancellationTokenSource();
+        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Returns(() => {
+                cts.Cancel();
+                return Task.FromResult<OutboundChatMessage?>(null);
+            });
+        var job = Job();
+
+        await Runner().RunAsync(job, Worker, TimeSpan.FromMinutes(15), cts.Token);
+
+        _queue.Completed.Should().Equal(job.Id);
+    }
+
+    [Fact]
+    public async Task Job_no_longer_owned_is_not_left_pending_when_completing() {
+        _queue.StillOwnedOnSettle = false;
+        var runner = Runner();
+
+        await runner.RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+
+        _queue.Completed.Should().BeEmpty();
+        runner.PendingCompletions.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Failure_that_could_not_be_recorded_is_retried_by_the_flush() {
+        _queue.FailFailures = 1;
+        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("Claude no responde"));
+        var job = Job();
+        var runner = Runner();
+        await runner.RunAsync(job, Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        runner.PendingFailures.Should().Equal(job.Id);
+
+        var flushed = await runner.FlushPendingAsync(CancellationToken.None);
+
+        flushed.Should().BeTrue();
+        _queue.Failed.Should().ContainSingle().Which.Should().Be((job.Id, "Claude no responde"));
+        _queue.SettledBy.Should().OnlyContain(w => w == Worker);
+    }
+
+    private AgentJobRunner Runner(TimeSpan? renewalRetryDelay = null) {
         var services = new ServiceCollection();
         services.AddSingleton<IAgentJobQueue>(_queue);
         services.AddSingleton(_chatAssistant.Object);
         return new AgentJobRunner(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger.Instance) {
-            CompletionRetryDelay = TimeSpan.Zero
+            CompletionRetryDelay = TimeSpan.Zero,
+            RenewalRetryDelay = renewalRetryDelay ?? TimeSpan.FromSeconds(10)
         };
     }
 
@@ -163,29 +252,51 @@ public class AgentJobRunnerTests {
 
     private sealed class FakeQueue : IAgentJobQueue {
         private int _completeCalls;
+        private int _failCalls;
+        private int _renewCalls;
 
         public ConcurrentQueue<Guid> Completed { get; } = new();
         public ConcurrentQueue<(Guid JobId, string Error)> Failed { get; } = new();
         public ConcurrentQueue<(Guid JobId, string WorkerId)> Renewals { get; } = new();
+        public ConcurrentQueue<DateTime> RenewalTimes { get; } = new();
+        public ConcurrentQueue<string> SettledBy { get; } = new();
         public int CompleteFailures { get; set; }
+        public int FailFailures { get; set; }
+        public int RenewFailures { get; set; }
         public bool LeaseStillOwned { get; set; } = true;
+        public bool StillOwnedOnSettle { get; set; } = true;
         public int CompleteCalls => Volatile.Read(ref _completeCalls);
 
-        public Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default) {
+        public Task<bool> CompleteAsync(Guid jobId, string workerId, CancellationToken cancellationToken = default) {
+            cancellationToken.ThrowIfCancellationRequested();
             if(Interlocked.Increment(ref _completeCalls) <= CompleteFailures) {
                 throw new InvalidOperationException("la base no responde");
             }
 
-            Completed.Enqueue(jobId);
-            return Task.CompletedTask;
+            SettledBy.Enqueue(workerId);
+            if(StillOwnedOnSettle) {
+                Completed.Enqueue(jobId);
+            }
+
+            return Task.FromResult(StillOwnedOnSettle);
         }
 
-        public Task FailAsync(Guid jobId, string error, CancellationToken cancellationToken = default) {
+        public Task<bool> FailAsync(Guid jobId, string workerId, string error, CancellationToken cancellationToken = default) {
+            if(Interlocked.Increment(ref _failCalls) <= FailFailures) {
+                throw new InvalidOperationException("la base no responde");
+            }
+
+            SettledBy.Enqueue(workerId);
             Failed.Enqueue((jobId, error));
-            return Task.CompletedTask;
+            return Task.FromResult(StillOwnedOnSettle);
         }
 
         public Task<bool> RenewLeaseAsync(Guid jobId, string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default) {
+            RenewalTimes.Enqueue(DateTime.UtcNow);
+            if(Interlocked.Increment(ref _renewCalls) <= RenewFailures) {
+                throw new InvalidOperationException("la base no responde");
+            }
+
             Renewals.Enqueue((jobId, workerId));
             return Task.FromResult(LeaseStillOwned);
         }
@@ -194,7 +305,7 @@ public class AgentJobRunnerTests {
 
         public Task<ClaimedAgentJob?> ClaimNextAsync(string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
-        public Task<int> ReapExpiredLeasesAsync(CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<int> ReapExpiredLeasesAsync(string exceptLockedByPrefix, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<int> RecoverOrphansAsync(string machinePrefix, string currentProcessPrefix, CancellationToken cancellationToken = default) => throw new NotSupportedException();
     }

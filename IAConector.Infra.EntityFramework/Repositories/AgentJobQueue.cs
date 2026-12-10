@@ -89,7 +89,7 @@ public sealed class AgentJobQueue : IAgentJobQueue {
                 ?? throw new InvalidOperationException("El payload deserializó a null.");
         } catch(Exception ex) {
             // Un payload corrupto no debe trabar la cola reintentando indefinidamente lo mismo.
-            await FailAsync(job.Id, $"Payload ilegible: {ex.Message}", cancellationToken);
+            await FailAsync(job.Id, workerId, $"Payload ilegible: {ex.Message}", cancellationToken);
             return null;
         }
 
@@ -113,36 +113,43 @@ public sealed class AgentJobQueue : IAgentJobQueue {
         return renewed > 0;
     }
 
-    public async Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default) {
+    public async Task<bool> CompleteAsync(Guid jobId, string workerId, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
-        await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
+        var updated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
             UPDATE api.agent_jobs
             SET status = {AgentJobStatus.Completed},
                 locked_by = NULL,
                 locked_until = NULL,
                 completed_at = {now}
-            WHERE id = {jobId};
+            WHERE id = {jobId}
+              AND status = {AgentJobStatus.Running}
+              AND locked_by = {workerId};
         ", cancellationToken);
+        return updated > 0;
     }
 
-    public async Task FailAsync(Guid jobId, string error, CancellationToken cancellationToken = default) {
+    public async Task<bool> FailAsync(Guid jobId, string workerId, string error, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
 
         // Un solo UPDATE decide requeue vs. failed final según attempts/max_attempts ya persistidos,
         // sin round-trip previo de lectura.
-        await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
+        var updated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
             UPDATE api.agent_jobs
             SET status = CASE WHEN attempts < max_attempts THEN {AgentJobStatus.Queued} ELSE {AgentJobStatus.Failed} END,
                 locked_by = NULL,
                 locked_until = NULL,
                 error = {error},
                 completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE {now} END
-            WHERE id = {jobId};
+            WHERE id = {jobId}
+              AND status = {AgentJobStatus.Running}
+              AND locked_by = {workerId};
         ", cancellationToken);
+        return updated > 0;
     }
 
-    public async Task<int> ReapExpiredLeasesAsync(CancellationToken cancellationToken = default) {
+    public async Task<int> ReapExpiredLeasesAsync(string exceptLockedByPrefix, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
+        var exceptPattern = exceptLockedByPrefix + "%";
 
         // Worker caído a mitad de proceso: el job queda "running" con un lease vencido.
         // Con reintentos disponibles vuelve a la cola; si no, se cierra como fallido.
@@ -151,6 +158,7 @@ public sealed class AgentJobQueue : IAgentJobQueue {
             SET status = {AgentJobStatus.Queued}, locked_by = NULL, locked_until = NULL
             WHERE status = {AgentJobStatus.Running}
               AND locked_until IS NOT NULL AND locked_until < {now}
+              AND (locked_by IS NULL OR locked_by NOT LIKE {exceptPattern})
               AND attempts < max_attempts;
         ", cancellationToken);
 
@@ -161,6 +169,7 @@ public sealed class AgentJobQueue : IAgentJobQueue {
                 completed_at = {now}
             WHERE status = {AgentJobStatus.Running}
               AND locked_until IS NOT NULL AND locked_until < {now}
+              AND (locked_by IS NULL OR locked_by NOT LIKE {exceptPattern})
               AND attempts >= max_attempts;
         ", cancellationToken);
 

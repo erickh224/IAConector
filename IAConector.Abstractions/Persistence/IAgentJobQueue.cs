@@ -26,16 +26,21 @@ public interface IAgentJobQueue {
     /// </summary>
     Task<bool> RenewLeaseAsync(Guid jobId, string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default);
 
-    Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default);
-
-    /// <summary>Marca un intento fallido. Si quedan reintentos, vuelve a <c>queued</c>; si no, a <c>failed</c>.</summary>
-    Task FailAsync(Guid jobId, string error, CancellationToken cancellationToken = default);
+    /// <summary>Marca el job completo solo si sigue corriendo a nombre de <paramref name="workerId"/>. False si ya no era suyo.</summary>
+    Task<bool> CompleteAsync(Guid jobId, string workerId, CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Recupera jobs cuyo lease venció (worker caído a mitad de proceso). Se llama al arrancar
-    /// y periódicamente. Devuelve cuántos se tocaron.
+    /// Marca un intento fallido, solo si el job sigue corriendo a nombre de <paramref name="workerId"/>. Si quedan
+    /// reintentos, vuelve a <c>queued</c>; si no, a <c>failed</c>. False si ya no era suyo.
     /// </summary>
-    Task<int> ReapExpiredLeasesAsync(CancellationToken cancellationToken = default);
+    Task<bool> FailAsync(Guid jobId, string workerId, string error, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Recupera jobs cuyo lease venció (worker caído a mitad de proceso). Se llama al arrancar y periódicamente.
+    /// Salta los que corren en este proceso (<paramref name="exceptLockedByPrefix"/>): su worker sigue vivo y los cierra
+    /// él, así un lease que venció por una caída de la base no hace que el mismo job corra dos veces. Devuelve cuántos se tocaron.
+    /// </summary>
+    Task<int> ReapExpiredLeasesAsync(string exceptLockedByPrefix, CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Al arrancar: los jobs que quedaron corriendo a nombre de un proceso anterior de esta misma máquina

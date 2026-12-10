@@ -67,7 +67,7 @@ public sealed class AgentJobProcessorService : BackgroundService {
                 if(!processed) {
                     emptyPolls++;
                     if(reapsLeases && emptyPolls >= reapEveryEmptyPolls) {
-                        if(await _runner.FlushPendingCompletionsAsync(stoppingToken)) {
+                        if(await _runner.FlushPendingAsync(stoppingToken)) {
                             await ReapExpiredLeasesAsync(stoppingToken);
                         }
                         emptyPolls = 0;
@@ -102,7 +102,7 @@ public sealed class AgentJobProcessorService : BackgroundService {
     private async Task ReapExpiredLeasesAsync(CancellationToken cancellationToken) {
         using var scope = _scopeFactory.CreateScope();
         var jobQueue = scope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
-        var reaped = await jobQueue.ReapExpiredLeasesAsync(cancellationToken);
+        var reaped = await jobQueue.ReapExpiredLeasesAsync($"{_processId}:", cancellationToken);
         if(reaped > 0) {
             _logger.LogWarning("Se recuperaron {Count} job(s) con lease vencido (worker caído a mitad de proceso).", reaped);
         }
