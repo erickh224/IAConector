@@ -7,6 +7,9 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
 
     public bool Fail { get; set; }
 
+    /// <summary>Mientras no se complete, cada escritura espera (o hasta que la cancelen).</summary>
+    public TaskCompletionSource? Hang { get; set; }
+
     public int Saves { get; private set; }
 
     public IReadOnlyDictionary<string, StoredHerdrDelegation> Rows {
@@ -25,14 +28,16 @@ internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
         }
     }
 
-    public Task SaveAsync(StoredHerdrDelegation delegation, CancellationToken cancellationToken = default) {
+    public async Task SaveAsync(StoredHerdrDelegation delegation, CancellationToken cancellationToken = default) {
+        if(Hang is { } hang) {
+            await hang.Task.WaitAsync(cancellationToken);
+        }
+
         ThrowIfFailing();
         lock(_rows) {
             _rows[delegation.Id] = delegation with { PermissionChoices = new Dictionary<string, string>(delegation.PermissionChoices) };
             Saves++;
         }
-
-        return Task.CompletedTask;
     }
 
     public Task PurgeEndedAsync(DateTimeOffset endedBefore, CancellationToken cancellationToken = default) {

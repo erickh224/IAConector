@@ -8,8 +8,8 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 /// <summary>
 /// Copia en la base cada cambio de las delegaciones para retomarlas tras un reinicio. Solo escribe lo que cambió
-/// desde la última vez; si la base falla, lo pendiente queda en memoria y sale en la próxima escritura. Las que
-/// terminan quedan marcadas con su fecha de fin y se borran pasado <see cref="EndedRetention"/>.
+/// desde la última vez; si la base falla o tarda, lo pendiente queda en memoria y sale en la próxima escritura. Las
+/// que terminan quedan marcadas con su fecha de fin y se borran pasado <see cref="EndedRetention"/>.
 /// </summary>
 internal sealed class HerdrDelegationJournal {
 
@@ -48,8 +48,8 @@ internal sealed class HerdrDelegationJournal {
         }
     }
 
-    /// <summary>Guarda las que cambiaron; las que ya no siguen (<paramref name="isActive"/> false) quedan como terminadas.</summary>
-    public async Task SaveAsync(IEnumerable<HerdrDelegation> delegations, Func<HerdrDelegation, bool> isActive, CancellationToken cancellationToken) {
+    /// <summary>Anota lo que cambió, sin escribir; las que ya no siguen (<paramref name="isActive"/> false) quedan como terminadas.</summary>
+    public void Stage(IEnumerable<HerdrDelegation> delegations, Func<HerdrDelegation, bool> isActive) {
         var now = _timeProvider.GetUtcNow();
         foreach(var delegation in delegations.DistinctBy(d => d.Id)) {
             var active = isActive(delegation);
@@ -64,16 +64,29 @@ internal sealed class HerdrDelegationJournal {
 
             _unsaved[delegation.Id] = stored;
         }
-
-        await FlushAsync(cancellationToken);
     }
 
-    public async Task FlushAsync(CancellationToken cancellationToken) {
-        if(_unsaved.IsEmpty) {
+    /// <summary>
+    /// Escribe lo anotado sin hacer esperar a nadie más de <paramref name="budget"/>: si ya hay una escritura en curso
+    /// o la base tarda, lo anotado queda para la próxima. Una base caída no frena el seguimiento de las delegaciones.
+    /// </summary>
+    public async Task FlushAsync(TimeSpan budget, CancellationToken cancellationToken) {
+        if(_unsaved.IsEmpty || !await _flushGate.WaitAsync(0, cancellationToken)) {
             return;
         }
 
-        await _flushGate.WaitAsync(cancellationToken);
+        try {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            limit.CancelAfter(budget);
+            await WriteUnsavedAsync(limit.Token);
+        } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogDebug("La base tardó más de {Budget} en guardar las delegaciones; queda para el próximo ciclo.", budget);
+        } finally {
+            _flushGate.Release();
+        }
+    }
+
+    private async Task WriteUnsavedAsync(CancellationToken cancellationToken) {
         try {
             using var scope = _scopeFactory.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<IHerdrDelegationStore>();
@@ -96,8 +109,6 @@ internal sealed class HerdrDelegationJournal {
                 _storeDown = true;
                 _logger.LogWarning("No pude guardar las delegaciones ({Error}): siguen en memoria y las guardo cuando la base responda.", ex.Message);
             }
-        } finally {
-            _flushGate.Release();
         }
     }
 

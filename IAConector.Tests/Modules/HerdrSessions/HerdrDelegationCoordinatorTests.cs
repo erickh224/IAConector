@@ -479,6 +479,23 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task A_hung_database_does_not_hold_the_button_answer_and_the_change_is_saved_later() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _store.Hang = new TaskCompletionSource();
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner).WaitAsync(TimeSpan.FromSeconds(10));
+
+        outcome.Ack.Should().Be("Enviado.");
+        _store.Rows.Values.Single().State.Should().Be("Blocked");
+
+        _store.Hang.SetResult();
+        await sut.TickAsync();
+
+        _store.Rows.Values.Single().State.Should().Be("Sent");
+    }
+
+    [Fact]
     public async Task While_the_database_is_down_delegations_keep_working_and_are_saved_when_it_is_back() {
         _store.Fail = true;
         SetPrueba("working", 10);
