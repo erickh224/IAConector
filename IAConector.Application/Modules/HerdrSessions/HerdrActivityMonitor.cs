@@ -25,6 +25,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly HerdrTopicIcons _topicIcons;
     private readonly IHerdrNotificationRouter _router;
     private readonly HerdrTurnMirror _mirror;
+    private readonly HerdrTurnProgress _progress;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrActivityMonitor> _logger;
@@ -42,6 +43,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         HerdrTopicIcons topicIcons,
         IHerdrNotificationRouter router,
         HerdrTurnMirror mirror,
+        HerdrTurnProgress progress,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrActivityMonitor> logger) {
@@ -54,6 +56,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         _topicIcons = topicIcons;
         _router = router;
         _mirror = mirror;
+        _progress = progress;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -96,6 +99,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
             await PresentBlockedAsync(watched, delegatedKeys, cancellationToken);
             await _mirror.MirrorAsync(watched, delegatedKeys, cancellationToken);
+            await _progress.UpdateAsync(watched, cancellationToken);
 
             var delegated = active.Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());

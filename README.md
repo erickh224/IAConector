@@ -18,7 +18,7 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
 | herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
-| Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo |
+| Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo. En el tema llegan con botones los permisos que pida la sesión, los turnos escritos en la terminal (completos, desde el transcript), «escribiendo…» y un avance en los turnos largos |
 | Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
 | Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
 | Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |

@@ -47,6 +47,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<HerdrTopicIcons>();
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<HerdrTurnMirror>();
+        services.AddSingleton<HerdrTurnProgress>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.TryAddSingleton(TimeProvider.System);
 

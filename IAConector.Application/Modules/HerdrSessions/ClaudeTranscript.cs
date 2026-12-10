@@ -33,6 +33,7 @@ internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> 
 internal static partial class ClaudeTranscript {
 
     private const int MaxEditedInFooter = 3;
+    private const long LastTurnScanBytes = 2 * 1024 * 1024;
 
     private static readonly HashSet<string> EditTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit" };
 
@@ -54,6 +55,13 @@ internal static partial class ClaudeTranscript {
         } catch(IOException) {
             return 0;
         }
+    }
+
+    /// <summary>Dónde empieza el último turno, buscado en los últimos <see cref="LastTurnScanBytes"/>; el largo del archivo si no hay ninguno.</summary>
+    public static long LastTurnStart(string file) {
+        var size = Size(file);
+        var turns = ReadTurnsAfter(file, Math.Max(0, size - LastTurnScanBytes)).Turns;
+        return turns.Count > 0 ? turns[^1].Start : size;
     }
 
     /// <summary>Los turnos escritos desde <paramref name="offset"/>; con <paramref name="limit"/>, solo hasta ese byte.</summary>

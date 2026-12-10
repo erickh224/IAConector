@@ -78,7 +78,7 @@ sequenceDiagram
 |----------------|----------|
 | `TelegramPollingHostedService` | Long polling de Telegram (sin URL pública) |
 | `AgentJobProcessorService` | Procesa la cola de turnos |
-| `HerdrActivityWatcherService` | Cada ~5 s revisa herdr: avisa cuando un agente termina o pide permiso, sincroniza los temas del foro y pone el estado del agente como ícono de su tema |
+| `HerdrActivityWatcherService` | Cada ~5 s revisa herdr: sincroniza los temas del foro y pone el estado del agente como ícono de su tema; en el tema de cada sesión muestra con botones el permiso que pida (aunque nadie la haya delegado), reenvía desde el transcript los turnos escritos en la terminal, mantiene «escribiendo…» y un mensaje de avance en los turnos largos. Sin tema, avisa por privado cuando un agente termina o pide permiso |
 | `HerdrDelegationWatcherService` | Sigue las tareas delegadas a una pestaña de herdr y devuelve el resultado al chat |
 
 ## Módulos de Application

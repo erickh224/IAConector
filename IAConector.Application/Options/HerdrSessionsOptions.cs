@@ -61,6 +61,12 @@ public sealed class HerdrSessionsOptions {
     /// </summary>
     public bool MirrorTerminalTurns { get; set; } = true;
 
+    /// <summary>
+    /// Segundos trabajando antes de dejar en el tema de la sesión un mensaje de avance (tiempo, pasos, último paso) que
+    /// se edita cada minuto sin mandar otros; 0 lo apaga.
+    /// </summary>
+    public int ProgressAfterSeconds { get; set; } = 90;
+
     public bool AllowCreateSessions { get; set; }
 
     /// <summary>

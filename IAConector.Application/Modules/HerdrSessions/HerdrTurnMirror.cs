@@ -16,6 +16,7 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// delegación los avisa ella (<see cref="HerdrTranscriptMarks"/>). Un turno con la herramienta abierta espera.</item>
 /// <item>La marca avanza turno a turno y solo si el envío salió; un envío que falla se reintenta cada vez más espaciado
 /// y se descarta tras <see cref="MaxSendAttempts"/> intentos.</item>
+/// <item>Una sesión que se ve por primera vez trabajando reenvía su turno en curso cuando termine; el historial anterior, no.</item>
 /// <item>Si se juntaron muchos (tras un corte largo), van los últimos <see cref="MaxTurnsPerPass"/> con una nota.</item>
 /// </list>
 /// </summary>
@@ -27,7 +28,6 @@ internal sealed class HerdrTurnMirror {
     private const int MaxEmptyAnswerReads = 3;
     private const int MaxSendAttempts = 8;
     private const int PromptPreviewChars = 200;
-    private const long CurrentTurnScanBytes = 2 * 1024 * 1024;
 
     private static readonly TimeSpan StoreBudget = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan RetryBase = TimeSpan.FromSeconds(5);
@@ -102,7 +102,7 @@ internal sealed class HerdrTurnMirror {
         var key = session.Key;
         var busy = HerdrAgentStatus.IsBusy(HerdrAgentStatus.Normalize(session.Agent.Status));
         var staleClaim = TimeSpan.FromMinutes(Math.Max(1, _options.CurrentValue.DelegationTimeoutMinutes)) + StaleClaimMargin;
-        var window = _marks.Window(key, file, () => busy ? CurrentTurnStart(file) : ClaudeTranscript.Size(file), staleClaim);
+        var window = _marks.Window(key, file, () => busy ? ClaudeTranscript.LastTurnStart(file) : ClaudeTranscript.Size(file), staleClaim);
         if(window == null || (_failures.TryGetValue(key, out var failure) && now < failure.NextAt)) {
             return;
         }
@@ -230,13 +230,6 @@ internal sealed class HerdrTurnMirror {
 
     private bool IsSettled(string key, DateTimeOffset now) {
         return _quietSince.TryGetValue(key, out var since) && now - since >= HerdrAgentStatus.SettleTime;
-    }
-
-    /// <summary>Al ver por primera vez una sesión que está trabajando, su turno en curso también se reenvía cuando termine.</summary>
-    private static long CurrentTurnStart(string file) {
-        var size = ClaudeTranscript.Size(file);
-        var turns = ClaudeTranscript.ReadTurnsAfter(file, Math.Max(0, size - CurrentTurnScanBytes)).Turns;
-        return turns.Count > 0 ? turns[^1].Start : size;
     }
 
     private static string Shorten(string text, int maxChars) {
