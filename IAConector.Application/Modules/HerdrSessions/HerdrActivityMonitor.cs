@@ -1,0 +1,192 @@
+using System.Text;
+using IAConector.Application.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Maxxa.Shared.Abstractions.Herdr;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace IAConector.Application.Modules.HerdrSessions;
+
+internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
+
+    private const int PermissionScreenLines = 40;
+    private const int FallbackTailLines = 12;
+    private const int MaxListedActions = 4;
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IHerdrClient _herdrClient;
+    private readonly IHerdrDelegationCoordinator _delegations;
+    private readonly IEnumerable<IChatOutboundClient> _outboundClients;
+    private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
+    private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
+    private readonly IOptionsMonitor<ChatAccessOptions> _accessOptions;
+    private readonly ILogger<HerdrActivityMonitor> _logger;
+    private readonly HerdrActivityTracker _tracker = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public HerdrActivityMonitor(
+        IServiceScopeFactory scopeFactory,
+        IHerdrClient herdrClient,
+        IHerdrDelegationCoordinator delegations,
+        IEnumerable<IChatOutboundClient> outboundClients,
+        IEnumerable<IChatButtonPrompt> buttonPrompts,
+        IOptionsMonitor<HerdrSessionsOptions> options,
+        IOptionsMonitor<ChatAccessOptions> accessOptions,
+        ILogger<HerdrActivityMonitor> logger) {
+        _scopeFactory = scopeFactory;
+        _herdrClient = herdrClient;
+        _delegations = delegations;
+        _outboundClients = outboundClients;
+        _buttonPrompts = buttonPrompts;
+        _options = options;
+        _accessOptions = accessOptions;
+        _logger = logger;
+    }
+
+    private HerdrSessionsOptions Options => _options.CurrentValue;
+
+    public async Task TickAsync(CancellationToken cancellationToken = default) {
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            var recipients = Recipients();
+            if(recipients.Count == 0) {
+                return;
+            }
+
+            IReadOnlyList<HerdrSession> sessions;
+            try {
+                sessions = await ListSessionsAsync(cancellationToken);
+            } catch(InvalidOperationException ex) {
+                _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para vigilar su actividad.");
+                return;
+            }
+
+            var delegated = _delegations.ListActive().Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
+            var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames);
+            foreach(var activity in events) {
+                var text = activity.Kind == HerdrActivityKind.Finished
+                    ? await DescribeFinishedAsync(activity.Session, cancellationToken)
+                    : await DescribeWaitingAsync(activity.Session, cancellationToken);
+                var buttons = new[] { new ChatButton("👀 Ver", $"{HerdrActivityButtons.Prefix}{HerdrActivityButtons.ViewAction}:{activity.Session.Agent.PaneId}") };
+                foreach(var (channel, conversationId) in recipients) {
+                    await SendAsync(channel, conversationId, text, buttons, cancellationToken);
+                }
+            }
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
+        var parts = callbackData.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)
+            ? callbackData[HerdrActivityButtons.Prefix.Length..].Split(':', 2)
+            : [];
+        if(parts.Length != 2 || parts[0] != HerdrActivityButtons.ViewAction) {
+            return new HerdrActivityButtonOutcome("Botón inválido.", null);
+        }
+
+        if(!Recipients().Any(r => r.ConversationId == fromUserId)) {
+            return new HerdrActivityButtonOutcome("Solo el owner puede ver las sesiones.", null);
+        }
+
+        using var scope = _scopeFactory.CreateScope();
+        var reading = await scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>().ReadAsync(parts[1], null, cancellationToken);
+        if(reading == null) {
+            return new HerdrActivityButtonOutcome("Esa sesión ya no está abierta.", "⚠️ Esa sesión ya no está abierta.");
+        }
+
+        var header = $"👀 {reading.Session.DisplayName} (#{reading.Session.Number}) · {StatusLabel(reading.Session.Agent.Status)} · últimas {reading.Lines} líneas";
+        if(reading.Truncated) {
+            header += " (recortado, se muestra el final)";
+        }
+
+        var body = string.IsNullOrWhiteSpace(reading.Text) ? "(pantalla vacía)" : reading.Text;
+        return new HerdrActivityButtonOutcome("Listo.", $"{header}\n\n{body}");
+    }
+
+    private async Task<string> DescribeFinishedAsync(HerdrSession session, CancellationToken cancellationToken) {
+        var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó\n");
+        try {
+            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, Math.Max(1, Options.DelegationReadLines), HerdrReadSource.History, cancellationToken);
+            var turn = AgentTurnReader.ReadLastTurn(AgentScreenTrimmer.StripChrome(raw), Math.Max(100, Options.ActivityReplyChars));
+            if(turn.Actions.Count > 0) {
+                var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
+                text.Append($"🔧 {string.Join(", ", turn.Actions.Take(MaxListedActions).Select(a => Shorten(a, 50)))}{extra}\n");
+            }
+
+            text.Append('\n').Append(turn.Reply ?? "(no encontré la respuesta en pantalla; tócale Ver)");
+        } catch(InvalidOperationException ex) {
+            text.Append($"\n(no pude leer la pantalla: {ex.Message})");
+        }
+
+        return text.ToString();
+    }
+
+    private async Task<string> DescribeWaitingAsync(HerdrSession session, CancellationToken cancellationToken) {
+        var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) espera tu respuesta\n\n");
+        try {
+            var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+            var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
+            if(prompt != null) {
+                text.Append(prompt.Question.Length > 0 ? prompt.Question : "(sin texto de pregunta)");
+                foreach(var option in prompt.Options) {
+                    text.Append($"\n{option.Key}. {option.Label}");
+                }
+            } else {
+                text.Append(AgentScreenTrimmer.Tail(AgentScreenTrimmer.StripChrome(screen), FallbackTailLines));
+            }
+        } catch(InvalidOperationException ex) {
+            text.Append($"(no pude leer la pantalla: {ex.Message})");
+        }
+
+        return text.ToString();
+    }
+
+    private async Task SendAsync(ChatChannel channel, string conversationId, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
+        try {
+            var prompt = _buttonPrompts.FirstOrDefault(p => p.Channel == channel);
+            if(prompt != null) {
+                await prompt.SendWithButtonsAsync(conversationId, text, buttons, cancellationToken);
+                return;
+            }
+
+            var client = _outboundClients.FirstOrDefault(c => c.Channel == channel);
+            if(client != null) {
+                await client.SendTextAsync(new OutboundChatMessage { Channel = channel, ConversationId = conversationId, Text = text }, cancellationToken);
+            }
+        } catch(Exception ex) when(ex is not OperationCanceledException) {
+            _logger.LogError(ex, "No se pudo avisar la actividad de herdr a {Channel}.", channel);
+        }
+    }
+
+    private List<(ChatChannel Channel, string ConversationId)> Recipients() {
+        return _accessOptions.CurrentValue.Owners
+            .Where(o => !string.IsNullOrWhiteSpace(o.ExternalUserId))
+            .Select(o => (Ok: Enum.TryParse<ChatChannel>(o.Channel?.Trim(), true, out var channel), Channel: channel, Id: o.ExternalUserId.Trim()))
+            .Where(o => o.Ok)
+            .Select(o => (o.Channel, o.Id))
+            .Distinct()
+            .ToList();
+    }
+
+    private async Task<IReadOnlyList<HerdrSession>> ListSessionsAsync(CancellationToken cancellationToken) {
+        using var scope = _scopeFactory.CreateScope();
+        return await scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>().ListAsync(cancellationToken);
+    }
+
+    private static string StatusLabel(string status) {
+        return status.ToLowerInvariant() switch {
+            "working" => "trabajando",
+            "blocked" => "esperando respuesta",
+            "done" => "terminó",
+            "idle" => "inactiva",
+            _ => status
+        };
+    }
+
+    private static string Shorten(string text, int maxChars) {
+        return text.Length <= maxChars ? text : text[..(maxChars - 1)].TrimEnd() + "…";
+    }
+}
