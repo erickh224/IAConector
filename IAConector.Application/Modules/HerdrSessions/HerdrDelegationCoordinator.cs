@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -285,6 +286,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task TryDeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
         if(await NotifyFinalAsync(delegation, cancellationToken)) {
+            await SendReplyFilesAsync(delegation, cancellationToken);
             Forget(delegation);
             return;
         }
@@ -297,6 +299,23 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         delegation.NextDeliveryAt = _timeProvider.GetUtcNow() + Backoff(DeliveryRetryBase, delegation.DeliveryAttempts, MaxDeliveryRetryDelay);
+    }
+
+    /// <summary>Las imágenes y PDF que menciona la respuesta van después del texto, una sola vez: si fallan, la respuesta igual quedó entregada.</summary>
+    private async Task SendReplyFilesAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
+        if(delegation.ReplyFiles is not { } reply) {
+            return;
+        }
+
+        delegation.ReplyFiles = null;
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            if(scope.ServiceProvider.GetService<ISessionMediaSender>() is { } sender) {
+                await sender.SendReferencedFilesAsync(reply.Answer, reply.SessionFolder, delegation.Requester.Channel, delegation.Requester.ConversationId, cancellationToken);
+            }
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning("No pude mandar los archivos que menciona la respuesta de la delegación {Id}: {Error}", delegation.Id, ex.Message);
+        }
     }
 
     private static TimeSpan Backoff(TimeSpan first, int attempt, TimeSpan max) {
@@ -765,6 +784,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn? fromTranscript, TimeSpan elapsed, CancellationToken cancellationToken) {
         if(fromTranscript is { Answer.Length: > 0 }) {
+            delegation.ReplyFiles = new HerdrReplyFiles(fromTranscript.Answer, session.Agent.Cwd);
             return FinishedFromTranscript(delegation, session, fromTranscript, elapsed);
         }
 
@@ -784,7 +804,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             text.Append($"🔧 {listed}{extra}\n");
         }
 
-        text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
+        if(turn.Reply != null) {
+            delegation.ReplyFiles = new HerdrReplyFiles(turn.Reply, session.Agent.Cwd);
+        }
+
+        text.Append('\n').Append(turn.Reply ??$"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
         return text.ToString();
     }
 

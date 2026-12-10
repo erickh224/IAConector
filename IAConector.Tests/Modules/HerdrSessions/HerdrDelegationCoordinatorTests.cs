@@ -1,5 +1,6 @@
 using FluentAssertions;
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -23,6 +24,7 @@ public class HerdrDelegationCoordinatorTests {
     private readonly Mock<IHerdrClient> _herdrClientMock = new();
     private readonly Mock<IChatOutboundClient> _outboundMock = new();
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
+    private readonly Mock<ISessionMediaSender> _mediaSenderMock = new();
     private readonly ManualTimeProvider _time = new();
     private readonly InMemoryHerdrDelegationStore _store = new();
     private readonly HerdrSessionsOptions _options = new() {
@@ -67,6 +69,7 @@ public class HerdrDelegationCoordinatorTests {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<IHerdrDelegationStore>(_store);
+        services.AddSingleton(_mediaSenderMock.Object);
         var provider = services.BuildServiceProvider();
 
         return new HerdrDelegationCoordinator(
@@ -381,6 +384,36 @@ public class HerdrDelegationCoordinatorTests {
 
         sut.ListActive().Should().BeEmpty();
         _outboundMock.Verify(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()), Times.Exactly(8));
+    }
+
+    [Fact]
+    public async Task Files_referenced_in_the_final_reply_are_sent_after_its_text_and_only_once() {
+        var events = new List<string>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => events.Add("text"))
+            .Returns(Task.CompletedTask);
+        _mediaSenderMock.Setup(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => events.Add("files"))
+            .ReturnsAsync(1);
+        var sut = await WorkingDirectDelegationAsync("Quedó así: ![g](docs/g.png)");
+
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+
+        events.Should().Equal("text", "files");
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó así: ![g](docs/g.png)", Root, ChatChannel.Telegram, "chat-1", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Failing_to_send_the_referenced_files_does_not_hold_the_delivered_reply() {
+        _mediaSenderMock.Setup(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new IOException("disco"));
+        var sut = await WorkingDirectDelegationAsync("Mira g.png");
+
+        await FinishTurnAsync(sut);
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Mira g.png");
+        sut.ListActive().Should().BeEmpty();
     }
 
     [Fact]

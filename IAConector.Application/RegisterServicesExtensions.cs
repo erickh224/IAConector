@@ -48,6 +48,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.AddSingleton<ISessionAttachmentInbox, SessionAttachmentInbox>();
+        services.AddSingleton<ISessionMediaSender, SessionMediaSender>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

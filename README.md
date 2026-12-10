@@ -20,6 +20,7 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
 | Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo |
 | Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje. La carpeta `.iaconector` trae su propio `.gitignore`, así que no termina en un commit. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `%LOCALAPPDATA%\IAConector\inbox\<terminal>` |
+| Archivos del agente | Si la respuesta final de un agente menciona imágenes (png, jpg, gif, webp) o PDF locales, por ruta absoluta o relativa a su carpeta, llegan después del texto y sin sonido: hasta 5, de hasta 10 MB cada una. Solo salen archivos dentro de `Herdr:AllowedRootPath` o de la carpeta de la sesión, ya resueltos los `..` y los enlaces, y cuyo contenido es de verdad una imagen o un PDF |
 | Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
 | Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
 | Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |

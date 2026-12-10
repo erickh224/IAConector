@@ -5,11 +5,12 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt {
 
     private const int MaxTelegramMessageLength = 4096;
     private const int FormattedChunkChars = 3800;
     private const string TypingAction = "typing";
+    private const int MaxAlbumPhotos = 10;
 
     /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
     public const string ApprovalCallbackPrefix = "approval:";
@@ -131,5 +132,47 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             document.ReplyToMessageId,
             document.MimeType,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// Las fotos van juntas en un álbum (una sola, con sendPhoto) y el resto como documento. Si Telegram no acepta una
+    /// foto (tamaño o proporciones), va como documento; un tema borrado o un 429 no se reintentan de otra forma.
+    /// </summary>
+    public async Task SendFilesAsync(OutboundChatFiles files, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled || files.Files.Count == 0) {
+            return;
+        }
+
+        var address = ChatAddress.Parse(files.ConversationId);
+        var photos = files.Files.Where(f => f.Kind == OutboundChatFileKind.Photo).Select(Upload).ToList();
+        foreach(var album in photos.Chunk(MaxAlbumPhotos)) {
+            if(album.Length > 1) {
+                try {
+                    await _botApi.SendMediaGroupAsync(address.ChatId, address.ThreadId, album, files.Silent, cancellationToken);
+                    continue;
+                } catch(InvalidOperationException ex) when(IsRejectedUpload(ex)) {
+                }
+            }
+
+            foreach(var photo in album) {
+                try {
+                    await _botApi.SendPhotoAsync(address.ChatId, address.ThreadId, photo, files.Silent, cancellationToken);
+                } catch(InvalidOperationException ex) when(IsRejectedUpload(ex)) {
+                    await _botApi.SendDocumentAsync(address.ChatId, address.ThreadId, photo, files.Silent, cancellationToken);
+                }
+            }
+        }
+
+        foreach(var document in files.Files.Where(f => f.Kind == OutboundChatFileKind.Document)) {
+            await _botApi.SendDocumentAsync(address.ChatId, address.ThreadId, Upload(document), files.Silent, cancellationToken);
+        }
+    }
+
+    private static TelegramUpload Upload(OutboundChatFile file) {
+        return new TelegramUpload(file.FileName, file.Content, file.MimeType, file.Caption);
+    }
+
+    private static bool IsRejectedUpload(InvalidOperationException ex) {
+        return ex is not TelegramRateLimitedException;
     }
 }

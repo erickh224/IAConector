@@ -135,7 +135,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     [Fact]
     public async Task Inbox_folder_that_links_outside_the_session_is_not_used() {
         var outside = Directory.CreateDirectory(Path.Combine(_workspace, "outside")).FullName;
-        if(!TryCreateDirectoryLink(Path.Combine(_sessionFolder, ".iaconector"), outside)) {
+        if(!DirectoryLinks.TryCreate(Path.Combine(_sessionFolder, ".iaconector"), outside)) {
             return;
         }
 
@@ -235,28 +235,6 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
 
             await Task.Delay(20);
         }
-    }
-
-    /// <summary>Un symlink pide privilegios en Windows; una junction no. Si no se puede ninguno, la prueba no aplica.</summary>
-    private static bool TryCreateDirectoryLink(string link, string target) {
-        try {
-            Directory.CreateSymbolicLink(link, target);
-            return true;
-        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-        }
-
-        if(!OperatingSystem.IsWindows()) {
-            return false;
-        }
-
-        var start = new ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-        foreach(var argument in new[] { "/c", "mklink", "/J", link, target }) {
-            start.ArgumentList.Add(argument);
-        }
-
-        using var process = Process.Start(start)!;
-        process.WaitForExit(10_000);
-        return process.ExitCode == 0 && Directory.Exists(link);
     }
 
     private static HerdrSession Session(string cwd) {

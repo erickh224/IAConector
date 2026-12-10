@@ -178,7 +178,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
-    public async Task SendDocumentAsync(
+    public Task SendDocumentAsync(
         string chatId,
         long? messageThreadId,
         string fileName,
@@ -187,34 +187,75 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         string? replyToMessageId,
         string? mimeType,
         CancellationToken cancellationToken = default) {
-        EnsureConfigured();
-        if(content.Length == 0) {
-            throw new InvalidOperationException("Cannot send an empty document to Telegram.");
+        return UploadAsync("sendDocument", chatId, messageThreadId, UploadFields(caption, replyToMessageId, false), [("document", new TelegramUpload(fileName, content, mimeType))], cancellationToken);
+    }
+
+    public Task SendDocumentAsync(string chatId, long? messageThreadId, TelegramUpload document, bool disableNotification, CancellationToken cancellationToken = default) {
+        return UploadAsync("sendDocument", chatId, messageThreadId, UploadFields(document.Caption, null, disableNotification), [("document", document)], cancellationToken);
+    }
+
+    public Task SendPhotoAsync(string chatId, long? messageThreadId, TelegramUpload photo, bool disableNotification, CancellationToken cancellationToken = default) {
+        return UploadAsync("sendPhoto", chatId, messageThreadId, UploadFields(photo.Caption, null, disableNotification), [("photo", photo)], cancellationToken);
+    }
+
+    public Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default) {
+        var media = photos.Select((photo, index) => {
+            var item = new Dictionary<string, string> { ["type"] = "photo", ["media"] = $"attach://photo{index}" };
+            if(!string.IsNullOrWhiteSpace(photo.Caption)) {
+                item["caption"] = photo.Caption;
+            }
+
+            return item;
+        }).ToList();
+        var fields = UploadFields(null, null, disableNotification);
+        fields.Add(("media", JsonSerializer.Serialize(media)));
+        return UploadAsync("sendMediaGroup", chatId, messageThreadId, fields, photos.Select((photo, index) => ($"photo{index}", photo)).ToList(), cancellationToken);
+    }
+
+    private static List<(string Key, string Value)> UploadFields(string? caption, string? replyToMessageId, bool disableNotification) {
+        var fields = new List<(string Key, string Value)>();
+        if(!string.IsNullOrWhiteSpace(caption)) {
+            fields.Add(("caption", caption));
         }
 
-        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/sendDocument";
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            fields.Add(("reply_to_message_id", replyId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if(disableNotification) {
+            fields.Add(("disable_notification", "true"));
+        }
+
+        return fields;
+    }
+
+    private async Task UploadAsync(string method, string chatId, long? messageThreadId, IReadOnlyList<(string Key, string Value)> fields, IReadOnlyList<(string Field, TelegramUpload File)> files, CancellationToken cancellationToken) {
+        EnsureConfigured();
+        if(files.Any(f => f.File.Content.Length == 0)) {
+            throw new InvalidOperationException($"Cannot send an empty file to Telegram ({method}).");
+        }
+
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/{method}";
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(chatId), "chat_id");
         if(messageThreadId is { } threadId) {
             form.Add(new StringContent(threadId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "message_thread_id");
         }
 
-        if(!string.IsNullOrWhiteSpace(caption)) {
-            form.Add(new StringContent(caption), "caption");
+        foreach(var (key, value) in fields) {
+            form.Add(new StringContent(value), key);
         }
 
-        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
-            form.Add(new StringContent(replyId.ToString()), "reply_to_message_id");
+        foreach(var (field, file) in files) {
+            var fileContent = new ByteArrayContent(file.Content);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.MimeType) ? "application/octet-stream" : file.MimeType);
+            form.Add(fileContent, field, file.FileName);
         }
 
-        var streamContent = new ByteArrayContent(content);
-        streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
-            string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
-        form.Add(streamContent, "document", fileName);
-
-        using var response = await ThrowIfRateLimitedAsync("sendDocument", await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
+        using var response = await ThrowIfRateLimitedAsync(method, await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            ThrowIfSendFailed("sendDocument", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+            ThrowIfSendFailed(method, messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
