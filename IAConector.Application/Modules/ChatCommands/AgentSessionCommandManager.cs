@@ -22,10 +22,13 @@ namespace IAConector.Application.Modules.ChatCommands;
 internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandManager {
 
     private const int PermissionScreenLines = 40;
+    private const long TranscriptTailBytes = 8 * 1024 * 1024;
+    private const int MaxLastAnswerChars = 44_000;
 
     private readonly IHerdrSessionManager _sessions;
     private readonly IHerdrClient _herdrClient;
     private readonly TopicScreenSettings _screenSettings;
+    private readonly ClaudeTranscriptLocator _transcripts;
     private readonly HerdrSessionsOptions _options;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ILogger<AgentSessionCommandManager> _logger;
@@ -34,12 +37,14 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         IHerdrSessionManager sessions,
         IHerdrClient herdrClient,
         TopicScreenSettings screenSettings,
+        ClaudeTranscriptLocator transcripts,
         IOptions<HerdrSessionsOptions> options,
         ICurrentChatUser currentChatUser,
         ILogger<AgentSessionCommandManager> logger) {
         _sessions = sessions;
         _herdrClient = herdrClient;
         _screenSettings = screenSettings;
+        _transcripts = transcripts;
         _options = options.Value;
         _currentChatUser = currentChatUser;
         _logger = logger;
@@ -68,6 +73,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
                 BotCommandCatalog.Parar => ChatCommandResult.Text(await StopAsync(session, cancellationToken)),
                 BotCommandCatalog.Teclas => ChatCommandResult.Text(await SendKeysAsync(session, target.Rest, cancellationToken)),
                 BotCommandCatalog.Pantalla => ChatCommandResult.Text(await ReadScreenAsync(session, message.ConversationId, cancellationToken)),
+                BotCommandCatalog.Ultimo => ChatCommandResult.Text(await LastAnswerAsync(session, message.ConversationId, inTopic: topic != null, cancellationToken)),
                 _ => ChatCommandResult.NotCommand
             };
         } catch(InvalidOperationException ex) {
@@ -181,6 +187,41 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         var header = $"{StatusIcon(reading.Session.Agent.Status)} {reading.Session.DisplayName} · últimas {reading.Lines} líneas{(reading.Truncated ? " (recortado)" : string.Empty)}";
         var body = string.IsNullOrWhiteSpace(reading.Text) ? "(pantalla vacía)" : reading.Text;
         return $"{header}\n\n{body}";
+    }
+
+    /// <summary>
+    /// La última respuesta terminada, entera, desde el transcript (solo se leen sus últimos 8 MB). Si el agente está a
+    /// mitad de un turno, es la del turno anterior. Sin transcript se muestra la pantalla.
+    /// </summary>
+    private async Task<string> LastAnswerAsync(HerdrSession session, string conversationId, bool inTopic, CancellationToken cancellationToken) {
+        var turn = ReadLastAnswer(session);
+        if(turn == null) {
+            return $"No encontré la última respuesta en el transcript; te muestro la pantalla.\n\n{await ReadScreenAsync(session, conversationId, cancellationToken)}";
+        }
+
+        var answer = turn.Answer.Length > MaxLastAnswerChars ? $"{turn.Answer[..MaxLastAnswerChars].TrimEnd()}\n\n(respuesta truncada)" : turn.Answer;
+        var footer = ClaudeTranscript.Footer(turn);
+        var header = inTopic ? string.Empty : $"🔁 Última respuesta de «{session.DisplayName}»\n\n";
+        return footer.Length > 0 ? $"{header}{answer}\n\n{footer}" : $"{header}{answer}";
+    }
+
+    private ClaudeTranscriptTurn? ReadLastAnswer(HerdrSession session) {
+        if(string.IsNullOrWhiteSpace(session.Agent.AgentSessionId)) {
+            return null;
+        }
+
+        try {
+            var file = _transcripts.Find(session.Agent.AgentSessionId);
+            if(file == null) {
+                return null;
+            }
+
+            var start = Math.Max(0, ClaudeTranscript.Size(file) - TranscriptTailBytes);
+            return ClaudeTranscript.ReadTurnsAfter(file, start).Turns.LastOrDefault(t => !t.Open && t.Answer.Length > 0);
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            _logger.LogWarning(ex, "/ultimo: no se pudo leer el transcript de {Session}", session.Key);
+            return null;
+        }
     }
 
     private string SetScreenLines(string conversationId, string arguments) {

@@ -8,13 +8,14 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Options;
 using IAConector.Domain.Services.Security;
+using IAConector.Tests.Modules.Forum;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using MsOptions = Microsoft.Extensions.Options.Options;
 
 namespace IAConector.Tests.Modules.ChatCommands;
 
-public class AgentSessionCommandTests {
+public class AgentSessionCommandTests : IDisposable {
 
     private const string Conversation = "-1009876543210:45";
     private const string PermissionScreen = "Bash command\n  rm hola.txt\nDo you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again\n  3. No, and tell Claude what to do differently (esc)";
@@ -24,6 +25,7 @@ public class AgentSessionCommandTests {
     private readonly Mock<ICurrentChatUser> _user = new();
     private readonly TopicScreenSettings _screenSettings = new();
     private readonly List<IReadOnlyList<string>> _sentKeys = [];
+    private readonly string _projects = Path.Combine(Path.GetTempPath(), $"iac-ultimo-{Guid.NewGuid():N}");
 
     public AgentSessionCommandTests() {
         _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
@@ -187,6 +189,67 @@ public class AgentSessionCommandTests {
         _screenSettings.LinesFor(Conversation).Should().BeNull();
     }
 
+    [Fact]
+    public async Task Ultimo_sends_the_last_finished_answer_whole_with_its_footer() {
+        var longAnswer = string.Concat(Enumerable.Repeat("bloque de respuesta larga. ", 400));
+        Live(Session(writable: false, agentSessionId: "ses-1"));
+        Transcript("ses-1",
+            UserLine("primera", "2026-12-10T10:00:00Z"),
+            AnswerLine("vieja", "2026-12-10T10:00:05Z"),
+            UserLine("segunda", "2026-12-10T11:00:00Z"),
+            AnswerLine(longAnswer, "2026-12-10T11:00:42Z"),
+            UserLine("tercera, en curso", "2026-12-10T12:00:00Z"),
+            ToolLine());
+
+        var reply = await Run(BotCommandCatalog.Ultimo, "", Topic());
+
+        reply.Should().StartWith(longAnswer.Trim()).And.EndWith("⏱ 42 s").And.NotContain("vieja");
+    }
+
+    [Fact]
+    public async Task Ultimo_in_general_says_whose_answer_it_is() {
+        _sessions.Setup(x => x.FindAsync("4", It.IsAny<CancellationToken>())).ReturnsAsync(Session(agentSessionId: "ses-2"));
+        Transcript("ses-2", UserLine("hola", "2026-12-10T10:00:00Z"), AnswerLine("Hola, ¿qué hago?", "2026-12-10T10:00:03Z"));
+
+        var reply = await Run(BotCommandCatalog.Ultimo, "4", topic: null);
+
+        reply.Should().StartWith("🔁 Última respuesta de «Soportes»").And.Contain("Hola, ¿qué hago?");
+    }
+
+    [Fact]
+    public async Task Ultimo_without_a_transcript_shows_the_screen() {
+        Live(Session());
+        _sessions.Setup(x => x.ReadAsync("term_a", It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrSessionReading(Session(), 50, "lo que hay en pantalla", false));
+
+        var reply = await Run(BotCommandCatalog.Ultimo, "", Topic());
+
+        reply.Should().Contain("te muestro la pantalla").And.Contain("lo que hay en pantalla");
+    }
+
+    public void Dispose() {
+        if(Directory.Exists(_projects)) {
+            Directory.Delete(_projects, recursive: true);
+        }
+    }
+
+    private void Transcript(string sessionId, params string[] lines) {
+        var project = Directory.CreateDirectory(Path.Combine(_projects, "C--src"));
+        File.WriteAllLines(Path.Combine(project.FullName, $"{sessionId}.jsonl"), lines);
+    }
+
+    private static string UserLine(string text, string at) {
+        return System.Text.Json.JsonSerializer.Serialize(new { type = "user", timestamp = at, message = new { content = text } });
+    }
+
+    private static string AnswerLine(string text, string at) {
+        return System.Text.Json.JsonSerializer.Serialize(new { type = "assistant", timestamp = at, message = new { content = new[] { new { type = "text", text } } } });
+    }
+
+    private static string ToolLine() {
+        return """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t9","name":"Bash","input":{}}]}}""";
+    }
+
     private async Task<string> Run(string command, string arguments, SessionConversationScope? topic) {
         var result = await CreateSut().ExecuteAsync(command, arguments, Message("/" + command), topic);
         result.Handled.Should().BeTrue();
@@ -206,6 +269,7 @@ public class AgentSessionCommandTests {
             _sessions.Object,
             _herdr.Object,
             _screenSettings,
+            new ClaudeTranscriptLocator(new StaticOptions<HerdrSessionsOptions>(new HerdrSessionsOptions { ClaudeProjectsPath = _projects })),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true }),
             _user.Object,
             NullLogger<AgentSessionCommandManager>.Instance);
@@ -215,8 +279,8 @@ public class AgentSessionCommandTests {
         return new SessionConversationScope("w3:p1", "term_a", "Soportes", 4);
     }
 
-    private static HerdrSession Session(string status = "idle", bool writable = true) {
-        return new HerdrSession(4, new HerdrAgent("w3:p1", "w3", "w3:t1", "claude", status, "Claude Code", @"C:\src", false, TerminalId: "term_a"), "Soportes", writable);
+    private static HerdrSession Session(string status = "idle", bool writable = true, string? agentSessionId = null) {
+        return new HerdrSession(4, new HerdrAgent("w3:p1", "w3", "w3:t1", "claude", status, "Claude Code", @"C:\src", false, TerminalId: "term_a", AgentSessionId: agentSessionId), "Soportes", writable);
     }
 
     private static InboundChatMessage Message(string text) {
