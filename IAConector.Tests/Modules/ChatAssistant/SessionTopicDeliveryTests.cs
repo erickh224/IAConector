@@ -39,6 +39,7 @@ public class SessionTopicDeliveryTests {
     private readonly Mock<IHerdrSessionManager> _sessions = new();
     private readonly Mock<IHerdrDelegationCoordinator> _coordinator = new();
     private readonly Mock<IChatOutboundClient> _outbound = new();
+    private readonly Mock<IChatCommandManager> _commands = new();
     private readonly List<string> _replies = [];
 
     public SessionTopicDeliveryTests() {
@@ -46,6 +47,7 @@ public class SessionTopicDeliveryTests {
         _outbound.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Callback<OutboundChatMessage, CancellationToken>((m, _) => _replies.Add(m.Text))
             .Returns(Task.CompletedTask);
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>())).ReturnsAsync(ChatCommandResult.NotCommand);
     }
 
     [Fact]
@@ -60,6 +62,22 @@ public class SessionTopicDeliveryTests {
 
         _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "corre los tests", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
         _replies.Should().Equal("📤 Enviado.");
+    }
+
+    [Theory]
+    [InlineData("//help", "/help")]
+    [InlineData("/compact@mi_bot", "/compact")]
+    [InlineData("/review el PR 12", "/review el PR 12")]
+    public async Task Slash_commands_reach_the_agent_with_one_slash_and_without_the_bot_suffix(string text, string expected) {
+        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        var session = Session("w3:pF", "term_a");
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
+        _coordinator.Setup(x => x.DelegateDirectAsync("term_a", It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", session, false, 0));
+
+        await CreateSut().HandleInboundAsync(Message(text));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", expected, It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -102,7 +120,7 @@ public class SessionTopicDeliveryTests {
             manager.Object,
             access.Object,
             Mock.Of<IAgentSessionManager>(),
-            Mock.Of<IChatCommandManager>(),
+            _commands.Object,
             Mock.Of<IMcpServerManager>(),
             Mock.Of<IClaudeClient>(),
             Mock.Of<IDocumentTextExtractor>(),

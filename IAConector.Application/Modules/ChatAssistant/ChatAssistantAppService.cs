@@ -2,6 +2,7 @@ using System.Text.Json;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
@@ -137,14 +138,14 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
 
         // Los comandos se resuelven sin llamar al modelo: no gastan tokens ni ensucian el historial.
-        if(_commandManager.IsCommand(message.Text)) {
-            var commandReply = await _commandManager.ExecuteAsync(message, cancellationToken);
-            return await SendSimpleReplyAsync(message, commandReply, cancellationToken);
+        var command = await _commandManager.TryExecuteAsync(message, cancellationToken);
+        if(command.Handled) {
+            return command.Reply == null ? null : await SendSimpleReplyAsync(message, command.Reply, cancellationToken);
         }
 
         var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
         if(direct.Handled) {
-            return await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
+            return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
         }
 
         // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
@@ -384,7 +385,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         var userPrompt = BuildUserPrompt(message);
 
         if(string.IsNullOrWhiteSpace(_agentModeOptions.DefaultWorkingDirectory) || !Directory.Exists(_agentModeOptions.DefaultWorkingDirectory)) {
-            var configError = "Modo agente sin `AgentMode:DefaultWorkingDirectory` configurado (o la carpeta no existe). Avisale al owner.";
+            var configError = "Modo agente sin `AgentMode:DefaultWorkingDirectory` configurado (o la carpeta no existe). Avísale al owner.";
             return await SendSimpleReplyAsync(message, configError, cancellationToken);
         }
 
@@ -613,9 +614,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
     /// <summary>
     /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude.
+    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude. Un /comando que no es
+    /// del bot va tal cual (sin el «@bot» del menú) y uno con «//» va con una sola barra.
     /// </summary>
-    private async Task<(bool Handled, string Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+    private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
             || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
             return (false, string.Empty);
@@ -635,7 +637,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text, requester, cancellationToken);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, ChatCommandText.ForAgent(message.Text), requester, cancellationToken);
             if(!ticket.Queued) {
                 return (true, "📤 Enviado.");
             }

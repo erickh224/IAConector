@@ -46,6 +46,7 @@ public sealed class ChatAssistantTurnSettlementTests {
         _access.Setup(x => x.AuthorizeAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ChatAccessDecision.Allow(ChatRoles.Owner, Guid.NewGuid()));
         _outbound.Setup(x => x.Channel).Returns(ChatChannel.Telegram);
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>())).ReturnsAsync(ChatCommandResult.NotCommand);
     }
 
     [Fact]
