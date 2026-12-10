@@ -154,8 +154,7 @@ public class HerdrDelegationCoordinatorTests {
 
         SetPrueba("working", 11);
         await sut.TickAsync();
-        SetPrueba("idle", 12);
-        await sut.TickAsync();
+        await FinishTurnAsync(sut);
 
         _sentTexts.Should().ContainSingle().Which.Should().Be("Listo, creé hola.txt.\n\n⏱ 9 s · 1 paso · ✏️ hola.txt");
         _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()), Times.Never);
@@ -172,8 +171,7 @@ public class HerdrDelegationCoordinatorTests {
 
         SetPrueba("working", 11);
         await sut.TickAsync();
-        SetPrueba("idle", 12);
-        await sut.TickAsync();
+        await FinishTurnAsync(sut);
 
         var text = _sentTexts.Should().ContainSingle().Subject;
         text.Should().StartWith("✅ prueba (#2) terminó");
@@ -182,6 +180,8 @@ public class HerdrDelegationCoordinatorTests {
 
     private async Task FinishTurnAsync(IHerdrDelegationCoordinator sut, long seq = 12) {
         SetPrueba("idle", seq);
+        await sut.TickAsync();
+        _time.Advance(HerdrAgentStatus.SettleTime);
         await sut.TickAsync();
     }
 
@@ -208,6 +208,90 @@ public class HerdrDelegationCoordinatorTests {
                 _sentTexts.Add(m.Text);
                 return Task.CompletedTask;
             });
+    }
+
+    [Fact]
+    public async Task A_brief_idle_between_tools_does_not_finish_the_turn() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+
+        SetPrueba("idle", 12);
+        await sut.TickAsync();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        SetPrueba("working", 13);
+        await sut.TickAsync();
+        _time.Advance(TimeSpan.FromSeconds(3));
+        SetPrueba("idle", 14);
+        await sut.TickAsync();
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await sut.TickAsync();
+
+        _sentTexts.Should().BeEmpty();
+
+        _time.Advance(TimeSpan.FromSeconds(2));
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+    }
+
+    [Fact]
+    public async Task Turn_with_a_tool_still_open_in_the_transcript_is_not_finished() {
+        _transcriptFile = NewTranscript();
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "corre los tests", Requester);
+        AppendTranscript(
+            """{"type":"user","message":{"content":"corre los tests"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Voy a correrlos."},{"type":"tool_use","id":"t1","name":"Bash","input":{}}]}}""");
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+
+        await FinishTurnAsync(sut);
+        _sentTexts.Should().BeEmpty();
+
+        AppendTranscript(
+            """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Pasaron todos."}]}}""");
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Pasaron todos.");
+    }
+
+    [Fact]
+    public async Task Transcript_without_the_answer_yet_is_read_again_before_falling_back_to_the_screen() {
+        _transcriptFile = NewTranscript();
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "explica", Requester);
+        AppendTranscript("""{"type":"user","message":{"content":"explica"}}""");
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+        _sentTexts.Should().BeEmpty();
+
+        AppendTranscript("""{"type":"assistant","message":{"content":[{"type":"text","text":"Aquí va."}]}}""");
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Aquí va.");
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Transcript_that_never_gets_the_answer_falls_back_to_the_screen_after_three_rereads() {
+        _transcriptFile = NewTranscript();
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("❯ explica\n● Respuesta en pantalla.");
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "explica", Requester);
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+        await sut.TickAsync();
+        _sentTexts.Should().BeEmpty();
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().Contain("Respuesta en pantalla.");
     }
 
     [Fact]
@@ -373,6 +457,10 @@ public class HerdrDelegationCoordinatorTests {
 
         _time.Advance(TimeSpan.FromSeconds(8));
         SetPrueba("done", 12);
+        await sut.TickAsync();
+        _sentTexts.Should().BeEmpty();
+
+        _time.Advance(HerdrAgentStatus.SettleTime);
         await sut.TickAsync();
 
         _sentTexts.Should().ContainSingle();

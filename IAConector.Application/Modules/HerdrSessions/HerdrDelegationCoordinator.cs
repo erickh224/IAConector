@@ -34,10 +34,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private const int ModeFooterReadLines = 12;
     private const string CycleModeKey = "shift+tab";
     private const int MaxDeliveryAttempts = 8;
+    private const int MaxEmptyAnswerReads = 3;
 
     /// <summary>Unos 12 mensajes de Telegram (el cliente parte en trozos de 3800): más largo se corta y se remite a /leer.</summary>
     private const int MaxReplyChars = 44_000;
     private const string TruncatedReplyNote = "(respuesta truncada: usa /leer)";
+
+    /// <summary>Con el agente quieto, cuánto se espera a que cierre una herramienta que el transcript muestra abierta.</summary>
+    private static readonly TimeSpan MaxOpenTurnWait = TimeSpan.FromMinutes(1);
 
     private static readonly TimeSpan DeliveryRetryBase = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan MaxDeliveryRetryDelay = TimeSpan.FromMinutes(5);
@@ -439,6 +443,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         switch(session.Agent.Status.ToLowerInvariant()) {
             case "working":
                 delegation.SawActivity = true;
+                delegation.IdleSince = null;
+                delegation.EmptyAnswerReads = 0;
                 delegation.PresentAttempts = 0;
                 delegation.NextPresentAt = null;
                 if(delegation.State == HerdrDelegationState.Blocked) {
@@ -449,6 +455,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 break;
             case "blocked":
                 delegation.SawActivity = true;
+                delegation.IdleSince = null;
                 var resumedRecently = delegation.ResumedAt is { } resumed && now - resumed < TimeSpan.FromSeconds(ResumeGraceSeconds);
                 var retryDue = delegation.NextPresentAt is not { } nextPresent || now >= nextPresent;
                 if(delegation.State != HerdrDelegationState.Blocked && !resumedRecently && retryDue) {
@@ -459,11 +466,36 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             case "idle":
             case "done":
                 if(delegation.SawActivity || now - sentAt >= TimeSpan.FromSeconds(Math.Max(1, Options.DelegationStartGraceSeconds))) {
-                    await EndAsync(delegation, await FinishedNoticeAsync(delegation, session, now - sentAt, cancellationToken), cancellationToken);
+                    await FinishWhenSettledAsync(delegation, session, now, now - sentAt, cancellationToken);
                 }
 
                 break;
         }
+    }
+
+    /// <summary>
+    /// El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> sin trabajar y el transcript
+    /// no tiene una herramienta abierta. Si el transcript aún no trae la respuesta, se relee en los ciclos siguientes
+    /// antes de caer a la pantalla.
+    /// </summary>
+    private async Task FinishWhenSettledAsync(HerdrDelegation delegation, HerdrSession session, DateTimeOffset now, TimeSpan elapsed, CancellationToken cancellationToken) {
+        delegation.IdleSince ??= now;
+        var idleFor = now - delegation.IdleSince.Value;
+        if(idleFor < HerdrAgentStatus.SettleTime) {
+            return;
+        }
+
+        var turn = ReadTranscriptTurn(delegation);
+        if(turn is { Open: true } && idleFor < MaxOpenTurnWait) {
+            return;
+        }
+
+        if(delegation.TranscriptFile != null && turn is not { Answer.Length: > 0 } && delegation.EmptyAnswerReads < MaxEmptyAnswerReads) {
+            delegation.EmptyAnswerReads++;
+            return;
+        }
+
+        await EndAsync(delegation, await FinishedNoticeAsync(delegation, session, turn, elapsed, cancellationToken), cancellationToken);
     }
 
     private async Task SendQueuedAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
@@ -550,9 +582,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return true;
     }
 
-    private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, TimeSpan elapsed, CancellationToken cancellationToken) {
-        var fromTranscript = ReadTranscriptTurn(delegation);
-        if(fromTranscript != null) {
+    private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn? fromTranscript, TimeSpan elapsed, CancellationToken cancellationToken) {
+        if(fromTranscript is { Answer.Length: > 0 }) {
             return FinishedFromTranscript(delegation, session, fromTranscript, elapsed);
         }
 
@@ -582,8 +613,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         try {
-            var turn = ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark).Turns.LastOrDefault();
-            return turn is { Answer.Length: > 0 } ? turn : null;
+            return ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark).Turns.LastOrDefault();
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
             _logger.LogWarning(ex, "No se pudo leer el transcript {File}; la respuesta se toma de la pantalla.", delegation.TranscriptFile);
             return null;

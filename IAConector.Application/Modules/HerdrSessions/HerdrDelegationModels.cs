@@ -69,6 +69,12 @@ internal sealed class HerdrDelegation {
     public int PresentAttempts { get; set; }
 
     public DateTimeOffset? NextPresentAt { get; set; }
+
+    /// <summary>Desde cuándo el agente se ve quieto (idle o done) en este turno.</summary>
+    public DateTimeOffset? IdleSince { get; set; }
+
+    /// <summary>Relecturas del transcript que aún no traía la respuesta.</summary>
+    public int EmptyAnswerReads { get; set; }
 }
 
 public static class HerdrDelegationButtons {
