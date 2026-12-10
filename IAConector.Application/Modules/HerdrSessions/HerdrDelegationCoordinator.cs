@@ -788,9 +788,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    /// <summary>La respuesta del transcript va completa: el cliente de salida la parte en mensajes; solo una enorme se corta.</summary>
-    private static string FinishedFromTranscript(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn turn, TimeSpan elapsed) {
-        var answer = turn.Answer.Length > MaxReplyChars ? $"{turn.Answer[..MaxReplyChars].TrimEnd()}\n\n{TruncatedReplyNote}" : turn.Answer;
+    /// <summary>
+    /// En Telegram la respuesta del transcript va completa (su cliente la parte en mensajes) y solo una enorme se corta.
+    /// Los demás canales mandan un solo mensaje con tope de largo, así que ahí se corta en <c>DelegationReplyChars</c>.
+    /// </summary>
+    private string FinishedFromTranscript(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn turn, TimeSpan elapsed) {
+        var maxChars = delegation.Requester.Channel == ChatChannel.Telegram ? MaxReplyChars : Math.Max(100, Options.DelegationReplyChars);
+        var answer = turn.Answer.Length > maxChars ? $"{turn.Answer[..maxChars].TrimEnd()}\n\n{TruncatedReplyNote}" : turn.Answer;
         var footer = ClaudeTranscript.Footer(turn);
         if(delegation.Direct) {
             return footer.Length > 0 ? $"{answer}\n\n{footer}" : answer;
