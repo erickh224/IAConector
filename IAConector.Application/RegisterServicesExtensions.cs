@@ -38,6 +38,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
+        services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

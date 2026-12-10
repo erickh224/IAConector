@@ -35,6 +35,14 @@ public sealed class HerdrSessionsOptions {
 
     public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve y con viñetas; si usas una tabla, que tenga hasta 3 columnas y celdas concisas.";
 
+    public bool ActivityNotificationsEnabled { get; set; } = true;
+
+    public int ActivityPollSeconds { get; set; } = 30;
+
+    public List<string> ActivityIgnoredSessionNames { get; set; } = [];
+
+    public int ActivityReplyChars { get; set; } = 700;
+
     public bool AllowCreateSessions { get; set; }
 
     public string CreateSessionsWorkspaceId { get; set; } = string.Empty;

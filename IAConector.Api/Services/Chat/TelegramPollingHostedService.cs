@@ -13,6 +13,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
     private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
+    private readonly IHerdrActivityMonitor _herdrActivityMonitor;
     private readonly ILogger<TelegramPollingHostedService> _logger;
 
     public TelegramPollingHostedService(
@@ -21,12 +22,14 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         ChatWebhookBackgroundProcessor backgroundProcessor,
         IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
+        IHerdrActivityMonitor herdrActivityMonitor,
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
         _backgroundProcessor = backgroundProcessor;
         _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
+        _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
     }
 
@@ -57,6 +60,11 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     private async Task HandleCallbackQueryAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         if(callback.Data.StartsWith(HerdrDelegationButtons.Prefix, StringComparison.Ordinal)) {
             await HandleHerdrButtonAsync(botApi, callback, cancellationToken);
+            return;
+        }
+
+        if(callback.Data.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)) {
+            await HandleHerdrActivityButtonAsync(botApi, callback, cancellationToken);
             return;
         }
 
@@ -100,6 +108,21 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
         if(outcome.ReplacementText != null) {
             await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
+        }
+    }
+
+    private async Task HandleHerdrActivityButtonAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+        HerdrActivityButtonOutcome outcome;
+        try {
+            outcome = await _herdrActivityMonitor.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "No se pudo leer la sesión de herdr del botón {Data}.", callback.Data);
+            outcome = new HerdrActivityButtonOutcome("No pude leer la sesión.", $"⚠️ No pude leer la sesión: {ex.Message}");
+        }
+
+        await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
+        if(outcome.Reply != null) {
+            await botApi.SendTextAsync(callback.ChatId, outcome.Reply, null, cancellationToken);
         }
     }
 
