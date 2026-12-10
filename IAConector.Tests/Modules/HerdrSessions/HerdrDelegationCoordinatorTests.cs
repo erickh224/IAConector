@@ -91,6 +91,44 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task DelegateDirectAsync_FindsTheSessionByItsTerminal() {
+        _pruebaAgent = _pruebaAgent with { TerminalId = "term_p" };
+
+        await CreateSut().DelegateDirectAsync("term_p", "hola", Requester);
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "hola", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Queued_instruction_never_goes_to_another_session_that_reuses_the_pane() {
+        _pruebaAgent = _pruebaAgent with { TerminalId = "term_p", Status = "working" };
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("term_p", "segunda", Requester);
+
+        _pruebaAgent = _pruebaAgent with { TerminalId = "term_nueva", Status = "idle", StateSeq = 50 };
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _sentTexts.Should().ContainSingle().Which.Should().Contain("ya no está abierta");
+        sut.ListActive().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Queued_instruction_follows_its_terminal_to_its_new_pane() {
+        _pruebaAgent = _pruebaAgent with { TerminalId = "term_p", Status = "working" };
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("term_p", "segunda", Requester);
+
+        _pruebaAgent = _pruebaAgent with { PaneId = "w1:p7", Status = "idle", StateSeq = 11 };
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p7", "segunda", It.IsAny<CancellationToken>()), Times.Once);
+        var active = sut.ListActive().Should().ContainSingle().Subject;
+        active.PaneId.Should().Be("w1:p7");
+        active.TerminalId.Should().Be("term_p");
+    }
+
+    [Fact]
     public async Task Direct_reply_comes_from_the_transcript_with_its_footer_and_no_header() {
         _transcriptFile = NewTranscript("""{"type":"user","message":{"content":"turno viejo"}}""");
         var sut = CreateSut();

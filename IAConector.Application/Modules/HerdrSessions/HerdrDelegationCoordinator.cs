@@ -67,7 +67,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     public async Task<string> DescribeDelegationAsync(string session, string instruction, CancellationToken cancellationToken = default) {
         var target = await RequireWritableSessionAsync(session, cancellationToken);
         var text = NormalizeInstruction(instruction);
-        var busy = !IsReady(target.Agent.Status) || HasPendingFor(target.Agent.PaneId);
+        var busy = !IsReady(target.Agent.Status) || HasPendingFor(target.Key);
         var queueNote = busy ? "\n\nLa sesión está ocupada: quedará en cola y la envío apenas se libere." : string.Empty;
         return $"Enviar a la sesión #{target.Number} · {target.DisplayName} ({target.Agent.PaneId})\n\nInstrucción:\n{text}{queueNote}\n\nSi quieres cambiar algo, rechaza y dime qué ajustar.";
     }
@@ -88,6 +88,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             var delegation = new HerdrDelegation {
                 Id = NewId(),
                 PaneId = target.Agent.PaneId,
+                TerminalId = target.Agent.TerminalId,
                 SessionName = target.DisplayName,
                 Number = target.Number,
                 Instruction = text,
@@ -96,7 +97,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 Direct = direct
             };
 
-            var pendingBefore = _delegations.Count(d => d.PaneId == delegation.PaneId);
+            var pendingBefore = _delegations.Count(d => d.Key == delegation.Key);
             lock(_delegations) {
                 _delegations.Add(delegation);
             }
@@ -121,7 +122,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         var now = _timeProvider.GetUtcNow();
         lock(_delegations) {
             return _delegations
-                .Select(d => new HerdrDelegationSnapshot(d.Id, d.Number, d.SessionName, d.PaneId, StateLabel(d.State), d.Instruction, now - d.CreatedAt))
+                .Select(d => new HerdrDelegationSnapshot(d.Id, d.Number, d.SessionName, d.PaneId, StateLabel(d.State), d.Instruction, now - d.CreatedAt, d.TerminalId))
                 .ToList();
         }
     }
@@ -141,9 +142,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return;
             }
 
-            foreach(var paneId in _delegations.Select(d => d.PaneId).Distinct().ToList()) {
-                var session = sessions.FirstOrDefault(s => s.Agent.PaneId == paneId);
-                var pending = _delegations.Where(d => d.PaneId == paneId).ToList();
+            foreach(var key in _delegations.Select(d => d.Key).Distinct().ToList()) {
+                var pending = _delegations.Where(d => d.Key == key).ToList();
+                var session = FindTracked(sessions, pending[0]);
                 if(session == null) {
                     foreach(var lost in pending) {
                         Remove(lost);
@@ -154,7 +155,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 }
 
                 foreach(var delegation in pending) {
-                    delegation.Number = session.Number;
+                    Track(delegation, session);
                 }
 
                 var active = pending.FirstOrDefault(d => d.State != HerdrDelegationState.Queued);
@@ -196,11 +197,12 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return NotWaitingOutcome;
             }
 
-            var session = await FindSessionAsync(delegation.PaneId, cancellationToken);
+            var session = FindTracked(await ListSessionsAsync(cancellationToken), delegation);
             if(session is not { Writable: true }) {
                 return new HerdrButtonOutcome("Esa sesión ya no se puede escribir.", null);
             }
 
+            Track(delegation, session);
             if(!IsBlocked(session.Agent.Status)) {
                 return NotWaitingOutcome;
             }
@@ -242,7 +244,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             await _herdrClient.CloseTabAsync(target.Agent.TabId, cancellationToken);
             int dropped;
             lock(_delegations) {
-                dropped = _delegations.RemoveAll(d => tabPanes.Contains(d.PaneId));
+                dropped = _delegations.RemoveAll(d => tabPanes.Contains(d.Key));
             }
             var label = target.TabLabel.Length > 0 ? target.TabLabel : target.Agent.TabId;
             var droppedNote = dropped > 0 ? $" Descarté {dropped} instrucción(es) pendiente(s) de esa sesión." : string.Empty;
@@ -554,7 +556,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             throw new InvalidOperationException($"No puedo cerrar la pestaña de la sesión #{target.Number} · {target.DisplayName}: es de solo lectura. Solo puedo cerrar: {WritableNamesLabel()}.");
         }
 
-        return (target, tabSessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal));
+        return (target, tabSessions.Select(s => s.Key).ToHashSet(StringComparer.Ordinal));
     }
 
     private async Task<(HerdrSession Session, AgentPermissionMode Current)> RequireModeChangeAsync(string session, CancellationToken cancellationToken) {
@@ -621,15 +623,34 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return sessions.FirstOrDefault(s => s.Number == number);
         }
 
-        return sessions.FirstOrDefault(s => string.Equals(s.Agent.PaneId, trimmed, StringComparison.OrdinalIgnoreCase))
+        return sessions.FirstOrDefault(s => s.Agent.TerminalId.Length > 0 && string.Equals(s.Agent.TerminalId, trimmed, StringComparison.Ordinal))
+            ?? sessions.FirstOrDefault(s => string.Equals(s.Agent.PaneId, trimmed, StringComparison.OrdinalIgnoreCase))
             ?? sessions.SingleOrDefaultIfUnique(s =>
                 string.Equals(s.TabLabel, trimmed, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(s.Agent.Name, trimmed, StringComparison.OrdinalIgnoreCase));
     }
 
-    private bool HasPendingFor(string paneId) {
+    private bool HasPendingFor(string key) {
         lock(_delegations) {
-            return _delegations.Any(d => d.PaneId == paneId);
+            return _delegations.Any(d => d.Key == key);
+        }
+    }
+
+    /// <summary>
+    /// La sesión de una delegación: por su terminal. Por pane solo mientras no se conozca la terminal (una sesión
+    /// recién creada), porque un pane reciclado es otra sesión y nunca debe recibir la cola de la anterior.
+    /// </summary>
+    private static HerdrSession? FindTracked(IReadOnlyList<HerdrSession> sessions, HerdrDelegation delegation) {
+        return delegation.TerminalId.Length > 0
+            ? sessions.FirstOrDefault(s => string.Equals(s.Agent.TerminalId, delegation.TerminalId, StringComparison.Ordinal))
+            : sessions.FirstOrDefault(s => string.Equals(s.Agent.PaneId, delegation.PaneId, StringComparison.Ordinal));
+    }
+
+    private static void Track(HerdrDelegation delegation, HerdrSession session) {
+        delegation.Number = session.Number;
+        delegation.PaneId = session.Agent.PaneId;
+        if(delegation.TerminalId.Length == 0) {
+            delegation.TerminalId = session.Agent.TerminalId;
         }
     }
 

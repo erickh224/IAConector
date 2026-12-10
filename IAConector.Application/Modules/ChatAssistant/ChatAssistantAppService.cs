@@ -595,9 +595,17 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return (false, string.Empty);
         }
 
+        if(topic.IsClosed) {
+            return (true, $"⚠️ La sesión «{topic.Name}» está cerrada: no le entregué tu mensaje. Escribe en el tema General o en el tema de otra sesión.");
+        }
+
+        if(topic.Number == null) {
+            return (true, $"⚠️ No encuentro abierta la sesión «{topic.Name}» en herdr: no le entregué tu mensaje.");
+        }
+
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.PaneId, message.Text, requester, cancellationToken);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text, requester, cancellationToken);
             if(!ticket.Queued) {
                 return (true, "📤 Enviado.");
             }

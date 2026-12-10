@@ -42,19 +42,26 @@ internal sealed class ConversationScopeResolver : IConversationScopeResolver {
                 return GeneralConversationScope.Instance;
             }
 
-            var session = await FindOpenSessionAsync(link.PaneId, cancellationToken);
-            return new SessionConversationScope(link.PaneId, session?.DisplayName ?? link.Name, session?.Number);
+            if(!link.IsOpen) {
+                return new SessionConversationScope(link.PaneId, link.TerminalId, link.Name, null, closed: true);
+            }
+
+            var session = await FindLiveSessionAsync(link, cancellationToken);
+            return session == null
+                ? new SessionConversationScope(link.PaneId, link.TerminalId, link.Name, null)
+                : new SessionConversationScope(session.Agent.PaneId, session.Agent.TerminalId, session.DisplayName, session.Number);
         } catch(Exception ex) when(ex is not OperationCanceledException) {
             _logger.LogWarning(ex, "No se pudo resolver la sesión del tema {ThreadId}; se responde con la vista General.", threadId);
             return GeneralConversationScope.Instance;
         }
     }
 
-    private async Task<HerdrSession?> FindOpenSessionAsync(string paneId, CancellationToken cancellationToken) {
+    /// <summary>La sesión viva del tema: por su terminal; por pane solo si el tema se guardó sin terminal.</summary>
+    private async Task<HerdrSession?> FindLiveSessionAsync(SessionTopicLink link, CancellationToken cancellationToken) {
         try {
-            return await _sessions.FindAsync(paneId, cancellationToken);
+            return await _sessions.FindAsync(link.Key, cancellationToken);
         } catch(InvalidOperationException ex) {
-            _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para el tema de {PaneId}.", paneId);
+            _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para el tema de {Session}.", link.Key);
             return null;
         }
     }

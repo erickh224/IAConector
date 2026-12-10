@@ -6,7 +6,7 @@ public sealed record HerdrRequester(ChatChannel Channel, string ConversationId, 
 
 public sealed record HerdrDelegationTicket(string Id, HerdrSession Session, bool Queued, int QueuePosition);
 
-public sealed record HerdrDelegationSnapshot(string Id, int Number, string SessionName, string PaneId, string State, string Instruction, TimeSpan Age);
+public sealed record HerdrDelegationSnapshot(string Id, int Number, string SessionName, string PaneId, string State, string Instruction, TimeSpan Age, string TerminalId = "");
 
 public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText);
 
@@ -20,7 +20,15 @@ internal enum HerdrDelegationState {
 
 internal sealed class HerdrDelegation {
     public required string Id { get; init; }
-    public required string PaneId { get; init; }
+
+    /// <summary>Dónde está la sesión ahora: se actualiza en cada ciclo, porque herdr recicla los pane_id.</summary>
+    public required string PaneId { get; set; }
+
+    /// <summary>Identidad de la sesión. Vacía en una sesión recién creada hasta que herdr la informa.</summary>
+    public string TerminalId { get; set; } = string.Empty;
+
+    public string Key => TerminalId.Length > 0 ? TerminalId : PaneId;
+
     public required string SessionName { get; init; }
     public required string Instruction { get; init; }
     public required HerdrRequester Requester { get; init; }
