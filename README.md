@@ -28,8 +28,10 @@ Comandos del chat: `/ayuda` lista todos. Los principales son `/nuevo`, `/estado`
 
 ## Qué no hace (límites conocidos)
 
-- **No es un servicio en la nube.** Vive en tu PC: si el PC o el proceso se apagan, el bot no responde.
-- **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409).
+- **No es un servicio en la nube.** Vive en tu PC: si el PC se apaga, el bot no responde. Si el proceso se cae,
+  la tarea de arranque automático lo vuelve a levantar ([INSTALACION.md](docs/INSTALACION.md), sección 7).
+- **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409). En un mismo PC lo
+  impide un candado: la segunda sale con código 3. Entre PCs distintos o con Docker, el candado no alcanza.
 - **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en Docker.
 - **No es una base de conocimiento con búsqueda semántica.** Los documentos locales se buscan por texto; no hay
   embeddings ni citas a fuentes indexadas.
