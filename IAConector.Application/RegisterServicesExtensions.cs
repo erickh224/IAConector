@@ -1,6 +1,7 @@
 using System.Reflection;
 using FluentValidation;
 using IAConector.Application.Behaviors;
+using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.SessionTopics;
@@ -39,6 +40,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
+        services.AddScoped<IConversationScopeResolver, ConversationScopeResolver>();
         services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();

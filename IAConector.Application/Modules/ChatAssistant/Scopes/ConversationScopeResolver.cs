@@ -1,0 +1,61 @@
+using IAConector.Application.Modules.HerdrSessions;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Maxxa.Shared.Abstractions.Persistence;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace IAConector.Application.Modules.ChatAssistant.Scopes;
+
+/// <summary>Elige la estrategia por el tema de origen: el tema de una sesión acota a ella; todo lo demás es General.</summary>
+internal sealed class ConversationScopeResolver : IConversationScopeResolver {
+
+    private readonly ISessionTopicMap _topicMap;
+    private readonly IHerdrSessionManager _sessions;
+    private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
+    private readonly ILogger<ConversationScopeResolver> _logger;
+
+    public ConversationScopeResolver(
+        ISessionTopicMap topicMap,
+        IHerdrSessionManager sessions,
+        IOptionsMonitor<TelegramForumOptions> forumOptions,
+        ILogger<ConversationScopeResolver> logger) {
+        _topicMap = topicMap;
+        _sessions = sessions;
+        _forumOptions = forumOptions;
+        _logger = logger;
+    }
+
+    public async Task<IConversationScope> ResolveAsync(InboundChatMessage message, CancellationToken cancellationToken = default) {
+        if(message.Channel != ChatChannel.Telegram || message.ThreadId is not { } threadId) {
+            return GeneralConversationScope.Instance;
+        }
+
+        var chatId = ChatAddress.Parse(message.ConversationId).ChatId;
+        if(!_forumOptions.CurrentValue.IsForumChat(chatId)) {
+            return GeneralConversationScope.Instance;
+        }
+
+        try {
+            var link = await _topicMap.FindByThreadAsync(ChatChannel.Telegram.ToString(), chatId, threadId, cancellationToken);
+            if(link == null) {
+                return GeneralConversationScope.Instance;
+            }
+
+            var session = await FindOpenSessionAsync(link.PaneId, cancellationToken);
+            return new SessionConversationScope(link.PaneId, session?.DisplayName ?? link.Name, session?.Number);
+        } catch(Exception ex) when(ex is not OperationCanceledException) {
+            _logger.LogWarning(ex, "No se pudo resolver la sesión del tema {ThreadId}; se responde con la vista General.", threadId);
+            return GeneralConversationScope.Instance;
+        }
+    }
+
+    private async Task<HerdrSession?> FindOpenSessionAsync(string paneId, CancellationToken cancellationToken) {
+        try {
+            return await _sessions.FindAsync(paneId, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para el tema de {PaneId}.", paneId);
+            return null;
+        }
+    }
+}

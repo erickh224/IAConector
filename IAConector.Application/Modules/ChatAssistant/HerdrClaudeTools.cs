@@ -1,10 +1,11 @@
 using System.Text.Json;
+using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
 using Maxxa.Shared.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
-internal sealed record HerdrToolContext(IHerdrSessionManager Manager, IHerdrDelegationCoordinator Coordinator, HerdrRequester Requester);
+internal sealed record HerdrToolContext(IHerdrSessionManager Manager, IHerdrDelegationCoordinator Coordinator, HerdrRequester Requester, IConversationScope Scope);
 
 internal static class HerdrClaudeTools {
 
@@ -155,22 +156,24 @@ internal static class HerdrClaudeTools {
         return toolName is DelegateTask or CloseSession or CreateSession or SetPermissionMode;
     }
 
-    public static async Task<string> DescribeForApprovalAsync(IHerdrDelegationCoordinator coordinator, ClaudeToolCall call, CancellationToken cancellationToken) {
+    public static async Task<string> DescribeForApprovalAsync(IHerdrDelegationCoordinator coordinator, IConversationScope scope, ClaudeToolCall call, CancellationToken cancellationToken) {
+        scope.EnsureAllowed(call.Name);
         using var input = Parse(call.InputJson);
         var root = input.RootElement;
         return call.Name switch {
-            DelegateTask => await coordinator.DescribeDelegationAsync(RequireSession(root), RequireString(root, "instruction"), cancellationToken),
-            CloseSession => await coordinator.DescribeCloseAsync(RequireSession(root), cancellationToken),
+            DelegateTask => await coordinator.DescribeDelegationAsync(RequireSession(scope, call.Name, root), RequireString(root, "instruction"), cancellationToken),
+            CloseSession => await coordinator.DescribeCloseAsync(RequireSession(scope, call.Name, root), cancellationToken),
             CreateSession => coordinator.DescribeCreate(RequireString(root, "label"), OptionalString(root, "cwd"), OptionalString(root, "instruction")),
-            SetPermissionMode => await coordinator.DescribePermissionModeAsync(RequireSession(root), RequireMode(root), cancellationToken),
+            SetPermissionMode => await coordinator.DescribePermissionModeAsync(RequireSession(scope, call.Name, root), RequireMode(root), cancellationToken),
             _ => throw new InvalidOperationException($"'{call.Name}' no necesita aprobación.")
         };
     }
 
     public static async Task<string> ExecuteAsync(HerdrToolContext context, ClaudeToolCall call, CancellationToken cancellationToken) {
+        context.Scope.EnsureAllowed(call.Name);
         return call.Name switch {
             ListSessions => await ListAsync(context.Manager, cancellationToken),
-            ReadSession => await ReadAsync(context.Manager, call.InputJson, cancellationToken),
+            ReadSession => await ReadAsync(context, call.InputJson, cancellationToken),
             DelegateTask => await DelegateAsync(context, call.InputJson, cancellationToken),
             ListDelegations => ListPending(context.Coordinator),
             CloseSession => await CloseAsync(context, call.InputJson, cancellationToken),
@@ -198,10 +201,11 @@ internal static class HerdrClaudeTools {
         return JsonSerializer.Serialize(new { count = radar.Count, sessions }, JsonOptions);
     }
 
-    private static async Task<string> ReadAsync(IHerdrSessionManager manager, string? inputJson, CancellationToken cancellationToken) {
+    private static async Task<string> ReadAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
+        var manager = context.Manager;
         using var input = Parse(inputJson);
         var root = input.RootElement;
-        var selector = RequireSession(root);
+        var selector = RequireSession(context.Scope, ReadSession, root);
         int? lines = root.TryGetProperty("lines", out var linesProp) && linesProp.ValueKind == JsonValueKind.Number && linesProp.TryGetInt32(out var parsedLines) ? parsedLines : null;
 
         var reading = await manager.ReadAsync(selector, lines, cancellationToken)
@@ -221,7 +225,7 @@ internal static class HerdrClaudeTools {
     private static async Task<string> DelegateAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
         using var input = Parse(inputJson);
         var root = input.RootElement;
-        var ticket = await context.Coordinator.DelegateAsync(RequireSession(root), RequireString(root, "instruction"), context.Requester, cancellationToken);
+        var ticket = await context.Coordinator.DelegateAsync(RequireSession(context.Scope, DelegateTask, root), RequireString(root, "instruction"), context.Requester, cancellationToken);
         return JsonSerializer.Serialize(new {
             delegation_id = ticket.Id,
             session = ticket.Session.Number,
@@ -246,7 +250,7 @@ internal static class HerdrClaudeTools {
 
     private static async Task<string> CloseAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
         using var input = Parse(inputJson);
-        return await context.Coordinator.CloseSessionAsync(RequireSession(input.RootElement), cancellationToken);
+        return await context.Coordinator.CloseSessionAsync(RequireSession(context.Scope, CloseSession, input.RootElement), cancellationToken);
     }
 
     private static async Task<string> CreateAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
@@ -265,7 +269,7 @@ internal static class HerdrClaudeTools {
     private static async Task<string> SetModeAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
         using var input = Parse(inputJson);
         var root = input.RootElement;
-        return await context.Coordinator.SetPermissionModeAsync(RequireSession(root), RequireMode(root), cancellationToken);
+        return await context.Coordinator.SetPermissionModeAsync(RequireSession(context.Scope, SetPermissionMode, root), RequireMode(root), cancellationToken);
     }
 
     private static AgentPermissionMode RequireMode(JsonElement root) {
@@ -285,13 +289,12 @@ internal static class HerdrClaudeTools {
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson);
     }
 
-    private static string RequireSession(JsonElement root) {
+    /// <summary>La sesión pedida, completada o acotada por el tema de origen (ver <see cref="IConversationScope"/>).</summary>
+    private static string RequireSession(IConversationScope scope, string toolName, JsonElement root) {
         var selector = root.TryGetProperty("session", out var sessionProp)
             ? sessionProp.ValueKind == JsonValueKind.Number ? sessionProp.GetRawText() : sessionProp.GetString()
             : null;
-        return string.IsNullOrWhiteSpace(selector)
-            ? throw new InvalidOperationException("Falta 'session'.")
-            : selector;
+        return scope.ResolveSession(toolName, selector);
     }
 
     private static string RequireString(JsonElement root, string name) {
