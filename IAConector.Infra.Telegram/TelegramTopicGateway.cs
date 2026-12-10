@@ -35,6 +35,19 @@ public sealed class TelegramTopicGateway : IChatTopicGateway {
         return _botApi.DeleteForumTopicAsync(topic.ChatId, RequireThread(topic), cancellationToken);
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> GetTopicIconsAsync(CancellationToken cancellationToken = default) {
+        var icons = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach(var (emoji, customEmojiId) in await _botApi.GetForumTopicIconStickersAsync(cancellationToken)) {
+            icons.TryAdd(emoji, customEmojiId);
+        }
+
+        return icons;
+    }
+
+    public Task<bool> SetTopicIconAsync(ChatAddress topic, string iconId, CancellationToken cancellationToken = default) {
+        return _botApi.EditForumTopicIconAsync(topic.ChatId, RequireThread(topic), iconId, cancellationToken);
+    }
+
     private static long RequireThread(ChatAddress topic) {
         return topic.ThreadId ?? throw new ArgumentException("La dirección no es un tema: falta el id del tema.", nameof(topic));
     }

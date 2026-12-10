@@ -536,14 +536,6 @@ public class HerdrDelegationCoordinatorTests {
         act.Should().Throw<InvalidOperationException>().WithMessage("*desactivado*");
     }
 
-    private sealed class ManualTimeProvider : TimeProvider {
-        private DateTimeOffset _now = new(2026, 12, 6, 3, 0, 0, TimeSpan.Zero);
-
-        public override DateTimeOffset GetUtcNow() => _now;
-
-        public void Advance(TimeSpan delta) => _now += delta;
-    }
-
     private sealed class StaticOptionsMonitor(HerdrSessionsOptions value) : IOptionsMonitor<HerdrSessionsOptions> {
         public HerdrSessionsOptions CurrentValue => value;
 

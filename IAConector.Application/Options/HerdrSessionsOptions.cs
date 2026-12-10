@@ -48,7 +48,8 @@ public sealed class HerdrSessionsOptions {
 
     public bool ActivityNotificationsEnabled { get; set; } = true;
 
-    public int ActivityPollSeconds { get; set; } = 30;
+    /// <summary>Cada cuánto se revisa herdr para avisos, temas e íconos (mínimo 5).</summary>
+    public int ActivityPollSeconds { get; set; } = 5;
 
     public List<string> ActivityIgnoredSessionNames { get; set; } = [];
 

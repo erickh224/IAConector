@@ -100,12 +100,59 @@ public class TelegramRateLimitTests {
         await act.Should().NotThrowAsync();
     }
 
+    [Fact]
+    public void Topic_icons_take_a_free_turn_only_while_half_of_the_minute_is_left_for_messages() {
+        var limiter = Limiter();
+        for(var i = 0; i < 9; i++) {
+            limiter.Reserve(Group, T0);
+        }
+
+        limiter.TryReserveSpare(Group, T0).Should().BeTrue();
+        limiter.TryReserveSpare(Group, T0).Should().BeFalse();
+        limiter.TryReserveSpare(Group, T0.AddSeconds(61)).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Topic_icons_never_jump_ahead_of_a_message_waiting_for_its_turn() {
+        var limiter = Limiter();
+        limiter.Reserve(Group, T0);
+        limiter.Reserve(Group, T0.AddSeconds(30));
+
+        limiter.TryReserveSpare(Group, T0.AddSeconds(10)).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Topic_icons_wait_out_a_429_and_private_chats_are_never_held_back() {
+        var limiter = Limiter();
+        limiter.HoldSpare(Group, T0.AddSeconds(30));
+
+        limiter.TryReserveSpare(Group, T0.AddSeconds(29)).Should().BeFalse();
+        limiter.TryReserveSpare(Group, T0.AddSeconds(30)).Should().BeTrue();
+        limiter.TryReserveSpare("1892937983", T0).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Decorator_leaves_a_topic_icon_for_later_on_a_429_without_retrying() {
+        var inner = new Mock<ITelegramBotApi>();
+        inner.Setup(x => x.EditForumTopicIconAsync(Group, 45, "5001", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TelegramRateLimitedException("editForumTopic", TimeSpan.FromSeconds(30), "{}"));
+        var limiter = Limiter();
+        var decorator = Decorator(inner.Object, limiter);
+
+        var first = await decorator.EditForumTopicIconAsync(Group, 45, "5001");
+        var second = await decorator.EditForumTopicIconAsync(Group, 45, "5001");
+
+        first.Should().BeFalse();
+        second.Should().BeFalse();
+        inner.Verify(x => x.EditForumTopicIconAsync(Group, 45, "5001", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private TelegramRateLimiter Limiter() {
         return new TelegramRateLimiter(new StaticOptions<TelegramOptions>(_options), TimeProvider.System);
     }
 
-    private RateLimitedTelegramBotApi Decorator(ITelegramBotApi inner) {
-        return new RateLimitedTelegramBotApi(inner, Limiter(), new StaticOptions<TelegramOptions>(_options), TimeProvider.System, NullLogger<RateLimitedTelegramBotApi>.Instance);
+    private RateLimitedTelegramBotApi Decorator(ITelegramBotApi inner, TelegramRateLimiter? limiter = null) {
+        return new RateLimitedTelegramBotApi(inner, limiter ?? Limiter(), new StaticOptions<TelegramOptions>(_options), TimeProvider.System, NullLogger<RateLimitedTelegramBotApi>.Instance);
     }
 
     private sealed class StaticHandler(HttpStatusCode status, string body) : HttpMessageHandler {

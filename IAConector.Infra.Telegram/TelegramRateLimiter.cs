@@ -15,6 +15,7 @@ public sealed class TelegramRateLimiter {
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly Dictionary<string, Queue<DateTimeOffset>> _slots = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _spareHeldUntil = new(StringComparer.Ordinal);
     private readonly object _lock = new();
 
     public TelegramRateLimiter(IOptionsMonitor<TelegramOptions> options, TimeProvider timeProvider) {
@@ -37,14 +38,7 @@ public sealed class TelegramRateLimiter {
         }
 
         lock(_lock) {
-            if(!_slots.TryGetValue(chatId, out var slots)) {
-                slots = new Queue<DateTimeOffset>();
-                _slots[chatId] = slots;
-            }
-
-            while(slots.Count > 0 && slots.Peek() <= now - GroupWindow) {
-                slots.Dequeue();
-            }
+            var slots = Window(chatId, now);
 
             // Los turnos se reservan en orden, así que la cola queda ordenada: si ya hay `limit` en la ventana,
             // el próximo libre es cuando sale el más viejo de los últimos `limit`.
@@ -60,6 +54,51 @@ public sealed class TelegramRateLimiter {
             slots.Enqueue(slot);
             return slot - now;
         }
+    }
+
+    /// <summary>
+    /// Turno para algo cosmético (el ícono de un tema): solo si está libre ya, nadie espera turno y deja al menos la
+    /// mitad del cupo del minuto para los mensajes. Nunca espera: si no hay, devuelve false sin reservar nada.
+    /// </summary>
+    public bool TryReserveSpare(string chatId, DateTimeOffset now) {
+        var limit = _options.CurrentValue.GroupMessagesPerMinute;
+        if(!IsGroup(chatId) || limit <= 0) {
+            return true;
+        }
+
+        lock(_lock) {
+            if(_spareHeldUntil.TryGetValue(chatId, out var until) && now < until) {
+                return false;
+            }
+
+            var slots = Window(chatId, now);
+            if(slots.Count >= limit / 2 || (slots.Count > 0 && slots.Last() > now)) {
+                return false;
+            }
+
+            slots.Enqueue(now);
+            return true;
+        }
+    }
+
+    /// <summary>Telegram pidió esperar: lo cosmético no sale en ese chat hasta <paramref name="until"/>.</summary>
+    public void HoldSpare(string chatId, DateTimeOffset until) {
+        lock(_lock) {
+            _spareHeldUntil[chatId] = until;
+        }
+    }
+
+    private Queue<DateTimeOffset> Window(string chatId, DateTimeOffset now) {
+        if(!_slots.TryGetValue(chatId, out var slots)) {
+            slots = new Queue<DateTimeOffset>();
+            _slots[chatId] = slots;
+        }
+
+        while(slots.Count > 0 && slots.Peek() <= now - GroupWindow) {
+            slots.Dequeue();
+        }
+
+        return slots;
     }
 
     private static bool IsGroup(string chatId) {

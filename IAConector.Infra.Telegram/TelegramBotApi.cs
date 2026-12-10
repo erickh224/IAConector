@@ -246,6 +246,32 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return TopicCallAsync("deleteForumTopic", Payload(chatId, messageThreadId), cancellationToken);
     }
 
+    public async Task<IReadOnlyList<(string Emoji, string CustomEmojiId)>> GetForumTopicIconStickersAsync(CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("getForumTopicIconStickers", new Dictionary<string, object?>(), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            throw new InvalidOperationException($"Telegram getForumTopicIconStickers failed ({(int)response.StatusCode}): {body}");
+        }
+
+        using var document = JsonDocument.Parse(body);
+        var icons = new List<(string Emoji, string CustomEmojiId)>();
+        foreach(var sticker in document.RootElement.GetProperty("result").EnumerateArray()) {
+            var emoji = sticker.TryGetProperty("emoji", out var e) ? e.GetString() : null;
+            var id = sticker.TryGetProperty("custom_emoji_id", out var i) ? i.GetString() : null;
+            if(!string.IsNullOrEmpty(emoji) && !string.IsNullOrEmpty(id)) {
+                icons.Add((emoji, id));
+            }
+        }
+
+        return icons;
+    }
+
+    /// <summary>Sin nombre, editForumTopic conserva el que el tema tiene.</summary>
+    public async Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default) {
+        await TopicCallAsync("editForumTopic", Payload(chatId, messageThreadId, ("icon_custom_emoji_id", customEmojiId)), cancellationToken);
+        return true;
+    }
+
     private async Task TopicCallAsync(string method, object payload, CancellationToken cancellationToken) {
         using var response = await PostAsync(method, payload, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);

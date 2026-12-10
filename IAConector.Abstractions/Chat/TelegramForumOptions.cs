@@ -36,10 +36,20 @@ public sealed class TelegramForumOptions {
     /// <summary>Qué hacer con el tema cuando su sesión se cierra. Close por defecto: conserva el historial y es reversible.</summary>
     public ForumSessionClosedAction ForumOnSessionClosed { get; set; } = ForumSessionClosedAction.Close;
 
-    /// <summary>Ciclos seguidos (de ~30 s) en que una sesión debe faltar antes de cerrar su tema. Nunca menos de 2.</summary>
+    /// <summary>Segundos que una sesión debe faltar antes de cerrar su tema (además de <see cref="SessionMissingCyclesBeforeClose"/>).</summary>
+    public int SessionMissingSecondsBeforeClose { get; set; } = 60;
+
+    /// <summary>
+    /// Ciclos seguidos del vigilante en que una sesión debe faltar antes de cerrar su tema, además de
+    /// <see cref="SessionMissingSecondsBeforeClose"/>. Nunca menos de 2: una sola lista incompleta de herdr no cierra nada.
+    /// </summary>
     public int SessionMissingCyclesBeforeClose { get; set; } = 2;
 
     public int EffectiveMissingCyclesBeforeClose => Math.Max(2, SessionMissingCyclesBeforeClose);
+
+    public TimeSpan EffectiveMissingTimeBeforeClose => TimeSpan.FromSeconds(Math.Max(0, SessionMissingSecondsBeforeClose));
+
+    public TopicStatusIconOptions TopicStatusIcons { get; set; } = new();
 
     public bool IsForumEnabled => Mode == TelegramMode.Forum && !string.IsNullOrWhiteSpace(ForumChatId);
 
@@ -61,4 +71,20 @@ public sealed class TelegramForumOptions {
             ? []
             : [$"Telegram:ForumChatId '{ForumChatId}' no parece el chat_id de un supergrupo (empieza con -100)."];
     }
+}
+
+/// <summary>
+/// Ícono del tema de cada sesión según el estado de su agente en herdr. Cada valor es un emoji de los que Telegram
+/// admite para temas (getForumTopicIconStickers) o directamente su custom_emoji_id. Vacío: ese estado no cambia el ícono.
+/// </summary>
+public sealed class TopicStatusIconOptions {
+    public bool Enabled { get; set; } = true;
+
+    public string Working { get; set; } = "⚡";
+
+    public string Blocked { get; set; } = "❗";
+
+    public string Done { get; set; } = "✅";
+
+    public string Idle { get; set; } = "💬";
 }

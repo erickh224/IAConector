@@ -50,11 +50,34 @@ internal sealed class InMemorySessionTopicMap : ISessionTopicMap {
 }
 
 internal sealed class FakeTopicGateway : IChatTopicGateway {
+    public const string WorkingIconId = "5001";
+    public const string BlockedIconId = "5002";
+    public const string DoneIconId = "5003";
+    public const string IdleIconId = "5004";
+
+    /// <summary>Telegram manda algunos emoji con el selector de variación U+FE0F.</summary>
+    private static readonly string Vs16 = char.ConvertFromUtf32(0xFE0F);
+
     private long _nextThreadId = 100;
 
     public List<string> Calls { get; } = [];
     public HashSet<long> Deleted { get; } = [];
     public bool FailCreates { get; set; }
+
+    public Dictionary<string, string> Icons { get; } = new() {
+        ["⚡" + Vs16] = WorkingIconId,
+        ["❗" + Vs16] = BlockedIconId,
+        ["✅"] = DoneIconId,
+        ["💬"] = IdleIconId
+    };
+
+    public int IconListRequests { get; private set; }
+    public bool FailIconList { get; set; }
+    public bool TimeOutIconList { get; set; }
+    public HashSet<long> FailIcons { get; } = [];
+    public HashSet<long> TimeOutIcons { get; } = [];
+    public bool DeferIcons { get; set; }
+    public List<long> IconAttempts { get; } = [];
 
     public ChatChannel Channel => ChatChannel.Telegram;
 
@@ -91,6 +114,40 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
         Calls.Add($"delete {topic.ThreadId}");
         Deleted.Add(topic.ThreadId!.Value);
         return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyDictionary<string, string>> GetTopicIconsAsync(CancellationToken cancellationToken = default) {
+        IconListRequests++;
+        if(TimeOutIconList) {
+            throw new TaskCanceledException("HttpClient.Timeout");
+        }
+
+        if(FailIconList) {
+            throw new InvalidOperationException("Telegram getForumTopicIconStickers failed (502)");
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>(Icons));
+    }
+
+    public Task<bool> SetTopicIconAsync(ChatAddress topic, string iconId, CancellationToken cancellationToken = default) {
+        var threadId = topic.ThreadId!.Value;
+        cancellationToken.ThrowIfCancellationRequested();
+        IconAttempts.Add(threadId);
+        ThrowIfDeleted(topic);
+        if(TimeOutIcons.Contains(threadId)) {
+            throw new TaskCanceledException("HttpClient.Timeout");
+        }
+
+        if(FailIcons.Contains(threadId)) {
+            throw new InvalidOperationException("Telegram editForumTopic failed (400): not enough rights");
+        }
+
+        if(DeferIcons) {
+            return Task.FromResult(false);
+        }
+
+        Calls.Add($"icon {threadId} {iconId}");
+        return Task.FromResult(true);
     }
 
     private void ThrowIfDeleted(ChatAddress topic) {
