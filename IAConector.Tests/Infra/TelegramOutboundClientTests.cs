@@ -52,6 +52,27 @@ public class TelegramOutboundClientTests {
         _handler.Bodies.Should().HaveCount(2).And.OnlyContain(b => b.GetProperty("message_thread_id").GetInt64() == 47);
     }
 
+    [Fact]
+    public async Task Notice_with_a_box_table_goes_formatted_and_without_box_characters() {
+        var notice = "✅ Hermes (#16) terminó\n\n┌──────┬──────┐\n│ Caso │ Qué  │\n├──────┼──────┤\n│ a    │ b    │\n└──────┴──────┘";
+
+        await _client.SendWithButtonsAsync("-100123:45", notice, [new ChatButton("👀 Ver", "ha:v:w1:p1")]);
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("parse_mode").GetString().Should().Be("HTML");
+        body.GetProperty("text").GetString().Should().StartWith("✅ Hermes (#16) terminó").And.NotContainAny("┌", "│", "└");
+        body.GetProperty("reply_markup").GetProperty("inline_keyboard").GetArrayLength().Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Notice_without_tables_stays_plain_text() {
+        await _client.SendWithButtonsAsync("-100123:45", "✅ Hermes (#16) terminó\n\nListo: *nada* que ver", [new ChatButton("👀 Ver", "ha:v:w1:p1")]);
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.TryGetProperty("parse_mode", out _).Should().BeFalse();
+        body.GetProperty("text").GetString().Should().Be("✅ Hermes (#16) terminó\n\nListo: *nada* que ver");
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler {
         public List<JsonElement> Bodies { get; } = [];
 
