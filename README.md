@@ -100,10 +100,11 @@ En el log debe aparecer `Telegram polling started.`
 | Documento | Contenido |
 |-----------|-----------|
 | [docs/INSTALACION.md](docs/INSTALACION.md) | Bot de Telegram, grupo con temas, permisos, appsettings y primer arranque |
-| [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Catastro de configuración y API Key |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas y dependencias |
+| [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
+| [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y la API Key |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de un mensaje, módulos y persistencia |
 | [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | SDK y herramientas de desarrollo |
 | [docs/UNIT-TESTING.md](docs/UNIT-TESTING.md) | Pruebas unitarias |
 | [docs/CODE-STYLE.md](docs/CODE-STYLE.md) | Formato y convenciones |
-| [docs/DOCKER.md](docs/DOCKER.md) | Imagen y docker compose |
+| [docs/DOCKER.md](docs/DOCKER.md) | PostgreSQL en Docker y qué funciona dentro de un contenedor |
 | [docs/Todo](docs/Todo) | Planes, backlog y riesgos de seguridad |

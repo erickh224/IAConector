@@ -1,7 +1,7 @@
 # Todo — tablero de mejoras de IAConector
 
 > Carpeta de trabajo del producto. Aquí vive **lo que falta**, no lo que ya existe.
-> Lo que el sistema hace hoy está en [`../PRODUCTO.md`](../PRODUCTO.md); la arquitectura de la plantilla en [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
+> Lo que el sistema hace hoy está en [`../PRODUCTO.md`](../PRODUCTO.md); la arquitectura en [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 ## Qué hay acá
 
