@@ -105,7 +105,7 @@ sequenceDiagram
 
 Tablas principales: `chat_identities`, `chat_principals`, `chat_conversations`, `chat_interactions`, `agent_jobs`,
 `agent_sessions`, `agent_messages`, `session_topics`, `herdr_delegations` (instrucciones a sesiones de herdr en curso,
-para retomarlas tras un reinicio), `mcp_server_configs`, `tool_execution_audits`.
+para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server_configs`, `tool_execution_audits`.
 
 ## Convenciones
 
