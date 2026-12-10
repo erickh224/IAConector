@@ -30,6 +30,27 @@ public class HerdrAgentListParserTests {
     }
 
     [Fact]
+    public void Parse_ReadsTerminalAndAgentSession() {
+        const string json = """
+            {"result":{"agents":[{"pane_id":"w1:p1","terminal_id":"term_6622fe",
+              "agent_session":{"agent":"claude","kind":"id","source":"hook","value":"9f1c2d3e-0000-4000-8000-000000000001"}}]}}
+            """;
+
+        var agent = HerdrAgentListParser.Parse(json).Single();
+
+        agent.TerminalId.Should().Be("term_6622fe");
+        agent.AgentSessionId.Should().Be("9f1c2d3e-0000-4000-8000-000000000001");
+    }
+
+    [Fact]
+    public void Parse_WithoutTerminal_LeavesItEmpty() {
+        var agent = HerdrAgentListParser.Parse("""{"result":{"agents":[{"pane_id":"w1:p1","agent_session":null}]}}""").Single();
+
+        agent.TerminalId.Should().BeEmpty();
+        agent.AgentSessionId.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Parse_WithoutStrippedTitle_FallsBackToTerminalTitle() {
         const string json = """{"result":{"agents":[{"pane_id":"w1:p1","terminal_title":"Sesión"}]}}""";
 

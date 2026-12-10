@@ -31,7 +31,9 @@ public static class HerdrAgentListParser {
                 GetString(agent, "cwd"),
                 agent.TryGetProperty("focused", out var focused) && focused.ValueKind == JsonValueKind.True,
                 GetString(agent, "name"),
-                agent.TryGetProperty("state_change_seq", out var seq) && seq.TryGetInt64(out var seqValue) ? seqValue : 0));
+                agent.TryGetProperty("state_change_seq", out var seq) && seq.TryGetInt64(out var seqValue) ? seqValue : 0,
+                GetString(agent, "terminal_id"),
+                agent.TryGetProperty("agent_session", out var agentSession) && agentSession.ValueKind == JsonValueKind.Object ? GetString(agentSession, "value") : string.Empty));
         }
 
         return parsed;

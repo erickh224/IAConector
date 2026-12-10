@@ -18,24 +18,25 @@ internal sealed class HerdrActivityTracker {
         var events = new List<HerdrActivityEvent>();
         foreach(var session in sessions) {
             var paneId = session.Agent.PaneId;
+            var key = session.Key;
             var current = (Status: session.Agent.Status.ToLowerInvariant(), Seq: session.Agent.StateSeq);
             var silent = !_initialized
                 || delegatedPanes.Contains(paneId)
                 || _delegatedLastTick.Contains(paneId)
                 || IsIgnored(session, ignoredNames);
 
-            if(!silent && _last.TryGetValue(paneId, out var previous)) {
+            if(!silent && _last.TryGetValue(key, out var previous)) {
                 var kind = Classify(previous, current);
                 if(kind != null) {
                     events.Add(new HerdrActivityEvent(kind.Value, session));
                 }
             }
 
-            _last[paneId] = current;
+            _last[key] = current;
         }
 
-        var open = sessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal);
-        foreach(var closed in _last.Keys.Where(pane => !open.Contains(pane)).ToList()) {
+        var open = sessions.Select(s => s.Key).ToHashSet(StringComparer.Ordinal);
+        foreach(var closed in _last.Keys.Where(key => !open.Contains(key)).ToList()) {
             _last.Remove(closed);
         }
 

@@ -5,27 +5,46 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Tests.Modules.Forum;
 
 internal sealed class InMemorySessionTopicMap : ISessionTopicMap {
-    public Dictionary<string, SessionTopicLink> Links { get; } = new(StringComparer.Ordinal);
+    private readonly List<SessionTopicLink> _rows = [];
+
+    /// <summary>Los temas por su clave (terminal, o pane si no tiene).</summary>
+    public IReadOnlyDictionary<string, SessionTopicLink> Links => _rows.ToDictionary(l => l.Key, StringComparer.Ordinal);
 
     public Task<IReadOnlyList<SessionTopicLink>> ListAsync(string channel, string chatId, CancellationToken cancellationToken = default) {
-        return Task.FromResult<IReadOnlyList<SessionTopicLink>>(Links.Values.ToList());
+        return Task.FromResult<IReadOnlyList<SessionTopicLink>>(_rows.ToList());
     }
 
     public Task<SessionTopicLink?> FindByThreadAsync(string channel, string chatId, long threadId, CancellationToken cancellationToken = default) {
-        return Task.FromResult(Links.Values.FirstOrDefault(l => l.ThreadId == threadId));
+        return Task.FromResult(_rows.FirstOrDefault(l => l.ThreadId == threadId));
     }
 
-    public Task<SessionTopicLink?> FindByPaneAsync(string channel, string chatId, string paneId, CancellationToken cancellationToken = default) {
-        return Task.FromResult(Links.GetValueOrDefault(paneId));
+    public Task<SessionTopicLink?> FindBySessionAsync(string channel, string chatId, string terminalId, string paneId, CancellationToken cancellationToken = default) {
+        var link = (terminalId.Length > 0 ? _rows.FirstOrDefault(l => l.TerminalId == terminalId) : null)
+            ?? _rows.FirstOrDefault(l => l.TerminalId.Length == 0 && l.PaneId == paneId);
+        return Task.FromResult(link);
     }
 
     public Task SaveAsync(string channel, string chatId, SessionTopicLink link, CancellationToken cancellationToken = default) {
-        Links[link.PaneId] = link;
+        var index = link.TerminalId.Length > 0 ? _rows.FindIndex(l => l.TerminalId == link.TerminalId) : -1;
+        if(index < 0) {
+            index = _rows.FindIndex(l => l.ThreadId == link.ThreadId);
+        }
+
+        if(index < 0) {
+            index = _rows.FindIndex(l => l.TerminalId.Length == 0 && l.PaneId == link.PaneId);
+        }
+
+        if(index < 0) {
+            _rows.Add(link);
+        } else {
+            _rows[index] = link;
+        }
+
         return Task.CompletedTask;
     }
 
-    public Task RemoveAsync(string channel, string chatId, string paneId, CancellationToken cancellationToken = default) {
-        Links.Remove(paneId);
+    public Task RemoveAsync(string channel, string chatId, SessionTopicLink link, CancellationToken cancellationToken = default) {
+        _rows.RemoveAll(l => l.ThreadId == link.ThreadId);
         return Task.CompletedTask;
     }
 }

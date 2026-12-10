@@ -773,6 +773,11 @@ namespace IAConector.Infra.EntityFramework.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("state");
 
+                    b.Property<string>("TerminalId")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("terminal_id");
+
                     b.Property<long>("ThreadId")
                         .HasColumnType("bigint")
                         .HasColumnName("thread_id");
@@ -785,8 +790,12 @@ namespace IAConector.Infra.EntityFramework.Migrations
                         .HasName("pk_session_topics");
 
                     b.HasIndex("Channel", "ChatId", "PaneId")
-                        .IsUnique()
                         .HasDatabaseName("ix_session_topics_channel_chat_id_pane_id");
+
+                    b.HasIndex("Channel", "ChatId", "TerminalId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_session_topics_channel_chat_id_terminal_id")
+                        .HasFilter("terminal_id IS NOT NULL");
 
                     b.HasIndex("Channel", "ChatId", "ThreadId")
                         .HasDatabaseName("ix_session_topics_channel_chat_id_thread_id");

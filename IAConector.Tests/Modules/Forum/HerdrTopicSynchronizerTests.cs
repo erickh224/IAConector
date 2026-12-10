@@ -214,7 +214,7 @@ public class HerdrTopicSynchronizerTests {
     public async Task Closing_a_session_whose_topic_was_deleted_by_hand_just_forgets_it() {
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
-        _map.Links["w3:pD"] = _map.Links["w3:pD"] with { State = SessionTopicState.Silenced };
+        await _map.SaveAsync("Telegram", ForumChatId, _map.Links["w3:pD"] with { State = SessionTopicState.Silenced });
 
         await sut.SyncAsync([Otra]);
         await sut.SyncAsync([Otra]);
@@ -243,6 +243,56 @@ public class HerdrTopicSynchronizerTests {
         _map.Links.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task A_recycled_pane_from_another_tab_gets_its_own_topic() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes.WithTerminal("term_a"), Otra.WithTerminal("term_b")]);
+
+        var recycled = Session(1, "w3:pD", "w3", "Nueva").WithTerminal("term_c");
+        await sut.SyncAsync([recycled, Otra.WithTerminal("term_b")]);
+        await sut.SyncAsync([recycled, Otra.WithTerminal("term_b")]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "create 101 w3 · Otra", "create 102 w3 · Nueva", "close 100");
+        _map.Links["term_c"].ThreadId.Should().Be(102);
+        _map.Links["term_a"].State.Should().Be(SessionTopicState.Closed);
+    }
+
+    [Fact]
+    public async Task A_session_that_moved_to_another_pane_keeps_its_topic() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes.WithTerminal("term_a"), Otra.WithTerminal("term_b")]);
+
+        var moved = Soportes.WithTerminal("term_a") with { Agent = Soportes.Agent with { PaneId = "w3:pF", TerminalId = "term_a" } };
+        await sut.SyncAsync([moved, Otra.WithTerminal("term_b")]);
+        await sut.SyncAsync([moved, Otra.WithTerminal("term_b")]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "create 101 w3 · Otra");
+        _map.Links["term_a"].Should().Be(new SessionTopicLink("w3:pF", 100, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+    }
+
+    [Fact]
+    public async Task After_restarting_herdr_the_same_pane_and_name_keeps_its_topic() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes.WithTerminal("term_a"), Otra.WithTerminal("term_b")]);
+
+        await sut.SyncAsync([Soportes.WithTerminal("term_x"), Otra.WithTerminal("term_y")]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "create 101 w3 · Otra");
+        _map.Links.Keys.Should().BeEquivalentTo("term_x", "term_y");
+        _map.Links["term_x"].ThreadId.Should().Be(100);
+    }
+
+    [Fact]
+    public async Task A_topic_saved_before_knowing_terminals_is_adopted_by_its_pane() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes]);
+
+        await sut.SyncAsync([Soportes.WithTerminal("term_a")]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes");
+        _map.Links.Should().ContainSingle().Which.Value.Should().Be(new SessionTopicLink("w3:pD", 100, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+    }
+
     private HerdrTopicSynchronizer Sut() {
         var services = new ServiceCollection();
         services.AddSingleton<ISessionTopicMap>(_map);
@@ -253,5 +303,11 @@ public class HerdrTopicSynchronizerTests {
     private static HerdrSession Session(int number, string paneId, string workspaceId, string tabLabel) {
         var agent = new HerdrAgent(paneId, workspaceId, $"{workspaceId}:t{number}", "claude", "idle", "Claude Code", @"C:\src", false);
         return new HerdrSession(number, agent, tabLabel, Writable: true);
+    }
+}
+
+internal static class HerdrSessionTestExtensions {
+    public static HerdrSession WithTerminal(this HerdrSession session, string terminalId) {
+        return session with { Agent = session.Agent with { TerminalId = terminalId } };
     }
 }

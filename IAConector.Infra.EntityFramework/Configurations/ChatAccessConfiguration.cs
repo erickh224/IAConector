@@ -96,7 +96,8 @@ public class AgentModeStateConfiguration : IEntityTypeConfiguration<AgentModeSta
 
 public class SessionTopicConfiguration : IEntityTypeConfiguration<SessionTopic> {
     public void Configure(EntityTypeBuilder<SessionTopic> builder) {
-        builder.HasIndex(x => new { x.Channel, x.ChatId, x.PaneId }).IsUnique();
+        builder.HasIndex(x => new { x.Channel, x.ChatId, x.TerminalId }).IsUnique().HasFilter("terminal_id IS NOT NULL");
+        builder.HasIndex(x => new { x.Channel, x.ChatId, x.PaneId });
         builder.HasIndex(x => new { x.Channel, x.ChatId, x.ThreadId });
     }
 }

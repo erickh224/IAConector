@@ -38,7 +38,7 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
             try {
                 using var scope = _scopeFactory.CreateScope();
                 var link = await scope.ServiceProvider.GetRequiredService<ISessionTopicMap>()
-                    .FindByPaneAsync(ChatChannel.Telegram.ToString(), chatId, session.Agent.PaneId, cancellationToken);
+                    .FindBySessionAsync(ChatChannel.Telegram.ToString(), chatId, session.Agent.TerminalId, session.Agent.PaneId, cancellationToken);
                 switch(link?.State) {
                     case SessionTopicState.Open:
                         return [Topic(new ChatAddress(chatId, link.ThreadId))];
