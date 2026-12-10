@@ -496,6 +496,83 @@ public class HerdrDelegationCoordinatorTests {
         _store.Rows[ticket.Id].State.Should().Be("Queued");
     }
 
+    private async Task<(IHerdrDelegationCoordinator Sut, string OldYes)> FinishedAfterAnsweringAsync() {
+        _transcriptFile = NewTranscript();
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        await sut.HandleButtonAsync(yes, Owner);
+        AppendTranscript("""{"type":"assistant","message":{"content":[{"type":"text","text":"Borrado."}]}}""");
+        SetPrueba("working", 12);
+        await sut.TickAsync();
+        await FinishTurnAsync(sut, 13);
+        sut.ListActive().Should().BeEmpty();
+        return (sut, yes);
+    }
+
+    [Fact]
+    public async Task Button_of_an_ended_delegation_shows_the_current_dialog_when_the_session_is_waiting_again() {
+        var (sut, oldYes) = await FinishedAfterAnsweringAsync();
+        SetPrueba("blocked", 14);
+
+        var outcome = await sut.HandleButtonAsync(oldYes, Owner);
+
+        outcome.Ack.Should().Be("Te mandé la pregunta actual.");
+        var fresh = _sentButtons.Should().HaveCount(2).And.Subject.Last().Buttons;
+        fresh[0].CallbackData.Should().NotBe(oldYes);
+        sut.ListActive().Should().ContainSingle().Which.State.Should().Be("esperando tu permiso");
+
+        var answer = await sut.HandleButtonAsync(fresh[0].CallbackData, Owner);
+
+        answer.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task Button_of_an_ended_delegation_just_says_it_ended_when_the_session_is_not_waiting() {
+        var (sut, oldYes) = await FinishedAfterAnsweringAsync();
+
+        var outcome = await sut.HandleButtonAsync(oldYes, Owner);
+
+        outcome.Should().Be(new HerdrButtonOutcome("Esta solicitud ya terminó.", "⏱️ Esta solicitud ya terminó o venció."));
+        _sentButtons.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Button_of_an_ended_delegation_is_only_for_who_asked() {
+        var (sut, oldYes) = await FinishedAfterAnsweringAsync();
+        SetPrueba("blocked", 14);
+
+        var outcome = await sut.HandleButtonAsync(oldYes, "9999");
+
+        outcome.Ack.Should().Contain("Solo quien pidió");
+        _sentButtons.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task After_a_restart_a_button_of_an_ended_delegation_shows_the_current_dialog() {
+        var (_, oldYes) = await FinishedAfterAnsweringAsync();
+        SetPrueba("blocked", 14);
+
+        var outcome = await CreateSut().HandleButtonAsync(oldYes, Owner);
+
+        outcome.Ack.Should().Be("Te mandé la pregunta actual.");
+        _sentButtons.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task Old_button_while_the_session_waits_again_before_the_next_tick_shows_the_current_dialog() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        await sut.HandleButtonAsync(yes, Owner);
+        _time.Advance(TimeSpan.FromSeconds(6));
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner);
+
+        outcome.Ack.Should().Be("Te mandé la pregunta actual.");
+        _sentButtons.Should().HaveCount(2);
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));
