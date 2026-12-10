@@ -1,87 +1,61 @@
-# Configuración de la aplicación (AppSettings)
+# Configuración (appsettings)
 
-Patrón de configuración del microservicio: el repositorio versiona el **catastro** de claves; los archivos con secretos son **locales** y están en `.gitignore`.
+El repo versiona el **catastro** de claves (`appsettings.template.json`); los archivos con valores reales son
+locales y están en `.gitignore`. Para el paso a paso de la primera vez, ver [INSTALACION.md](INSTALACION.md).
 
----
+## Archivos
 
-## Archivos de configuración
+| Archivo | Propósito | ¿En git? |
+|---------|-----------|----------|
+| `appsettings.template.json` | Todas las claves, sin credenciales | **Sí** |
+| `appsettings.json` | Base local | No |
+| `appsettings.Development.json` | Lo que usas al correr en tu PC | No |
+| `appsettings.Production.json` | Solo si despliegas con `ASPNETCORE_ENVIRONMENT=Production` | No |
+| `.env` / `.env.Development` | Variables para docker compose | No |
 
-| Archivo | Propósito | ¿Subir a git? |
-|---------|-----------|---------------|
-| `appsettings.template.json` | Todas las claves posibles, sin datos sensibles | **Sí** |
-| `appsettings.json` | Config base local (connection string, API keys) | **No** |
-| `appsettings.Development.json` | Overrides de desarrollo | **No** |
-| `appsettings.Production.json` | Overrides locales de producción | **No** — crear manual si lo necesitas |
+Cualquier clave también se puede pasar como variable de entorno con `__` (por ejemplo
+`Telegram__BotToken`, `ConnectionStrings__DefaultConnection`).
 
-### Primera configuración
+Al agregar una clave nueva al código, agrégala también al template con un valor vacío o de ejemplo.
 
-```powershell
-cd IAConector.Api
-Copy-Item appsettings.template.json appsettings.json
-Copy-Item appsettings.template.json appsettings.Development.json
-```
+## Secciones
 
-Completar antes de ejecutar:
+| Sección | Para qué | Claves que importan |
+|---------|----------|---------------------|
+| `ConnectionStrings` | PostgreSQL | `DefaultConnection` (obligatoria) |
+| `Anthropic` | Chat con Claude | `ApiKey` (obligatoria), `Model`, `TimeoutSeconds` |
+| `ChatAssistant` | Comportamiento del chat | `TriggerKeywords` en grupos, `HistoryMaxMessages`, `SessionIdleTimeoutMinutes`, límites de adjuntos y respuesta, `Effort` |
+| `ChatAccess` | Quién puede usar el bot | `Owners`, `Conversations`, `DefaultRole`, `MinimumRole`, `AutoRegisterUnknown`, `NotifyPending` |
+| `Telegram` | Canal Telegram | `Enabled`, `BotToken`, `BotUsername`, `UsePolling`, `Mode`, `ForumChatId`, `ForumAllowedUserIds`, `WorkspaceNames`, `ForumOnSessionClosed`, `SessionMissingCyclesBeforeClose`, `GroupMessagesPerMinute` |
+| `WhatsApp` | Canal WhatsApp Cloud API | `Enabled`, `AccessToken`, `PhoneNumberId`, `AppSecret`, `VerifyToken` |
+| `GoogleChat` | Canal Google Chat | `Enabled`, `UseSynchronousReplies`, cuenta de servicio |
+| `OpenAiSpeech` | Transcribir notas de voz | `ApiKey`, `Model` |
+| `Mcp` | Conectores MCP | `Servers` (remotos: `Name`, `Url`, `Enabled`, `AuthorizationToken`), `Local` (stdio: `Name`, `Command`, `Args`, `Enabled`), `PublicBaseUrl` para OAuth |
+| `ToolPolicy` | Aprobación de tools | `Default` y `Rules` (`Match` con `*`, `Action`: `allow` / `ask` / `deny`) |
+| `LocalKnowledge` | Carpeta de documentos | `Enabled`, `RootPath`, límites de lectura y envío, playbook |
+| `AgentMode` | Modo agente | `DefaultWorkingDirectory`, `PermissionMode`, `TimeoutSeconds` |
+| `ClaudeCode` | Ejecutable de Claude Code | `ExecutablePath`, `PermissionMode`, `DefaultTimeoutSeconds` |
+| `Workspaces` | Repos conocidos por el modo agente | `Repositories` |
+| `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath`, `AllowedRootPath`, `WritableMode` (`All` / `Names`), `WritableSessionNames`, `AllowCreateSessions` |
+| `AgentJobProcessor` | Cola de turnos | `MaxConcurrency`, `PollingIntervalSeconds`, `LeaseDurationMinutes` |
+| `RegionalSettings` | Zona horaria | `TimeZoneId` (default `America/Santiago`) |
+| `ApiKeys` | Llaves de la API HTTP | Arreglo de claves |
+| `ElasticApm` | Trazas (opcional) | `Enabled`, `ServiceName` |
 
-- `ConnectionStrings:DefaultConnection`
-- `ApiKeys`
-- `RegionalSettings:TimeZoneId` (default `America/Santiago`)
-- `AmazonS3` (solo si generaste con `--s3`)
-- `HealthChecks` (solo si generaste con `--healthcheck`)
+El detalle de cada clave está en las clases `*Options` del código (cada una documenta sus propiedades).
 
-En **producción**, usa variables de entorno o secret manager.
+## API Key
 
----
-
-## API Key (opcional — desactivado por defecto)
-
-El template incluye `ApiKeyMiddleware` para proteger endpoints con una clave en el header HTTP. **Viene comentado** en `Program.cs` — no bloquea peticiones hasta que lo actives.
-
-### Activar el middleware
-
-En `{Nombre}.Api/Program.cs`, descomenta (aprox. línea **131**):
-
-```csharp
-// Antes (desactivado):
-//app.UseMiddleware<ApiKeyMiddleware>();
-
-// Después (activado):
-app.UseMiddleware<ApiKeyMiddleware>();
-```
-
-Colócalo **antes** de `LoggingMiddleware` y `CustomErrorHandlingMiddleware`.
-
-Swagger ya incluye el esquema **ApiKey** con el header definido en `ServiceInfo.ApiKeyHeaderName`.
-
-### Configuración en `appsettings.json`
-
-El middleware lee la sección **`ApiKeys`** (ver `appsettings.template.json`):
-
-```json
-"ApiKeys": [
-  "clave-cliente-a",
-  "clave-cliente-b"
-]
-```
-
-- Arreglo JSON: una o varias claves válidas.
-- También puedes poner varias claves en un solo elemento separadas por `;` (ej. `"key1;key2"`).
-
-### Header HTTP
+`ApiKeyMiddleware` está **activo**: las llamadas HTTP necesitan el header con una de las claves de `ApiKeys`.
 
 ```http
-GET /api/users HTTP/1.1
-X-API-KEY-MAXXA-MiServicio-BACKEND: tu-clave-aqui
+POST /api/v1/claude/test HTTP/1.1
+X-API-KEY-MAXXA-IAConector-BACKEND: tu-clave
 ```
 
-El nombre del header está en `ServiceInfo.ApiKeyHeaderName` (se renombra con `-n` al generar).
+- Varias claves: un elemento por clave en el arreglo, o varias separadas por `;`.
+- Quedan fuera los webhooks de los canales y `/api/v1/mcp/oauth-callback`.
+- `/swagger` se abre sin llave solo en desarrollo.
+- Para cambiar las rutas excluidas: `BuildExcludedRoutes` en `IAConector.Api/Filters/ApiKeyMiddleware.cs`.
 
-### Rutas excluidas (sin API Key)
-
-Por defecto:
-
-- `/health`
-- `/health-ui`
-- `/api/Generate`
-
-Para excluir más rutas, edita `_excludedRoutes` en `Api/Filters/ApiKeyMiddleware.cs`.
+Con Telegram en modo polling no necesitas exponer la API: el bot sale a buscar los mensajes.

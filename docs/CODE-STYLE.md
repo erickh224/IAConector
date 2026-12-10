@@ -1,6 +1,6 @@
 # Estilo de código y formato
 
-Este template centraliza las convenciones en **`.editorconfig`** (raíz del repo). Visual Studio, VS Code, Cursor y `dotnet format` lo leen automáticamente.
+El repo centraliza las convenciones en **`.editorconfig`** (raíz del repo). Visual Studio, VS Code, Cursor y `dotnet format` lo leen automáticamente.
 
 ---
 
@@ -59,7 +59,7 @@ Ventajas: menos indentación, sin llaves extra del namespace, menos líneas tota
 
 ## Aplicar formato automáticamente
 
-Después de generar código (Cursor, plantillas, copiar/pegar):
+Después de generar o pegar código (incluido el que escribe una IA):
 
 ```powershell
 # Solo espacios en blanco y usings — NO cambia posición de llaves
@@ -98,12 +98,6 @@ public UserAppService(IMapper mapper, IUserManager userManager)
 
 ---
 
-## Generación con IA (Cursor)
-
-El archivo `.cursor/rules/csharp-compact-formatting.mdc` indica al agente que no inserte líneas en blanco dentro de namespaces/clases al crear código C#.
-
----
-
 ## ¿Por qué no hay regla nativa “cero líneas dentro del namespace”?
 
 El formateador Roslyn **no expone** una opción única del tipo “eliminar toda línea en blanco entre miembros del namespace”. Las reglas anteriores cubren el 90 % de los casos:
@@ -112,11 +106,11 @@ El formateador Roslyn **no expone** una opción única del tipo “eliminar toda
 - Líneas junto a llaves → `IDE2002`
 - Namespace file-scoped → evita el bloque `{ }` del namespace clásico
 
-Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se puede agregar el paquete `StyleCop.Analyzers` en un `Directory.Build.props` — no está incluido por defecto para mantener el template liviano.
+Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se puede agregar el paquete `StyleCop.Analyzers` en un `Directory.Build.props` — no está incluido para mantener el proyecto liviano.
 
 ---
 
-## Otras convenciones del template
+## Otras convenciones
 
 | Tema | Regla |
 |------|-------|
@@ -124,10 +118,10 @@ Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se pu
 | Campos privados | prefijo `_` (camelCase) |
 | Interfaces | prefijo `I` |
 | `this.` | evitar (error si se usa) |
-| Nullable | `disable` en `.csproj` |
+| Nullable | `enable` en los `.csproj` |
 | `csharp_new_line_before_open_brace = none` | Llave `{` en la **misma línea** — `public void Foo() {` |
 | **JSON API** | Propiedades C# en **PascalCase**; respuestas/requests HTTP en **`snake_case`** — ver [ARCHITECTURE.md](ARCHITECTURE.md#serialización-json--regla-obligatoria) |
-| **Entidades Domain** | **Data Annotations** (`[Table]`, `[Key]`) — convención del template |
+| **Entidades Domain** | **Data Annotations** (`[Table]`, `[Key]`) |
 
 Detalle completo: revisar `.editorconfig` en la raíz.
 
