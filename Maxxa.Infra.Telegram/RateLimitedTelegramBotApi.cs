@@ -70,6 +70,10 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendTextWithButtonRowsAsync(chatId, messageThreadId, text, buttons, cancellationToken), cancellationToken);
     }
 
+    public Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextWithButtonRowsAsync(chatId, messageThreadId, html, plainFallback, buttons, cancellationToken), cancellationToken);
+    }
+
     public Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, cancellationToken), cancellationToken);
     }

@@ -92,10 +92,27 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
-    public async Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+    public Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        return SendWithButtonRowsAsync(chatId, messageThreadId, text, null, buttons, cancellationToken);
+    }
+
+    /// <summary>Como <see cref="SendTextWithButtonRowsAsync"/>, pero en HTML; si Telegram no puede leer el HTML, manda el texto plano.</summary>
+    public async Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        try {
+            await SendWithButtonRowsAsync(chatId, messageThreadId, html, HtmlParseMode, buttons, cancellationToken);
+        } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
+            await SendWithButtonRowsAsync(chatId, messageThreadId, plainFallback, null, buttons, cancellationToken);
+        }
+    }
+
+    private async Task SendWithButtonRowsAsync(string chatId, long? messageThreadId, string text, string? parseMode, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken) {
         var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
             inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
         }));
+        if(parseMode != null) {
+            payload["parse_mode"] = parseMode;
+            payload["link_preview_options"] = new { is_disabled = true };
+        }
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {

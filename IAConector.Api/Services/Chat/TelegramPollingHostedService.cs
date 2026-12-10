@@ -126,7 +126,12 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
         await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
         if(outcome.Reply != null) {
-            await botApi.SendTextAsync(callback.ChatId, callback.ThreadId, outcome.Reply, null, cancellationToken: cancellationToken);
+            var reply = TelegramBoxTables.ToMarkdown(outcome.Reply, out var hadTables);
+            if(hadTables) {
+                await botApi.SendFormattedTextAsync(callback.ChatId, callback.ThreadId, TelegramMarkdown.ToHtml(reply), reply, null, cancellationToken);
+            } else {
+                await botApi.SendTextAsync(callback.ChatId, callback.ThreadId, reply, null, cancellationToken: cancellationToken);
+            }
         }
     }
 

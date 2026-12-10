@@ -31,7 +31,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
 
         var address = ChatAddress.Parse(message.ConversationId);
         var replyTo = message.ReplyToMessageId;
-        foreach(var chunk in TelegramMarkdown.Split(message.Text, FormattedChunkChars)) {
+        foreach(var chunk in TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), FormattedChunkChars)) {
             if(chunk.Length == 0) {
                 continue;
             }
@@ -88,9 +88,16 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
-        var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
+        // Los avisos van en texto plano; solo si traen una tabla de caja se mandan con formato, para que la tabla se lea.
+        var withTables = TelegramBoxTables.ToMarkdown(text, out var hadTables);
+        var safeText = withTables.Length > MaxTelegramMessageLength ? withTables[..(MaxTelegramMessageLength - 1)] + "…" : withTables;
         var address = ChatAddress.Parse(conversationId);
-        await _botApi.SendTextWithButtonRowsAsync(address.ChatId, address.ThreadId, safeText, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
+        var rows = buttons.Select(b => (b.Text, b.CallbackData)).ToList();
+        if(hadTables) {
+            await _botApi.SendFormattedTextWithButtonRowsAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(safeText), safeText, rows, cancellationToken);
+        } else {
+            await _botApi.SendTextWithButtonRowsAsync(address.ChatId, address.ThreadId, safeText, rows, cancellationToken);
+        }
     }
 
     public async Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) {
