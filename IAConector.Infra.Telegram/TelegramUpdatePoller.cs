@@ -69,6 +69,7 @@ public sealed class TelegramUpdatePoller {
                 return;
             }
 
+            ForgetStaleOffset();
             IReadOnlyList<JsonElement> updates;
             try {
                 updates = await _botApi.GetUpdatesAsync(Offset, Math.Clamp(options.PollingTimeoutSeconds, 1, 50), cancellationToken);
@@ -87,11 +88,14 @@ public sealed class TelegramUpdatePoller {
 
     public async Task DispatchAsync(IReadOnlyList<JsonElement> updates, CancellationToken cancellationToken) {
         foreach(var update in updates) {
+            cancellationToken.ThrowIfCancellationRequested();
             var updateId = ReadUpdateId(update);
             try {
                 await HandleAsync(update, cancellationToken);
             } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
                 throw;
+            } catch(Exception ex) when(cancellationToken.IsCancellationRequested) {
+                throw new OperationCanceledException("Se canceló mientras se atendía el update; no se confirma.", ex, cancellationToken);
             } catch(Exception ex) {
                 _logger.LogError(ex, "El update {UpdateId} de Telegram falló; se sigue con el siguiente.", updateId);
             }
@@ -126,6 +130,17 @@ public sealed class TelegramUpdatePoller {
         } else if(!_offsetSaveFailureLogged) {
             _offsetSaveFailureLogged = true;
             _logger.LogWarning("No se pudo guardar el offset de Telegram en {Path}; sigue en memoria.", _offsetStore.FilePath);
+        }
+    }
+
+    /// <summary>
+    /// Tras <see cref="TelegramUpdateOffsetStore.MaxAge"/> sin updates el offset ya no sirve (ver el store) y puede
+    /// esconder los update_id nuevos si Telegram los reinició más abajo; desde 0 solo llegan los no confirmados.
+    /// </summary>
+    private void ForgetStaleOffset() {
+        if(Offset > 0 && _offsetStore.Load(_botId) == 0) {
+            _logger.LogInformation("Más de {Hours} h sin updates de Telegram: se vuelve a pedir desde el offset 0.", TelegramUpdateOffsetStore.MaxAge.TotalHours);
+            Offset = 0;
         }
     }
 

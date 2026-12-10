@@ -33,6 +33,9 @@ public sealed class ChatWebhookBackgroundProcessor {
             using var scope = _scopeFactory.CreateScope();
             var jobQueue = scope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
             await jobQueue.EnqueueAsync(message, cancellationToken: cancellationToken);
+        } catch(Exception) when(cancellationToken.IsCancellationRequested) {
+            _deduplicator.Forget(message);
+            throw;
         } catch(Exception ex) {
             _deduplicator.Forget(message);
             _logger.LogError(ex, "No se pudo encolar el mensaje {MessageId} del canal {Channel}", message.MessageId, message.Channel);

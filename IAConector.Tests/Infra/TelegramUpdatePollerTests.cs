@@ -59,6 +59,91 @@ public sealed class TelegramUpdatePollerTests : IDisposable {
     }
 
     [Fact]
+    public async Task Hand_off_cut_by_shutdown_does_not_confirm_that_update_nor_the_rest_of_the_batch() {
+        using var cts = new CancellationTokenSource();
+        _sink.OnMessage = _ => {
+            cts.Cancel();
+            throw new InvalidOperationException("SaveChanges cortado por el apagado");
+        };
+        var poller = Poller();
+
+        var act = () => poller.DispatchAsync([MessageUpdate(30, messageId: 1), MessageUpdate(31, messageId: 2), MessageUpdate(32, messageId: 3)], cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        _sink.Attempts.Should().Be(1);
+        poller.Offset.Should().Be(0);
+        Poller().Offset.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Cancellation_thrown_by_the_sink_does_not_move_the_saved_offset() {
+        using var cts = new CancellationTokenSource();
+        var poller = Poller();
+        await poller.DispatchAsync([MessageUpdate(30, messageId: 1)], cts.Token);
+        _sink.OnMessage = _ => {
+            cts.Cancel();
+            cts.Token.ThrowIfCancellationRequested();
+        };
+
+        var act = () => poller.DispatchAsync([MessageUpdate(31, messageId: 2)], cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        Poller().Offset.Should().Be(31);
+    }
+
+    [Fact]
+    public void Offset_saved_more_than_a_day_ago_is_discarded() {
+        var clock = new ManualTimeProvider();
+        new TelegramUpdateOffsetStore(_offsetPath, clock).Save("123456", 812345678);
+        clock.Advance(TimeSpan.FromHours(25));
+
+        new TelegramUpdateOffsetStore(_offsetPath, clock).Load("123456").Should().Be(0);
+    }
+
+    [Fact]
+    public void Offset_saved_less_than_a_day_ago_is_kept() {
+        var clock = new ManualTimeProvider();
+        new TelegramUpdateOffsetStore(_offsetPath, clock).Save("123456", 812345678);
+        clock.Advance(TimeSpan.FromHours(23));
+
+        new TelegramUpdateOffsetStore(_offsetPath, clock).Load("123456").Should().Be(812345678);
+    }
+
+    [Fact]
+    public void Offset_file_in_the_old_format_without_a_timestamp_starts_from_zero() {
+        File.WriteAllText(_offsetPath, "123456 500");
+
+        Poller().Offset.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task After_a_day_without_updates_the_running_poller_asks_from_zero_and_takes_lower_update_ids() {
+        var clock = new ManualTimeProvider();
+        var store = new TelegramUpdateOffsetStore(_offsetPath, clock);
+        store.Save("123456", 812345678);
+        var poller = Poller(store);
+        clock.Advance(TimeSpan.FromDays(8));
+        using var cts = new CancellationTokenSource();
+        var offsets = new List<long>();
+        var call = 0;
+        _botApi.Setup(x => x.GetUpdatesAsync(It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((long offset, int _, CancellationToken token) => {
+                offsets.Add(offset);
+                return ++call == 1
+                    ? Task.FromResult<IReadOnlyList<JsonElement>>([MessageUpdate(23456789, messageId: 1)])
+                    : Cancel(cts, token);
+            });
+
+        var act = () => poller.RunAsync(cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        poller.Offset.Should().Be(23456790);
+        offsets.Should().Equal(0, 23456790);
+        _sink.Messages.Should().ContainSingle();
+        new TelegramUpdateOffsetStore(_offsetPath, clock).Load("123456").Should().Be(23456790);
+    }
+
+    [Fact]
     public async Task Callbacks_go_to_the_callback_sink_and_advance_the_offset() {
         var poller = Poller();
 
@@ -126,8 +211,8 @@ public sealed class TelegramUpdatePollerTests : IDisposable {
         TelegramUpdatePoller.DefaultBackoff(failures).Should().Be(TimeSpan.FromSeconds(expectedSeconds));
     }
 
-    private TelegramUpdatePoller Poller() {
-        return new TelegramUpdatePoller(_botApi.Object, new TelegramUpdateOffsetStore(_offsetPath), _sink, Monitor(_options),
+    private TelegramUpdatePoller Poller(TelegramUpdateOffsetStore? store = null) {
+        return new TelegramUpdatePoller(_botApi.Object, store ?? new TelegramUpdateOffsetStore(_offsetPath), _sink, Monitor(_options),
             Monitor(new TelegramForumOptions()), TimeProvider.System, NullLogger.Instance) {
             Backoff = _ => TimeSpan.Zero
         };
@@ -158,8 +243,12 @@ public sealed class TelegramUpdatePollerTests : IDisposable {
         public List<InboundChatMessage> Messages { get; } = [];
         public List<TelegramCallbackQuery> Callbacks { get; } = [];
         public string? FailOnMessageId { get; set; }
+        public Action<InboundChatMessage>? OnMessage { get; set; }
+        public int Attempts { get; private set; }
 
         public Task OnMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+            Attempts++;
+            OnMessage?.Invoke(message);
             if(message.MessageId == FailOnMessageId) {
                 throw new InvalidOperationException("update envenenado");
             }
