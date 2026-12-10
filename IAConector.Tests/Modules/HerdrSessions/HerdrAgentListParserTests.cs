@@ -1,5 +1,5 @@
 using FluentAssertions;
-using Maxxa.Infra.Herdr;
+using IAConector.Infra.Herdr;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
 
@@ -67,8 +67,8 @@ public class HerdrAgentListParserTests {
         var workspaces = HerdrAgentListParser.ParseWorkspaces(json);
 
         workspaces.Should().Equal(
-            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w3", "Generic"),
-            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w7", "Architecture"),
-            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w8", ""));
+            new IAConector.Abstractions.Herdr.HerdrWorkspace("w3", "Generic"),
+            new IAConector.Abstractions.Herdr.HerdrWorkspace("w7", "Architecture"),
+            new IAConector.Abstractions.Herdr.HerdrWorkspace("w8", ""));
     }
 }

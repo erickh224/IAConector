@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
-# Maxxa BasicTemplate — imagen de producción para GoCD / Kubernetes / ECS
-# Build: docker build -t maxxa/basic-template:latest .
-# Run:   docker run -p 8080:8080 -e ConnectionStrings__DefaultConnection="..." maxxa/basic-template:latest
+# IAConector — imagen de la API (solo chat: sin Claude Code ni herdr, ver docs/DOCKER.md)
+# Build: docker build -t iaconector:latest .
+# Run:   docker run -p 8080:8080 -e ConnectionStrings__DefaultConnection="..." iaconector:latest
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS base
 WORKDIR /app
@@ -15,8 +15,8 @@ COPY ["IAConector.sln", "./"]
 COPY ["IAConector.Api/IAConector.Api.csproj", "IAConector.Api/"]
 COPY ["IAConector.Application/IAConector.Application.csproj", "IAConector.Application/"]
 COPY ["IAConector.Domain/IAConector.Domain.csproj", "IAConector.Domain/"]
-COPY ["Maxxa.Shared.Abstractions/Maxxa.Shared.Abstractions.csproj", "Maxxa.Shared.Abstractions/"]
-COPY ["Maxxa.Infra.EntityFramework/Maxxa.Infra.EntityFramework.csproj", "Maxxa.Infra.EntityFramework/"]
+COPY ["IAConector.Abstractions/IAConector.Abstractions.csproj", "IAConector.Abstractions/"]
+COPY ["IAConector.Infra.EntityFramework/IAConector.Infra.EntityFramework.csproj", "IAConector.Infra.EntityFramework/"]
 
 RUN dotnet restore "IAConector.Api/IAConector.Api.csproj"
 
@@ -36,7 +36,7 @@ FROM base AS final
 ARG APP_VERSION=1.0.0
 LABEL org.opencontainers.image.title="IAConector.Api" \
       org.opencontainers.image.version="${APP_VERSION}" \
-      org.opencontainers.image.description="Maxxa microservice template (.NET 10)"
+      org.opencontainers.image.description="IAConector: puente entre chats y Claude (.NET 10)"
 
 WORKDIR /app
 COPY --from=publish /app/publish .

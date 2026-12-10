@@ -6,7 +6,7 @@
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: maxxa-template-pg
+    container_name: iaconector-compose-pg
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-sa}
@@ -15,7 +15,7 @@ services:
     ports:
       - "${POSTGRES_PORT:-5432}:5432"
     volumes:
-      - maxxa_pg_data:/var/lib/postgresql/data
+      - iaconector_pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sa} -d ${POSTGRES_DB:-backend_template_example}"]
       interval: 5s
@@ -29,7 +29,7 @@ services:
       dockerfile: Dockerfile
       args:
         APP_VERSION: ${APP_VERSION:-local}
-    container_name: maxxa-template-api
+    container_name: iaconector-compose-api
     restart: unless-stopped
     ports:
       - "${API_PORT:-8080}:8080"
@@ -43,4 +43,4 @@ services:
         condition: service_healthy
 
 volumes:
-  maxxa_pg_data:
+  iaconector_pg_data:

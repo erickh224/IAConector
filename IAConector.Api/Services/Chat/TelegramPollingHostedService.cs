@@ -1,8 +1,8 @@
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Services.Approvals;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.Telegram.Options;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.Telegram.Options;
+using IAConector.Abstractions.Chat;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Services.Chat;

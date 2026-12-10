@@ -1,5 +1,5 @@
 using FluentAssertions;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Tests.Modules.Forum;
 

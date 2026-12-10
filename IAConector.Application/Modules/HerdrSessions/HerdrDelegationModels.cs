@@ -1,4 +1,4 @@
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 

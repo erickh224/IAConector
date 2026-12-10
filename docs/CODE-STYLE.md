@@ -16,7 +16,7 @@ Priorizamos **menos líneas en blanco innecesarias** para que el código sea má
 |-------|--------|
 | `dotnet_style_allow_multiple_blank_lines_experimental = false:error` | Prohíbe dos o más líneas en blanco seguidas |
 | `csharp_style_allow_blank_lines_between_consecutive_braces_experimental = false:error` | Sin línea en blanco entre `{` y `}` consecutivas |
-| `dotnet_separate_import_directive_groups = false` | **Sin línea en blanco entre grupos de usings** (System, NuGet, Maxxa.*) |
+| `dotnet_separate_import_directive_groups = false` | **Sin línea en blanco entre grupos de usings** (System, NuGet, IAConector.*) |
 | `dotnet_sort_system_directives_first = true` | `using System.*` primero, luego el resto — todo seguido, sin espacios |
 | `csharp_style_namespace_declarations = file_scoped:suggestion` | Namespace en una línea (`namespace X.Y.Z;`) |
 | `IDE2000` / `IDE2002` (warning) | Analizadores Roslyn que marcan violaciones de líneas en blanco |
@@ -26,7 +26,7 @@ Priorizamos **menos líneas en blanco innecesarias** para que el código sea má
 Con `dotnet_separate_import_directive_groups = false`:
 
 ```csharp
-// ✅ Correcto — AutoMapper (NuGet) y Maxxa.* juntos, sin líneas en blanco
+// ✅ Correcto — AutoMapper (NuGet) y IAConector.* juntos, sin líneas en blanco
 using AutoMapper;
 using IAConector.Application.Dtos.Commons;
 using IAConector.Application.Modules.Users.Dtos;

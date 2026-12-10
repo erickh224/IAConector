@@ -1,7 +1,7 @@
 using System.Text.Json;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
-using Maxxa.Shared.Abstractions.Ai;
+using IAConector.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 

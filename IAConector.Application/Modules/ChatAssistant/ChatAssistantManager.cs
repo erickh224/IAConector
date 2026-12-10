@@ -1,8 +1,8 @@
 using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Application.Options;
 using IAConector.Domain.Models;
-using Maxxa.Shared.Abstractions.Chat.Models;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatAssistant;

@@ -1,7 +1,7 @@
 using IAConector.Application.Exceptions;
 using IAConector.Application.Modules.ClaudeTest.Dtos;
 using IAConector.Application.Options;
-using Maxxa.Shared.Abstractions.Ai;
+using IAConector.Abstractions.Ai;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ClaudeTest;

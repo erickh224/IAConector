@@ -1,7 +1,7 @@
 using FluentAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Options;
-using Maxxa.Shared.Abstractions.Herdr;
+using IAConector.Abstractions.Herdr;
 using Microsoft.Extensions.Options;
 using Moq;
 

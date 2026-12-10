@@ -1,6 +1,6 @@
 using FluentAssertions;
 using IAConector.Application.Services.Approvals;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Abstractions.Chat;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 

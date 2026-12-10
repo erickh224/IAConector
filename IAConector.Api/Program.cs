@@ -10,21 +10,21 @@ using IAConector.Application;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
-using Maxxa.Infra.Anthropic;
-using Maxxa.Infra.ClaudeCode;
-using Maxxa.Infra.Documents;
-using Maxxa.Infra.GoogleChat;
-using Maxxa.Infra.Herdr;
-using Maxxa.Infra.Mcp;
-using Maxxa.Infra.OpenAi;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.WhatsApp;
-using Maxxa.Shared.Abstractions.Mcp;
+using IAConector.Infra.Anthropic;
+using IAConector.Infra.ClaudeCode;
+using IAConector.Infra.Documents;
+using IAConector.Infra.GoogleChat;
+using IAConector.Infra.Herdr;
+using IAConector.Infra.Mcp;
+using IAConector.Infra.OpenAi;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.WhatsApp;
+using IAConector.Abstractions.Mcp;
 using IAConector.Application.Services.ResponseEnrichment;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
-using Maxxa.Infra.EntityFramework;
-using Maxxa.Infra.EntityFramework.Seeds;
+using IAConector.Infra.EntityFramework;
+using IAConector.Infra.EntityFramework.Seeds;
 
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Mvc;
@@ -135,11 +135,11 @@ builder.Services.AddControllers(options => {
     options.Filters.Add(typeof(CustomExceptionBehaviour));
 
 }).AddJsonOptions(options => {
-    MaxxaJsonSerializerOptions.Configure(options.JsonSerializerOptions);
+    AppJsonSerializerOptions.Configure(options.JsonSerializerOptions);
 });
 
 builder.Services.ConfigureHttpJsonOptions(options => {
-    MaxxaJsonSerializerOptions.Configure(options.SerializerOptions);
+    AppJsonSerializerOptions.Configure(options.SerializerOptions);
 });
 
 var app = builder.Build();

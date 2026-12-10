@@ -50,7 +50,7 @@ El detalle de cada clave está en las clases `*Options` del código (cada una do
 
 ```http
 POST /api/v1/claude/test HTTP/1.1
-X-API-KEY-MAXXA-IAConector-BACKEND: tu-clave
+X-API-KEY-IAConector: tu-clave
 ```
 
 - Varias claves: un elemento por clave en el arreglo, o varias separadas por `;`.

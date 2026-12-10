@@ -114,14 +114,14 @@ Un turno agéntico con `effort: xhigh` puede correr **muchos minutos** y decenas
 
 | Proyecto | Qué se agrega | Fase |
 |----------|---------------|------|
-| `Maxxa.Shared.Abstractions` | `Agents/` (`IAgentSessionStore`, `ILocalAgentRunner`, `IToolPolicy`, `IApprovalGate`), `Mcp/` (`IMcpClient`, `McpToolDescriptor`) | 1–4 |
+| `IAConector.Abstractions` | `Agents/` (`IAgentSessionStore`, `ILocalAgentRunner`, `IToolPolicy`, `IApprovalGate`), `Mcp/` (`IMcpClient`, `McpToolDescriptor`) | 1–4 |
 | `IAConector.Domain` | `AgentSession`, `AgentJob`, `AgentToolCall`, `ApprovalRequest`, `McpServerConfig` | 1 |
 | `IAConector.Application` | `Modules/Agent/` (`AgentOrchestrator`, `AgentJobManager`, `ToolRegistry`, `ApprovalService`) | 1–4 |
-| `Maxxa.Infra.Anthropic` | Reescritura de `ClaudeClient`: mensajes multi-turno, streaming SSE, `mcp_servers`, prompt caching, `thinking`, `effort` | 1–2 |
-| **`Maxxa.Infra.Mcp`** *(nuevo)* | Cliente MCP: transporte stdio + HTTP, handshake `initialize`, `tools/list`, `tools/call` | 3 |
-| **`Maxxa.Infra.ClaudeCode`** *(nuevo)* | `ClaudeCodeRunner : ILocalAgentRunner` — lanza el CLI headless, parsea `stream-json`, mapea a eventos | 4 |
-| `Maxxa.Infra.Telegram` | `editMessageText`, `sendChatAction`, teclados inline (`reply_markup`), parseo de `callback_query` | 1 |
-| `Maxxa.Infra.EntityFramework` | Tablas + migraciones de lo anterior | 1 |
+| `IAConector.Infra.Anthropic` | Reescritura de `ClaudeClient`: mensajes multi-turno, streaming SSE, `mcp_servers`, prompt caching, `thinking`, `effort` | 1–2 |
+| **`IAConector.Infra.Mcp`** *(nuevo)* | Cliente MCP: transporte stdio + HTTP, handshake `initialize`, `tools/list`, `tools/call` | 3 |
+| **`IAConector.Infra.ClaudeCode`** *(nuevo)* | `ClaudeCodeRunner : ILocalAgentRunner` — lanza el CLI headless, parsea `stream-json`, mapea a eventos | 4 |
+| `IAConector.Infra.Telegram` | `editMessageText`, `sendChatAction`, teclados inline (`reply_markup`), parseo de `callback_query` | 1 |
+| `IAConector.Infra.EntityFramework` | Tablas + migraciones de lo anterior | 1 |
 
 ---
 

@@ -1,5 +1,5 @@
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Tests.Modules.Forum;

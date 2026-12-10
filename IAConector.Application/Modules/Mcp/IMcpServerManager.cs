@@ -1,5 +1,5 @@
 using IAConector.Application.Modules.Mcp.Dtos;
-using Maxxa.Shared.Abstractions.Ai;
+using IAConector.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.Mcp;
 

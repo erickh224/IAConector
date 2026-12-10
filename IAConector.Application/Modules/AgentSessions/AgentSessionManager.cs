@@ -1,9 +1,9 @@
 using IAConector.Application.Options;
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Ai;
-using Maxxa.Shared.Abstractions.Persistence;
-using Maxxa.Shared.Abstractions.Persistence.Specifications;
+using IAConector.Abstractions.Ai;
+using IAConector.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence.Specifications;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.AgentSessions;

@@ -2,9 +2,9 @@ using System.Text;
 using System.Text.Json;
 using IAConector.Api.Services.Chat;
 using IAConector.Application.Modules.ChatAssistant;
-using Maxxa.Infra.GoogleChat.Options;
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Chat.Models;
+using IAConector.Infra.GoogleChat.Options;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Endpoints;

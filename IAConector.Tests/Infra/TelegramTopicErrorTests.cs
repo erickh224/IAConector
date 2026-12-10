@@ -1,8 +1,8 @@
 using System.Net;
 using FluentAssertions;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.Telegram.Options;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.Telegram.Options;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Tests.Infra;
 

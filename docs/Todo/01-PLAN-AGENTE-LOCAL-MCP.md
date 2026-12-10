@@ -51,7 +51,7 @@
 Hoy cada mensaje es una llamada nueva: `ClaudeRequest` sólo tiene `UserContent` (un turno). Cambio:
 
 ```csharp
-// Maxxa.Shared.Abstractions/Ai/ClaudeRequest.cs
+// IAConector.Abstractions/Ai/ClaudeRequest.cs
 public sealed class ClaudeRequest {
     public string? SystemPrompt { get; init; }
     public IReadOnlyList<ClaudeMessage> Messages { get; init; } = [];   // ← reemplaza UserContent
@@ -87,11 +87,11 @@ Sin esto, 10 minutos de silencio se sienten como que el bot murió.
 - Resultado final como mensaje aparte (así queda buscable y no se pierde entre ediciones).
 - `/cancelar` → marca el job `cancelled` y dispara el `CancellationToken`.
 
-Cambios en `Maxxa.Infra.Telegram/TelegramBotApi.cs`: agregar `EditMessageTextAsync`, `SendChatActionAsync`, `AnswerCallbackQueryAsync`, y soporte de `reply_markup` en `SendTextAsync`.
+Cambios en `IAConector.Infra.Telegram/TelegramBotApi.cs`: agregar `EditMessageTextAsync`, `SendChatActionAsync`, `AnswerCallbackQueryAsync`, y soporte de `reply_markup` en `SendTextAsync`.
 
 ### 1.4 Puesta al día del cliente de Anthropic
 
-En `Maxxa.Infra.Anthropic/ClaudeClient.cs`:
+En `IAConector.Infra.Anthropic/ClaudeClient.cs`:
 
 - `messages[]` completo en vez de un solo turno de usuario.
 - `output_config: {"effort": ...}`.
@@ -161,7 +161,7 @@ Las dos mitades son obligatorias — mandar `mcp_servers` sin el `mcp_toolset` c
 
 **Objetivo:** que Claude use servidores MCP que corren **en tu máquina**. Esto es lo que el MCP connector no puede hacer.
 
-### 3.1 `Maxxa.Infra.Mcp` — cliente MCP
+### 3.1 `IAConector.Infra.Mcp` — cliente MCP
 
 Alcance mínimo del protocolo (no hace falta implementar todo MCP):
 
@@ -181,7 +181,7 @@ Alcance mínimo del protocolo (no hace falta implementar todo MCP):
 "Mcp": {
   "Local": [
     { "name": "filesystem", "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\eesaa_maxxa\\source\\repos"],
+      "args": ["-y", "@modelcontextprotocol/server-filesystem", "C:\\Users\\<usuario>\\source\\repos"],
       "enabled": true, "autoStart": true },
     { "name": "git", "command": "uvx", "args": ["mcp-server-git"], "enabled": true }
   ]
@@ -241,7 +241,7 @@ Todo argumento que parezca una ruta se canonicaliza (`Path.GetFullPath`) y se va
 ### 4.1 La interfaz
 
 ```csharp
-// Maxxa.Shared.Abstractions/Agents/ILocalAgentRunner.cs
+// IAConector.Abstractions/Agents/ILocalAgentRunner.cs
 public interface ILocalAgentRunner {
     IAsyncEnumerable<AgentEvent> RunAsync(AgentTaskRequest request, CancellationToken ct);
 }
@@ -257,7 +257,7 @@ public sealed class AgentTaskRequest {
 
 `AgentEvent` = unión de `Started` / `AssistantText` / `ToolUse` / `ToolResult` / `PermissionRequest` / `Completed` / `Failed`.
 
-### 4.2 La implementación: `Maxxa.Infra.ClaudeCode`
+### 4.2 La implementación: `IAConector.Infra.ClaudeCode`
 
 Lanza el CLI de Claude Code en modo headless como proceso hijo y traduce su salida JSON en streaming a `AgentEvent`. Forma general:
 
@@ -301,10 +301,10 @@ Siempre en política `ask`. El resultado que vuelve a Claude es un resumen (últ
 
 ```jsonc
 "Workspaces": {
-  "Root": "C:\\Users\\eesaa_maxxa\\source\\repos",
+  "Root": "C:\\Users\\<usuario>\\source\\repos",
   "Repositories": [
-    { "name": "payment-assurance-backend", "path": "C:\\Users\\eesaa_maxxa\\source\\repos\\payment-assurance-backend" },
-    { "name": "iaconector", "path": "C:\\Users\\eesaa_maxxa\\Downloads\\IAConector" }
+    { "name": "payment-assurance-backend", "path": "C:\\Users\\<usuario>\\source\\repos\\payment-assurance-backend" },
+    { "name": "iaconector", "path": "C:\\Users\\<usuario>\\Downloads\\IAConector" }
   ]
 }
 ```

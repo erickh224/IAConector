@@ -4,7 +4,7 @@ using IAConector.Application.Exceptions;
 using IAConector.Application.Modules.Users;
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence;
 using Moq;
 
 namespace IAConector.Tests.Modules.Users;
@@ -48,7 +48,7 @@ public class UserManagerTests {
         };
 
         _repositoryMock
-            .Setup(x => x.ListAndCountAsync(It.IsAny<Maxxa.Shared.Abstractions.Persistence.Specifications.GenericSpecificationPagined<User>>()))
+            .Setup(x => x.ListAndCountAsync(It.IsAny<IAConector.Abstractions.Persistence.Specifications.GenericSpecificationPagined<User>>()))
             .ReturnsAsync((users.AsEnumerable(), 2));
 
         var query = new PaginationBaseQuery { PageIndex = 1, PageSize = 10 };
@@ -89,7 +89,7 @@ public class UserManagerTests {
     public async Task CreateAsync_WhenEmailIsUnique_ReturnsCreatedUser() {
         var input = new User { Name = "Nuevo", Email = "nuevo@test.com" };
         _repositoryMock
-            .Setup(x => x.CountAsync(It.IsAny<Maxxa.Shared.Abstractions.Persistence.Specifications.GenericSpecification<User>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.CountAsync(It.IsAny<IAConector.Abstractions.Persistence.Specifications.GenericSpecification<User>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(0);
         _repositoryMock.Setup(x => x.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((User u, CancellationToken _) => u);
@@ -107,7 +107,7 @@ public class UserManagerTests {
     public async Task CreateAsync_WhenEmailAlreadyExists_ThrowsCustomFriendlyException() {
         var input = new User { Name = "Duplicado", Email = "existente@test.com" };
         _repositoryMock
-            .Setup(x => x.CountAsync(It.IsAny<Maxxa.Shared.Abstractions.Persistence.Specifications.GenericSpecification<User>>(), It.IsAny<CancellationToken>()))
+            .Setup(x => x.CountAsync(It.IsAny<IAConector.Abstractions.Persistence.Specifications.GenericSpecification<User>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
         var act = async () => await _sut.CreateAsync(input);

@@ -11,7 +11,7 @@ Dos caminos usan esto hoy:
 | Camino | Comando en Telegram | Alcance | Permisos |
 |---|---|---|---|
 | **`run_agent_task`** (Fase 4) | Se lo pide el asistente solo, cuando el pedido es una tarea de código | Sólo repos en `Workspaces:Repositories` (hoy: `iaconector`) | `auto` + allowlist amplia (`Read`, `Edit`, `Write`, `Glob`, `Grep`, `Bash`, `PowerShell`, `WebFetch`, `WebSearch`). Siempre pide aprobación por botón. |
-| **Modo agente** | `/agente on` | Todo lo que cuelgue de `AgentMode:DefaultWorkingDirectory` (hoy: `C:\Users\eesaa_maxxa`) | `bypassPermissions` — sin preguntar por cada acción. La aprobación real es prender el modo (sólo el owner puede). |
+| **Modo agente** | `/agente on` | Todo lo que cuelgue de `AgentMode:DefaultWorkingDirectory` (hoy: `C:\Users\<usuario>`) | `bypassPermissions` — sin preguntar por cada acción. La aprobación real es prender el modo (sólo el owner puede). |
 
 Los MCP que agregues acá (Gmail, lo que sea) quedan disponibles para **ambos** caminos automáticamente, sin tocar código de IAConector — siempre que el scope de configuración incluya el directorio de trabajo que cada camino usa (ver más abajo).
 
@@ -25,7 +25,7 @@ claude mcp add --transport http gmail https://mcp.ejemplo.com/mcp --scope user
 claude mcp add --transport http corridor https://app.corridor.dev/api/mcp --header "Authorization: Bearer TOKEN" --scope user
 
 # Server local por stdio (corre como proceso hijo de claude, ej. filesystem/git)
-claude mcp add filesystem --scope user -- npx -y @modelcontextprotocol/server-filesystem "C:\Users\eesaa_maxxa"
+claude mcp add filesystem --scope user -- npx -y @modelcontextprotocol/server-filesystem "C:\Users\<usuario>"
 ```
 
 Si el server usa OAuth (como Linear), después de agregarlo autenticá con:
@@ -49,7 +49,7 @@ claude mcp logout gmail     # limpiar sólo las credenciales OAuth, sin sacar el
 
 `claude mcp add` tiene tres scopes:
 
-- **`user`** (recomendado para lo que va a usar el bot): disponible en **cualquier** invocación de `claude`, sin importar desde qué carpeta se ejecute. Esto es lo que necesitás para que tanto `run_agent_task` (que corre en `Downloads\IAConector`) como el modo agente (que corre en `C:\Users\eesaa_maxxa`) vean el mismo MCP.
+- **`user`** (recomendado para lo que va a usar el bot): disponible en **cualquier** invocación de `claude`, sin importar desde qué carpeta se ejecute. Esto es lo que necesitás para que tanto `run_agent_task` (que corre en `Downloads\IAConector`) como el modo agente (que corre en `C:\Users\<usuario>`) vean el mismo MCP.
 - **`project`**: sólo aplica cuando el directorio de trabajo es ese proyecto puntual (guarda un `.mcp.json` ahí). Sirve si querés un MCP específico de un repo (ej. algo sólo relevante para `payment-assurance-backend`).
 - **`local`** (default si no ponés `-s`): parecido a project pero sin compartirlo si el repo tiene git — queda en tu config personal, no versionado.
 
@@ -69,7 +69,7 @@ Cada herramienta de un conector de claude.ai necesita un permiso otorgado **una 
 
 ## Gotchas verificados a mano (no supuestos)
 
-- **`npx`/`npm`/`yarn` son `.cmd` en Windows** — si vos agregás un MCP local con `claude mcp add ... -- npx ...`, es la propia CLI de `claude` la que lo lanza, así que no es un problema tuyo (a diferencia de `Maxxa.Infra.Mcp`, que sí tuvo que resolver esto a mano para los MCP locales que IAConector arranca directamente, no vía la CLI de `claude`).
+- **`npx`/`npm`/`yarn` son `.cmd` en Windows** — si vos agregás un MCP local con `claude mcp add ... -- npx ...`, es la propia CLI de `claude` la que lo lanza, así que no es un problema tuyo (a diferencia de `IAConector.Infra.Mcp`, que sí tuvo que resolver esto a mano para los MCP locales que IAConector arranca directamente, no vía la CLI de `claude`).
 - **Sandbox de directorio**: probé pedirle a `claude -p` (con `acceptEdits` y una allowlist acotada) que creara una carpeta en el Desktop estando parado en `Downloads\IAConector`, y lo bloqueó solo: *"Claude Code may only access files in the allowed working directories for this session"*. O sea, el límite real de qué puede tocar cada camino es el **directorio de trabajo con el que arranca esa invocación puntual** (`WorkingDirectory` en `run_agent_task`, `AgentMode:DefaultWorkingDirectory` en modo agente) — no algo que dependa de qué MCP tengas configurado.
 - **`mcp_servers: []` en headless sin nada configurado**: si no agregaste ningún MCP con `claude mcp add`, cualquier `claude -p` arranca sin ninguno — confirmado mirando el evento `system/init` de una corrida real.
 - **`claude -p` no puede preguntar interactivamente** — no tiene TTY. Lo que pida aprobación se niega. Por eso `run_agent_task` y el modo agente usan `auto`: el clasificador aprueba lo rutinario (compilar, `tasklist`, reiniciar la API) sin preguntar. Con la allowlist vieja (`git` y `dotnet build/test`) el agente no podía ni ver los procesos para reiniciar el bot.
@@ -80,12 +80,12 @@ Cada herramienta de un conector de claude.ai necesita un permiso otorgado **una 
 // appsettings.Development.json
 "Workspaces": {
   "Repositories": [
-    { "Name": "iaconector", "Path": "C:\\Users\\eesaa_maxxa\\Downloads\\IAConector" }
+    { "Name": "iaconector", "Path": "C:\\Users\\<usuario>\\Downloads\\IAConector" }
     // más adelante: más repos acá, cuando quieras ampliar run_agent_task
   ]
 },
 "AgentMode": {
-  "DefaultWorkingDirectory": "C:\\Users\\eesaa_maxxa",
+  "DefaultWorkingDirectory": "C:\\Users\\<usuario>",
   "PermissionMode": "bypassPermissions",
   "TimeoutSeconds": 1800
 }

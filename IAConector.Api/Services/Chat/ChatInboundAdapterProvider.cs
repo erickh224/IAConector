@@ -1,7 +1,7 @@
-using Maxxa.Infra.GoogleChat;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.WhatsApp;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Infra.GoogleChat;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.WhatsApp;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Api.Services.Chat;
 

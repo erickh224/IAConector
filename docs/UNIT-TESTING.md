@@ -32,8 +32,8 @@ IAConector.Tests/
 └── Services/               → compuerta de aprobaciones
 ```
 
-El proyecto referencia Application, Domain, Shared.Abstractions y los adaptadores con lógica propia que vale la pena
-probar (`Maxxa.Infra.Telegram`, `Maxxa.Infra.Herdr`). Los `Manager` son `internal`; Application los expone con
+El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
+probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`). Los `Manager` son `internal`; Application los expone con
 `<InternalsVisibleTo Include="IAConector.Tests" />`.
 
 ## Patrones

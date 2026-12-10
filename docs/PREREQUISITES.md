@@ -35,7 +35,7 @@ winget install Microsoft.DotNet.SDK.10
 
 ```powershell
 dotnet tool install --global dotnet-ef
-cd Maxxa.Infra.EntityFramework
+cd IAConector.Infra.EntityFramework
 dotnet ef migrations add <Nombre> --project . --startup-project .
 ```
 

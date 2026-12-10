@@ -2,8 +2,8 @@ using System.Net;
 using System.Text.Json;
 using FluentAssertions;
 using IAConector.Tests.Modules.Forum;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.Telegram.Options;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.Telegram.Options;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 

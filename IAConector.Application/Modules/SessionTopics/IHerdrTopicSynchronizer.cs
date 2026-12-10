@@ -1,5 +1,5 @@
 using IAConector.Application.Modules.HerdrSessions;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Application.Modules.SessionTopics;
 

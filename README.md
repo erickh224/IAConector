@@ -59,19 +59,19 @@ IAConector.sln
 ├── IAConector.Api                 → Composition root: endpoints, webhooks, hosted services (polling, cola, watchers)
 ├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
 ├── IAConector.Domain              → Entidades
-├── Maxxa.Shared.Abstractions      → Contratos (ports) compartidos
-├── Maxxa.Infra.EntityFramework    → PostgreSQL + EF Core + migraciones
-├── Maxxa.Infra.Anthropic          → Cliente de la API de Claude
-├── Maxxa.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
-├── Maxxa.Infra.Mcp                → Servidores MCP locales (stdio)
-├── Maxxa.Infra.Herdr              → Cliente de la CLI de herdr
-├── Maxxa.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
-├── Maxxa.Infra.OpenAi             → Transcripción de voz
-├── Maxxa.Infra.Documents          → Extracción de texto de adjuntos
+├── IAConector.Abstractions      → Contratos (ports) compartidos
+├── IAConector.Infra.EntityFramework    → PostgreSQL + EF Core + migraciones
+├── IAConector.Infra.Anthropic          → Cliente de la API de Claude
+├── IAConector.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
+├── IAConector.Infra.Mcp                → Servidores MCP locales (stdio)
+├── IAConector.Infra.Herdr              → Cliente de la CLI de herdr
+├── IAConector.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
+├── IAConector.Infra.OpenAi             → Transcripción de voz
+├── IAConector.Infra.Documents          → Extracción de texto de adjuntos
 └── IAConector.Tests               → Pruebas unitarias
 ```
 
-La base salió de una plantilla en capas: `Application` no referencia `Maxxa.Infra.*`, y `Api` es el único lugar que
+La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Api` es el único lugar que
 arma las dependencias. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Inicio rápido

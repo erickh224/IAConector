@@ -1,7 +1,7 @@
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Persistence;
-using Maxxa.Shared.Abstractions.Persistence.Specifications;
+using IAConector.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence.Specifications;
 
 namespace IAConector.Application.Modules.Identity;
 

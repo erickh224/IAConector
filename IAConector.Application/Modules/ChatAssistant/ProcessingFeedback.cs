@@ -1,5 +1,5 @@
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Chat.Models;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.ChatAssistant;

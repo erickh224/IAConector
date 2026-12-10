@@ -19,35 +19,35 @@ Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Shared", "Shared", "{B18B18
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Domain", "IAConector.Domain\IAConector.Domain.csproj", "{292D0FC2-30C7-9609-C44B-AF70ACAC8582}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.EntityFramework", "Maxxa.Infra.EntityFramework\Maxxa.Infra.EntityFramework.csproj", "{C0F5DE1F-ED38-8603-A53F-973B3D2972CE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.EntityFramework", "IAConector.Infra.EntityFramework\IAConector.Infra.EntityFramework.csproj", "{C0F5DE1F-ED38-8603-A53F-973B3D2972CE}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Application", "IAConector.Application\IAConector.Application.csproj", "{25006638-F6A2-435F-92CD-9CFEEE75BF28}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Shared.Abstractions", "Maxxa.Shared.Abstractions\Maxxa.Shared.Abstractions.csproj", "{7963A699-10DC-4598-A85A-73B54A9BBDF6}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Abstractions", "IAConector.Abstractions\IAConector.Abstractions.csproj", "{7963A699-10DC-4598-A85A-73B54A9BBDF6}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "tests", "tests", "{A60ECF3A-D73A-E315-1127-27E64F6DA120}"
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Tests", "IAConector.Tests\IAConector.Tests.csproj", "{99DE7CA1-D76E-4278-A1E7-E5EF0973E225}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.Anthropic", "Maxxa.Infra.Anthropic\Maxxa.Infra.Anthropic.csproj", "{87436444-D1EC-4605-8AD5-FD9253FBC921}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.Anthropic", "IAConector.Infra.Anthropic\IAConector.Infra.Anthropic.csproj", "{87436444-D1EC-4605-8AD5-FD9253FBC921}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.Documents", "Maxxa.Infra.Documents\Maxxa.Infra.Documents.csproj", "{BA94F83D-BAFB-4A92-9B27-349321007806}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.Documents", "IAConector.Infra.Documents\IAConector.Infra.Documents.csproj", "{BA94F83D-BAFB-4A92-9B27-349321007806}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.WhatsApp", "Maxxa.Infra.WhatsApp\Maxxa.Infra.WhatsApp.csproj", "{F1C4B6D3-671F-4CEB-9B0C-CFBC5B5694FD}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.WhatsApp", "IAConector.Infra.WhatsApp\IAConector.Infra.WhatsApp.csproj", "{F1C4B6D3-671F-4CEB-9B0C-CFBC5B5694FD}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.GoogleChat", "Maxxa.Infra.GoogleChat\Maxxa.Infra.GoogleChat.csproj", "{C34394C9-D6C9-4897-A9B0-0C043168DE45}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.GoogleChat", "IAConector.Infra.GoogleChat\IAConector.Infra.GoogleChat.csproj", "{C34394C9-D6C9-4897-A9B0-0C043168DE45}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.Telegram", "Maxxa.Infra.Telegram\Maxxa.Infra.Telegram.csproj", "{BB1779C2-FBA5-42DD-AAA0-426274E54814}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.Telegram", "IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj", "{BB1779C2-FBA5-42DD-AAA0-426274E54814}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.Mcp", "Maxxa.Infra.Mcp\Maxxa.Infra.Mcp.csproj", "{FDAC3405-2E6E-43B8-8945-7DA276AABC2D}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.Mcp", "IAConector.Infra.Mcp\IAConector.Infra.Mcp.csproj", "{FDAC3405-2E6E-43B8-8945-7DA276AABC2D}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.ClaudeCode", "Maxxa.Infra.ClaudeCode\Maxxa.Infra.ClaudeCode.csproj", "{1DFC3EBE-CACE-4BEB-89BC-35E8D153C025}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.ClaudeCode", "IAConector.Infra.ClaudeCode\IAConector.Infra.ClaudeCode.csproj", "{1DFC3EBE-CACE-4BEB-89BC-35E8D153C025}"
 EndProject
 Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "Infrastructure", "Infrastructure", "{DFEE68D8-A7D0-1A41-506C-9B74AA9A7B7B}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.OpenAi", "Maxxa.Infra.OpenAi\Maxxa.Infra.OpenAi.csproj", "{F83D32C6-B30C-465E-AFC7-DF1C8D07ABEE}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.OpenAi", "IAConector.Infra.OpenAi\IAConector.Infra.OpenAi.csproj", "{F83D32C6-B30C-465E-AFC7-DF1C8D07ABEE}"
 EndProject
-Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Maxxa.Infra.Herdr", "Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj", "{AD68EFF3-358B-440A-8C8F-80A3D202D1FA}"
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "IAConector.Infra.Herdr", "IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj", "{AD68EFF3-358B-440A-8C8F-80A3D202D1FA}"
 EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution

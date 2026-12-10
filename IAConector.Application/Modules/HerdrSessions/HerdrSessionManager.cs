@@ -1,6 +1,6 @@
 using System.Globalization;
 using IAConector.Application.Options;
-using Maxxa.Shared.Abstractions.Herdr;
+using IAConector.Abstractions.Herdr;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;

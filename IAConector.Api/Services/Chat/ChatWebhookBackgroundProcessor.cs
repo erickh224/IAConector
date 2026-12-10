@@ -1,5 +1,5 @@
-using Maxxa.Shared.Abstractions.Chat.Models;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Api.Services.Chat;
 

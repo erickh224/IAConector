@@ -1,6 +1,6 @@
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Options;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Services.Chat;

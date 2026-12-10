@@ -8,7 +8,7 @@ namespace IAConector.Api.Filters;
 
 public class LoggingMiddleware {
 
-    private static readonly JsonSerializerOptions _jsonOptions = MaxxaJsonSerializerOptions.Logging;
+    private static readonly JsonSerializerOptions _jsonOptions = AppJsonSerializerOptions.Logging;
 
     private readonly RequestDelegate _next;
     private readonly ILogger<LoggingMiddleware> _logger;

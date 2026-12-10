@@ -28,9 +28,9 @@
 	<ItemGroup>
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
 		<ProjectReference Include="..\IAConector.Domain\IAConector.Domain.csproj" />
-		<ProjectReference Include="..\Maxxa.Shared.Abstractions\Maxxa.Shared.Abstractions.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Telegram\Maxxa.Infra.Telegram.csproj" />
+		<ProjectReference Include="..\IAConector.Abstractions\IAConector.Abstractions.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
 	</ItemGroup>
 
 </Project>

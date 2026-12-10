@@ -1,6 +1,6 @@
 using IAConector.Application.Modules.ToolAudit.Dtos;
 using IAConector.Domain.Models;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.ToolAudit;

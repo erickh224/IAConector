@@ -1,6 +1,6 @@
 using System.Text.Json;
-using Maxxa.Shared.Abstractions.Ai;
-using Maxxa.Shared.Abstractions.Knowledge;
+using IAConector.Abstractions.Ai;
+using IAConector.Abstractions.Knowledge;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 

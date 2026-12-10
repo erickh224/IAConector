@@ -3,8 +3,8 @@ using IAConector.Application.Options;
 using IAConector.Domain.Models;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Chat.Models;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 

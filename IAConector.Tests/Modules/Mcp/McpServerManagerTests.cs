@@ -4,7 +4,7 @@ using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -32,7 +32,7 @@ public class McpServerManagerTests {
 
     [Fact]
     public async Task GetTurnServersAsync_SendsOnlyServersWithCredentials() {
-        _servers.Add(Server("maxxa", token: "secreto"));
+        _servers.Add(Server("interno", token: "secreto"));
         _servers.Add(Server("linear", token: null));
         _servers.Add(Server("google", token: "otro", needsReconnect: true));
         _servers.Add(Server("apagado", token: "x", enabled: false));
@@ -40,7 +40,7 @@ public class McpServerManagerTests {
         var turn = await Sut().GetTurnServersAsync();
 
         var ready = turn.Ready.Should().ContainSingle().Subject;
-        ready.Name.Should().Be("maxxa");
+        ready.Name.Should().Be("interno");
         ready.AuthorizationToken.Should().Be("secreto");
         turn.Unavailable.Should().BeEquivalentTo(["linear", "google"]);
     }

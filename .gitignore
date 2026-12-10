@@ -260,9 +260,6 @@ paket-files/
 __pycache__/
 *.pyc
 /DocumentLatam.Api/Logs
-/Maxxa.Pricing.Api/Logs
-/Maxxa.Pricing.Api/appsettings.Development.json
-/Maxxa.Pricing.Api/appsettings.json
 
 # AppSettings locales (no subir — contienen secretos). Solo appsettings.template.json va al repo.
 /IAConector.Api/appsettings.Production.json

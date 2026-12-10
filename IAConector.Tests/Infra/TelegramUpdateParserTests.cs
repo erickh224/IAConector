@@ -1,8 +1,8 @@
 using System.Text.Json;
 using FluentAssertions;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.Telegram.Options;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.Telegram.Options;
+using IAConector.Abstractions.Chat;
 
 namespace IAConector.Tests.Infra;
 
@@ -98,7 +98,7 @@ public class TelegramUpdateParserTests {
         return $$$"""{"message":{"message_id":11,"message_thread_id":{{{threadId}}},"is_topic_message":true,"chat":{"id":{{{chatId}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"{{{text}}}"}}""";
     }
 
-    private static Maxxa.Shared.Abstractions.Chat.Models.InboundChatMessage? Parse(string json, TelegramForumOptions forum) {
+    private static IAConector.Abstractions.Chat.Models.InboundChatMessage? Parse(string json, TelegramForumOptions forum) {
         using var document = JsonDocument.Parse(json);
         return TelegramUpdateParser.TryParseUpdate(document.RootElement, Options, forum);
     }

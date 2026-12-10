@@ -1,15 +1,14 @@
 namespace IAConector.Domain.Tools;
 
 /// <summary>
-/// Identidad del microservicio. Al generar con <c>dotnet new maxxa-basic -n {Nombre}</c>,
-/// el token <c>IAConector</c> se reemplaza en todo el proyecto, incluida esta clase.
+/// Literales que dependen del nombre del servicio: header de la API key, logs y APM.
 /// </summary>
 public static class ServiceInfo {
     public const string ServiceName = "IAConector";
 
     public const string ApiProjectFolder = "IAConector.Api";
 
-    public const string ApiKeyHeaderName = "X-API-KEY-MAXXA-IAConector-BACKEND";
+    public const string ApiKeyHeaderName = "X-API-KEY-IAConector";
 
     public const string HealthCheckDisplayName = "Api IAConector.Backend";
 

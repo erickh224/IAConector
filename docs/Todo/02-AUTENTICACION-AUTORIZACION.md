@@ -223,7 +223,7 @@ Update entrante (Telegram/WhatsApp/GChat)
 
 `ICurrentChatUser` es el análogo de `ICurrentUserContext` que ya existe en `IAConector.Domain/Services/Security/` — mismo patrón, mismo lugar. Así el orquestador y las tools saben quién pidió sin que nadie lo pase por parámetro (y sin que se pueda "olvidar").
 
-Interfaces nuevas, todas en `Maxxa.Shared.Abstractions`:
+Interfaces nuevas, todas en `IAConector.Abstractions`:
 
 ```csharp
 public interface IChatIdentityResolver {
@@ -274,7 +274,7 @@ La autorización del chat no cubre `/api/v1/*`. Ahí:
 | Decisión de acceso | `Application/Modules/Identity/ChatAccessAppService.cs` |
 | Configuración | `Application/Options/ChatAccessOptions.cs` + sección `ChatAccess` en appsettings |
 | Punto de control | `Application/Modules/ChatAssistant/ChatAssistantAppService.cs` (un solo lugar, los 3 canales) |
-| Índices y FK | `Maxxa.Infra.EntityFramework/Configurations/ChatAccessConfiguration.cs` |
+| Índices y FK | `IAConector.Infra.EntityFramework/Configurations/ChatAccessConfiguration.cs` |
 | Migración | `20260813235506_AddChatAccessModel` |
 
 ### Cómo autorizarte la primera vez

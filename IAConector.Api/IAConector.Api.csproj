@@ -34,16 +34,16 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Anthropic\Maxxa.Infra.Anthropic.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Documents\Maxxa.Infra.Documents.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.EntityFramework\Maxxa.Infra.EntityFramework.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.ClaudeCode\Maxxa.Infra.ClaudeCode.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.GoogleChat\Maxxa.Infra.GoogleChat.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Herdr\Maxxa.Infra.Herdr.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Mcp\Maxxa.Infra.Mcp.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.Telegram\Maxxa.Infra.Telegram.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.WhatsApp\Maxxa.Infra.WhatsApp.csproj" />
-		<ProjectReference Include="..\Maxxa.Infra.OpenAi\Maxxa.Infra.OpenAi.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Anthropic\IAConector.Infra.Anthropic.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Documents\IAConector.Infra.Documents.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.EntityFramework\IAConector.Infra.EntityFramework.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.ClaudeCode\IAConector.Infra.ClaudeCode.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.GoogleChat\IAConector.Infra.GoogleChat.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Mcp\IAConector.Infra.Mcp.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.WhatsApp\IAConector.Infra.WhatsApp.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.OpenAi\IAConector.Infra.OpenAi.csproj" />
 	</ItemGroup>
 
 </Project>

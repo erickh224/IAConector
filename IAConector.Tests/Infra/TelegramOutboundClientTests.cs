@@ -1,10 +1,10 @@
 using System.Net;
 using System.Text.Json;
 using FluentAssertions;
-using Maxxa.Infra.Telegram;
-using Maxxa.Infra.Telegram.Options;
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Chat.Models;
+using IAConector.Infra.Telegram;
+using IAConector.Infra.Telegram.Options;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 
 namespace IAConector.Tests.Infra;
 

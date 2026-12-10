@@ -1,5 +1,5 @@
 using IAConector.Domain.Models;
-using Maxxa.Shared.Abstractions.Ai;
+using IAConector.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.AgentSessions;
 

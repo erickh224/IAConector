@@ -1,5 +1,5 @@
 using IAConector.Application.Modules.Identity.Dtos;
-using Maxxa.Shared.Abstractions.Chat.Models;
+using IAConector.Abstractions.Chat.Models;
 
 namespace IAConector.Application.Modules.Identity;
 

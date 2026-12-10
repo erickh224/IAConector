@@ -1,0 +1,54 @@
+using System.Text.Json;
+
+namespace IAConector.Infra.Telegram;
+
+/// <summary>Bot API de Telegram. <see cref="TelegramBotApi"/> la llama; <see cref="RateLimitedTelegramBotApi"/> la decora con límite de frecuencia y reintento ante 429.</summary>
+public interface ITelegramBotApi {
+    bool IsConfigured { get; }
+
+    Task DeleteWebhookAsync(CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default);
+
+    Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default);
+
+    Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default);
+
+    Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
+
+    Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
+
+    Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
+
+    Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default);
+
+    Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
+
+    Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default);
+
+    Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default);
+
+    Task SendDocumentAsync(string chatId, long? messageThreadId, string fileName, byte[] content, string? caption, string? replyToMessageId, string? mimeType, CancellationToken cancellationToken = default);
+
+    Task<(byte[] Content, string? FilePath)> DownloadFileAsync(string fileId, CancellationToken cancellationToken = default);
+
+    Task<long> CreateForumTopicAsync(string chatId, string name, CancellationToken cancellationToken = default);
+
+    Task EditForumTopicAsync(string chatId, long messageThreadId, string name, CancellationToken cancellationToken = default);
+
+    Task CloseForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
+
+    Task ReopenForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
+
+    Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
+}
+
+/// <summary>Telegram respondió 429: hay que esperar <see cref="RetryAfter"/> antes de volver a mandar.</summary>
+public sealed class TelegramRateLimitedException : InvalidOperationException {
+    public TelegramRateLimitedException(string method, TimeSpan retryAfter, string body)
+        : base($"Telegram {method} rate limited (429), retry after {retryAfter.TotalSeconds:0}s: {body}") {
+        RetryAfter = retryAfter;
+    }
+
+    public TimeSpan RetryAfter { get; }
+}

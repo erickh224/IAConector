@@ -4,8 +4,8 @@ using IAConector.Application.Exceptions;
 using IAConector.Domain.Models;
 using IAConector.Domain.Models.Paginations;
 using IAConector.Domain.Tools;
-using Maxxa.Shared.Abstractions.Persistence;
-using Maxxa.Shared.Abstractions.Persistence.Specifications;
+using IAConector.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence.Specifications;
 
 namespace IAConector.Application.Modules.Users;
 

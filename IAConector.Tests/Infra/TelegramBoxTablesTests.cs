@@ -1,5 +1,5 @@
 using FluentAssertions;
-using Maxxa.Infra.Telegram;
+using IAConector.Infra.Telegram;
 
 namespace IAConector.Tests.Infra;
 
@@ -34,7 +34,7 @@ public class TelegramBoxTablesTests {
         └──────────────────────┴──────────────────────────────┘
         """;
 
-    private const string RealTableAsMarkdown = """
+    private static readonly string RealTableAsMarkdown = """
         | Caso | Qué hace el bot |
         |---|---|
         | Cierras una pestaña | Si falta 2 ciclos seguidos (~1 min), cierra su tema |
@@ -43,7 +43,7 @@ public class TelegramBoxTablesTests {
         | Borras un tema con la sesión viva | Lo recrea una vez, con la próxima actividad de la sesión |
         | Lo borras otra vez | La sesión queda sin tema ni avisos hasta que se cierre |
         | Envío a un tema borrado | Lo detecta, va al tema recreado y nunca cae al privado |
-        """;
+        """.ReplaceLineEndings("\n");
 
     [Fact]
     public void Real_two_column_table_becomes_a_markdown_table_with_its_wrapped_cells_joined() {

@@ -1,9 +1,9 @@
 using FluentAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Herdr;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 

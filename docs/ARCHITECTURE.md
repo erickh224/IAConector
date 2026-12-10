@@ -10,8 +10,8 @@ El proyecto partió de una plantilla en capas con contratos compartidos (ports) 
 
 ```
 Api ──► Application ──► Domain
- │           └────────► Shared.Abstractions (ports)
- └──► Maxxa.Infra.* ──► Shared.Abstractions + Domain
+ │           └────────► IAConector.Abstractions (ports)
+ └──► IAConector.Infra.* ──► IAConector.Abstractions + Domain
 ```
 
 | Capa | Proyecto | Responsabilidad |
@@ -19,27 +19,27 @@ Api ──► Application ──► Domain
 | Api | `IAConector.Api` | Composition root: DI, endpoints, webhooks, middleware y hosted services |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
-| Abstractions | `Maxxa.Shared.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
-| Infra | `Maxxa.Infra.*` | Adaptadores: base de datos, Claude, canales, herdr, MCP, voz, documentos |
+| Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
+| Infra | `IAConector.Infra.*` | Adaptadores: base de datos, Claude, canales, herdr, MCP, voz, documentos |
 
 Reglas:
 
-1. **Application no referencia `Maxxa.Infra.*`**: solo conoce interfaces de `Shared.Abstractions`.
+1. **Application no referencia `IAConector.Infra.*`**: solo conoce interfaces de `IAConector.Abstractions`.
 2. **Api es el único lugar que arma las dependencias** (`Program.cs` llama a cada `Add<Algo>()`).
-3. Un adaptador nuevo es un proyecto `Maxxa.Infra.<Tecnología>` que implementa un port y expone `Add<Tecnología>()`.
+3. Un adaptador nuevo es un proyecto `IAConector.Infra.<Tecnología>` que implementa un port y expone `Add<Tecnología>()`.
 
 ## Ports y adaptadores
 
-| Port (Shared.Abstractions) | Adaptador |
+| Port (IAConector.Abstractions) | Adaptador |
 |----------------------------|-----------|
-| `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola | `Maxxa.Infra.EntityFramework` (PostgreSQL) |
-| `IClaudeClient` | `Maxxa.Infra.Anthropic` (Messages API) |
-| `ILocalAgentRunner` | `Maxxa.Infra.ClaudeCode` (ejecuta `claude -p`) |
-| `IHerdrClient` | `Maxxa.Infra.Herdr` (CLI de herdr) |
-| `IChatInboundAdapter`, `IChatOutboundClient`, `IChatTopicGateway`, botones y aprobaciones | `Maxxa.Infra.Telegram`, `Maxxa.Infra.WhatsApp`, `Maxxa.Infra.GoogleChat` |
-| Transcripción de voz | `Maxxa.Infra.OpenAi` |
-| `IDocumentTextExtractor`, `ILocalKnowledgeStore` | `Maxxa.Infra.Documents` |
-| Servidores MCP locales | `Maxxa.Infra.Mcp` (stdio) |
+| `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola | `IAConector.Infra.EntityFramework` (PostgreSQL) |
+| `IClaudeClient` | `IAConector.Infra.Anthropic` (Messages API) |
+| `ILocalAgentRunner` | `IAConector.Infra.ClaudeCode` (ejecuta `claude -p`) |
+| `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
+| `IChatInboundAdapter`, `IChatOutboundClient`, `IChatTopicGateway`, botones y aprobaciones | `IAConector.Infra.Telegram`, `IAConector.Infra.WhatsApp`, `IAConector.Infra.GoogleChat` |
+| Transcripción de voz | `IAConector.Infra.OpenAi` |
+| `IDocumentTextExtractor`, `ILocalKnowledgeStore` | `IAConector.Infra.Documents` |
+| Servidores MCP locales | `IAConector.Infra.Mcp` (stdio) |
 
 ## Flujo de un mensaje
 
@@ -119,7 +119,7 @@ Tablas principales: `chat_identities`, `chat_principals`, `chat_conversations`, 
 ## Seguridad
 
 - **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes.
-- **API HTTP**: `ApiKeyMiddleware` activo. Header `X-API-KEY-MAXXA-IAConector-BACKEND`. Los webhooks y el
+- **API HTTP**: `ApiKeyMiddleware` activo. Header `X-API-KEY-IAConector`. Los webhooks y el
   callback OAuth de MCP quedan fuera; Swagger solo se abre sin llave en desarrollo.
 - **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).

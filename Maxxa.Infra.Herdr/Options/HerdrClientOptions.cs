@@ -1,9 +1,0 @@
-namespace Maxxa.Infra.Herdr.Options;
-
-public sealed class HerdrClientOptions {
-    public const string SectionName = "Herdr";
-
-    public string ExecutablePath { get; set; } = "herdr";
-
-    public int TimeoutSeconds { get; set; } = 15;
-}

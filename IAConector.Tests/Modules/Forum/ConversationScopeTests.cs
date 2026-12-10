@@ -2,11 +2,11 @@ using FluentAssertions;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
-using Maxxa.Shared.Abstractions.Ai;
-using Maxxa.Shared.Abstractions.Chat;
-using Maxxa.Shared.Abstractions.Chat.Models;
-using Maxxa.Shared.Abstractions.Herdr;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Ai;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 

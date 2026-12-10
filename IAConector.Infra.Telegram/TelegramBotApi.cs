@@ -1,0 +1,342 @@
+using System.Text;
+using System.Text.Json;
+using IAConector.Infra.Telegram.Options;
+using Microsoft.Extensions.Options;
+
+namespace IAConector.Infra.Telegram;
+
+public sealed class TelegramBotApi : ITelegramBotApi {
+
+    private static readonly JsonSerializerOptions _jsonOptions = new() {
+        PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
+    };
+
+    private const string HtmlParseMode = "HTML";
+
+    private readonly HttpClient _httpClient;
+    private readonly TelegramOptions _options;
+
+    public TelegramBotApi(HttpClient httpClient, IOptions<TelegramOptions> options) {
+        _httpClient = httpClient;
+        _options = options.Value;
+    }
+
+    public bool IsConfigured =>
+        _options.Enabled
+        && !string.IsNullOrWhiteSpace(_options.BotToken);
+
+    public async Task DeleteWebhookAsync(CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("deleteWebhook", new { drop_pending_updates = false }, cancellationToken);
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default) {
+        var payload = new {
+            offset,
+            timeout = timeoutSeconds,
+            allowed_updates = new[] { "message", "edited_message", "callback_query" }
+        };
+
+        using var response = await PostAsync("getUpdates", payload, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        if(!document.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            throw new InvalidOperationException($"Telegram getUpdates failed: {body}");
+        }
+
+        if(!document.RootElement.TryGetProperty("result", out var result) || result.ValueKind != JsonValueKind.Array) {
+            return [];
+        }
+
+        return result.EnumerateArray().Select(x => x.Clone()).ToList();
+    }
+
+    /// <summary>
+    /// Muestra "escribiendo…" en el chat. Best-effort: es un efecto cosmético y Telegram lo expira
+    /// solo a los ~5s, así que hay que repetirlo mientras dure el procesamiento; no se propaga un
+    /// fallo de esta llamada como error del turno.
+    /// </summary>
+    public async Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendChatAction", Payload(chatId, messageThreadId, ("action", action)), cancellationToken);
+    }
+
+    /// <summary>Como <see cref="SendTextAsync"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
+    public async Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendMessage", Payload(chatId, messageThreadId, ("text", text)), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        ThrowIfSendFailed("sendMessage", messageThreadId, response, body);
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
+    }
+
+    /// <summary>
+    /// Best-effort: si el mensaje ya no existe o el texto es idéntico al actual, Telegram
+    /// devuelve error — no debe interrumpir el turno por eso.
+    /// </summary>
+    public async Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
+    }
+
+    /// <summary>Mensaje con botones inline (ej. aprobación Permitir/Rechazar). callbackData viaja tal cual en el callback_query.</summary>
+    public async Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
+            inline_keyboard = new[] {
+                buttons.Select(b => new { text = b.Text, callback_data = b.CallbackData }).ToArray()
+            }
+        }));
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendMessage (con botones)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    public Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        return SendWithButtonRowsAsync(chatId, messageThreadId, text, null, buttons, cancellationToken);
+    }
+
+    /// <summary>Como <see cref="SendTextWithButtonRowsAsync"/>, pero en HTML; si Telegram no puede leer el HTML, manda el texto plano.</summary>
+    public async Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        try {
+            await SendWithButtonRowsAsync(chatId, messageThreadId, html, HtmlParseMode, buttons, cancellationToken);
+        } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
+            await SendWithButtonRowsAsync(chatId, messageThreadId, plainFallback, null, buttons, cancellationToken);
+        }
+    }
+
+    private async Task SendWithButtonRowsAsync(string chatId, long? messageThreadId, string text, string? parseMode, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken) {
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
+            inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
+        }));
+        if(parseMode != null) {
+            payload["parse_mode"] = parseMode;
+            payload["link_preview_options"] = new { is_disabled = true };
+        }
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendMessage (con botones)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    /// <summary>
+    /// Apaga el "cargando…" del botón apretado. Best-effort: Telegram lo tolera aunque llegue tarde
+    /// o el callback_query ya haya expirado, no debe interrumpir la resolución de la aprobación.
+    /// </summary>
+    public async Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
+    }
+
+    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        try {
+            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, cancellationToken);
+        } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
+            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, cancellationToken);
+        }
+    }
+
+    public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+        var payload = Payload(chatId, messageThreadId, ("text", text));
+
+        if(parseMode != null) {
+            payload["parse_mode"] = parseMode;
+            payload["link_preview_options"] = new { is_disabled = true };
+        }
+
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            payload["reply_to_message_id"] = replyId;
+        }
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendMessage", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    public async Task SendDocumentAsync(
+        string chatId,
+        long? messageThreadId,
+        string fileName,
+        byte[] content,
+        string? caption,
+        string? replyToMessageId,
+        string? mimeType,
+        CancellationToken cancellationToken = default) {
+        EnsureConfigured();
+        if(content.Length == 0) {
+            throw new InvalidOperationException("Cannot send an empty document to Telegram.");
+        }
+
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/sendDocument";
+        using var form = new MultipartFormDataContent();
+        form.Add(new StringContent(chatId), "chat_id");
+        if(messageThreadId is { } threadId) {
+            form.Add(new StringContent(threadId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "message_thread_id");
+        }
+
+        if(!string.IsNullOrWhiteSpace(caption)) {
+            form.Add(new StringContent(caption), "caption");
+        }
+
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            form.Add(new StringContent(replyId.ToString()), "reply_to_message_id");
+        }
+
+        var streamContent = new ByteArrayContent(content);
+        streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+            string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
+        form.Add(streamContent, "document", fileName);
+
+        using var response = await ThrowIfRateLimitedAsync("sendDocument", await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendDocument", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    public async Task<(byte[] Content, string? FilePath)> DownloadFileAsync(string fileId, CancellationToken cancellationToken = default) {
+        using var metaResponse = await PostAsync("getFile", new { file_id = fileId }, cancellationToken);
+        var metaBody = await metaResponse.Content.ReadAsStringAsync(cancellationToken);
+        using var metaDocument = JsonDocument.Parse(metaBody);
+        if(!metaDocument.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            throw new InvalidOperationException($"Telegram getFile failed: {metaBody}");
+        }
+
+        var filePath = metaDocument.RootElement.GetProperty("result").TryGetProperty("file_path", out var pathProp)
+            ? pathProp.GetString()
+            : null;
+        if(string.IsNullOrWhiteSpace(filePath)) {
+            throw new InvalidOperationException("Telegram file_path was empty.");
+        }
+
+        var downloadUrl = $"{_options.ApiBaseUrl.TrimEnd('/')}/file/bot{_options.BotToken}/{filePath}";
+        using var downloadResponse = await _httpClient.GetAsync(downloadUrl, cancellationToken);
+        var bytes = await downloadResponse.Content.ReadAsByteArrayAsync(cancellationToken);
+        if(!downloadResponse.IsSuccessStatusCode) {
+            throw new InvalidOperationException($"Telegram file download failed ({(int)downloadResponse.StatusCode}).");
+        }
+
+        return (bytes, filePath);
+    }
+
+    /// <summary>Crea un tema en el grupo y devuelve su message_thread_id.</summary>
+    public async Task<long> CreateForumTopicAsync(string chatId, string name, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("createForumTopic", Payload(chatId, null, ("name", name)), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        ThrowIfTopicCallFailed("createForumTopic", response, body);
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("result").GetProperty("message_thread_id").GetInt64();
+    }
+
+    public Task EditForumTopicAsync(string chatId, long messageThreadId, string name, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("editForumTopic", Payload(chatId, messageThreadId, ("name", name)), cancellationToken);
+    }
+
+    public Task CloseForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("closeForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
+    public Task ReopenForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("reopenForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
+    /// <summary>Borra el tema y todos sus mensajes. Exige que el bot pueda borrar mensajes del grupo.</summary>
+    public Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("deleteForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
+    private async Task TopicCallAsync(string method, object payload, CancellationToken cancellationToken) {
+        using var response = await PostAsync(method, payload, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        ThrowIfTopicCallFailed(method, response, body);
+    }
+
+    /// <summary>TOPIC_NOT_MODIFIED (ya estaba así) no es error; un tema borrado a mano se distingue para poder recrearlo.</summary>
+    private static void ThrowIfTopicCallFailed(string method, HttpResponseMessage response, string body) {
+        if(response.IsSuccessStatusCode || body.Contains("TOPIC_NOT_MODIFIED", StringComparison.OrdinalIgnoreCase)) {
+            return;
+        }
+
+        if(IsTopicMissing(body)) {
+            throw new IAConector.Abstractions.Chat.ChatTopicNotFoundException($"Telegram {method}: el tema ya no existe ({body}).");
+        }
+
+        throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
+    }
+
+    /// <summary>Un envío a un tema que alguien borró a mano se distingue del resto de los fallos para que la aplicación lo detecte.</summary>
+    private static void ThrowIfSendFailed(string method, long? messageThreadId, HttpResponseMessage response, string body) {
+        if(response.IsSuccessStatusCode) {
+            return;
+        }
+
+        if(messageThreadId != null && IsTopicMissing(body)) {
+            throw new IAConector.Abstractions.Chat.ChatTopicNotFoundException($"Telegram {method}: el tema {messageThreadId} ya no existe ({body}).");
+        }
+
+        throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
+    }
+
+    private static bool IsTopicMissing(string body) {
+        return body.Contains("TOPIC_ID_INVALID", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("TOPIC_DELETED", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>chat_id más message_thread_id cuando el destino es un tema del grupo (el tema General no lleva).</summary>
+    private static Dictionary<string, object?> Payload(string chatId, long? messageThreadId, params (string Key, object? Value)[] fields) {
+        var payload = new Dictionary<string, object?> { ["chat_id"] = chatId };
+        if(messageThreadId != null) {
+            payload["message_thread_id"] = messageThreadId;
+        }
+
+        foreach(var (key, value) in fields) {
+            payload[key] = value;
+        }
+
+        return payload;
+    }
+
+    private async Task<HttpResponseMessage> PostAsync(string method, object payload, CancellationToken cancellationToken) {
+        EnsureConfigured();
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/{method}";
+        var json = JsonSerializer.Serialize(payload, _jsonOptions);
+        using var content = new StringContent(json, Encoding.UTF8, "application/json");
+        return await ThrowIfRateLimitedAsync(method, await _httpClient.PostAsync(url, content, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Un 429 se convierte en <see cref="TelegramRateLimitedException"/> con el retry_after que manda Telegram, para que el decorador espere y reintente.</summary>
+    private static async Task<HttpResponseMessage> ThrowIfRateLimitedAsync(string method, HttpResponseMessage response, CancellationToken cancellationToken) {
+        if(response.StatusCode != System.Net.HttpStatusCode.TooManyRequests) {
+            return response;
+        }
+
+        using(response) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new TelegramRateLimitedException(method, ReadRetryAfter(body), body);
+        }
+    }
+
+    private static TimeSpan ReadRetryAfter(string body) {
+        try {
+            using var document = JsonDocument.Parse(body);
+            if(document.RootElement.TryGetProperty("parameters", out var parameters)
+                && parameters.TryGetProperty("retry_after", out var retryAfter)
+                && retryAfter.TryGetInt32(out var seconds)
+                && seconds > 0) {
+                return TimeSpan.FromSeconds(seconds);
+            }
+        } catch(JsonException) {
+            // Cuerpo no-JSON: se usa la espera mínima.
+        }
+
+        return TimeSpan.FromSeconds(1);
+    }
+
+    private void EnsureConfigured() {
+        if(string.IsNullOrWhiteSpace(_options.BotToken)) {
+            throw new InvalidOperationException("Telegram:BotToken is not configured.");
+        }
+    }
+}

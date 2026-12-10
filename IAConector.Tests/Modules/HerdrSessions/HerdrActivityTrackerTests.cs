@@ -1,6 +1,6 @@
 using FluentAssertions;
 using IAConector.Application.Modules.HerdrSessions;
-using Maxxa.Shared.Abstractions.Herdr;
+using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
 

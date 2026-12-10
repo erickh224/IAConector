@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using Maxxa.Shared.Abstractions.Chat;
+using IAConector.Abstractions.Chat;
 using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Services.Approvals;

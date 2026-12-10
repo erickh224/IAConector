@@ -1,5 +1,5 @@
 ﻿using IAConector.Domain.Models;
-using Maxxa.Shared.Abstractions.Persistence;
+using IAConector.Abstractions.Persistence;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 

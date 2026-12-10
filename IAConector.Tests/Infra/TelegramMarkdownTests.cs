@@ -1,5 +1,5 @@
 using FluentAssertions;
-using Maxxa.Infra.Telegram;
+using IAConector.Infra.Telegram;
 
 namespace IAConector.Tests.Infra;
 

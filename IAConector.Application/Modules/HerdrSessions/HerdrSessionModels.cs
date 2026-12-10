@@ -1,4 +1,4 @@
-using Maxxa.Shared.Abstractions.Herdr;
+using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
