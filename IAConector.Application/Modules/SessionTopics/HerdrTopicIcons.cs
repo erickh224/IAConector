@@ -14,6 +14,7 @@ namespace IAConector.Application.Modules.SessionTopics;
 /// <item>Solo se llama a Telegram si el ícono cambia. Lo aplicado se recuerda en memoria por tema: tras reiniciar,
 /// el primer ciclo lo pone una vez, sin esperar.</item>
 /// <item>Solo temas abiertos. Un fallo en un tema se registra, se reintenta al minuto y no frena a los demás.</item>
+/// <item>El tema de una sesión que desaparece trabajando o esperando vuelve al ícono de quieto.</item>
 /// </list>
 /// </summary>
 internal sealed class HerdrTopicIcons {
@@ -67,6 +68,24 @@ internal sealed class HerdrTopicIcons {
         var present = topics.Select(t => t.Topic.ThreadId).ToHashSet();
         foreach(var threadId in _pending.Keys.Where(t => !present.Contains(t)).ToList()) {
             _pending.Remove(threadId);
+        }
+
+        await QuietVanishedAsync(gateway, chatId, present, icons, now, cancellationToken);
+    }
+
+    /// <summary>
+    /// Una sesión que desaparece trabajando o esperando no deja su tema con ⚡ o ❗ para siempre: se le pone el ícono de
+    /// quieto una vez. Tras un reinicio del bot no hace falta: el primer ciclo pone el ícono real de cada sesión viva.
+    /// </summary>
+    private async Task QuietVanishedAsync(IChatTopicGateway gateway, string chatId, IReadOnlySet<long> present, IReadOnlyDictionary<string, string> icons, DateTimeOffset now, CancellationToken cancellationToken) {
+        if(!icons.TryGetValue(HerdrAgentStatus.Idle, out var idleIcon)) {
+            return;
+        }
+
+        var busyIcons = new[] { HerdrAgentStatus.Working, HerdrAgentStatus.Blocked }.Where(icons.ContainsKey).Select(status => icons[status]).ToHashSet(StringComparer.Ordinal);
+        var vanished = _applied.Where(a => !present.Contains(a.Key) && busyIcons.Contains(a.Value) && !_gone.Contains(a.Key)).Select(a => a.Key).ToList();
+        foreach(var threadId in vanished.Where(t => !FailedRecently(t, now))) {
+            await SetAsync(gateway, new ChatAddress(chatId, threadId), idleIcon, now, cancellationToken);
         }
     }
 

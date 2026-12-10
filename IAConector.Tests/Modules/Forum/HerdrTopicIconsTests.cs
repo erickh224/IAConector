@@ -34,6 +34,28 @@ public class HerdrTopicIconsTests {
     }
 
     [Fact]
+    public async Task After_a_restart_a_working_icon_left_by_the_dead_bot_is_reset_on_the_first_tick() {
+        await ApplyAsync(Topic(100, "working"));
+
+        var restarted = new HerdrTopicIcons([_gateway], new StaticOptions<TelegramForumOptions>(_options), _time, NullLogger<HerdrTopicIcons>.Instance);
+        await restarted.ApplyAsync([Topic(100, "idle")]);
+
+        _gateway.Calls.Should().Equal(
+            $"icon 100 {FakeTopicGateway.WorkingIconId}",
+            $"icon 100 {FakeTopicGateway.IdleIconId}");
+    }
+
+    [Fact]
+    public async Task A_session_that_vanishes_while_working_leaves_its_topic_quiet_once() {
+        await ApplyAsync(Topic(100, "working"), Topic(101, "working"), Topic(102, "idle"));
+
+        await ApplyAsync(Topic(101, "working"));
+        await ApplyAsync(Topic(101, "working"));
+
+        _gateway.Calls.Skip(3).Should().Equal($"icon 100 {FakeTopicGateway.IdleIconId}");
+    }
+
+    [Fact]
     public async Task Unchanged_status_does_not_call_telegram_again() {
         await ApplyAsync(Topic(100, "working"));
         await ApplyAsync(Topic(100, "working"));
