@@ -653,6 +653,10 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("access_token_expires_at_utc");
 
+                    b.Property<DateTime?>("AuthFailedAtUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("auth_failed_at_utc");
+
                     b.Property<string>("AuthKind")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -672,6 +676,10 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
                         .HasColumnName("name");
+
+                    b.Property<bool>("NeedsReconnect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("needs_reconnect");
 
                     b.Property<string>("OAuthAuthorizationEndpoint")
                         .HasMaxLength(500)

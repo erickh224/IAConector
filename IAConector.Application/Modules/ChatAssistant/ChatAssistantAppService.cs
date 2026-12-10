@@ -218,9 +218,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
             // MCP remoto: Anthropic resuelve estas tools del lado de ellos, así que conviven
             // sin problema con las tools locales de más abajo (esas sí pasan por nuestro loop).
-            var mcpServers = (await _mcpServerManager.GetEnabledServersAsync(cancellationToken))
-                .Where(server => !McpAuthFailureDetector.IsCoolingDown(server.Name, DateTimeOffset.UtcNow))
-                .ToList();
+            // Solo van los que tienen credenciales vigentes; uno sin credenciales o que hay que reconectar
+            // haría fallar el turno entero, y se avisa solo si el usuario lo nombra.
+            var turnServers = await _mcpServerManager.GetTurnServersAsync(cancellationToken);
+            var mcpServers = turnServers.Ready;
             var localMcpTools = await _mcpLocalToolProvider.ListToolsAsync(cancellationToken);
 
             var scope = await _scopeResolver.ResolveAsync(message, cancellationToken);
@@ -255,7 +256,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             }
 
             ClaudeResponse claudeResponse;
-            string? mcpFallbackNotice = null;
+            var mcpFallbackNotice = McpAuthFailureDetector.UnavailableNotice(message.Text ?? string.Empty, turnServers.Unavailable);
             try {
                 claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, scope, pendingSends, cancellationToken);
             } catch(InvalidOperationException ex) when(request.McpServers.Count > 0 && McpAuthFailureDetector.TryGetServerName(ex.Message, out var failedServer)) {
@@ -269,8 +270,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     CacheSystemPrompt = request.CacheSystemPrompt
                 };
                 claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, scope, pendingSends, cancellationToken);
-                McpAuthFailureDetector.MarkFailed(failedServer, DateTimeOffset.UtcNow);
-                mcpFallbackNotice = $"(El conector {failedServer} no autenticó, así que respondí sin él y lo dejo fuera {McpAuthFailureDetector.Cooldown.TotalMinutes:0} min. Reconéctalo con /mcp connect {failedServer}.)";
+                await _mcpServerManager.MarkNeedsReconnectAsync(failedServer, cancellationToken);
+                mcpFallbackNotice = McpAuthFailureDetector.AuthFailedNotice(failedServer);
             }
 
             // Ya tenemos la respuesta: lo que queda es persistencia rápida, no hace falta seguir mostrando "escribiendo…".

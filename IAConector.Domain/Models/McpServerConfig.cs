@@ -53,6 +53,14 @@ public class McpServerConfig : IHasCreationTime, IHasModificationTime {
     [MaxLength(500)]
     public string? OAuthTokenEndpoint { get; set; }
 
+    /// <summary>
+    /// El server rechazó las credenciales en un turno: no se vuelve a declarar hasta que se reconecte
+    /// (OAuth completo con /mcp connect o un token nuevo en config).
+    /// </summary>
+    public bool NeedsReconnect { get; set; }
+
+    public DateTime? AuthFailedAtUtc { get; set; }
+
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
 }

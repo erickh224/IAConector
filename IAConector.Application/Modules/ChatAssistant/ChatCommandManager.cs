@@ -172,7 +172,7 @@ internal class ChatCommandManager : IChatCommandManager {
 
         var lines = new List<string> { "*Servers MCP*" };
         lines.AddRange(servers.Select(s =>
-            $"{(s.Enabled ? "🟢" : "⚪")} {s.Name} — {s.Url} {(s.HasCredential ? "(con credencial)" : "(sin credencial)")}"));
+            $"{(s.Enabled ? "🟢" : "⚪")} {s.Name} — {s.Url} {(s.NeedsReconnect ? "(hay que reconectarlo)" : s.HasCredential ? "(con credencial)" : "(sin credencial)")}"));
         lines.Add("");
         lines.Add("/mcp on <nombre> · /mcp off <nombre> · /mcp connect <nombre>");
         return string.Join("\n", lines);

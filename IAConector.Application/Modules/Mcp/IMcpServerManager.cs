@@ -3,9 +3,18 @@ using Maxxa.Shared.Abstractions.Ai;
 
 namespace IAConector.Application.Modules.Mcp;
 
+/// <summary>Servers para un turno: los que se declaran a Claude y los habilitados que no se pueden usar.</summary>
+public sealed record McpTurnServers(IReadOnlyList<ClaudeMcpServer> Ready, IReadOnlyList<string> Unavailable);
+
 public interface IMcpServerManager {
-    /// <summary>Servers habilitados, con el token ya descifrado — listos para <c>ClaudeRequest.McpServers</c>.</summary>
-    Task<IReadOnlyList<ClaudeMcpServer>> GetEnabledServersAsync(CancellationToken cancellationToken = default);
+    /// <summary>
+    /// Servers habilitados para el turno. Solo los que tienen credenciales vigentes van en <c>ClaudeRequest.McpServers</c>
+    /// (token ya descifrado); los habilitados sin credenciales o que hay que reconectar se informan aparte, por nombre.
+    /// </summary>
+    Task<McpTurnServers> GetTurnServersAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>El server rechazó las credenciales: queda marcado para reconectar y no se usa hasta entonces.</summary>
+    Task MarkNeedsReconnectAsync(string name, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<McpServerSummary>> ListAsync(CancellationToken cancellationToken = default);
 
