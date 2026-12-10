@@ -17,6 +17,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
     private const int CallbackWorkers = 4;
 
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
@@ -29,7 +30,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly ILogger<TelegramPollingHostedService> _logger;
     private readonly TelegramCallbackDispatcher _callbacks;
     private readonly TelegramCallbackGuard _callbackGuard;
-    private readonly IServiceScopeFactory _scopeFactory;
     private bool _webhookWarningLogged;
 
     public TelegramPollingHostedService(
@@ -44,6 +44,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
         ILogger<TelegramPollingHostedService> logger) {
+        _scopeFactory = scopeFactory;
         _options = options;
         _forumOptions = forumOptions;
         _backgroundProcessor = backgroundProcessor;
@@ -54,7 +55,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
-        _scopeFactory = scopeFactory;
         _callbackGuard = new TelegramCallbackGuard(
             [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
