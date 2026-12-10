@@ -11,16 +11,19 @@ namespace IAConector.Application.Modules.SessionTopics;
 internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly IHerdrTopicSynchronizer _topics;
     private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly IOptionsMonitor<ChatAccessOptions> _accessOptions;
     private readonly ILogger<HerdrNotificationRouter> _logger;
 
     public HerdrNotificationRouter(
         IServiceScopeFactory scopeFactory,
+        IHerdrTopicSynchronizer topics,
         IOptionsMonitor<TelegramForumOptions> forumOptions,
         IOptionsMonitor<ChatAccessOptions> accessOptions,
         ILogger<HerdrNotificationRouter> logger) {
         _scopeFactory = scopeFactory;
+        _topics = topics;
         _forumOptions = forumOptions;
         _accessOptions = accessOptions;
         _logger = logger;
@@ -36,8 +39,14 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
                 using var scope = _scopeFactory.CreateScope();
                 var link = await scope.ServiceProvider.GetRequiredService<ISessionTopicMap>()
                     .FindByPaneAsync(ChatChannel.Telegram.ToString(), chatId, session.Agent.PaneId, cancellationToken);
-                if(link is { IsOpen: true }) {
-                    return [new ChatRecipient(ChatChannel.Telegram, new ChatAddress(chatId, link.ThreadId).ToString())];
+                switch(link?.State) {
+                    case SessionTopicState.Open:
+                        return [Topic(new ChatAddress(chatId, link.ThreadId))];
+                    case SessionTopicState.Silenced:
+                        return [];
+                    case SessionTopicState.DeletedByUser:
+                        var recreated = await _topics.RecoverDeletedTopicAsync(session, cancellationToken);
+                        return recreated is { } address ? [Topic(address)] : [];
                 }
             } catch(Exception ex) when(ex is not OperationCanceledException) {
                 _logger.LogWarning(ex, "No se pudo buscar el tema de la sesión {PaneId}; el aviso va por privado.", session.Agent.PaneId);
@@ -47,8 +56,18 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
         return Owners();
     }
 
+    /// <summary>El envío al tema falló porque ya no existe: lo recrea una vez o, si ya se recreó, silencia la sesión.</summary>
+    public async Task<ChatRecipient?> ReplaceMissingTopicAsync(HerdrSession session, CancellationToken cancellationToken = default) {
+        var recreated = await _topics.RecoverDeletedTopicAsync(session, cancellationToken);
+        return recreated is { } address ? Topic(address) : null;
+    }
+
     public bool IsOwner(ChatChannel channel, string userId) {
         return Owners().Any(owner => owner.Channel == channel && string.Equals(owner.ConversationId, userId.Trim(), StringComparison.Ordinal));
+    }
+
+    private static ChatRecipient Topic(ChatAddress address) {
+        return new ChatRecipient(ChatChannel.Telegram, address.ToString());
     }
 
     /// <summary>El chat privado de cada owner: en Telegram y WhatsApp el id de la conversación 1:1 es el del usuario.</summary>

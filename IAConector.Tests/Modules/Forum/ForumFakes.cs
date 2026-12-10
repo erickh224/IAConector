@@ -23,6 +23,11 @@ internal sealed class InMemorySessionTopicMap : ISessionTopicMap {
         Links[link.PaneId] = link;
         return Task.CompletedTask;
     }
+
+    public Task RemoveAsync(string channel, string chatId, string paneId, CancellationToken cancellationToken = default) {
+        Links.Remove(paneId);
+        return Task.CompletedTask;
+    }
 }
 
 internal sealed class FakeTopicGateway : IChatTopicGateway {
@@ -59,6 +64,13 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
     public Task ReopenTopicAsync(ChatAddress topic, CancellationToken cancellationToken = default) {
         ThrowIfDeleted(topic);
         Calls.Add($"reopen {topic.ThreadId}");
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteTopicAsync(ChatAddress topic, CancellationToken cancellationToken = default) {
+        ThrowIfDeleted(topic);
+        Calls.Add($"delete {topic.ThreadId}");
+        Deleted.Add(topic.ThreadId!.Value);
         return Task.CompletedTask;
     }
 

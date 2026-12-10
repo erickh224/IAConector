@@ -743,10 +743,6 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
 
-                    b.Property<bool>("IsOpen")
-                        .HasColumnType("boolean")
-                        .HasColumnName("is_open");
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(128)
@@ -758,6 +754,16 @@ namespace Maxxa.Infra.EntityFramework.Migrations
                         .HasMaxLength(60)
                         .HasColumnType("character varying(60)")
                         .HasColumnName("pane_id");
+
+                    b.Property<bool>("RecreatedAfterDeletion")
+                        .HasColumnType("boolean")
+                        .HasColumnName("recreated_after_deletion");
+
+                    b.Property<string>("State")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("state");
 
                     b.Property<long>("ThreadId")
                         .HasColumnType("bigint")
