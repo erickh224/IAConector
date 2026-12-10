@@ -104,6 +104,64 @@ public class TelegramUpdateParserTests {
         TelegramBotApi.AllowedUpdates.Should().BeEquivalentTo("message", "callback_query");
     }
 
+    [Fact]
+    public void Reply_carries_the_replied_message_id_and_its_text() {
+        var message = Parse("""{"message":{"message_id":12,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"¿y esto?","reply_to_message":{"message_id":10,"chat":{"id":1001,"type":"private"},"text":"  Terminé la migración.  "}}}""", Forum);
+
+        message!.ReplyToMessageId.Should().Be("10");
+        message.QuotedText.Should().Be("Terminé la migración.");
+    }
+
+    [Fact]
+    public void Selected_quote_wins_over_the_whole_replied_message() {
+        var message = Parse("""{"message":{"message_id":12,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"explica","quote":{"text":"la migración","position":9},"reply_to_message":{"message_id":10,"chat":{"id":1001,"type":"private"},"text":"Terminé la migración."}}}""", Forum);
+
+        message!.QuotedText.Should().Be("la migración");
+    }
+
+    [Fact]
+    public void Reply_to_a_photo_uses_its_caption() {
+        var message = Parse("""{"message":{"message_id":12,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"¿qué es?","reply_to_message":{"message_id":10,"chat":{"id":1001,"type":"private"},"photo":[{"file_id":"f"}],"caption":"captura del error"}}}""", Forum);
+
+        message!.QuotedText.Should().Be("captura del error");
+    }
+
+    [Fact]
+    public void Long_quoted_text_is_trimmed() {
+        var longText = new string('a', TelegramUpdateParser.MaxQuotedTextChars + 50);
+        var message = Parse($$$$"""{"message":{"message_id":12,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"x","reply_to_message":{"message_id":10,"text":"{{{{longText}}}}"}}}""", Forum);
+
+        message!.QuotedText.Should().HaveLength(TelegramUpdateParser.MaxQuotedTextChars + 1).And.EndWith("…");
+    }
+
+    [Fact]
+    public void Topic_message_that_replies_to_nothing_has_no_reply() {
+        var json = $$$$$"""{"message":{"message_id":60,"message_thread_id":45,"is_topic_message":true,"chat":{"id":{{{{{ForumChatId}}}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"sigue","reply_to_message":{"message_id":45,"forum_topic_created":{"name":"w3 · api"}}}}""";
+
+        var message = Parse(json, Forum);
+
+        message!.ReplyToMessageId.Should().BeNull();
+        message.QuotedText.Should().BeNull();
+    }
+
+    [Fact]
+    public void Explicit_reply_inside_a_topic_is_kept() {
+        var json = $$$$"""{"message":{"message_id":61,"message_thread_id":45,"is_topic_message":true,"chat":{"id":{{{{ForumChatId}}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"esto no","reply_to_message":{"message_id":58,"message_thread_id":45,"text":"Listo, cambié el puerto."}}}""";
+
+        var message = Parse(json, Forum);
+
+        message!.ReplyToMessageId.Should().Be("58");
+        message.QuotedText.Should().Be("Listo, cambié el puerto.");
+    }
+
+    [Fact]
+    public void Message_without_reply_has_no_quote() {
+        var message = Parse("""{"message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"hola"}}""", Forum);
+
+        message!.ReplyToMessageId.Should().BeNull();
+        message.QuotedText.Should().BeNull();
+    }
+
     private static string TopicMessage(string chatId, long threadId, string text) {
         return $$$"""{"message":{"message_id":11,"message_thread_id":{{{threadId}}},"is_topic_message":true,"chat":{"id":{{{chatId}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"{{{text}}}"}}""";
     }
