@@ -40,11 +40,13 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<ClaudeTranscriptLocator>();
+        services.AddSingleton<HerdrTranscriptMarks>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
         services.AddScoped<IConversationScopeResolver, ConversationScopeResolver>();
         services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();
         services.AddSingleton<HerdrTopicIcons>();
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
+        services.AddSingleton<HerdrTurnMirror>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.TryAddSingleton(TimeProvider.System);
 

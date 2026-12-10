@@ -55,6 +55,12 @@ public sealed class HerdrSessionsOptions {
 
     public int ActivityReplyChars { get; set; } = 700;
 
+    /// <summary>
+    /// En el tema de una sesión se reenvían desde su transcript los turnos que no pidió el chat (escritos en la terminal
+    /// o que empezó el agente), enteros y con su pie. Con false, el aviso de fin sigue saliendo de la pantalla.
+    /// </summary>
+    public bool MirrorTerminalTurns { get; set; } = true;
+
     public bool AllowCreateSessions { get; set; }
 
     /// <summary>

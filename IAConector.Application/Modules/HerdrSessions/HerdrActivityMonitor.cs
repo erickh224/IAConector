@@ -24,6 +24,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IHerdrTopicSynchronizer _topics;
     private readonly HerdrTopicIcons _topicIcons;
     private readonly IHerdrNotificationRouter _router;
+    private readonly HerdrTurnMirror _mirror;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrActivityMonitor> _logger;
@@ -40,6 +41,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         IHerdrTopicSynchronizer topics,
         HerdrTopicIcons topicIcons,
         IHerdrNotificationRouter router,
+        HerdrTurnMirror mirror,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrActivityMonitor> logger) {
@@ -51,6 +53,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         _topics = topics;
         _topicIcons = topicIcons;
         _router = router;
+        _mirror = mirror;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -88,13 +91,20 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             await _topicIcons.ApplyAsync(topics, cancellationToken);
 
             var active = _delegations.ListActive();
+            var delegatedKeys = active.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
             var topicOf = OpenTopics(topics);
-            await PresentBlockedAsync(sessions, topicOf, active, cancellationToken);
+            var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
+            await PresentBlockedAsync(watched, delegatedKeys, cancellationToken);
+            await _mirror.MirrorAsync(watched, delegatedKeys, cancellationToken);
 
             var delegated = active.Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());
             foreach(var activity in events) {
                 if(activity.Kind == HerdrActivityKind.WaitingInput && AnswersWithButtons(activity.Session, topicOf)) {
+                    continue;
+                }
+
+                if(activity.Kind == HerdrActivityKind.Finished && topicOf.ContainsKey(activity.Session.Key) && _mirror.Covers(activity.Session)) {
                     continue;
                 }
 
@@ -117,17 +127,12 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. La que ya tiene una delegación
     /// no se toca: esa delegación muestra y reintenta su propio diálogo.
     /// </summary>
-    private async Task PresentBlockedAsync(IReadOnlyList<HerdrSession> sessions, IReadOnlyDictionary<string, ChatRecipient> topicOf, IReadOnlyList<HerdrDelegationSnapshot> active, CancellationToken cancellationToken) {
-        var delegatedKeys = active.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
-        foreach(var session in sessions) {
-            if(!HerdrAgentStatus.Normalize(session.Agent.Status).Equals(HerdrAgentStatus.Blocked, StringComparison.Ordinal)
-                || !AnswersWithButtons(session, topicOf)
-                || delegatedKeys.Contains(session.Key)
-                || IsIgnored(session)) {
+    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, IReadOnlySet<string> delegatedKeys, CancellationToken cancellationToken) {
+        foreach(var (session, topic) in watched) {
+            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable || delegatedKeys.Contains(session.Key)) {
                 continue;
             }
 
-            var topic = topicOf[session.Key];
             try {
                 await _delegations.PresentBlockedAsync(session, topic.Channel, topic.ConversationId, cancellationToken);
             } catch(Exception ex) when(ex is not OperationCanceledException) {

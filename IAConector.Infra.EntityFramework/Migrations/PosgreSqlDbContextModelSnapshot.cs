@@ -769,6 +769,45 @@ namespace IAConector.Infra.EntityFramework.Migrations
                     b.ToTable("herdr_delegations", "api");
                 });
 
+            modelBuilder.Entity("IAConector.Domain.Models.HerdrTranscriptMarkRecord", b =>
+                {
+                    b.Property<string>("TerminalId")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("terminal_id");
+
+                    b.Property<long?>("ClaimFrom")
+                        .HasColumnType("bigint")
+                        .HasColumnName("claim_from");
+
+                    b.Property<long?>("ClaimTo")
+                        .HasColumnType("bigint")
+                        .HasColumnName("claim_to");
+
+                    b.Property<DateTime?>("ClaimedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("claimed_at");
+
+                    b.Property<long>("Mark")
+                        .HasColumnType("bigint")
+                        .HasColumnName("mark");
+
+                    b.Property<string>("TranscriptFile")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)")
+                        .HasColumnName("transcript_file");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("TerminalId")
+                        .HasName("pk_herdr_transcript_marks");
+
+                    b.ToTable("herdr_transcript_marks", "api");
+                });
+
             modelBuilder.Entity("IAConector.Domain.Models.McpServerConfig", b =>
                 {
                     b.Property<Guid>("Id")

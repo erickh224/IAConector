@@ -111,6 +111,41 @@ public sealed class ClaudeTranscriptTests : IDisposable {
     }
 
     [Fact]
+    public void Each_turn_knows_the_byte_where_it_starts() {
+        Append(User("primero"), Assistant(null, Text("uno")));
+        var second = ClaudeTranscript.Size(_file);
+        Append(User("segundo"), Assistant(null, Text("dos")));
+
+        var turns = ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns;
+
+        turns.Select(t => t.Start).Should().Equal(0, second);
+        ClaudeTranscript.ReadTurnsAfter(_file, second).Turns.Single().Start.Should().Be(second);
+    }
+
+    [Fact]
+    public void A_limit_stops_the_read_at_that_byte() {
+        Append(User("primero"), Assistant(null, Text("uno")));
+        var limit = ClaudeTranscript.Size(_file);
+        Append(User("segundo"), Assistant(null, Text("dos")));
+
+        var read = ClaudeTranscript.ReadTurnsAfter(_file, 0, limit);
+
+        read.Turns.Should().ContainSingle().Which.Answer.Should().Be("uno");
+        read.End.Should().Be(limit);
+    }
+
+    [Fact]
+    public void The_last_step_names_the_tool_and_the_file_it_edited() {
+        Append(
+            User("arregla"),
+            Assistant(null, Tool("t1", "Bash", """{"command":"dotnet build"}""")),
+            Result("t1"),
+            Assistant(null, Tool("t2", "Edit", """{"file_path":"C:\\repo\\Login.cs"}""")));
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().LastStep.Should().Be("Edit Login.cs");
+    }
+
+    [Fact]
     public void Footer_lists_up_to_three_files() {
         var turn = new ClaudeTranscriptTurn("p", "a", 1, ["a.cs", "b.cs", "c.cs", "d.cs", "e.cs"], null, null, false, string.Empty);
 

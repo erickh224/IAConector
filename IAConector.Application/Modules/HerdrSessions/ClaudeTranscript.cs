@@ -9,6 +9,8 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <param name="Answer">Lo que escribió el agente después de su última herramienta; si no escribió nada después, su último texto.</param>
 /// <param name="Open">La última herramienta no terminó: sigue trabajando o espera un permiso.</param>
 /// <param name="Lead">Con <paramref name="Open"/>, lo que escribió desde la última herramienta que terminó.</param>
+/// <param name="Start">Byte donde empieza el turno en el archivo: desde ahí se relee si aún no se pudo avisar.</param>
+/// <param name="LastStep">La última herramienta que usó, con el archivo que tocó si es una edición ("Edit a.cs").</param>
 internal sealed record ClaudeTranscriptTurn(
     string? Prompt,
     string Answer,
@@ -17,7 +19,9 @@ internal sealed record ClaudeTranscriptTurn(
     DateTimeOffset? StartedAt,
     DateTimeOffset? EndedAt,
     bool Open,
-    string Lead);
+    string Lead,
+    long Start = 0,
+    string LastStep = "");
 
 /// <param name="End">Byte siguiente a la última línea completa: desde ahí se retoma sin perder la que estaba a medio escribir.</param>
 internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> Turns, long End);
@@ -52,12 +56,13 @@ internal static partial class ClaudeTranscript {
         }
     }
 
-    public static ClaudeTranscriptRead ReadTurnsAfter(string file, long offset) {
-        var (lines, end) = CompleteLines(file, offset);
+    /// <summary>Los turnos escritos desde <paramref name="offset"/>; con <paramref name="limit"/>, solo hasta ese byte.</summary>
+    public static ClaudeTranscriptRead ReadTurnsAfter(string file, long offset, long? limit = null) {
+        var (lines, end) = CompleteLines(file, offset, limit);
         var turns = new List<TurnBuilder>();
         TurnBuilder? current = null;
 
-        foreach(var line in lines) {
+        foreach(var (line, lineStart) in lines) {
             var entry = Parse(line);
             if(entry is not { } json) {
                 continue;
@@ -65,16 +70,16 @@ internal static partial class ClaudeTranscript {
 
             var prompt = PromptText(json);
             if(prompt != null) {
-                current = new TurnBuilder(prompt);
+                current = new TurnBuilder(prompt, lineStart);
                 turns.Add(current);
             } else if(IsMain(json, "assistant") && Content(json) is { ValueKind: JsonValueKind.Array } blocks) {
                 foreach(var block in blocks.EnumerateArray()) {
                     var type = GetString(block, "type");
                     if(type == "text" && GetString(block, "text").Trim() is { Length: > 0 } text) {
-                        current ??= Begin(turns);
+                        current ??= Begin(turns, lineStart);
                         current.Events.Add(new TurnEvent(text, null));
                     } else if(type == "tool_use") {
-                        current ??= Begin(turns);
+                        current ??= Begin(turns, lineStart);
                         current.Events.Add(new TurnEvent(null, block.Clone()));
                     }
                 }
@@ -157,17 +162,18 @@ internal static partial class ClaudeTranscript {
         return string.Join(" ", new[] { joined, imageNote }.Where(s => s.Length > 0));
     }
 
-    private static (List<string> Lines, long End) CompleteLines(string file, long offset) {
+    private static (List<(string Line, long At)> Lines, long End) CompleteLines(string file, long offset, long? limit) {
         var start = Math.Max(0, offset);
         byte[] buffer;
         try {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            if(stream.Length <= start) {
+            var length = limit is { } until ? Math.Min(stream.Length, Math.Max(start, until)) : stream.Length;
+            if(length <= start) {
                 return ([], Math.Min(start, stream.Length));
             }
 
             stream.Seek(start, SeekOrigin.Begin);
-            buffer = new byte[stream.Length - start];
+            buffer = new byte[length - start];
             stream.ReadExactly(buffer);
         } catch(IOException) {
             return ([], start);
@@ -175,7 +181,7 @@ internal static partial class ClaudeTranscript {
             return ([], start);
         }
 
-        var lines = new List<string>();
+        var lines = new List<(string, long)>();
         var position = 0;
         while(true) {
             var newline = Array.IndexOf(buffer, (byte)'\n', position);
@@ -183,15 +189,15 @@ internal static partial class ClaudeTranscript {
                 break;
             }
 
-            lines.Add(Encoding.UTF8.GetString(buffer, position, newline - position));
+            lines.Add((Encoding.UTF8.GetString(buffer, position, newline - position), start + position));
             position = newline + 1;
         }
 
         return (lines, start + position);
     }
 
-    private static TurnBuilder Begin(List<TurnBuilder> turns) {
-        var turn = new TurnBuilder(null);
+    private static TurnBuilder Begin(List<TurnBuilder> turns, long at) {
+        var turn = new TurnBuilder(null, at);
         turns.Add(turn);
         return turn;
     }
@@ -211,18 +217,27 @@ internal static partial class ClaudeTranscript {
 
         var edited = new List<string>();
         foreach(var tool in toolIndexes.Select(i => turn.Events[i].Tool!.Value)) {
-            if(!EditTools.Contains(GetString(tool, "name")) || !tool.TryGetProperty("input", out var input)) {
-                continue;
-            }
-
-            var path = GetString(input, "file_path") is { Length: > 0 } filePath ? filePath : GetString(input, "notebook_path");
-            var name = Path.GetFileName(path.Replace('\\', '/').TrimEnd('/'));
-            if(name.Length > 0 && !edited.Contains(name)) {
+            if(EditedFile(tool) is { Length: > 0 } name && !edited.Contains(name)) {
                 edited.Add(name);
             }
         }
 
-        return new ClaudeTranscriptTurn(turn.Prompt, answer, toolIndexes.Count, edited, turn.StartedAt, turn.EndedAt, open, lead);
+        var lastStep = lastTool < 0 ? string.Empty : StepLabel(turn.Events[lastTool].Tool!.Value);
+        return new ClaudeTranscriptTurn(turn.Prompt, answer, toolIndexes.Count, edited, turn.StartedAt, turn.EndedAt, open, lead, turn.Start, lastStep);
+    }
+
+    private static string? EditedFile(JsonElement tool) {
+        if(!EditTools.Contains(GetString(tool, "name")) || !tool.TryGetProperty("input", out var input)) {
+            return null;
+        }
+
+        var path = GetString(input, "file_path") is { Length: > 0 } filePath ? filePath : GetString(input, "notebook_path");
+        return Path.GetFileName(path.Replace('\\', '/').TrimEnd('/'));
+    }
+
+    private static string StepLabel(JsonElement tool) {
+        var name = GetString(tool, "name");
+        return EditedFile(tool) is { Length: > 0 } file ? $"{name} {file}" : name;
     }
 
     private static List<string> TextsFrom(TurnBuilder turn, int index) {
@@ -271,8 +286,9 @@ internal static partial class ClaudeTranscript {
 
     private sealed record TurnEvent(string? Text, JsonElement? Tool);
 
-    private sealed class TurnBuilder(string? prompt) {
+    private sealed class TurnBuilder(string? prompt, long start) {
         public string? Prompt { get; } = prompt;
+        public long Start { get; } = start;
         public List<TurnEvent> Events { get; } = [];
         public HashSet<string> Results { get; } = new(StringComparer.Ordinal);
         public DateTimeOffset? StartedAt { get; set; }

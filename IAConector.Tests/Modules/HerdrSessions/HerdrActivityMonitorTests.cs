@@ -14,7 +14,7 @@ using Moq;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
 
-public class HerdrActivityMonitorTests {
+public partial class HerdrActivityMonitorTests {
 
     private const string Root = @"C:\Users\dev\source";
     private const string Owner = "1001";
@@ -58,21 +58,28 @@ public class HerdrActivityMonitorTests {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<ISessionTopicMap>(_topicMap);
+        services.AddSingleton<IHerdrTranscriptMarkStore>(_markStore);
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         var forum = new StaticOptionsMonitor<TelegramForumOptions>(_forum);
+        var options = new StaticOptionsMonitor<HerdrSessionsOptions>(_options);
         var topics = new HerdrTopicSynchronizer(scopes, [_gateway], forum, _time, NullLogger<HerdrTopicSynchronizer>.Instance);
+        var router = new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance);
+        var locator = new FixedTranscriptLocator(() => _transcriptFile);
+        Marks = new HerdrTranscriptMarks(scopes, _time, NullLogger<HerdrTranscriptMarks>.Instance);
+        var outbound = new[] { _outboundMock.Object };
 
         return new HerdrActivityMonitor(
-            provider.GetRequiredService<IServiceScopeFactory>(),
+            scopes,
             _herdrClientMock.Object,
             _delegationsMock.Object,
-            [],
+            outbound,
             [_buttonsMock.Object],
             topics,
             new HerdrTopicIcons([_gateway], forum, _time, NullLogger<HerdrTopicIcons>.Instance),
-            new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
-            new StaticOptionsMonitor<HerdrSessionsOptions>(_options),
+            router,
+            new HerdrTurnMirror(locator, Marks, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
+            options,
             _time,
             logger ?? NullLogger<HerdrActivityMonitor>.Instance);
     }

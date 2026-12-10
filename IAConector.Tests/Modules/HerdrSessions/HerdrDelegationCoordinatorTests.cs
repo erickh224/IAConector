@@ -59,6 +59,8 @@ public partial class HerdrDelegationCoordinatorTests {
             .Returns(Task.CompletedTask);
     }
 
+    private HerdrTranscriptMarks Marks { get; set; } = null!;
+
     private IHerdrDelegationCoordinator CreateSut(ILogger<HerdrDelegationCoordinator>? logger = null) {
         var registry = new HerdrCreatedSessionRegistry();
         var services = new ServiceCollection();
@@ -69,12 +71,15 @@ public partial class HerdrDelegationCoordinatorTests {
         services.AddSingleton<IHerdrDelegationStore>(_store);
         services.AddSingleton(_accessMock.Object);
         var provider = services.BuildServiceProvider();
+        var scopes = provider.GetRequiredService<IServiceScopeFactory>();
+        Marks = new HerdrTranscriptMarks(scopes, _time, NullLogger<HerdrTranscriptMarks>.Instance);
 
         return new HerdrDelegationCoordinator(
-            provider.GetRequiredService<IServiceScopeFactory>(),
+            scopes,
             _herdrClientMock.Object,
             registry,
             new FixedTranscriptLocator(() => _transcriptFile),
+            Marks,
             [_outboundMock.Object, .. _otherOutbound],
             [_buttonsMock.Object],
             new StaticOptionsMonitor(_options),

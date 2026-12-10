@@ -70,6 +70,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
     private readonly ClaudeTranscriptLocator _transcripts;
+    private readonly HerdrTranscriptMarks _marks;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
@@ -91,6 +92,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         IHerdrClient herdrClient,
         HerdrCreatedSessionRegistry createdSessions,
         ClaudeTranscriptLocator transcripts,
+        HerdrTranscriptMarks marks,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
         IOptionsMonitor<HerdrSessionsOptions> options,
@@ -100,6 +102,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _herdrClient = herdrClient;
         _createdSessions = createdSessions;
         _transcripts = transcripts;
+        _marks = marks;
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
         _options = options;
@@ -338,8 +341,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    /// <summary>Cierra la delegación con su aviso final; la olvida solo cuando el aviso salió (o tras agotar los reintentos).</summary>
-    private async Task EndAsync(HerdrDelegation delegation, string notice, CancellationToken cancellationToken) {
+    /// <summary>
+    /// Cierra la delegación con su aviso final; la olvida solo cuando el aviso salió (o tras agotar los reintentos).
+    /// Libera el transcript hasta <paramref name="reportedTo"/> (lo que leyó el aviso) o, si no lo leyó, hasta su largo
+    /// actual: el espejo del tema sigue desde ahí y no repite este turno.
+    /// </summary>
+    private async Task EndAsync(HerdrDelegation delegation, string notice, CancellationToken cancellationToken, long? reportedTo = null) {
+        ReleaseTranscript(delegation, reportedTo);
         delegation.State = HerdrDelegationState.Finished;
         delegation.PendingNotice = notice;
         delegation.PermissionChoices.Clear();
@@ -570,7 +578,19 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             _delegations.Add(delegation);
         }
 
+        if(!delegation.IsWatch) {
+            _marks.Claim(session.Key, delegation.TranscriptFile, delegation.TranscriptMark);
+        }
+
         return delegation;
+    }
+
+    private void ReleaseTranscript(HerdrDelegation delegation, long? reportedTo) {
+        if(delegation.IsWatch || delegation.TranscriptFile == null || delegation.State is HerdrDelegationState.Queued or HerdrDelegationState.Finished) {
+            return;
+        }
+
+        _marks.Release(delegation.Key, delegation.TranscriptFile, reportedTo ?? ClaudeTranscript.Size(delegation.TranscriptFile));
     }
 
     public async Task<string> DescribeCloseAsync(string session, CancellationToken cancellationToken = default) {
@@ -589,6 +609,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         foreach(var delegation in dropped) {
+            ReleaseTranscript(delegation, null);
             Forget(delegation);
         }
 
@@ -732,7 +753,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     /// <summary>
     /// El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> sin trabajar y el transcript
     /// no tiene una herramienta abierta. Si el transcript aún no trae la respuesta, se relee en los ciclos siguientes
-    /// antes de caer a la pantalla.
+    /// antes de caer a la pantalla. Una sesión nueva no tiene transcript al enviarle la instrucción: se busca de nuevo
+    /// al terminar y su último turno es la respuesta.
     /// </summary>
     private async Task FinishWhenSettledAsync(HerdrDelegation delegation, HerdrSession session, DateTimeOffset now, TimeSpan elapsed, CancellationToken cancellationToken) {
         delegation.IdleSince ??= now;
@@ -741,7 +763,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return;
         }
 
-        var turn = ReadTranscriptTurn(delegation);
+        if(delegation.TranscriptFile == null && _transcripts.Find(session.Agent.AgentSessionId) is { } found) {
+            delegation.TranscriptFile = found;
+            delegation.TranscriptMark = 0;
+            _marks.Claim(session.Key, found, 0);
+        }
+
+        var (turn, readTo) = ReadTranscriptTurn(delegation);
         if(turn is { Open: true } && idleFor < MaxOpenTurnWait) {
             return;
         }
@@ -751,7 +779,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return;
         }
 
-        await EndAsync(delegation, await FinishedNoticeAsync(delegation, session, turn, elapsed, cancellationToken), cancellationToken);
+        await EndAsync(delegation, await FinishedNoticeAsync(delegation, session, turn, elapsed, cancellationToken), cancellationToken, turn is { Answer.Length: > 0 } ? readTo : null);
     }
 
     /// <summary>
@@ -783,6 +811,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.TranscriptFile = _transcripts.Find(session.Agent.AgentSessionId);
         delegation.TranscriptMark = ClaudeTranscript.Size(delegation.TranscriptFile);
         await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
+        _marks.Claim(session.Key, delegation.TranscriptFile, delegation.TranscriptMark);
         delegation.State = HerdrDelegationState.Sent;
         delegation.SentAt = _timeProvider.GetUtcNow();
         delegation.SentSeq = session.Agent.StateSeq;
@@ -870,16 +899,18 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return text.ToString();
     }
 
-    private ClaudeTranscriptTurn? ReadTranscriptTurn(HerdrDelegation delegation) {
+    /// <summary>El último turno desde que se envió la instrucción y hasta qué byte se leyó.</summary>
+    private (ClaudeTranscriptTurn? Turn, long? ReadTo) ReadTranscriptTurn(HerdrDelegation delegation) {
         if(delegation.TranscriptFile == null) {
-            return null;
+            return (null, null);
         }
 
         try {
-            return ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark).Turns.LastOrDefault();
+            var read = ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark);
+            return (read.Turns.LastOrDefault(), read.End);
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
             _logger.LogWarning(ex, "No se pudo leer el transcript {File}; la respuesta se toma de la pantalla.", delegation.TranscriptFile);
-            return null;
+            return (null, null);
         }
     }
 
