@@ -30,6 +30,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly TelegramCallbackDispatcher _callbacks;
     private readonly TelegramCallbackGuard _callbackGuard;
     private readonly IServiceScopeFactory _scopeFactory;
+    private bool _webhookWarningLogged;
 
     public TelegramPollingHostedService(
         IServiceScopeFactory scopeFactory,
@@ -73,6 +74,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         while(!stoppingToken.IsCancellationRequested) {
             var options = _options.CurrentValue;
             if(!options.Enabled || !options.UsePolling || string.IsNullOrWhiteSpace(options.BotToken)) {
+                WarnIfWebhookIsUnprotected(options);
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 continue;
             }
@@ -188,6 +190,15 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         var access = scope.ServiceProvider.GetRequiredService<IChatAccessAppService>();
         var decision = await access.AuthorizeAsync(probe, cancellationToken);
         return decision.Allowed;
+    }
+
+    private void WarnIfWebhookIsUnprotected(TelegramOptions options) {
+        if(!options.Enabled || options.UsePolling || !string.IsNullOrWhiteSpace(options.WebhookSecretToken) || _webhookWarningLogged) {
+            return;
+        }
+
+        _webhookWarningLogged = true;
+        _logger.LogWarning("Telegram en modo webhook sin Telegram:WebhookSecretToken: se rechazan todos los updates hasta configurarlo (y pasarlo como secret_token en setWebhook).");
     }
 
     private void LogForumMode() {
