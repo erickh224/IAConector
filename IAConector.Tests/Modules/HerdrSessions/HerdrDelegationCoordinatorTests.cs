@@ -384,6 +384,24 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task Final_reply_cut_after_some_parts_is_retried_from_the_first_missing_part() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        var attempts = new List<int>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Returns<OutboundChatMessage, CancellationToken>((m, _) => {
+                attempts.Add(m.SkipParts);
+                return attempts.Count == 1 ? Task.FromException(new ChatPartialDeliveryException(2, 3, new HttpRequestException("Bad Gateway"))) : Task.CompletedTask;
+            });
+
+        await FinishTurnAsync(sut);
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await sut.TickAsync();
+
+        attempts.Should().Equal(0, 2);
+        sut.ListActive().Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Undelivered_reply_does_not_hold_back_the_next_instruction_of_the_session() {
         var sut = await WorkingDirectDelegationAsync("Listo.");
         await sut.DelegateDirectAsync("2", "segunda", Requester);

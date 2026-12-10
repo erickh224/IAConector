@@ -29,6 +29,9 @@ public interface ITelegramBotApi {
 
     Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default);
 
+    /// <summary>Como el anterior; con <paramref name="disableNotification"/> el mensaje llega sin sonido.</summary>
+    Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, bool disableNotification, CancellationToken cancellationToken = default);
+
     Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default);
 
     Task SendDocumentAsync(string chatId, long? messageThreadId, string fileName, byte[] content, string? caption, string? replyToMessageId, string? mimeType, CancellationToken cancellationToken = default);

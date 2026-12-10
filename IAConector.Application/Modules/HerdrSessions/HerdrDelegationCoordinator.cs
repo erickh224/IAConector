@@ -266,6 +266,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.PendingNotice = notice;
         delegation.PermissionChoices.Clear();
         delegation.DeliveryAttempts = 0;
+        delegation.DeliveredParts = 0;
         delegation.NextDeliveryAt = null;
         await DeliverAsync(delegation, cancellationToken);
     }
@@ -283,7 +284,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task TryDeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
-        if(await NotifyAsync(delegation, delegation.PendingNotice ?? string.Empty, cancellationToken)) {
+        if(await NotifyFinalAsync(delegation, cancellationToken)) {
             Forget(delegation);
             return;
         }
@@ -836,6 +837,31 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 Text = text
             }, cancellationToken);
             return true;
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning("No se pudo avisar de la delegación {Id}: {Error}", delegation.Id, ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Como <see cref="NotifyAsync"/>, pero si el aviso se cortó a mitad recuerda cuántas partes salieron para no repetirlas.</summary>
+    private async Task<bool> NotifyFinalAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
+        var client = _outboundClients.FirstOrDefault(c => c.Channel == delegation.Requester.Channel);
+        if(client == null) {
+            return await NotifyAsync(delegation, delegation.PendingNotice ?? string.Empty, cancellationToken);
+        }
+
+        try {
+            await client.SendTextAsync(new OutboundChatMessage {
+                Channel = delegation.Requester.Channel,
+                ConversationId = delegation.Requester.ConversationId,
+                Text = delegation.PendingNotice ?? string.Empty,
+                SkipParts = delegation.DeliveredParts
+            }, cancellationToken);
+            return true;
+        } catch(ChatPartialDeliveryException ex) when(!cancellationToken.IsCancellationRequested) {
+            delegation.DeliveredParts = Math.Max(delegation.DeliveredParts, ex.DeliveredParts);
+            _logger.LogWarning("El aviso final de la delegación {Id} se cortó tras {Parts} de {Total} partes: reintento solo las que faltan. {Error}", delegation.Id, ex.DeliveredParts, ex.TotalParts, ex.InnerException?.Message);
+            return false;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogWarning("No se pudo avisar de la delegación {Id}: {Error}", delegation.Id, ex.Message);
             return false;

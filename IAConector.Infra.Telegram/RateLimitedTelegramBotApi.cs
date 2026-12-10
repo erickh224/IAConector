@@ -87,6 +87,10 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, cancellationToken), cancellationToken);
     }
 
+    public Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, bool disableNotification, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, disableNotification, cancellationToken), cancellationToken);
+    }
+
     public Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, cancellationToken), cancellationToken);
     }

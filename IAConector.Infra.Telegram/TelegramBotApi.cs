@@ -137,15 +137,23 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
 
-    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+    public Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        return SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, false, cancellationToken);
+    }
+
+    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, bool disableNotification, CancellationToken cancellationToken = default) {
         try {
-            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, disableNotification, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
-            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, disableNotification, cancellationToken);
         }
     }
 
-    public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+    public Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+        return SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, false, cancellationToken);
+    }
+
+    private async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode, bool disableNotification, CancellationToken cancellationToken) {
         var payload = Payload(chatId, messageThreadId, ("text", text));
 
         if(parseMode != null) {
@@ -155,6 +163,10 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
         if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
             payload["reply_to_message_id"] = replyId;
+        }
+
+        if(disableNotification) {
+            payload["disable_notification"] = true;
         }
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);

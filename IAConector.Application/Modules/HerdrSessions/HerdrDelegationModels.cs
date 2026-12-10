@@ -66,6 +66,9 @@ internal sealed class HerdrDelegation {
 
     public int DeliveryAttempts { get; set; }
 
+    /// <summary>Partes del aviso final que ya salieron en un intento cortado: el reintento manda solo las que faltan. Vive en memoria.</summary>
+    public int DeliveredParts { get; set; }
+
     public DateTimeOffset? NextDeliveryAt { get; set; }
 
     /// <summary>Intentos fallidos seguidos de mandar la pregunta de permiso; con cada uno se espera más antes del siguiente.</summary>

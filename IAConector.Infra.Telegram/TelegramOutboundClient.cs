@@ -30,13 +30,17 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
         }
 
         var address = ChatAddress.Parse(message.ConversationId);
-        var replyTo = message.ReplyToMessageId;
-        foreach(var chunk in TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), FormattedChunkChars)) {
-            if(chunk.Length == 0) {
-                continue;
+        var parts = TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), FormattedChunkChars).Where(chunk => chunk.Length > 0).ToList();
+        var first = Math.Clamp(message.SkipParts, 0, parts.Count);
+        var replyTo = first == 0 ? message.ReplyToMessageId : null;
+        for(var index = first; index < parts.Count; index++) {
+            var silent = message.Silent || index > 0;
+            try {
+                await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(parts[index]), parts[index], replyTo, silent, cancellationToken);
+            } catch(Exception ex) when(index > first && ex is not OperationCanceledException and not ChatTopicNotFoundException) {
+                throw new ChatPartialDeliveryException(index, parts.Count, ex);
             }
 
-            await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
             replyTo = null;
         }
     }
