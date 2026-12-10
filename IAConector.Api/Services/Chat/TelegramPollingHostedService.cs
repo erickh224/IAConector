@@ -3,26 +3,32 @@ using IAConector.Application.Services.Approvals;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Services.Chat;
 
-public sealed class TelegramPollingHostedService : BackgroundService {
+public sealed class TelegramPollingHostedService : BackgroundService, ITelegramUpdateSink {
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
+    private readonly TelegramUpdateOffsetStore _offsetStore;
+    private readonly TimeProvider _timeProvider;
     private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly IHerdrActivityMonitor _herdrActivityMonitor;
     private readonly ILogger<TelegramPollingHostedService> _logger;
+    private ITelegramBotApi? _botApi;
 
     public TelegramPollingHostedService(
         IServiceScopeFactory scopeFactory,
         IOptionsMonitor<TelegramOptions> options,
         IOptionsMonitor<TelegramForumOptions> forumOptions,
         ChatWebhookBackgroundProcessor backgroundProcessor,
+        TelegramUpdateOffsetStore offsetStore,
+        TimeProvider timeProvider,
         IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
@@ -31,6 +37,8 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         _options = options;
         _forumOptions = forumOptions;
         _backgroundProcessor = backgroundProcessor;
+        _offsetStore = offsetStore;
+        _timeProvider = timeProvider;
         _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
@@ -148,49 +156,18 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
     private async Task RunPollingLoopAsync(CancellationToken stoppingToken) {
         using var scope = _scopeFactory.CreateScope();
-        var botApi = scope.ServiceProvider.GetRequiredService<ITelegramBotApi>();
-        var options = _options.CurrentValue;
-
-        await botApi.DeleteWebhookAsync(stoppingToken);
-        _logger.LogInformation("Telegram polling started.");
+        _botApi = scope.ServiceProvider.GetRequiredService<ITelegramBotApi>();
         LogForumMode();
 
-        long offset = 0;
-        while(!stoppingToken.IsCancellationRequested) {
-            options = _options.CurrentValue;
-            if(!options.Enabled || !options.UsePolling) {
-                _logger.LogInformation("Telegram polling stopped by configuration.");
-                return;
-            }
+        var poller = new TelegramUpdatePoller(_botApi, _offsetStore, this, _options, _forumOptions, _timeProvider, _logger);
+        await poller.RunAsync(stoppingToken);
+    }
 
-            var timeout = Math.Clamp(options.PollingTimeoutSeconds, 1, 50);
-            IReadOnlyList<System.Text.Json.JsonElement> updates;
-            try {
-                updates = await botApi.GetUpdatesAsync(offset, timeout, stoppingToken);
-            } catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {
-                throw;
-            } catch(Exception ex) {
-                _logger.LogWarning(ex, "Telegram getUpdates failed; retrying.");
-                await Task.Delay(TimeSpan.FromSeconds(2), stoppingToken);
-                continue;
-            }
+    Task ITelegramUpdateSink.OnMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        return _backgroundProcessor.EnqueueAsync(message, cancellationToken);
+    }
 
-            foreach(var update in updates) {
-                if(update.TryGetProperty("update_id", out var updateIdProp) && updateIdProp.TryGetInt64(out var updateId)) {
-                    offset = Math.Max(offset, updateId + 1);
-                }
-
-                var callback = TelegramUpdateParser.TryParseCallbackQuery(update);
-                if(callback != null) {
-                    await HandleCallbackQueryAsync(botApi, callback, stoppingToken);
-                    continue;
-                }
-
-                var message = TelegramUpdateParser.TryParseUpdate(update, options, _forumOptions.CurrentValue);
-                if(message != null) {
-                    await _backgroundProcessor.EnqueueAsync(message, stoppingToken);
-                }
-            }
-        }
+    Task ITelegramUpdateSink.OnCallbackAsync(TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+        return HandleCallbackQueryAsync(_botApi!, callback, cancellationToken);
     }
 }
