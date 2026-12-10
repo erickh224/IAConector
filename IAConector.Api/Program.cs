@@ -120,9 +120,10 @@ builder.Services.AddAntiforgery(options => {
     options.HeaderName = "X-XSRF-TOKEN";
 });
 
+var corsOptions = builder.Configuration.GetSection(ApiCorsOptions.SectionName).Get<ApiCorsOptions>() ?? new ApiCorsOptions();
 builder.Services.AddCors(options => {
-    options.AddPolicy("AllowAllOrigins", builder => {
-        builder.AllowAnyOrigin()
+    options.AddPolicy("ConfiguredOrigins", builder => {
+        builder.SetIsOriginAllowed(corsOptions.IsOriginAllowed)
                .AllowAnyMethod()
                .AllowAnyHeader();
     });
@@ -159,7 +160,7 @@ builder.Services.ConfigureHttpJsonOptions(options => {
 
 var app = builder.Build();
 
-app.UseCors("AllowAllOrigins");
+app.UseCors("ConfiguredOrigins");
 app.UseSwagger(options => {
     options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
     options.PreSerializeFilters.Add((document, request) => {
