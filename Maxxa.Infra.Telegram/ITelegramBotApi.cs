@@ -37,6 +37,8 @@ public interface ITelegramBotApi {
     Task CloseForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
 
     Task ReopenForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
+
+    Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Telegram respondió 429: hay que esperar <see cref="RetryAfter"/> antes de volver a mandar.</summary>

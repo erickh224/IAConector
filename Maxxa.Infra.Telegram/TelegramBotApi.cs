@@ -64,9 +64,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     public async Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("sendMessage", Payload(chatId, messageThreadId, ("text", text)), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
-        if(!response.IsSuccessStatusCode) {
-            throw new InvalidOperationException($"Telegram sendMessage failed ({(int)response.StatusCode}): {body}");
-        }
+        ThrowIfSendFailed("sendMessage", messageThreadId, response, body);
 
         using var document = JsonDocument.Parse(body);
         return document.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
@@ -90,8 +88,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"Telegram sendMessage (con botones) failed ({(int)response.StatusCode}): {body}");
+            ThrowIfSendFailed("sendMessage (con botones)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
@@ -102,8 +99,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"Telegram sendMessage (con botones) failed ({(int)response.StatusCode}): {body}");
+            ThrowIfSendFailed("sendMessage (con botones)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
@@ -137,8 +133,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"Telegram sendMessage failed ({(int)response.StatusCode}): {body}");
+            ThrowIfSendFailed("sendMessage", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
@@ -178,8 +173,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
         using var response = await ThrowIfRateLimitedAsync("sendDocument", await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            var body = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new InvalidOperationException($"Telegram sendDocument failed ({(int)response.StatusCode}): {body}");
+            ThrowIfSendFailed("sendDocument", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
@@ -230,6 +224,11 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return TopicCallAsync("reopenForumTopic", Payload(chatId, messageThreadId), cancellationToken);
     }
 
+    /// <summary>Borra el tema y todos sus mensajes. Exige que el bot pueda borrar mensajes del grupo.</summary>
+    public Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("deleteForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
     private async Task TopicCallAsync(string method, object payload, CancellationToken cancellationToken) {
         using var response = await PostAsync(method, payload, cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -242,13 +241,30 @@ public sealed class TelegramBotApi : ITelegramBotApi {
             return;
         }
 
-        if(body.Contains("TOPIC_ID_INVALID", StringComparison.OrdinalIgnoreCase)
-            || body.Contains("TOPIC_DELETED", StringComparison.OrdinalIgnoreCase)
-            || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase)) {
+        if(IsTopicMissing(body)) {
             throw new Maxxa.Shared.Abstractions.Chat.ChatTopicNotFoundException($"Telegram {method}: el tema ya no existe ({body}).");
         }
 
         throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
+    }
+
+    /// <summary>Un envío a un tema que alguien borró a mano se distingue del resto de los fallos para que la aplicación lo detecte.</summary>
+    private static void ThrowIfSendFailed(string method, long? messageThreadId, HttpResponseMessage response, string body) {
+        if(response.IsSuccessStatusCode) {
+            return;
+        }
+
+        if(messageThreadId != null && IsTopicMissing(body)) {
+            throw new Maxxa.Shared.Abstractions.Chat.ChatTopicNotFoundException($"Telegram {method}: el tema {messageThreadId} ya no existe ({body}).");
+        }
+
+        throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
+    }
+
+    private static bool IsTopicMissing(string body) {
+        return body.Contains("TOPIC_ID_INVALID", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("TOPIC_DELETED", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>chat_id más message_thread_id cuando el destino es un tema del grupo (el tema General no lleva).</summary>

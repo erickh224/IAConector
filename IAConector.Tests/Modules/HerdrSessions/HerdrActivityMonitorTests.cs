@@ -39,8 +39,14 @@ public class HerdrActivityMonitorTests {
         _delegationsMock.Setup(x => x.ListActive()).Returns([]);
         _buttonsMock.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
         _buttonsMock.Setup(x => x.SendWithButtonsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<ChatButton>>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, IReadOnlyList<ChatButton>, CancellationToken>((conversation, text, buttons, _) => _sent.Add((conversation, text, buttons)))
-            .Returns(Task.CompletedTask);
+            .Returns<string, string, IReadOnlyList<ChatButton>, CancellationToken>((conversation, text, buttons, _) => {
+                if(ChatAddress.Parse(conversation).ThreadId is { } thread && _gateway.Deleted.Contains(thread)) {
+                    throw new ChatTopicNotFoundException("Bad Request: message thread not found");
+                }
+
+                _sent.Add((conversation, text, buttons));
+                return Task.CompletedTask;
+            });
     }
 
     private IHerdrActivityMonitor CreateSut() {
@@ -53,6 +59,7 @@ public class HerdrActivityMonitorTests {
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         var forum = new StaticOptionsMonitor<TelegramForumOptions>(_forum);
+        var topics = new HerdrTopicSynchronizer(scopes, [_gateway], forum, NullLogger<HerdrTopicSynchronizer>.Instance);
 
         return new HerdrActivityMonitor(
             provider.GetRequiredService<IServiceScopeFactory>(),
@@ -60,8 +67,8 @@ public class HerdrActivityMonitorTests {
             _delegationsMock.Object,
             [],
             [_buttonsMock.Object],
-            new HerdrTopicSynchronizer(scopes, [_gateway], forum, NullLogger<HerdrTopicSynchronizer>.Instance),
-            new HerdrNotificationRouter(scopes, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
+            topics,
+            new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
             new StaticOptionsMonitor<HerdrSessionsOptions>(_options),
             NullLogger<HerdrActivityMonitor>.Instance);
     }
@@ -163,6 +170,52 @@ public class HerdrActivityMonitorTests {
         await sut.TickAsync();
 
         _sent.Should().ContainSingle().Which.ConversationId.Should().Be(Owner);
+    }
+
+    [Fact]
+    public async Task TickAsync_TopicDeletedByHand_RecreatesItOnceAndNeverFallsBackToPrivate() {
+        _forum.Mode = TelegramMode.Forum;
+        _forum.ForumChatId = ForumChatId;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
+        var sut = CreateSut();
+        await sut.TickAsync();
+        var original = _topicMap.Links["w1:p1"].ThreadId;
+        _gateway.Deleted.Add(original);
+
+        _agent = _agent with { Status = "done", StateSeq = 6 };
+        await sut.TickAsync();
+
+        var recreated = _topicMap.Links["w1:p1"];
+        recreated.ThreadId.Should().NotBe(original);
+        recreated.RecreatedAfterDeletion.Should().BeTrue();
+        _sent.Should().ContainSingle().Which.ConversationId.Should().Be($"{ForumChatId}:{recreated.ThreadId}");
+    }
+
+    [Fact]
+    public async Task TickAsync_TopicDeletedAgainAfterRecreation_SilencesTheSession() {
+        _forum.Mode = TelegramMode.Forum;
+        _forum.ForumChatId = ForumChatId;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
+        var sut = CreateSut();
+        await sut.TickAsync();
+        _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
+        _agent = _agent with { Status = "done", StateSeq = 6 };
+        await sut.TickAsync();
+        _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
+        _sent.Clear();
+
+        _agent = _agent with { Status = "working", StateSeq = 7 };
+        await sut.TickAsync();
+        _agent = _agent with { Status = "done", StateSeq = 8 };
+        await sut.TickAsync();
+        _agent = _agent with { Status = "working", StateSeq = 9 };
+        await sut.TickAsync();
+        _agent = _agent with { Status = "done", StateSeq = 10 };
+        await sut.TickAsync();
+
+        _sent.Should().BeEmpty();
+        _topicMap.Links["w1:p1"].State.Should().Be(SessionTopicState.Silenced);
+        _gateway.Calls.Count(c => c.StartsWith("create")).Should().Be(2);
     }
 
     [Fact]

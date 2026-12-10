@@ -76,7 +76,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                     : await DescribeWaitingAsync(activity.Session, cancellationToken);
                 var buttons = new[] { new ChatButton("👀 Ver", $"{HerdrActivityButtons.Prefix}{HerdrActivityButtons.ViewAction}:{activity.Session.Agent.PaneId}") };
                 foreach(var recipient in await _router.ResolveAsync(activity.Session, cancellationToken)) {
-                    await SendAsync(recipient.Channel, recipient.ConversationId, text, buttons, cancellationToken);
+                    await NotifyAsync(activity.Session, recipient, text, buttons, cancellationToken);
                 }
             }
         } finally {
@@ -150,6 +150,22 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         return text.ToString();
     }
 
+    /// <summary>Si el tema de la sesión ya no existe, el aviso va al tema recreado; nunca cae al privado.</summary>
+    private async Task NotifyAsync(HerdrSession session, ChatRecipient recipient, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
+        try {
+            await SendAsync(recipient.Channel, recipient.ConversationId, text, buttons, cancellationToken);
+        } catch(ChatTopicNotFoundException) {
+            try {
+                var replacement = await _router.ReplaceMissingTopicAsync(session, cancellationToken);
+                if(replacement != null) {
+                    await SendAsync(replacement.Channel, replacement.ConversationId, text, buttons, cancellationToken);
+                }
+            } catch(Exception ex) when(ex is not OperationCanceledException) {
+                _logger.LogWarning(ex, "No se pudo recrear el tema borrado de la sesión {PaneId}.", session.Agent.PaneId);
+            }
+        }
+    }
+
     private async Task SendAsync(ChatChannel channel, string conversationId, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
         try {
             var prompt = _buttonPrompts.FirstOrDefault(p => p.Channel == channel);
@@ -162,7 +178,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             if(client != null) {
                 await client.SendTextAsync(new OutboundChatMessage { Channel = channel, ConversationId = conversationId, Text = text }, cancellationToken);
             }
-        } catch(Exception ex) when(ex is not OperationCanceledException) {
+        } catch(Exception ex) when(ex is not OperationCanceledException and not ChatTopicNotFoundException) {
             _logger.LogError(ex, "No se pudo avisar la actividad de herdr a {Channel}.", channel);
         }
     }

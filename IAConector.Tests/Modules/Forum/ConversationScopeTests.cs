@@ -79,7 +79,7 @@ public class ConversationScopeTests {
     [Fact]
     public async Task Resolver_picks_the_session_of_a_mapped_topic() {
         var map = new InMemorySessionTopicMap();
-        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", true));
+        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open));
         var sessions = new Mock<IHerdrSessionManager>();
         sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD"));
 

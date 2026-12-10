@@ -98,6 +98,10 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "reopenForumTopic", () => _inner.ReopenForumTopicAsync(chatId, messageThreadId, cancellationToken), cancellationToken);
     }
 
+    public Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "deleteForumTopic", () => _inner.DeleteForumTopicAsync(chatId, messageThreadId, cancellationToken), cancellationToken);
+    }
+
     private async Task InTurnAsync(string chatId, string method, Func<Task> call, CancellationToken cancellationToken) {
         await InTurnAsync(chatId, method, async () => {
             await call();

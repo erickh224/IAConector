@@ -6,8 +6,8 @@ namespace IAConector.Domain.Models;
 
 /// <summary>
 /// Tema del grupo de temas de Telegram que corresponde a una sesión de herdr. La clave es el pane_id de la
-/// sesión, nunca su número del radar (cambia al abrir o cerrar otras). Cuando la sesión se cierra, el tema
-/// se cierra (no se borra) y se reabre si el pane vuelve.
+/// sesión, nunca su número del radar (cambia al abrir o cerrar otras). State es el nombre de
+/// SessionTopicState: Open, Closed, DeletedByUser o Silenced.
 /// </summary>
 [Table("session_topics", Schema = "api")]
 public class SessionTopic : IHasCreationTime, IHasModificationTime {
@@ -28,7 +28,10 @@ public class SessionTopic : IHasCreationTime, IHasModificationTime {
     [MaxLength(128)]
     public string Name { get; set; } = null!;
 
-    public bool IsOpen { get; set; } = true;
+    [MaxLength(20)]
+    public string State { get; set; } = "Open";
+
+    public bool RecreatedAfterDeletion { get; set; }
 
     public DateTime CreatedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }

@@ -8,9 +8,16 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Application.Modules.SessionTopics;
 
 /// <summary>
-/// Corre dentro del vigilante de actividad (cada 30 s): crea el tema de cada sesión nueva, lo renombra si
-/// cambia la pestaña, lo cierra cuando la sesión se cierra y lo reabre si el pane vuelve. Nunca borra.
-/// Un fallo en un tema se registra y no frena a los demás.
+/// Corre dentro del vigilante de actividad (cada ~30 s) y mantiene un tema por pestaña de herdr:
+/// <list type="bullet">
+/// <item>Sesión nueva: crea su tema. Pestaña renombrada: renombra el tema.</item>
+/// <item>Sesión que falta <see cref="TelegramForumOptions.EffectiveMissingCyclesBeforeClose"/> ciclos seguidos:
+/// cierra su tema (o lo borra, según ForumOnSessionClosed). Una lista vacía o un fallo de herdr no cuentan como ciclo.</item>
+/// <item>Sesión que vuelve con el mismo pane: reabre su tema; si lo borraron mientras estaba cerrado, crea otro.</item>
+/// <item>Tema borrado a mano con la sesión viva: no se recrea en el ciclo; se recrea una sola vez con la próxima
+/// actividad de la sesión (<see cref="RecoverDeletedTopicAsync"/>). Si lo vuelven a borrar, la sesión queda silenciada.</item>
+/// </list>
+/// Un fallo en un tema se registra y no frena a los demás. Nunca toca herdr.
 /// </summary>
 internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
@@ -20,6 +27,8 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
     private readonly IEnumerable<IChatTopicGateway> _gateways;
     private readonly IOptionsMonitor<TelegramForumOptions> _options;
     private readonly ILogger<HerdrTopicSynchronizer> _logger;
+    private readonly Dictionary<string, int> _missedCycles = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim _gate = new(1, 1);
 
     public HerdrTopicSynchronizer(
         IServiceScopeFactory scopeFactory,
@@ -34,72 +43,160 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
     public async Task SyncAsync(IReadOnlyList<HerdrSession> sessions, CancellationToken cancellationToken = default) {
         var options = _options.CurrentValue;
-        var gateway = _gateways.FirstOrDefault(g => g.Channel == ChatChannel.Telegram);
+        var gateway = Gateway();
         if(!options.IsForumEnabled || gateway == null) {
             return;
         }
 
         var chatId = options.ForumChatId.Trim();
-        using var scope = _scopeFactory.CreateScope();
-        var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
-        var links = (await map.ListAsync(Channel, chatId, cancellationToken)).ToDictionary(l => l.PaneId, StringComparer.Ordinal);
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
+            var links = (await map.ListAsync(Channel, chatId, cancellationToken)).ToDictionary(l => l.PaneId, StringComparer.Ordinal);
 
-        foreach(var session in sessions) {
-            var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
-            try {
-                var link = links.GetValueOrDefault(session.Agent.PaneId);
-                var updated = link == null
-                    ? await CreateAsync(gateway, chatId, session.Agent.PaneId, name, cancellationToken)
-                    : await EnsureOpenAndNamedAsync(gateway, chatId, link, name, cancellationToken);
-                if(updated != link) {
-                    await map.SaveAsync(Channel, chatId, updated, cancellationToken);
+            foreach(var session in sessions) {
+                _missedCycles.Remove(session.Agent.PaneId);
+                var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
+                try {
+                    var link = links.GetValueOrDefault(session.Agent.PaneId);
+                    var updated = await SyncPresentAsync(gateway, chatId, session.Agent.PaneId, link, name, cancellationToken);
+                    if(updated != link) {
+                        await map.SaveAsync(Channel, chatId, updated, cancellationToken);
+                    }
+                } catch(Exception ex) when(ex is not OperationCanceledException) {
+                    _logger.LogWarning(ex, "No se pudo sincronizar el tema de la sesión {PaneId} ({Name}).", session.Agent.PaneId, name);
                 }
-            } catch(Exception ex) when(ex is not OperationCanceledException) {
-                _logger.LogWarning(ex, "No se pudo sincronizar el tema de la sesión {PaneId} ({Name}).", session.Agent.PaneId, name);
-            }
-        }
-
-        // Una lista vacía suele ser herdr reiniciándose, no que se cerró todo: no se cierran temas en masa.
-        if(!options.CloseTopicsOfClosedSessions || sessions.Count == 0) {
-            return;
-        }
-
-        var open = sessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal);
-        foreach(var link in links.Values.Where(l => l.IsOpen && !open.Contains(l.PaneId))) {
-            try {
-                await gateway.CloseTopicAsync(new ChatAddress(chatId, link.ThreadId), cancellationToken);
-            } catch(ChatTopicNotFoundException) {
-                // Ya lo borraron a mano: alcanza con marcarlo cerrado.
-            } catch(Exception ex) when(ex is not OperationCanceledException) {
-                _logger.LogWarning(ex, "No se pudo cerrar el tema {ThreadId} de la sesión {PaneId}.", link.ThreadId, link.PaneId);
-                continue;
             }
 
-            await map.SaveAsync(Channel, chatId, link with { IsOpen = false }, cancellationToken);
+            // Una lista vacía suele ser herdr reiniciándose, no que se cerró todo: no cuenta como ciclo.
+            if(sessions.Count == 0) {
+                return;
+            }
+
+            var present = sessions.Select(s => s.Agent.PaneId).ToHashSet(StringComparer.Ordinal);
+            foreach(var link in links.Values.Where(l => l.State != SessionTopicState.Closed && !present.Contains(l.PaneId))) {
+                var missed = _missedCycles[link.PaneId] = _missedCycles.GetValueOrDefault(link.PaneId) + 1;
+                if(missed < options.EffectiveMissingCyclesBeforeClose) {
+                    continue;
+                }
+
+                try {
+                    await RetireAsync(gateway, map, chatId, link, options.ForumOnSessionClosed, cancellationToken);
+                    _missedCycles.Remove(link.PaneId);
+                } catch(Exception ex) when(ex is not OperationCanceledException) {
+                    _logger.LogWarning(ex, "No se pudo cerrar el tema {ThreadId} de la sesión {PaneId}.", link.ThreadId, link.PaneId);
+                }
+            }
+        } finally {
+            _gate.Release();
         }
+    }
+
+    public async Task<ChatAddress?> RecoverDeletedTopicAsync(HerdrSession session, CancellationToken cancellationToken = default) {
+        var options = _options.CurrentValue;
+        var gateway = Gateway();
+        if(!options.IsForumEnabled || gateway == null) {
+            return null;
+        }
+
+        var chatId = options.ForumChatId.Trim();
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
+            var link = await map.FindByPaneAsync(Channel, chatId, session.Agent.PaneId, cancellationToken);
+            if(link == null || link.State == SessionTopicState.Silenced) {
+                return null;
+            }
+
+            if(link.State != SessionTopicState.DeletedByUser) {
+                link = link.AsDeletedByUser();
+                await map.SaveAsync(Channel, chatId, link, cancellationToken);
+                if(link.State == SessionTopicState.Silenced) {
+                    _logger.LogInformation("El tema de la sesión {PaneId} se borró otra vez: la sesión queda sin tema ni avisos hasta que se cierre.", link.PaneId);
+                    return null;
+                }
+            }
+
+            var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
+            var threadId = await gateway.CreateTopicAsync(chatId, name, cancellationToken);
+            await map.SaveAsync(Channel, chatId, new SessionTopicLink(link.PaneId, threadId, name, SessionTopicState.Open, RecreatedAfterDeletion: true), cancellationToken);
+            _logger.LogInformation("Se recreó el tema borrado de la sesión {PaneId} por actividad nueva ({ThreadId}).", link.PaneId, threadId);
+            return new ChatAddress(chatId, threadId);
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    private IChatTopicGateway? Gateway() {
+        return _gateways.FirstOrDefault(g => g.Channel == ChatChannel.Telegram);
+    }
+
+    private async Task<SessionTopicLink> SyncPresentAsync(IChatTopicGateway gateway, string chatId, string paneId, SessionTopicLink? link, string name, CancellationToken cancellationToken) {
+        switch(link?.State) {
+            case null:
+                return await CreateAsync(gateway, chatId, paneId, name, cancellationToken);
+
+            case SessionTopicState.Closed:
+                try {
+                    await gateway.ReopenTopicAsync(new ChatAddress(chatId, link.ThreadId), cancellationToken);
+                    return await RenameIfNeededAsync(gateway, chatId, link with { State = SessionTopicState.Open }, name, cancellationToken);
+                } catch(ChatTopicNotFoundException) {
+                    // Lo borraron mientras estaba cerrado: la sesión vuelve con un tema nuevo.
+                    return await CreateAsync(gateway, chatId, paneId, name, cancellationToken);
+                }
+
+            case SessionTopicState.Open:
+                try {
+                    return await RenameIfNeededAsync(gateway, chatId, link, name, cancellationToken);
+                } catch(ChatTopicNotFoundException) {
+                    _logger.LogInformation("El tema {ThreadId} de la sesión {PaneId} ya no existe: se recreará con su próxima actividad.", link.ThreadId, paneId);
+                    return link.AsDeletedByUser();
+                }
+
+            default:
+                return link;
+        }
+    }
+
+    private static async Task<SessionTopicLink> RenameIfNeededAsync(IChatTopicGateway gateway, string chatId, SessionTopicLink link, string name, CancellationToken cancellationToken) {
+        if(string.Equals(link.Name, name, StringComparison.Ordinal)) {
+            return link;
+        }
+
+        await gateway.RenameTopicAsync(new ChatAddress(chatId, link.ThreadId), name, cancellationToken);
+        return link with { Name = name };
     }
 
     private static async Task<SessionTopicLink> CreateAsync(IChatTopicGateway gateway, string chatId, string paneId, string name, CancellationToken cancellationToken) {
         var threadId = await gateway.CreateTopicAsync(chatId, name, cancellationToken);
-        return new SessionTopicLink(paneId, threadId, name, IsOpen: true);
+        return new SessionTopicLink(paneId, threadId, name, SessionTopicState.Open);
     }
 
-    private static async Task<SessionTopicLink> EnsureOpenAndNamedAsync(IChatTopicGateway gateway, string chatId, SessionTopicLink link, string name, CancellationToken cancellationToken) {
+    /// <summary>La sesión se cerró: cierra o borra su tema. Si el tema ya no existía, solo se olvida.</summary>
+    private static async Task RetireAsync(IChatTopicGateway gateway, ISessionTopicMap map, string chatId, SessionTopicLink link, ForumSessionClosedAction action, CancellationToken cancellationToken) {
+        if(link.State is SessionTopicState.DeletedByUser or SessionTopicState.Silenced) {
+            await map.RemoveAsync(Channel, chatId, link.PaneId, cancellationToken);
+            return;
+        }
+
         var topic = new ChatAddress(chatId, link.ThreadId);
         try {
-            if(!link.IsOpen) {
-                await gateway.ReopenTopicAsync(topic, cancellationToken);
-                link = link with { IsOpen = true };
+            if(action == ForumSessionClosedAction.Delete) {
+                await gateway.DeleteTopicAsync(topic, cancellationToken);
+            } else {
+                await gateway.CloseTopicAsync(topic, cancellationToken);
             }
-
-            if(!string.Equals(link.Name, name, StringComparison.Ordinal)) {
-                await gateway.RenameTopicAsync(topic, name, cancellationToken);
-                link = link with { Name = name };
-            }
-
-            return link;
         } catch(ChatTopicNotFoundException) {
-            return await CreateAsync(gateway, chatId, link.PaneId, name, cancellationToken);
+            await map.RemoveAsync(Channel, chatId, link.PaneId, cancellationToken);
+            return;
+        }
+
+        if(action == ForumSessionClosedAction.Delete) {
+            await map.RemoveAsync(Channel, chatId, link.PaneId, cancellationToken);
+        } else {
+            await map.SaveAsync(Channel, chatId, link with { State = SessionTopicState.Closed }, cancellationToken);
         }
     }
 }

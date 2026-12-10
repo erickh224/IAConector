@@ -31,6 +31,10 @@ public sealed class TelegramTopicGateway : IChatTopicGateway {
         return _botApi.ReopenForumTopicAsync(topic.ChatId, RequireThread(topic), cancellationToken);
     }
 
+    public Task DeleteTopicAsync(ChatAddress topic, CancellationToken cancellationToken = default) {
+        return _botApi.DeleteForumTopicAsync(topic.ChatId, RequireThread(topic), cancellationToken);
+    }
+
     private static long RequireThread(ChatAddress topic) {
         return topic.ThreadId ?? throw new ArgumentException("La dirección no es un tema: falta el id del tema.", nameof(topic));
     }
