@@ -560,6 +560,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private string WritableNamesLabel() {
+        if(Options.WritableMode == HerdrWritableMode.All) {
+            return "sesiones con un agente Claude Code";
+        }
+
         var names = Options.WritableSessionNames.Where(n => !string.IsNullOrWhiteSpace(n)).ToList();
         return names.Count == 0 ? "ninguna (configura Herdr:WritableSessionNames)" : string.Join(", ", names);
     }

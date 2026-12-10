@@ -9,6 +9,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
     private const int RadarParallelReads = 4;
     private const string WorkingStatus = "working";
+    private const string ClaudeAgentKind = "claude";
 
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrSessionsOptions _options;
@@ -51,8 +52,15 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
     }
 
     private bool IsWritable(HerdrAgent agent, string tabLabel) {
-        return _createdSessions.Contains(agent.PaneId)
-            || _options.WritableSessionNames.Any(name =>
+        if(_createdSessions.Contains(agent.PaneId)) {
+            return true;
+        }
+
+        if(_options.WritableMode == HerdrWritableMode.All) {
+            return string.Equals(agent.Agent, ClaudeAgentKind, StringComparison.OrdinalIgnoreCase);
+        }
+
+        return _options.WritableSessionNames.Any(name =>
                 string.Equals(name, agent.Name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, tabLabel, StringComparison.OrdinalIgnoreCase));
     }

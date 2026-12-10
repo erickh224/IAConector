@@ -68,7 +68,7 @@ public class HerdrSessionManagerTests {
         ]);
         _createdSessions.Add("w1:p4");
 
-        var sessions = await CreateSut(o => o.WritableSessionNames = ["prueba"]).ListAsync();
+        var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.WritableSessionNames = ["prueba"]; }).ListAsync();
 
         sessions.Select(s => (s.Agent.PaneId, s.TabLabel, s.Writable)).Should().Equal(
             ("w1:p1", "Prueba", true),
@@ -78,13 +78,43 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
-    public async Task ListAsync_WhenTabsCannotBeRead_StillListsSessionsAsReadOnly() {
+    public async Task ListAsync_InNamesMode_WhenTabsCannotBeRead_StillListsSessionsAsReadOnly() {
         SetupAgents(Agent("w1:p1", Root));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("sin tabs"));
 
-        var sessions = await CreateSut(o => o.WritableSessionNames = ["prueba"]).ListAsync();
+        var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.WritableSessionNames = ["prueba"]; }).ListAsync();
 
         sessions.Should().ContainSingle().Which.Writable.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task ListAsync_ByDefault_MarksEveryClaudeSessionWritableRegardlessOfTabName() {
+        SetupAgents(
+            Agent("w1:p1", Root, tabId: "w1:t1"),
+            Agent("w6:p1", Root, "w6", "w6:t1"),
+            Agent("w1:p3", Root, tabId: "w1:t3") with { Agent = "codex" });
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            new HerdrTab("w1:t1", "w1", "Soportes"),
+            new HerdrTab("w6:t1", "w6", "1"),
+            new HerdrTab("w1:t3", "w1", "Otro agente")
+        ]);
+
+        var sessions = await CreateSut(o => o.WritableSessionNames = ["prueba"]).ListAsync();
+
+        sessions.Select(s => (s.Agent.PaneId, s.Writable)).Should().Equal(
+            ("w1:p1", true),
+            ("w1:p3", false),
+            ("w6:p1", true));
+    }
+
+    [Fact]
+    public async Task ListAsync_ByDefault_WhenTabsCannotBeRead_ClaudeSessionsStayWritable() {
+        SetupAgents(Agent("w1:p1", Root));
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("sin tabs"));
+
+        var sessions = await CreateSut().ListAsync();
+
+        sessions.Should().ContainSingle().Which.Writable.Should().BeTrue();
     }
 
     [Fact]

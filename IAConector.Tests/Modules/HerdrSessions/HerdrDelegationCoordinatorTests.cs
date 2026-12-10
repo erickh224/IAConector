@@ -25,6 +25,7 @@ public class HerdrDelegationCoordinatorTests {
     private readonly HerdrSessionsOptions _options = new() {
         Enabled = true,
         AllowedRootPath = Root,
+        WritableMode = HerdrWritableMode.Names,
         WritableSessionNames = ["prueba"],
         DelegationStartGraceSeconds = 20,
         DelegationTimeoutMinutes = 120,

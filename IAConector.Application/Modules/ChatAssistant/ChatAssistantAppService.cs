@@ -826,6 +826,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 "Cuando la herramienta confirme el envío, di que quedó enviada (o en cola) y que le avisarás al terminar; no inventes el resultado. " +
                 $"Si rechazan la aprobación, pregunta qué ajustar. Para cerrar la pestaña de una sesión usa {HerdrClaudeTools.CloseSession}, y " +
                 $"{HerdrClaudeTools.ListDelegations} para ver lo que sigue en curso." +
+                (string.IsNullOrWhiteSpace(_herdrOptions.BotMaintenanceSessionName)
+                    ? string.Empty
+                    : $" Para compilar, probar, reiniciar o cambiar este mismo bot (IAConector), delega en la sesión «{_herdrOptions.BotMaintenanceSessionName}» " +
+                      $"con {HerdrClaudeTools.DelegateTask} y no uses {RunAgentTaskToolName}: el agente de código corre dentro del bot y reiniciar la API lo corta a mitad de la tarea.") +
                 (_herdrOptions.AllowCreateSessions ? $" Para abrir una sesión nueva usa {HerdrClaudeTools.CreateSession}." : string.Empty);
         }
 
