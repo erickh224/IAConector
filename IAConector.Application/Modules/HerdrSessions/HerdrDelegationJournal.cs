@@ -79,17 +79,23 @@ internal sealed class HerdrDelegationJournal {
     }
 
     /// <summary>
-    /// Escribe lo anotado sin hacer esperar a nadie más de <paramref name="budget"/>: si ya hay una escritura en curso
-    /// o la base tarda, lo anotado queda para la próxima. Una base caída no frena el seguimiento de las delegaciones.
+    /// Escribe lo anotado sin hacer esperar a nadie más de <paramref name="budget"/>, contando la espera a otra escritura
+    /// en curso: lo que no alcance queda para la próxima. Una base caída no frena el seguimiento de las delegaciones.
     /// </summary>
     public async Task FlushAsync(TimeSpan budget, CancellationToken cancellationToken) {
-        if(_unsaved.IsEmpty || !await _flushGate.WaitAsync(0, cancellationToken)) {
+        if(_unsaved.IsEmpty) {
+            return;
+        }
+
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(budget);
+        try {
+            await _flushGate.WaitAsync(limit.Token);
+        } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
             return;
         }
 
         try {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            limit.CancelAfter(budget);
             await WriteUnsavedAsync(limit.Token);
         } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogDebug("La base tardó más de {Budget} en guardar las delegaciones; queda para el próximo ciclo.", budget);

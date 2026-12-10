@@ -713,6 +713,38 @@ public class HerdrDelegationCoordinatorTests {
         logger.Entries.Where(e => e.Level >= LogLevel.Information).Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Information);
     }
 
+    [Fact]
+    public async Task Queued_instruction_is_saved_as_sent_as_soon_as_it_is_typed() {
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+        var ticket = await sut.DelegateDirectAsync("2", "haz commit", Requester);
+        string? stateWhenNotified = null;
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((_, _) => stateWhenNotified = _store.Rows[ticket.Id].State)
+            .Returns(Task.CompletedTask);
+
+        SetPrueba("idle", 11);
+        await sut.TickAsync();
+        await CreateSut().TickAsync();
+
+        stateWhenNotified.Should().Be("Sent");
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "haz commit", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Pending_changes_are_saved_when_the_bot_stops() {
+        SetPrueba("working", 10);
+        _store.FailSaves = true;
+        var sut = CreateSut();
+        var ticket = await sut.DelegateDirectAsync("2", "tarea", Requester);
+        _store.Rows.Should().BeEmpty();
+
+        _store.FailSaves = false;
+        await sut.PersistPendingAsync();
+
+        _store.Rows[ticket.Id].State.Should().Be("Queued");
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));

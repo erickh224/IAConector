@@ -12,6 +12,9 @@ public interface IHerdrDelegationCoordinator {
 
     Task TickAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>Guarda en la base los cambios que aún no se escribieron (al apagar el bot).</summary>
+    Task PersistPendingAsync(CancellationToken cancellationToken = default);
+
     Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default);
 
     Task<string> DescribeCloseAsync(string session, CancellationToken cancellationToken = default);

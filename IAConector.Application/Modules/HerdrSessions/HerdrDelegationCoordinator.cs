@@ -170,6 +170,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return ticket;
     }
 
+    public Task PersistPendingAsync(CancellationToken cancellationToken = default) {
+        return _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+    }
+
     public IReadOnlyList<HerdrDelegationSnapshot> ListActive() {
         var now = _timeProvider.GetUtcNow();
         lock(_sync) {
@@ -654,6 +658,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         await EndAsync(delegation, await FinishedNoticeAsync(delegation, session, turn, elapsed, cancellationToken), cancellationToken);
     }
 
+    /// <summary>
+    /// El envío se guarda apenas se escribe, sin esperar al final del ciclo: si el bot se reinicia antes, la fila
+    /// seguiría en cola y la instrucción se le escribiría dos veces al agente.
+    /// </summary>
     private async Task SendQueuedAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         if(!session.Writable) {
             await EndAsync(delegation, $"⚠️ La sesión {session.DisplayName} ya no se puede escribir. Descarté la instrucción en cola.", cancellationToken);
@@ -666,6 +674,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             await EndAsync(delegation, $"⚠️ No pude enviar la instrucción en cola a {session.DisplayName}: {ex.Message}", cancellationToken);
             return;
         }
+
+        _journal.Stage([delegation], IsTracked);
+        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
 
         await NotifyAsync(delegation, $"📤 {session.DisplayName} (#{session.Number}) quedó libre: le envié tu instrucción en cola.\n📝 {Preview(delegation.Instruction)}", cancellationToken);
     }
