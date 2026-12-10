@@ -672,6 +672,47 @@ public class HerdrDelegationCoordinatorTests {
         outcome.ReplacementText.Should().BeNull();
     }
 
+    [Fact]
+    public async Task Delegation_that_ended_before_a_late_load_is_not_followed_again_from_its_old_row() {
+        _store.FailLoads = true;
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+        var ticket = await sut.DelegateDirectAsync("2", "uno", Requester);
+        _store.Rows[ticket.Id].State.Should().Be("Queued");
+
+        _store.FailSaves = true;
+        SetPrueba("idle", 11);
+        await sut.TickAsync();
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_workAgent]);
+        await sut.TickAsync();
+
+        _store.FailLoads = false;
+        _time.Advance(TimeSpan.FromSeconds(31));
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "uno", It.IsAny<CancellationToken>()), Times.Once);
+        _sentTexts.Count(t => t.Contains("ya no está abierta")).Should().Be(1);
+        sut.ListActive().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_store_that_cannot_load_is_warned_once_and_its_recovery_is_logged() {
+        _store.FailLoads = true;
+        var logger = new RecordingLogger<HerdrDelegationCoordinator>();
+        var sut = CreateSut(logger);
+
+        for(var tick = 0; tick < 4; tick++) {
+            await sut.TickAsync();
+            _time.Advance(TimeSpan.FromSeconds(31));
+        }
+
+        _store.FailLoads = false;
+        await sut.TickAsync();
+
+        logger.Entries.Where(e => e.Level >= LogLevel.Information).Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Information);
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));

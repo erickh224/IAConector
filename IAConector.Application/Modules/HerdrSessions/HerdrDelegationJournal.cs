@@ -22,6 +22,7 @@ internal sealed class HerdrDelegationJournal {
     private readonly ConcurrentDictionary<string, StoredHerdrDelegation> _unsaved = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim _flushGate = new(1, 1);
     private bool _storeDown;
+    private bool _loadFailing;
 
     public HerdrDelegationJournal(IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger logger) {
         _scopeFactory = scopeFactory;
@@ -41,9 +42,20 @@ internal sealed class HerdrDelegationJournal {
                 _saved[active.Id] = Fingerprint(active);
             }
 
+            if(_loadFailing) {
+                _loadFailing = false;
+                _logger.LogInformation("Pude cargar las delegaciones guardadas.");
+            }
+
             return stored;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
-            _logger.LogWarning("No pude cargar las delegaciones guardadas ({Error}); lo reintento en el próximo ciclo.", ex.Message);
+            if(_loadFailing) {
+                _logger.LogDebug("Sigo sin poder cargar las delegaciones guardadas: {Error}", ex.Message);
+            } else {
+                _loadFailing = true;
+                _logger.LogWarning("No pude cargar las delegaciones guardadas ({Error}); lo sigo reintentando y aviso cuando lo logre.", ex.Message);
+            }
+
             return null;
         }
     }

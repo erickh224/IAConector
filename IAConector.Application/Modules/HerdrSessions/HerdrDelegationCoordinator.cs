@@ -73,6 +73,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly ILogger<HerdrDelegationCoordinator> _logger;
     private readonly object _sync = new();
     private readonly List<HerdrDelegation> _delegations = [];
+    private readonly HashSet<string> _forgottenBeforeLoad = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _lanes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, EndedHerdrDelegation> _ended = new(StringComparer.Ordinal);
     private readonly HerdrDelegationJournal _journal;
@@ -954,18 +955,20 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             int resumed;
             lock(_sync) {
                 var older = stored
-                    .Where(r => r.EndedAt == null && _delegations.All(d => d.Id != r.Id))
+                    .Where(r => r.EndedAt == null && !_forgottenBeforeLoad.Contains(r.Id) && _delegations.All(d => d.Id != r.Id))
                     .Select(HerdrDelegation.FromStored)
                     .ToList();
                 _delegations.InsertRange(0, older);
                 resumed = older.Count;
+
+                foreach(var row in stored.Where(r => r.EndedAt != null && !_ended.ContainsKey(r.Id))) {
+                    Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId), row.EndedAt!.Value));
+                }
+
+                _loaded = true;
+                _forgottenBeforeLoad.Clear();
             }
 
-            foreach(var row in stored.Where(r => r.EndedAt != null)) {
-                Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId), row.EndedAt!.Value));
-            }
-
-            _loaded = true;
             if(resumed > 0) {
                 _logger.LogInformation("Retomé {Count} delegación(es) guardadas antes del reinicio.", resumed);
             }
@@ -1040,9 +1043,18 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    /// <summary>Deja de seguirla y la recuerda un tiempo, para reconocer sus botones viejos.</summary>
+    /// <summary>
+    /// Deja de seguirla y la recuerda un tiempo, para reconocer sus botones viejos. Si las guardadas aún no se cargaron,
+    /// anota que terminó: su fila vieja en la base no debe volver a seguirse al cargarlas.
+    /// </summary>
     private void Forget(HerdrDelegation delegation) {
-        Remove(delegation);
+        lock(_sync) {
+            _delegations.Remove(delegation);
+            if(!_loaded) {
+                _forgottenBeforeLoad.Add(delegation.Id);
+            }
+        }
+
         Remember(new EndedHerdrDelegation(delegation.Id, delegation.TerminalId, delegation.PaneId, delegation.Instruction, delegation.Direct, delegation.Requester, _timeProvider.GetUtcNow()));
     }
 
