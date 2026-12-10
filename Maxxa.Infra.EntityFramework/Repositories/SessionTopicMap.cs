@@ -1,0 +1,53 @@
+using IAConector.Domain.Models;
+using Maxxa.Shared.Abstractions.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Maxxa.Infra.EntityFramework.Repositories;
+
+public sealed class SessionTopicMap : ISessionTopicMap {
+
+    private readonly PosgreSqlDbContext _dbContext;
+
+    public SessionTopicMap(PosgreSqlDbContext dbContext) {
+        _dbContext = dbContext;
+    }
+
+    public async Task<IReadOnlyList<SessionTopicLink>> ListAsync(string channel, string chatId, CancellationToken cancellationToken = default) {
+        return await Topics(channel, chatId)
+            .OrderBy(x => x.CreatedAt)
+            .Select(x => new SessionTopicLink(x.PaneId, x.ThreadId, x.Name, x.IsOpen))
+            .ToListAsync(cancellationToken);
+    }
+
+    public Task<SessionTopicLink?> FindByThreadAsync(string channel, string chatId, long threadId, CancellationToken cancellationToken = default) {
+        return Topics(channel, chatId)
+            .Where(x => x.ThreadId == threadId)
+            .Select(x => new SessionTopicLink(x.PaneId, x.ThreadId, x.Name, x.IsOpen))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public Task<SessionTopicLink?> FindByPaneAsync(string channel, string chatId, string paneId, CancellationToken cancellationToken = default) {
+        return Topics(channel, chatId)
+            .Where(x => x.PaneId == paneId)
+            .Select(x => new SessionTopicLink(x.PaneId, x.ThreadId, x.Name, x.IsOpen))
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task SaveAsync(string channel, string chatId, SessionTopicLink link, CancellationToken cancellationToken = default) {
+        var topic = await _dbContext.Set<SessionTopic>()
+            .FirstOrDefaultAsync(x => x.Channel == channel && x.ChatId == chatId && x.PaneId == link.PaneId, cancellationToken);
+        if(topic == null) {
+            topic = new SessionTopic { Id = Guid.NewGuid(), Channel = channel, ChatId = chatId, PaneId = link.PaneId };
+            _dbContext.Set<SessionTopic>().Add(topic);
+        }
+
+        topic.ThreadId = link.ThreadId;
+        topic.Name = link.Name;
+        topic.IsOpen = link.IsOpen;
+        await _dbContext.SaveChangesAsync(cancellationToken);
+    }
+
+    private IQueryable<SessionTopic> Topics(string channel, string chatId) {
+        return _dbContext.Set<SessionTopic>().AsNoTracking().Where(x => x.Channel == channel && x.ChatId == chatId);
+    }
+}

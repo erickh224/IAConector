@@ -208,6 +208,49 @@ public sealed class TelegramBotApi {
         return (bytes, filePath);
     }
 
+    /// <summary>Crea un tema en el grupo y devuelve su message_thread_id.</summary>
+    public async Task<long> CreateForumTopicAsync(string chatId, string name, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("createForumTopic", Payload(chatId, null, ("name", name)), cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        ThrowIfTopicCallFailed("createForumTopic", response, body);
+
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("result").GetProperty("message_thread_id").GetInt64();
+    }
+
+    public Task EditForumTopicAsync(string chatId, long messageThreadId, string name, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("editForumTopic", Payload(chatId, messageThreadId, ("name", name)), cancellationToken);
+    }
+
+    public Task CloseForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("closeForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
+    public Task ReopenForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
+        return TopicCallAsync("reopenForumTopic", Payload(chatId, messageThreadId), cancellationToken);
+    }
+
+    private async Task TopicCallAsync(string method, object payload, CancellationToken cancellationToken) {
+        using var response = await PostAsync(method, payload, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        ThrowIfTopicCallFailed(method, response, body);
+    }
+
+    /// <summary>TOPIC_NOT_MODIFIED (ya estaba así) no es error; un tema borrado a mano se distingue para poder recrearlo.</summary>
+    private static void ThrowIfTopicCallFailed(string method, HttpResponseMessage response, string body) {
+        if(response.IsSuccessStatusCode || body.Contains("TOPIC_NOT_MODIFIED", StringComparison.OrdinalIgnoreCase)) {
+            return;
+        }
+
+        if(body.Contains("TOPIC_ID_INVALID", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("TOPIC_DELETED", StringComparison.OrdinalIgnoreCase)
+            || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase)) {
+            throw new Maxxa.Shared.Abstractions.Chat.ChatTopicNotFoundException($"Telegram {method}: el tema ya no existe ({body}).");
+        }
+
+        throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
+    }
+
     /// <summary>chat_id más message_thread_id cuando el destino es un tema del grupo (el tema General no lleva).</summary>
     private static Dictionary<string, object?> Payload(string chatId, long? messageThreadId, params (string Key, object? Value)[] fields) {
         var payload = new Dictionary<string, object?> { ["chat_id"] = chatId };

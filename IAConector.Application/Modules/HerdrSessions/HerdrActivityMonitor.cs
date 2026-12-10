@@ -1,4 +1,5 @@
 using System.Text;
+using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using Maxxa.Shared.Abstractions.Chat;
 using Maxxa.Shared.Abstractions.Chat.Models;
@@ -20,8 +21,9 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IHerdrDelegationCoordinator _delegations;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
+    private readonly IHerdrTopicSynchronizer _topics;
+    private readonly IHerdrNotificationRouter _router;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
-    private readonly IOptionsMonitor<ChatAccessOptions> _accessOptions;
     private readonly ILogger<HerdrActivityMonitor> _logger;
     private readonly HerdrActivityTracker _tracker = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -32,16 +34,18 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         IHerdrDelegationCoordinator delegations,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
+        IHerdrTopicSynchronizer topics,
+        IHerdrNotificationRouter router,
         IOptionsMonitor<HerdrSessionsOptions> options,
-        IOptionsMonitor<ChatAccessOptions> accessOptions,
         ILogger<HerdrActivityMonitor> logger) {
         _scopeFactory = scopeFactory;
         _herdrClient = herdrClient;
         _delegations = delegations;
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
+        _topics = topics;
+        _router = router;
         _options = options;
-        _accessOptions = accessOptions;
         _logger = logger;
     }
 
@@ -50,8 +54,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     public async Task TickAsync(CancellationToken cancellationToken = default) {
         await _gate.WaitAsync(cancellationToken);
         try {
-            var recipients = Recipients();
-            if(recipients.Count == 0) {
+            if(!_router.CanNotify) {
                 return;
             }
 
@@ -63,6 +66,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                 return;
             }
 
+            await _topics.SyncAsync(sessions, cancellationToken);
+
             var delegated = _delegations.ListActive().Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames);
             foreach(var activity in events) {
@@ -70,8 +75,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                     ? await DescribeFinishedAsync(activity.Session, cancellationToken)
                     : await DescribeWaitingAsync(activity.Session, cancellationToken);
                 var buttons = new[] { new ChatButton("👀 Ver", $"{HerdrActivityButtons.Prefix}{HerdrActivityButtons.ViewAction}:{activity.Session.Agent.PaneId}") };
-                foreach(var (channel, conversationId) in recipients) {
-                    await SendAsync(channel, conversationId, text, buttons, cancellationToken);
+                foreach(var recipient in await _router.ResolveAsync(activity.Session, cancellationToken)) {
+                    await SendAsync(recipient.Channel, recipient.ConversationId, text, buttons, cancellationToken);
                 }
             }
         } finally {
@@ -79,7 +84,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         }
     }
 
-    public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
+    public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, ChatChannel channel, string fromUserId, CancellationToken cancellationToken = default) {
         var parts = callbackData.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)
             ? callbackData[HerdrActivityButtons.Prefix.Length..].Split(':', 2)
             : [];
@@ -87,7 +92,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             return new HerdrActivityButtonOutcome("Botón inválido.", null);
         }
 
-        if(!Recipients().Any(r => r.ConversationId == fromUserId)) {
+        // Lo decide quién apretó, no dónde: en el grupo de temas el botón lo ve todo el grupo.
+        if(!_router.IsOwner(channel, fromUserId)) {
             return new HerdrActivityButtonOutcome("Solo el owner puede ver las sesiones.", null);
         }
 
@@ -159,16 +165,6 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         } catch(Exception ex) when(ex is not OperationCanceledException) {
             _logger.LogError(ex, "No se pudo avisar la actividad de herdr a {Channel}.", channel);
         }
-    }
-
-    private List<(ChatChannel Channel, string ConversationId)> Recipients() {
-        return _accessOptions.CurrentValue.Owners
-            .Where(o => !string.IsNullOrWhiteSpace(o.ExternalUserId))
-            .Select(o => (Ok: Enum.TryParse<ChatChannel>(o.Channel?.Trim(), true, out var channel), Channel: channel, Id: o.ExternalUserId.Trim()))
-            .Where(o => o.Ok)
-            .Select(o => (o.Channel, o.Id))
-            .Distinct()
-            .ToList();
     }
 
     private async Task<IReadOnlyList<HerdrSession>> ListSessionsAsync(CancellationToken cancellationToken) {

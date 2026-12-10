@@ -118,7 +118,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     private async Task HandleHerdrActivityButtonAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         HerdrActivityButtonOutcome outcome;
         try {
-            outcome = await _herdrActivityMonitor.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
+            outcome = await _herdrActivityMonitor.HandleButtonAsync(callback.Data, ChatChannel.Telegram, callback.FromId, cancellationToken);
         } catch(InvalidOperationException ex) {
             _logger.LogWarning(ex, "No se pudo leer la sesión de herdr del botón {Data}.", callback.Data);
             outcome = new HerdrActivityButtonOutcome("No pude leer la sesión.", $"⚠️ No pude leer la sesión: {ex.Message}");
