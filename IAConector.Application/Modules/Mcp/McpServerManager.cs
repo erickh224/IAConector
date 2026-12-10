@@ -41,27 +41,49 @@ internal class McpServerManager : IMcpServerManager {
         _logger = logger;
     }
 
-    public async Task<IReadOnlyList<ClaudeMcpServer>> GetEnabledServersAsync(CancellationToken cancellationToken = default) {
+    public async Task<McpTurnServers> GetTurnServersAsync(CancellationToken cancellationToken = default) {
         var spec = new GenericSpecification<McpServerConfig>(x => x.Enabled, limit: 0);
         var servers = await _unitOfWork.Repository<McpServerConfig>().ListAsync(spec, cancellationToken);
 
-        var result = new List<ClaudeMcpServer>(servers.Count);
+        var ready = new List<ClaudeMcpServer>(servers.Count);
+        var unavailable = new List<string>();
         foreach(var server in servers) {
+            if(McpServerReadinessRules.Of(server) != McpServerReadiness.Ready) {
+                unavailable.Add(server.Name);
+                continue;
+            }
+
             if(server.AuthKind == McpAuthKind.OAuth && !await EnsureFreshAccessTokenAsync(server, cancellationToken)) {
                 // Refresh falló (token revocado, AS caído, etc.): no rompemos el turno completo,
                 // este server simplemente no queda disponible hasta que alguien lo reconecte.
                 _logger.LogWarning("MCP server '{Name}' con OAuth vencido y sin refresh válido. Se omite de este turno.", server.Name);
+                unavailable.Add(server.Name);
                 continue;
             }
 
-            result.Add(new ClaudeMcpServer {
-                Name = server.Name,
-                Url = server.Url,
-                AuthorizationToken = Unprotect(server.ProtectedAuthorizationToken, server.Name)
-            });
+            var token = Unprotect(server.ProtectedAuthorizationToken, server.Name);
+            if(token == null) {
+                unavailable.Add(server.Name);
+                continue;
+            }
+
+            ready.Add(new ClaudeMcpServer { Name = server.Name, Url = server.Url, AuthorizationToken = token });
         }
 
-        return result;
+        return new McpTurnServers(ready, unavailable);
+    }
+
+    public async Task MarkNeedsReconnectAsync(string name, CancellationToken cancellationToken = default) {
+        var server = await FindByNameAsync(name, cancellationToken);
+        if(server == null || server.NeedsReconnect) {
+            return;
+        }
+
+        server.NeedsReconnect = true;
+        server.AuthFailedAtUtc = DateTime.UtcNow;
+        await _unitOfWork.Repository<McpServerConfig>().UpdateAsync(server, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        _logger.LogWarning("MCP server '{Name}' rechazó sus credenciales: queda fuera hasta reconectarlo con /mcp connect {Name}.", name, name);
     }
 
     public async Task<IReadOnlyList<McpServerSummary>> ListAsync(CancellationToken cancellationToken = default) {
@@ -73,7 +95,8 @@ internal class McpServerManager : IMcpServerManager {
             Name = x.Name,
             Url = x.Url,
             Enabled = x.Enabled,
-            HasCredential = !string.IsNullOrWhiteSpace(x.ProtectedAuthorizationToken)
+            HasCredential = !string.IsNullOrWhiteSpace(x.ProtectedAuthorizationToken),
+            NeedsReconnect = x.NeedsReconnect
         }).ToList();
     }
 
@@ -120,11 +143,33 @@ internal class McpServerManager : IMcpServerManager {
             // Un token vacío en config NO borra el que ya está guardado: si no, habría que
             // repegarlo cada vez que se toca appsettings.
             if(!string.IsNullOrWhiteSpace(configured.AuthorizationToken)) {
+                var tokenChanged = !string.Equals(Unprotect(server.ProtectedAuthorizationToken, server.Name), configured.AuthorizationToken.Trim(), StringComparison.Ordinal);
                 server.ProtectedAuthorizationToken = Protect(configured.AuthorizationToken);
+                if(tokenChanged && server.AuthKind == McpAuthKind.Static) {
+                    // Un token nuevo en config cuenta como reconectar.
+                    server.NeedsReconnect = false;
+                }
             }
 
             await _unitOfWork.Repository<McpServerConfig>().UpdateAsync(server, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        await WarnAboutUnusableServersAsync(cancellationToken);
+    }
+
+    /// <summary>Una sola vez, al arrancar: qué servers habilitados no se van a declarar a Claude y por qué.</summary>
+    private async Task WarnAboutUnusableServersAsync(CancellationToken cancellationToken) {
+        var spec = new GenericSpecification<McpServerConfig>(x => x.Enabled, limit: 0);
+        foreach(var server in await _unitOfWork.Repository<McpServerConfig>().ListAsync(spec, cancellationToken)) {
+            switch(McpServerReadinessRules.Of(server)) {
+                case McpServerReadiness.MissingCredentials:
+                    _logger.LogWarning("MCP server '{Name}' está habilitado pero sin credenciales: no se envía a Claude hasta conectarlo con /mcp connect {Name}.", server.Name, server.Name);
+                    break;
+                case McpServerReadiness.NeedsReconnect:
+                    _logger.LogWarning("MCP server '{Name}' rechazó sus credenciales el {FailedAt:u}: no se envía a Claude hasta reconectarlo con /mcp connect {Name}.", server.Name, server.AuthFailedAtUtc, server.Name);
+                    break;
+            }
         }
     }
 
@@ -185,6 +230,8 @@ internal class McpServerManager : IMcpServerManager {
             var payload = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: cancellationToken);
             ApplyTokenResponse(server, payload);
             server.AuthKind = McpAuthKind.OAuth;
+            server.NeedsReconnect = false;
+            server.AuthFailedAtUtc = null;
 
             await _unitOfWork.Repository<McpServerConfig>().UpdateAsync(server, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
