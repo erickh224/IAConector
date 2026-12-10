@@ -56,13 +56,13 @@ public sealed class TelegramBotApi {
     /// solo a los ~5s, así que hay que repetirlo mientras dure el procesamiento; no se propaga un
     /// fallo de esta llamada como error del turno.
     /// </summary>
-    public async Task SendChatActionAsync(string chatId, string action, CancellationToken cancellationToken = default) {
-        using var response = await PostAsync("sendChatAction", new { chat_id = chatId, action }, cancellationToken);
+    public async Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendChatAction", Payload(chatId, messageThreadId, ("action", action)), cancellationToken);
     }
 
-    /// <summary>Como <see cref="SendTextAsync(string,string,string?,CancellationToken)"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
-    public async Task<long> SendEditableTextAsync(string chatId, string text, CancellationToken cancellationToken = default) {
-        using var response = await PostAsync("sendMessage", new { chat_id = chatId, text }, cancellationToken);
+    /// <summary>Como <see cref="SendTextAsync"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
+    public async Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("sendMessage", Payload(chatId, messageThreadId, ("text", text)), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
         if(!response.IsSuccessStatusCode) {
             throw new InvalidOperationException($"Telegram sendMessage failed ({(int)response.StatusCode}): {body}");
@@ -81,16 +81,12 @@ public sealed class TelegramBotApi {
     }
 
     /// <summary>Mensaje con botones inline (ej. aprobación Permitir/Rechazar). callbackData viaja tal cual en el callback_query.</summary>
-    public async Task SendTextWithButtonsAsync(string chatId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
-        var payload = new {
-            chat_id = chatId,
-            text,
-            reply_markup = new {
-                inline_keyboard = new[] {
-                    buttons.Select(b => new { text = b.Text, callback_data = b.CallbackData }).ToArray()
-                }
+    public async Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
+            inline_keyboard = new[] {
+                buttons.Select(b => new { text = b.Text, callback_data = b.CallbackData }).ToArray()
             }
-        };
+        }));
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
@@ -99,14 +95,10 @@ public sealed class TelegramBotApi {
         }
     }
 
-    public async Task SendTextWithButtonRowsAsync(string chatId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
-        var payload = new {
-            chat_id = chatId,
-            text,
-            reply_markup = new {
-                inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
-            }
-        };
+    public async Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
+            inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
+        }));
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
@@ -123,19 +115,16 @@ public sealed class TelegramBotApi {
         using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
 
-    public async Task SendFormattedTextAsync(string chatId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
         try {
-            await SendTextAsync(chatId, html, replyToMessageId, cancellationToken, HtmlParseMode);
+            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
-            await SendTextAsync(chatId, plainFallback, replyToMessageId, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, cancellationToken);
         }
     }
 
-    public async Task SendTextAsync(string chatId, string text, string? replyToMessageId, CancellationToken cancellationToken = default, string? parseMode = null) {
-        var payload = new Dictionary<string, object?> {
-            ["chat_id"] = chatId,
-            ["text"] = text
-        };
+    public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+        var payload = Payload(chatId, messageThreadId, ("text", text));
 
         if(parseMode != null) {
             payload["parse_mode"] = parseMode;
@@ -155,6 +144,7 @@ public sealed class TelegramBotApi {
 
     public async Task SendDocumentAsync(
         string chatId,
+        long? messageThreadId,
         string fileName,
         byte[] content,
         string? caption,
@@ -169,6 +159,9 @@ public sealed class TelegramBotApi {
         var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/sendDocument";
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(chatId), "chat_id");
+        if(messageThreadId is { } threadId) {
+            form.Add(new StringContent(threadId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "message_thread_id");
+        }
 
         if(!string.IsNullOrWhiteSpace(caption)) {
             form.Add(new StringContent(caption), "caption");
@@ -213,6 +206,20 @@ public sealed class TelegramBotApi {
         }
 
         return (bytes, filePath);
+    }
+
+    /// <summary>chat_id más message_thread_id cuando el destino es un tema del grupo (el tema General no lleva).</summary>
+    private static Dictionary<string, object?> Payload(string chatId, long? messageThreadId, params (string Key, object? Value)[] fields) {
+        var payload = new Dictionary<string, object?> { ["chat_id"] = chatId };
+        if(messageThreadId != null) {
+            payload["message_thread_id"] = messageThreadId;
+        }
+
+        foreach(var (key, value) in fields) {
+            payload[key] = value;
+        }
+
+        return payload;
     }
 
     private async Task<HttpResponseMessage> PostAsync(string method, object payload, CancellationToken cancellationToken) {

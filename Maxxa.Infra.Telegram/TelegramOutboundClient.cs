@@ -35,7 +35,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
                 continue;
             }
 
-            await _botApi.SendFormattedTextAsync(message.ConversationId, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
+            await _botApi.SendFormattedTextAsync(message.ConversationId, null, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
             replyTo = null;
         }
     }
@@ -45,7 +45,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
-        await _botApi.SendChatActionAsync(conversationId, TypingAction, cancellationToken);
+        await _botApi.SendChatActionAsync(conversationId, null, TypingAction, cancellationToken);
     }
 
     public async Task<string?> StartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
@@ -53,7 +53,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return null;
         }
 
-        var messageId = await _botApi.SendEditableTextAsync(conversationId, text, cancellationToken);
+        var messageId = await _botApi.SendEditableTextAsync(conversationId, null, text, cancellationToken);
         return messageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -76,7 +76,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             ("❌ Rechazar", $"{ApprovalCallbackPrefix}reject:{approvalId}")
         };
 
-        await _botApi.SendTextWithButtonsAsync(conversationId, text, buttons, cancellationToken);
+        await _botApi.SendTextWithButtonsAsync(conversationId, null, text, buttons, cancellationToken);
     }
 
     public async Task SendWithButtonsAsync(string conversationId, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken = default) {
@@ -85,7 +85,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
         }
 
         var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
-        await _botApi.SendTextWithButtonRowsAsync(conversationId, safeText, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
+        await _botApi.SendTextWithButtonRowsAsync(conversationId, null, safeText, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
     }
 
     public async Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) {
@@ -95,6 +95,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
 
         await _botApi.SendDocumentAsync(
             document.ConversationId,
+            null,
             document.FileName,
             document.Content,
             document.Caption,

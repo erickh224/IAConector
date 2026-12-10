@@ -126,7 +126,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
         await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
         if(outcome.Reply != null) {
-            await botApi.SendTextAsync(callback.ChatId, outcome.Reply, null, cancellationToken);
+            await botApi.SendTextAsync(callback.ChatId, callback.ThreadId, outcome.Reply, null, cancellationToken: cancellationToken);
         }
     }
 
@@ -181,7 +181,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
                     continue;
                 }
 
-                var message = TelegramUpdateParser.TryParseUpdate(update, options);
+                var message = TelegramUpdateParser.TryParseUpdate(update, options, _forumOptions.CurrentValue);
                 if(message != null) {
                     await _backgroundProcessor.EnqueueAsync(message, stoppingToken);
                 }

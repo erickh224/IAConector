@@ -4,6 +4,9 @@ public sealed class InboundChatMessage {
     public string MessageId { get; init; } = null!;
     public ChatChannel Channel { get; init; }
     public string ConversationId { get; init; } = null!;
+
+    /// <summary>Tema (hilo) dentro de la conversación, si el canal los tiene: hoy, los temas del grupo de Telegram en modo Forum.</summary>
+    public long? ThreadId { get; init; }
     public ChatUser Sender { get; init; } = null!;
     public string? Text { get; init; }
     public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];

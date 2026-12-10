@@ -10,9 +10,11 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
     public const string SecretTokenHeaderName = "X-Telegram-Bot-Api-Secret-Token";
 
     private readonly TelegramOptions _options;
+    private readonly TelegramForumOptions _forumOptions;
 
-    public TelegramInboundAdapter(IOptions<TelegramOptions> options) {
+    public TelegramInboundAdapter(IOptions<TelegramOptions> options, IOptions<TelegramForumOptions> forumOptions) {
         _options = options.Value;
+        _forumOptions = forumOptions.Value;
     }
 
     public ChatChannel Channel => ChatChannel.Telegram;
@@ -42,7 +44,7 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
             }
         }
 
-        var messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options);
+        var messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
         return Task.FromResult(new InboundWebhookResult {
             Messages = messages
         });
