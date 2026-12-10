@@ -60,6 +60,11 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                 var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
                 try {
                     var link = links.GetValueOrDefault(session.Agent.PaneId);
+                    if(link != null && HerdrTopicNamer.WorkspaceNameUnknown(session, options.WorkspaceNames)) {
+                        // herdr no informó el nombre del workspace: se deja el nombre que el tema ya tiene.
+                        name = link.Name;
+                    }
+
                     var updated = await SyncPresentAsync(gateway, chatId, session.Agent.PaneId, link, name, cancellationToken);
                     if(updated != link) {
                         await map.SaveAsync(Channel, chatId, updated, cancellationToken);

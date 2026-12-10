@@ -53,4 +53,22 @@ public class HerdrAgentListParserTests {
 
         agents.Should().BeEmpty();
     }
+
+    [Fact]
+    public void ParseWorkspaces_ReadsEachWorkspaceIdAndItsLabel() {
+        const string json = """
+            {"id":"cli:workspace:list","result":{"type":"workspace_list","workspaces":[
+              {"active_tab_id":"w3:t3","label":"Generic","number":1,"workspace_id":"w3"},
+              {"active_tab_id":"w7:t2","label":" Architecture ","number":4,"workspace_id":"w7"},
+              {"active_tab_id":"w8:t1","number":5,"workspace_id":"w8"}
+            ]}}
+            """;
+
+        var workspaces = HerdrAgentListParser.ParseWorkspaces(json);
+
+        workspaces.Should().Equal(
+            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w3", "Generic"),
+            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w7", "Architecture"),
+            new Maxxa.Shared.Abstractions.Herdr.HerdrWorkspace("w8", ""));
+    }
 }

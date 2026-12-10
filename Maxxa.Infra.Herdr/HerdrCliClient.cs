@@ -38,6 +38,11 @@ internal sealed class HerdrCliClient : IHerdrClient {
         return HerdrAgentListParser.ParseTabs(output);
     }
 
+    public async Task<IReadOnlyList<HerdrWorkspace>> ListWorkspacesAsync(CancellationToken cancellationToken = default) {
+        var output = await RunAsync(["workspace", "list"], cancellationToken);
+        return HerdrAgentListParser.ParseWorkspaces(output);
+    }
+
     public async Task PromptAsync(string paneId, string text, CancellationToken cancellationToken = default) {
         var safeText = text.TrimStart().StartsWith('-') ? $"Instrucción: {text.Trim()}" : text.Trim();
         await RunAsync(["agent", "prompt", paneId, safeText], cancellationToken);

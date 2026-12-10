@@ -29,6 +29,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
         var agents = await _herdrClient.ListAgentsAsync(cancellationToken);
         var tabLabels = await LoadTabLabelsAsync(cancellationToken);
+        var workspaceLabels = await LoadWorkspaceLabelsAsync(cancellationToken);
         return agents
             .Where(agent => IsUnderRoot(agent.Cwd, root))
             .OrderBy(agent => agent.WorkspaceId, StringComparer.Ordinal)
@@ -36,7 +37,8 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             .ThenBy(agent => agent.PaneId, StringComparer.Ordinal)
             .Select((agent, index) => {
                 var label = tabLabels.GetValueOrDefault(agent.TabId, string.Empty);
-                return new HerdrSession(index + 1, agent, label, IsWritable(agent, label));
+                var workspaceLabel = workspaceLabels == null ? null : workspaceLabels.GetValueOrDefault(agent.WorkspaceId, string.Empty);
+                return new HerdrSession(index + 1, agent, label, IsWritable(agent, label), workspaceLabel);
             })
             .ToList();
     }
@@ -73,6 +75,18 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
                 .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal);
         } catch(InvalidOperationException) {
             return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+    }
+
+    /// <summary>Nombre de cada workspace según herdr; null si herdr no respondió, para no confundirlo con "sin nombre".</summary>
+    private async Task<Dictionary<string, string>?> LoadWorkspaceLabelsAsync(CancellationToken cancellationToken) {
+        try {
+            var workspaces = await _herdrClient.ListWorkspacesAsync(cancellationToken) ?? [];
+            return workspaces
+                .GroupBy(workspace => workspace.WorkspaceId, StringComparer.Ordinal)
+                .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal);
+        } catch(Exception ex) when(ex is InvalidOperationException or System.Text.Json.JsonException) {
+            return null;
         }
     }
 

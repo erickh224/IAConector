@@ -51,6 +51,20 @@ public static class HerdrAgentListParser {
             .ToList();
     }
 
+    public static IReadOnlyList<HerdrWorkspace> ParseWorkspaces(string json) {
+        using var document = JsonDocument.Parse(json);
+        if(!document.RootElement.TryGetProperty("result", out var result)
+            || !result.TryGetProperty("workspaces", out var workspaces)
+            || workspaces.ValueKind != JsonValueKind.Array) {
+            return [];
+        }
+
+        return workspaces.EnumerateArray()
+            .Select(workspace => new HerdrWorkspace(GetString(workspace, "workspace_id"), GetString(workspace, "label").Trim()))
+            .Where(workspace => workspace.WorkspaceId.Length > 0)
+            .ToList();
+    }
+
     public static string ParseCreatedRootPaneId(string json) {
         using var document = JsonDocument.Parse(json);
         if(document.RootElement.TryGetProperty("result", out var result)

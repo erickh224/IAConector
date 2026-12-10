@@ -223,4 +223,24 @@ public class HerdrSessionManagerTests {
         reading.Should().BeNull();
         _herdrClientMock.Verify(x => x.ReadAsync(It.IsAny<string>(), It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()), Times.Never);
     }
+
+    [Fact]
+    public async Task ListAsync_TakesTheWorkspaceNameFromHerdr() {
+        SetupAgents(Agent("w3:p1", Root, "w3", "w3:t1"), Agent("w8:p1", Root, "w8", "w8:t1"));
+        _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrWorkspace("w3", "Generic")]);
+
+        var sessions = await CreateSut().ListAsync();
+
+        sessions.Select(s => s.WorkspaceLabel).Should().Equal("Generic", "");
+    }
+
+    [Fact]
+    public async Task ListAsync_WhenHerdrCannotListWorkspaces_LeavesTheWorkspaceNameUnknown() {
+        SetupAgents(Agent("w3:p1", Root, "w3", "w3:t1"));
+        _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no responde"));
+
+        var sessions = await CreateSut().ListAsync();
+
+        sessions.Should().ContainSingle().Which.WorkspaceLabel.Should().BeNull();
+    }
 }
