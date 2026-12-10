@@ -55,12 +55,13 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
     }
 
     public async Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default) {
-        var singleLine = LineBreak().Replace(text, " ");
-        if(singleLine.Length == 0) {
+        var singleLine = LineBreak().Replace(text, " ").Replace('\t', ' ');
+        var printable = TerminalControl().Replace(singleLine, string.Empty);
+        if(string.IsNullOrWhiteSpace(printable)) {
             throw new ArgumentException("No hay texto para escribir en el panel.", nameof(text));
         }
 
-        await RunAsync(["pane", "send-text", paneId, singleLine], cancellationToken);
+        await RunAsync(["pane", "send-text", paneId, printable], cancellationToken);
     }
 
     public async Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default) {
@@ -99,8 +100,11 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
         return result.Stdout;
     }
 
-    [GeneratedRegex(@"[ \t]*(\r\n|\r|\n)\s*")]
+    [GeneratedRegex(@"[ \t]*(\r\n|\r|\n|\u0085|\u2028|\u2029)\s*")]
     private static partial Regex LineBreak();
+
+    [GeneratedRegex(@"[\u0000-\u001F\u007F-\u009F]")]
+    private static partial Regex TerminalControl();
 
     private static string Truncate(string text, int maxChars) {
         return text.Length > maxChars ? text[..maxChars] : text;

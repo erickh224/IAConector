@@ -206,9 +206,26 @@ public class HerdrCliClientTests {
         _runner.Calls.Single()[3].Should().Be("primera línea segunda final ");
     }
 
-    [Fact]
-    public async Task SendText_WithoutText_DoesNotCallHerdr() {
-        var act = () => CreateSut().SendTextAsync("w1:p1", string.Empty);
+    [Theory]
+    [InlineData("\u001b[Zcambia", "[Zcambia")]
+    [InlineData("corta\u0003aquí", "cortaaquí")]
+    [InlineData("fin\u0004", "fin")]
+    [InlineData("tecla\u001bOMenter", "teclaOMenter")]
+    [InlineData("borra\u007f\u009bnada", "borranada")]
+    [InlineData("columna\tsiguiente", "columna siguiente")]
+    [InlineData("párrafo\u2028otro\u2029fin", "párrafo otro fin")]
+    public async Task SendText_RemovesControlCharactersSoTheTerminalDoesNotTakeThemAsKeys(string text, string expected) {
+        await CreateSut().SendTextAsync("w1:p1", text);
+
+        _runner.Calls.Single()[3].Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("\u001b\u0003\t")]
+    public async Task SendText_WithoutVisibleText_DoesNotCallHerdr(string text) {
+        var act = () => CreateSut().SendTextAsync("w1:p1", text);
 
         await act.Should().ThrowAsync<ArgumentException>();
         _runner.Calls.Should().BeEmpty();

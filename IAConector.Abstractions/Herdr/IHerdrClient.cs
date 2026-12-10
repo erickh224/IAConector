@@ -15,7 +15,10 @@ public interface IHerdrClient {
 
     /// <summary>
     /// Escribe texto literal en el panel sin enviarlo: no agrega Enter, y cada salto de línea (con los espacios que lo
-    /// rodean) pasa a ser un espacio, porque en la terminal un salto de línea enviaría el texto.
+    /// rodean) pasa a ser un espacio, porque en la terminal un salto de línea enviaría el texto. El tabulador también
+    /// pasa a espacio y se quitan los demás caracteres de control (ESC, Ctrl+C, etc.), que la terminal tomaría como
+    /// teclas: una secuencia de escape podría cambiar el modo de permisos, interrumpir al agente o enviar el texto.
+    /// Si no queda texto visible, lanza ArgumentException sin llamar a herdr.
     /// </summary>
     Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default);
 
