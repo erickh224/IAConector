@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
@@ -36,6 +37,8 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     private readonly IHerdrDelegationCoordinator _coordinator;
     private readonly ChatCommandButtons _buttons;
     private readonly ClaudeSkillCatalog _skills;
+    private readonly ISessionTopicMap _topicMap;
+    private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly HerdrSessionsOptions _options;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ILogger<AgentSessionCommandManager> _logger;
@@ -48,6 +51,8 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         IHerdrDelegationCoordinator coordinator,
         ChatCommandButtons buttons,
         ClaudeSkillCatalog skills,
+        ISessionTopicMap topicMap,
+        IOptionsMonitor<TelegramForumOptions> forumOptions,
         IOptions<HerdrSessionsOptions> options,
         ICurrentChatUser currentChatUser,
         ILogger<AgentSessionCommandManager> logger) {
@@ -58,6 +63,8 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         _coordinator = coordinator;
         _buttons = buttons;
         _skills = skills;
+        _topicMap = topicMap;
+        _forumOptions = forumOptions;
         _options = options.Value;
         _currentChatUser = currentChatUser;
         _logger = logger;
@@ -71,6 +78,10 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
 
         if(command == BotCommandCatalog.Monitor) {
             return ChatCommandResult.Text(SetScreenLines(message.ConversationId, arguments));
+        }
+
+        if(command == BotCommandCatalog.Agentes) {
+            return await ListAgentsAsync(cancellationToken);
         }
 
         var target = await ResolveTargetAsync(command, arguments, topic, cancellationToken);
@@ -288,6 +299,75 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         var terminal = session.Agent.TerminalId;
         var pending = _coordinator.ListActive().Any(d => terminal is { Length: > 0 } ? d.TerminalId == terminal : d.PaneId == session.Agent.PaneId);
         return pending ? $"⏳ «{session.DisplayName}» tiene una tarea en curso." : null;
+    }
+
+    /// <summary>
+    /// Las sesiones, primero las que esperan un permiso, después las que trabajan, las que terminaron y las quietas.
+    /// Las que tienen tema llevan un botón que lo abre; las demás salen solo en el texto.
+    /// </summary>
+    private async Task<ChatCommandResult> ListAgentsAsync(CancellationToken cancellationToken) {
+        IReadOnlyList<HerdrSession> sessions;
+        try {
+            sessions = await _sessions.ListAsync(cancellationToken);
+        } catch(InvalidOperationException ex) {
+            return ChatCommandResult.Text($"⚠️ No pude consultar herdr: {ex.Message}");
+        }
+
+        if(sessions.Count == 0) {
+            return ChatCommandResult.Text("No hay sesiones de Claude Code abiertas en herdr. Abre una con /nuevo <carpeta>.");
+        }
+
+        var forum = _forumOptions.CurrentValue;
+        var topics = forum.IsForumEnabled
+            ? await _topicMap.ListAsync(ChatChannel.Telegram.ToString(), forum.ForumChatId, cancellationToken)
+            : [];
+        var ordered = sessions.OrderBy(s => StatusOrder(s.Agent.Status)).ThenBy(s => s.Number).ToList();
+        var lines = new List<string>();
+        var rows = new List<IReadOnlyList<ChatButton>>();
+        foreach(var session in ordered) {
+            var label = $"{TopicIcon(forum, session.Agent.Status)} #{session.Number} {session.DisplayName}";
+            var topic = TopicOf(topics, session);
+            if(topic != null) {
+                rows.Add([ChatButton.Link(Shorten(label, 60), TopicUrl(forum.ForumChatId, topic.ThreadId))]);
+            }
+
+            var notes = (session.Writable ? string.Empty : " · solo lectura") + (topic == null && forum.IsForumEnabled ? " · sin tema" : string.Empty);
+            lines.Add(label + notes);
+        }
+
+        var text = $"🤖 Sesiones ({ordered.Count}):\n" + string.Join("\n", lines);
+        return rows.Count > 0 ? ChatCommandResult.WithButtons(text, rows) : ChatCommandResult.Text(text);
+    }
+
+    private static SessionTopicLink? TopicOf(IReadOnlyList<SessionTopicLink> topics, HerdrSession session) {
+        var terminal = session.Agent.TerminalId;
+        return topics.FirstOrDefault(t => t.State == SessionTopicState.Open
+            && (terminal is { Length: > 0 } && t.TerminalId.Length > 0 ? t.TerminalId == terminal : t.PaneId == session.Agent.PaneId));
+    }
+
+    /// <summary>Enlace a un tema de un supergrupo: t.me/c/&lt;id del chat sin el -100&gt;/&lt;tema&gt;.</summary>
+    internal static string TopicUrl(string forumChatId, long threadId) {
+        var chat = forumChatId.StartsWith("-100", StringComparison.Ordinal) ? forumChatId[4..] : forumChatId.TrimStart('-');
+        return $"https://t.me/c/{chat}/{threadId}";
+    }
+
+    private static int StatusOrder(string status) {
+        return HerdrAgentStatus.Normalize(status) switch {
+            HerdrAgentStatus.Blocked => 0,
+            HerdrAgentStatus.Working => 1,
+            HerdrAgentStatus.Done => 2,
+            _ => 3
+        };
+    }
+
+    private static string TopicIcon(TelegramForumOptions forum, string status) {
+        var icons = forum.TopicStatusIcons;
+        return HerdrAgentStatus.Normalize(status) switch {
+            HerdrAgentStatus.Blocked => icons.Blocked,
+            HerdrAgentStatus.Working => icons.Working,
+            HerdrAgentStatus.Done => icons.Done,
+            _ => icons.Idle
+        };
     }
 
     private ChatCommandResult ListSkills(HerdrSession session, InboundChatMessage message, string filter) {

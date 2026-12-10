@@ -2,6 +2,7 @@ using FluentAssertions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
@@ -27,6 +28,8 @@ public class AgentSessionCommandTests : IDisposable {
     private readonly List<IReadOnlyList<string>> _sentKeys = [];
     private readonly Mock<IHerdrDelegationCoordinator> _coordinator = new();
     private readonly ChatCommandButtons _buttons = new();
+    private readonly InMemorySessionTopicMap _topics = new();
+    private TelegramForumOptions _forum = new() { Mode = TelegramMode.Forum, ForumChatId = "-1009876543210" };
     private readonly List<HerdrDelegationSnapshot> _active = [];
     private readonly string _claudeHome = Path.Combine(Path.GetTempPath(), $"iac-commands-{Guid.NewGuid():N}");
     private string Projects => Path.Combine(_claudeHome, "projects");
@@ -362,6 +365,40 @@ public class AgentSessionCommandTests : IDisposable {
         listed.Keyboard!.SelectMany(r => r).Select(b => b.Text).Should().Equal("/tests");
     }
 
+    [Fact]
+    public async Task Agentes_puts_waiting_sessions_first_with_a_button_to_each_topic() {
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            Numbered(1, "Quieta", "idle", "term_1"),
+            Numbered(2, "Trabaja", "working", "term_2"),
+            Numbered(3, "Espera", "blocked", "term_3"),
+            Numbered(4, "Sin tema", "done", "term_4")
+        ]);
+        await _topics.SaveAsync("Telegram", _forum.ForumChatId, new SessionTopicLink("w1:p1", 11, "Quieta", SessionTopicState.Open, TerminalId: "term_1"));
+        await _topics.SaveAsync("Telegram", _forum.ForumChatId, new SessionTopicLink("w1:p2", 12, "Trabaja", SessionTopicState.Open, TerminalId: "term_2"));
+        await _topics.SaveAsync("Telegram", _forum.ForumChatId, new SessionTopicLink("w1:p3", 13, "Espera", SessionTopicState.Open, TerminalId: "term_3"));
+
+        var result = await CreateSut().ExecuteAsync(BotCommandCatalog.Agentes, "", Message("/agentes"), topic: null);
+
+        result.Keyboard!.Select(r => r.Single().Text).Should().Equal("❗ #3 Espera", "⚡ #2 Trabaja", "💬 #1 Quieta");
+        result.Keyboard![0].Single().Url.Should().Be("https://t.me/c/9876543210/13");
+        result.Reply!.Split('\n').Skip(1).Should().Equal("❗ #3 Espera", "⚡ #2 Trabaja", "✅ #4 Sin tema · sin tema", "💬 #1 Quieta");
+    }
+
+    [Fact]
+    public async Task Agentes_without_a_forum_is_a_plain_list() {
+        _forum = new TelegramForumOptions();
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([Numbered(1, "Quieta", "idle", "term_1")]);
+
+        var result = await CreateSut().ExecuteAsync(BotCommandCatalog.Agentes, "", Message("/agentes"), topic: null);
+
+        result.Keyboard.Should().BeNull();
+        result.Reply.Should().Contain("#1 Quieta");
+    }
+
+    private static HerdrSession Numbered(int number, string name, string status, string terminal) {
+        return new HerdrSession(number, new HerdrAgent($"w1:p{number}", "w1", $"w1:t{number}", "claude", status, "Claude Code", @"C:\src", false, TerminalId: terminal), name, true);
+    }
+
     private static void SkillFile(string folder, string content) {
         Directory.CreateDirectory(folder);
         File.WriteAllText(Path.Combine(folder, "SKILL.md"), content);
@@ -413,6 +450,8 @@ public class AgentSessionCommandTests : IDisposable {
             _coordinator.Object,
             _buttons,
             new ClaudeSkillCatalog(Monitor()),
+            _topics,
+            new StaticOptions<TelegramForumOptions>(_forum),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true }),
             _user.Object,
             NullLogger<AgentSessionCommandManager>.Instance);
