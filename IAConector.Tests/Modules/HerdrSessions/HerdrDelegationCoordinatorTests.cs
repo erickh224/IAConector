@@ -5,6 +5,7 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -55,7 +56,7 @@ public class HerdrDelegationCoordinatorTests {
             .Returns(Task.CompletedTask);
     }
 
-    private IHerdrDelegationCoordinator CreateSut() {
+    private IHerdrDelegationCoordinator CreateSut(ILogger<HerdrDelegationCoordinator>? logger = null) {
         var registry = new HerdrCreatedSessionRegistry();
         var services = new ServiceCollection();
         services.AddSingleton(_herdrClientMock.Object);
@@ -73,7 +74,7 @@ public class HerdrDelegationCoordinatorTests {
             [_buttonsMock.Object],
             new StaticOptionsMonitor(_options),
             _time,
-            NullLogger<HerdrDelegationCoordinator>.Instance);
+            logger ?? NullLogger<HerdrDelegationCoordinator>.Instance);
     }
 
     private void SetPrueba(string status, long seq) {
@@ -432,6 +433,65 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task HandleButtonAsync_IsHandledWhileATickIsStuckListingHerdr() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        var stuck = new TaskCompletionSource<IReadOnlyList<HerdrAgent>>();
+        var calls = 0;
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>()))
+            .Returns(() => ++calls == 1 ? stuck.Task : Task.FromResult<IReadOnlyList<HerdrAgent>>([_workAgent, _pruebaAgent]));
+
+        var tick = sut.TickAsync();
+        var outcome = await sut.HandleButtonAsync(yes, Owner).WaitAsync(TimeSpan.FromSeconds(5));
+
+        tick.IsCompleted.Should().BeFalse();
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+
+        stuck.SetResult([_workAgent, _pruebaAgent]);
+        await tick;
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_IsHandledWhileATickIsStuckSendingAnotherSessionsNotice() {
+        _options.WritableSessionNames = ["prueba", "Soportes"];
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        await sut.DelegateAsync("1", "revisa", Requester);
+        var stuck = new TaskCompletionSource();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>())).Returns(stuck.Task);
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_pruebaAgent]);
+
+        var tick = sut.TickAsync();
+        var outcome = await sut.HandleButtonAsync(yes, Owner).WaitAsync(TimeSpan.FromSeconds(5));
+
+        tick.IsCompleted.Should().BeFalse();
+        outcome.Ack.Should().Be("Enviado.");
+
+        stuck.SetResult();
+        await tick;
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenHerdrIsDown_WarnsOnceAndSaysWhenItIsBack() {
+        var logger = new RecordingLogger<HerdrDelegationCoordinator>();
+        var sut = CreateSut(logger);
+        SetPrueba("working", 10);
+        await sut.DelegateAsync("2", "tarea", Requester);
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
+
+        await sut.TickAsync();
+        await sut.TickAsync();
+        await sut.TickAsync();
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_workAgent, _pruebaAgent]);
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        logger.Entries.Where(e => e.Level >= LogLevel.Information).Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Information);
+        logger.Entries.Should().OnlyContain(e => e.Exception == null);
+    }
+
+    [Fact]
     public async Task HandleButtonAsync_WhenTheRereadFails_DoesNotPressAndKeepsTheButtons() {
         var sut = await BlockedWithButtonsAsync(ProceedScreen);
         var yes = _sentButtons.Single().Buttons[0].CallbackData;
@@ -584,6 +644,20 @@ public class HerdrDelegationCoordinatorTests {
         var act = () => CreateSut().DescribeCreate("nueva", null, null);
 
         act.Should().Throw<InvalidOperationException>().WithMessage("*desactivado*");
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T> {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) {
+            lock(Entries) {
+                Entries.Add((logLevel, formatter(state, exception), exception));
+            }
+        }
     }
 
     private sealed class StaticOptionsMonitor(HerdrSessionsOptions value) : IOptionsMonitor<HerdrSessionsOptions> {
