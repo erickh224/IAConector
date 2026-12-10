@@ -60,6 +60,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
     private readonly IEnumerable<IChatProgressReporter> _progressReporters;
+    private readonly IEnumerable<IChatReactions> _reactions;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -91,6 +92,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
         IEnumerable<IChatProgressReporter> progressReporters,
+        IEnumerable<IChatReactions> reactions,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -120,6 +122,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
         _progressReporters = progressReporters;
+        _reactions = reactions;
         _options = options.Value;
         _logger = logger;
     }
@@ -566,7 +569,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 var herdrContext = new HerdrToolContext(
                     _herdrSessionManager,
                     _herdrDelegationCoordinator,
-                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id),
+                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId),
                     scope);
                 resultText = await HerdrClaudeTools.ExecuteAsync(herdrContext, call, cancellationToken);
                 return resultText;
@@ -614,17 +617,19 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
     /// <summary>
     /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude. Un /comando que no es
-    /// del bot va tal cual (sin el «@bot» del menú) y uno con «//» va con una sola barra.
+    /// al agente. La respuesta llega al tema cuando termina, como respuesta al mensaje. Los adjuntos siguen yendo a
+    /// Claude. Un /comando que no es del bot va tal cual (sin el «@bot» del menú) y uno con «//» va con una sola barra;
+    /// si el mensaje responde o cita otro, el agente recibe esa cita como contexto. El acuse es una reacción, que no
+    /// gasta el cupo de mensajes del grupo; solo si no se puede poner se contesta con texto.
     /// </summary>
     private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
             || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
-            return (false, string.Empty);
+            return (false, null);
         }
 
         if(await _scopeResolver.ResolveAsync(message, cancellationToken) is not SessionConversationScope topic) {
-            return (false, string.Empty);
+            return (false, null);
         }
 
         if(topic.IsClosed) {
@@ -636,19 +641,29 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
 
         try {
-            var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, ChatCommandText.ForAgent(message.Text), requester, cancellationToken);
+            var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
+            var prompt = SessionTopicPrompt.Build(message.Text, message.QuotedText);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, prompt, requester, cancellationToken);
             if(!ticket.Queued) {
-                return (true, "📤 Enviado.");
+                return await ReactAsync(message, ChatReactionEmojis.Seen, cancellationToken) ? (true, null) : (true, "📤 Enviado.");
+            }
+
+            if(await ReactAsync(message, ChatReactionEmojis.Queued, cancellationToken)) {
+                return (true, null);
             }
 
             var reason = ticket.Session.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)
-                ? "está esperando un permiso: respóndelo y"
+                ? "está esperando un permiso: respóndelo (/si, /no) y"
                 : "está ocupada:";
             return (true, $"⏳ {ticket.Session.DisplayName} {reason} le envío tu mensaje apenas se libere.");
         } catch(InvalidOperationException ex) {
             return (true, $"⚠️ {ex.Message}");
         }
+    }
+
+    private async Task<bool> ReactAsync(InboundChatMessage message, string emoji, CancellationToken cancellationToken) {
+        var reactions = _reactions.FirstOrDefault(r => r.Channel == message.Channel);
+        return reactions != null && await reactions.ReactAsync(message.ConversationId, message.MessageId, emoji, cancellationToken);
     }
 
     private bool IsHerdrAvailable() {

@@ -131,6 +131,7 @@ public sealed class ChatAssistantTurnSettlementTests {
             [_outbound.Object],
             [],
             [],
+            [],
             MsOptions.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }
