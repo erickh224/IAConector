@@ -42,20 +42,31 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
-    public async Task ListAsync_AsksForAgentsTabsAndWorkspacesAtTheSameTime() {
-        var agents = new TaskCompletionSource<IReadOnlyList<HerdrAgent>>();
-        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).Returns(agents.Task);
-        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "Prueba")]);
+    public async Task ListAsync_AsksForTabsAndWorkspacesTogetherOnceAgentsAreListed() {
+        var tabs = new TaskCompletionSource<IReadOnlyList<HerdrTab>>();
+        SetupAgents(Agent("w1:p1", Root));
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).Returns(tabs.Task);
         _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrWorkspace("w1", "Generic")]);
 
         var listing = CreateSut().ListAsync();
-        _herdrClientMock.Verify(x => x.ListTabsAsync(It.IsAny<CancellationToken>()), Times.Once);
         _herdrClientMock.Verify(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>()), Times.Once);
-        agents.SetResult([Agent("w1:p1", Root)]);
+        tabs.SetResult([new HerdrTab("w1:t1", "w1", "Prueba")]);
         var sessions = await listing;
 
         sessions.Single().TabLabel.Should().Be("Prueba");
         sessions.Single().WorkspaceLabel.Should().Be("Generic");
+    }
+
+    [Fact]
+    public async Task ListAsync_WhenAgentListingFails_DoesNotListTabsOrWorkspaces() {
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HerdrException(HerdrErrorKind.NotRunning, "herdr no está corriendo."));
+
+        var act = () => CreateSut().ListAsync();
+
+        await act.Should().ThrowAsync<HerdrException>().WithMessage("herdr no está corriendo.");
+        _herdrClientMock.Verify(x => x.ListTabsAsync(It.IsAny<CancellationToken>()), Times.Never);
+        _herdrClientMock.Verify(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

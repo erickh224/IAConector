@@ -27,10 +27,9 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             return [];
         }
 
-        var agentsTask = _herdrClient.ListAgentsAsync(cancellationToken);
+        var agents = await _herdrClient.ListAgentsAsync(cancellationToken);
         var tabLabelsTask = LoadTabLabelsAsync(cancellationToken);
         var workspaceLabelsTask = LoadWorkspaceLabelsAsync(cancellationToken);
-        var agents = await agentsTask;
         var tabLabels = await tabLabelsTask;
         var workspaceLabels = await workspaceLabelsTask;
         return agents
