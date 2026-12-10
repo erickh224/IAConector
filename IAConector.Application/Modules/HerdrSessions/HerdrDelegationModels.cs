@@ -15,7 +15,10 @@ public sealed record HerdrCreatedSession(string PaneId, string Label, string Cwd
 internal enum HerdrDelegationState {
     Queued,
     Sent,
-    Blocked
+    Blocked,
+
+    /// <summary>Terminó y su aviso final espera salir: se reintenta hasta entregarlo y solo entonces se olvida.</summary>
+    Finished
 }
 
 internal sealed class HerdrDelegation {
@@ -54,6 +57,18 @@ internal sealed class HerdrDelegation {
 
     /// <summary>Tamaño del transcript al enviar: la respuesta es lo que se escribió desde ahí.</summary>
     public long TranscriptMark { get; set; }
+
+    /// <summary>Aviso final por entregar mientras está en <see cref="HerdrDelegationState.Finished"/>.</summary>
+    public string? PendingNotice { get; set; }
+
+    public int DeliveryAttempts { get; set; }
+
+    public DateTimeOffset? NextDeliveryAt { get; set; }
+
+    /// <summary>Intentos fallidos seguidos de mandar la pregunta de permiso; con cada uno se espera más antes del siguiente.</summary>
+    public int PresentAttempts { get; set; }
+
+    public DateTimeOffset? NextPresentAt { get; set; }
 }
 
 public static class HerdrDelegationButtons {

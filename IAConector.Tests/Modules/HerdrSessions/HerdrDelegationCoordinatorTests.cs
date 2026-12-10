@@ -180,6 +180,140 @@ public class HerdrDelegationCoordinatorTests {
         text.Should().Contain("📝 revisa").And.EndWith("Todo en orden.");
     }
 
+    private async Task FinishTurnAsync(IHerdrDelegationCoordinator sut, long seq = 12) {
+        SetPrueba("idle", seq);
+        await sut.TickAsync();
+    }
+
+    private async Task<IHerdrDelegationCoordinator> WorkingDirectDelegationAsync(string answer) {
+        _transcriptFile = NewTranscript();
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "explica", Requester);
+        AppendTranscript(
+            """{"type":"user","message":{"content":"explica"}}""",
+            $$$"""{"type":"assistant","message":{"content":[{"type":"text","text":"{{{answer}}}"}]}}""");
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        return sut;
+    }
+
+    private void FailNextTexts(int count) {
+        var failures = count;
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Returns<OutboundChatMessage, CancellationToken>((m, _) => {
+                if(failures-- > 0) {
+                    return Task.FromException(new HttpRequestException("Too Many Requests"));
+                }
+
+                _sentTexts.Add(m.Text);
+                return Task.CompletedTask;
+            });
+    }
+
+    [Fact]
+    public async Task Long_transcript_reply_is_sent_whole_for_the_client_to_split() {
+        var answer = string.Concat(Enumerable.Repeat("línea de la respuesta larga. ", 400));
+        var sut = await WorkingDirectDelegationAsync(answer);
+
+        await FinishTurnAsync(sut);
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith(answer.Trim()).And.NotContain("truncada");
+    }
+
+    [Fact]
+    public async Task Huge_transcript_reply_is_cut_with_a_note_pointing_to_leer() {
+        var answer = new string('x', 60_000);
+        var sut = await WorkingDirectDelegationAsync(answer);
+
+        await FinishTurnAsync(sut);
+
+        var text = _sentTexts.Should().ContainSingle().Subject;
+        text.Length.Should().BeLessThan(46_000);
+        text.Should().Contain("(respuesta truncada: usa /leer)");
+    }
+
+    [Fact]
+    public async Task Final_reply_that_fails_to_send_is_kept_and_retried_until_delivered() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        FailNextTexts(2);
+
+        await FinishTurnAsync(sut);
+
+        _sentTexts.Should().BeEmpty();
+        sut.ListActive().Should().ContainSingle().Which.State.Should().Be("entregando el aviso final");
+
+        await sut.TickAsync();
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await sut.TickAsync();
+        _sentTexts.Should().BeEmpty();
+
+        _time.Advance(TimeSpan.FromSeconds(10));
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+        sut.ListActive().Should().BeEmpty();
+        _outboundMock.Verify(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
+
+    [Fact]
+    public async Task Final_reply_is_given_up_after_the_last_attempt() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        FailNextTexts(int.MaxValue);
+
+        await FinishTurnAsync(sut);
+        for(var attempt = 0; attempt < 10; attempt++) {
+            _time.Advance(TimeSpan.FromMinutes(5));
+            await sut.TickAsync();
+        }
+
+        sut.ListActive().Should().BeEmpty();
+        _outboundMock.Verify(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()), Times.Exactly(8));
+    }
+
+    [Fact]
+    public async Task Undelivered_reply_does_not_hold_back_the_next_instruction_of_the_session() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        await sut.DelegateDirectAsync("2", "segunda", Requester);
+        FailNextTexts(int.MaxValue);
+
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "segunda", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Permission_prompt_that_fails_to_send_is_presented_again_on_a_later_tick() {
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(ProceedScreen);
+        var failures = 1;
+        _buttonsMock.Setup(x => x.SendWithButtonsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<ChatButton>>(), It.IsAny<CancellationToken>()))
+            .Returns<string, string, IReadOnlyList<ChatButton>, CancellationToken>((_, text, buttons, _) => {
+                if(failures-- > 0) {
+                    return Task.FromException(new HttpRequestException("Bad Gateway"));
+                }
+
+                _sentButtons.Add((text, buttons));
+                return Task.CompletedTask;
+            });
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        SetPrueba("blocked", 11);
+
+        await sut.TickAsync();
+
+        sut.ListActive().Single().State.Should().Be("trabajando");
+        await sut.TickAsync();
+        _sentButtons.Should().BeEmpty();
+
+        _time.Advance(TimeSpan.FromSeconds(3));
+        await sut.TickAsync();
+
+        _sentButtons.Should().ContainSingle();
+        sut.ListActive().Single().State.Should().Be("esperando tu permiso");
+        var outcome = await sut.HandleButtonAsync(_sentButtons[0].Buttons[0].CallbackData, Owner);
+        outcome.Ack.Should().Be("Enviado.");
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));
