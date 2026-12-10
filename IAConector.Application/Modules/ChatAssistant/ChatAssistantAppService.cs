@@ -342,7 +342,11 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             await feedback.StopAsync();
 
             _logger.LogError(ex, "Error processing chat message {MessageId} on channel {Channel}", message.MessageId, message.Channel);
-            await _manager.MarkFailedAsync(interactionId, ex.Message, cancellationToken);
+            try {
+                await _manager.MarkFailedAsync(interactionId, ex.Message, cancellationToken);
+            } catch(Exception markEx) when(!cancellationToken.IsCancellationRequested) {
+                _logger.LogError(markEx, "No se pudo marcar como fallida la interacción {InteractionId}; el turno no se repite por eso.", interactionId);
+            }
 
             var errorOutbound = new OutboundChatMessage {
                 Channel = message.Channel,
@@ -371,6 +375,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     /// política allow/ask/deny de acá — la aprobación real fue prender el modo, sólo el owner puede
     /// hacerlo). El session_id se persiste para <c>--resume</c>: cada mensaje siguiente continúa la
     /// misma conversación con Claude Code, no arranca de cero.
+    /// Una vez que Claude Code terminó, lo que sigue (guardar la sesión, auditar, enviar la respuesta) no puede hacer
+    /// fallar el turno: si fallara, el job volvería a la cola y Claude Code correría el mismo pedido otra vez. Solo un
+    /// apagado que corta a Claude Code a mitad propaga la cancelación, para que el turno se retome al reiniciar.
     /// </summary>
     private async Task<OutboundChatMessage?> HandleAgentModeMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         var channel = message.Channel.ToString();
@@ -402,27 +409,17 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     failed = agentEvent.Kind == AgentEventKind.Failed;
                 }
             }
+        } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
+            failed = true;
+            finalText = "Interrumpido por un apagado; se retoma al reiniciar.";
+            throw;
         } catch(Exception ex) {
             _logger.LogError(ex, "Modo agente: error corriendo Claude Code local para {Channel}/{ConversationId}", channel, message.ConversationId);
             failed = true;
             finalText = "Ocurrió un error corriendo el modo agente. Prueba de nuevo o revisa los logs.";
         } finally {
             await feedback.StopAsync();
-            if(sessionId != null) {
-                await _agentModeManager.UpdateSessionAsync(channel, message.ConversationId, sessionId, cancellationToken);
-            }
-
-            await _toolAuditManager.RecordAsync(new ToolExecutionAuditEntry {
-                Channel = channel,
-                ConversationId = message.ConversationId,
-                SenderId = message.Sender.Id,
-                ToolName = "agent_mode_message",
-                ArgumentsSummary = SummarizeArguments(userPrompt),
-                PolicyDecision = ToolPolicyAction.Allow,
-                Outcome = failed ? "failed" : "executed",
-                IsError = failed,
-                ResultSummary = finalText
-            }, cancellationToken);
+            await RecordAgentModeTurnAsync(message, userPrompt, sessionId, failed, finalText, cancellationToken);
         }
 
         var responseText = finalText ?? "(sin respuesta)";
@@ -440,11 +437,44 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         if(ShouldSendViaOutboundClient(message.Channel)) {
             var outboundClient = _outboundClients.FirstOrDefault(c => c.Channel == message.Channel);
             if(outboundClient != null) {
-                await outboundClient.SendTextAsync(outbound, cancellationToken);
+                try {
+                    await outboundClient.SendTextAsync(outbound, cancellationToken);
+                } catch(Exception ex) {
+                    _logger.LogError(ex, "Modo agente: Claude Code terminó pero no se pudo enviar la respuesta a {Channel}/{ConversationId}.", channel, message.ConversationId);
+                }
             }
         }
 
         return outbound;
+    }
+
+    private async Task RecordAgentModeTurnAsync(
+        InboundChatMessage message,
+        string userPrompt,
+        string? sessionId,
+        bool failed,
+        string? finalText,
+        CancellationToken cancellationToken) {
+        var channel = message.Channel.ToString();
+        try {
+            if(sessionId != null) {
+                await _agentModeManager.UpdateSessionAsync(channel, message.ConversationId, sessionId, cancellationToken);
+            }
+
+            await _toolAuditManager.RecordAsync(new ToolExecutionAuditEntry {
+                Channel = channel,
+                ConversationId = message.ConversationId,
+                SenderId = message.Sender.Id,
+                ToolName = "agent_mode_message",
+                ArgumentsSummary = SummarizeArguments(userPrompt),
+                PolicyDecision = ToolPolicyAction.Allow,
+                Outcome = failed ? "failed" : "executed",
+                IsError = failed,
+                ResultSummary = finalText
+            }, cancellationToken);
+        } catch(Exception ex) {
+            _logger.LogError(ex, "Modo agente: no se pudo guardar la sesión o la auditoría de {Channel}/{ConversationId}.", channel, message.ConversationId);
+        }
     }
 
     /// <summary>
