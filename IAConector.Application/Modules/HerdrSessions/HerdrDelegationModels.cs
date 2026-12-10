@@ -23,6 +23,8 @@ internal enum HerdrDelegationState {
 }
 
 internal sealed class HerdrDelegation {
+    private int _delivering;
+
     public required string Id { get; init; }
 
     /// <summary>Dónde está la sesión ahora: se actualiza en cada ciclo, porque herdr recicla los pane_id.</summary>
@@ -76,6 +78,15 @@ internal sealed class HerdrDelegation {
 
     /// <summary>Relecturas del transcript que aún no traía la respuesta.</summary>
     public int EmptyAnswerReads { get; set; }
+
+    /// <summary>Su aviso final se entrega sin el carril de la sesión: esto evita entregarlo dos veces a la vez.</summary>
+    public bool TryBeginDelivery() {
+        return Interlocked.CompareExchange(ref _delivering, 1, 0) == 0;
+    }
+
+    public void EndDelivery() {
+        Volatile.Write(ref _delivering, 0);
+    }
 
     /// <summary>Lo que se guarda: el nombre se recorta a su columna y los textos van sin caracteres nulos, que la base rechaza.</summary>
     public StoredHerdrDelegation ToStored(DateTimeOffset? endedAt = null) {

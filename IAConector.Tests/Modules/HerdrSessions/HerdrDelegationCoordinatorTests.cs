@@ -396,6 +396,45 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task Closing_the_tab_still_delivers_a_finished_reply_and_does_not_count_it_as_discarded() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        FailNextTexts(1);
+        await FinishTurnAsync(sut);
+
+        var message = await sut.CloseSessionAsync("2");
+        _time.Advance(TimeSpan.FromSeconds(5));
+        await sut.TickAsync();
+
+        message.Should().NotContain("Descarté");
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+    }
+
+    [Fact]
+    public async Task Button_of_the_next_delegation_is_handled_while_a_finished_reply_retry_is_stuck_in_the_chat() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(ProceedScreen);
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        FailNextTexts(1);
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+        SetPrueba("blocked", 13);
+        await sut.TickAsync();
+        var yes = _sentButtons.Should().ContainSingle().Subject.Buttons[0].CallbackData;
+        var stuck = new TaskCompletionSource();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>())).Returns(stuck.Task);
+        _time.Advance(TimeSpan.FromSeconds(5));
+
+        var tick = sut.TickAsync();
+        var outcome = await sut.HandleButtonAsync(yes, Owner).WaitAsync(TimeSpan.FromSeconds(5));
+
+        tick.IsCompleted.Should().BeFalse();
+        outcome.Ack.Should().Be("Enviado.");
+
+        stuck.SetResult();
+        await tick;
+    }
+
+    [Fact]
     public async Task Permission_prompt_that_fails_to_send_is_presented_again_on_a_later_tick() {
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(ProceedScreen);
         var failures = 1;

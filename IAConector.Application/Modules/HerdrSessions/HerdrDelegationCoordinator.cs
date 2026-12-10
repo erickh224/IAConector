@@ -243,6 +243,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
+    /// <summary>
+    /// Reintenta los avisos finales pendientes fuera del carril de su sesión: un botón de la delegación siguiente no
+    /// espera a que Telegram responda. Una delegación terminada ya no la toca nadie más que su entrega.
+    /// </summary>
     private async Task DeliverDueNoticesAsync(CancellationToken cancellationToken) {
         var now = _timeProvider.GetUtcNow();
         List<HerdrDelegation> due;
@@ -250,13 +254,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             due = _delegations.Where(d => d.State == HerdrDelegationState.Finished && (d.NextDeliveryAt == null || d.NextDeliveryAt <= now)).ToList();
         }
 
-        foreach(var delegation in due) {
-            using(await EnterLaneAsync(delegation.Key, cancellationToken)) {
-                if(IsTracked(delegation) && delegation.State == HerdrDelegationState.Finished) {
-                    await DeliverAsync(delegation, cancellationToken);
-                    _journal.Stage([delegation], IsTracked);
-                }
-            }
+        foreach(var delegation in due.Where(IsTracked)) {
+            await DeliverAsync(delegation, cancellationToken);
+            _journal.Stage([delegation], IsTracked);
         }
     }
 
@@ -271,6 +271,18 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task DeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
+        if(!delegation.TryBeginDelivery()) {
+            return;
+        }
+
+        try {
+            await TryDeliverAsync(delegation, cancellationToken);
+        } finally {
+            delegation.EndDelivery();
+        }
+    }
+
+    private async Task TryDeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
         if(await NotifyAsync(delegation, delegation.PendingNotice ?? string.Empty, cancellationToken)) {
             Forget(delegation);
             return;
@@ -495,7 +507,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         await _herdrClient.CloseTabAsync(target.Agent.TabId, cancellationToken);
         List<HerdrDelegation> dropped;
         lock(_sync) {
-            dropped = _delegations.Where(d => tabPanes.Contains(d.Key)).ToList();
+            dropped = _delegations.Where(d => tabPanes.Contains(d.Key) && d.State != HerdrDelegationState.Finished).ToList();
         }
 
         foreach(var delegation in dropped) {
