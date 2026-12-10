@@ -26,6 +26,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IHerdrNotificationRouter _router;
     private readonly HerdrTurnMirror _mirror;
     private readonly HerdrTurnProgress _progress;
+    private readonly HashSet<string> _presentFailing = new(StringComparer.Ordinal);
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrActivityMonitor> _logger;
@@ -75,6 +76,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             try {
                 sessions = await ListSessionsAsync(cancellationToken);
             } catch(InvalidOperationException ex) {
+                _progress.StopTyping();
                 if(_herdrDown) {
                     _logger.LogDebug("herdr sigue sin responder: {Error}", ex.Message);
                 } else {
@@ -139,8 +141,13 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
 
             try {
                 await _delegations.PresentBlockedAsync(session, topic.Channel, topic.ConversationId, cancellationToken);
+                _presentFailing.Remove(session.Key);
             } catch(Exception ex) when(ex is not OperationCanceledException) {
-                _logger.LogWarning(ex, "No se pudo mostrar el permiso pendiente de la sesión {PaneId}.", session.Agent.PaneId);
+                if(_presentFailing.Add(session.Key)) {
+                    _logger.LogWarning("No se pudo mostrar el permiso pendiente de la sesión {PaneId} ({Error}); lo reintento sin repetir este aviso.", session.Agent.PaneId, ex.Message);
+                } else {
+                    _logger.LogDebug("Sigo sin poder mostrar el permiso pendiente de la sesión {PaneId}: {Error}", session.Agent.PaneId, ex.Message);
+                }
             }
         }
     }

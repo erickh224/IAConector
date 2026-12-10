@@ -355,6 +355,40 @@ public partial class HerdrActivityMonitorTests {
         logger.Entries.Should().OnlyContain(e => e.Exception == null);
     }
 
+    [Fact]
+    public async Task TickAsync_WhenHerdrGoesDown_StopsTypingInTheTopic() {
+        UseForum();
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _typingKeeper.Active.Should().ContainSingle();
+
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr terminó con código 1: server not running"));
+        await TickAsync(sut);
+
+        _typingKeeper.Active.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenAPendingPermissionKeepsFailingToShow_WarnsOnceUntilItWorks() {
+        UseForum();
+        _agent = _agent with { Status = "blocked" };
+        var logger = new RecordingLogger<HerdrActivityMonitor>();
+        var sut = CreateSut(logger);
+        var fail = true;
+        _delegationsMock.Setup(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => fail ? throw new InvalidOperationException("pane not found") : true);
+
+        await TickAsync(sut);
+        await TickAsync(sut);
+        await TickAsync(sut);
+        fail = false;
+        await TickAsync(sut);
+        fail = true;
+        await TickAsync(sut);
+
+        logger.Entries.Where(e => e.Level >= LogLevel.Warning).Should().HaveCount(2).And.OnlyContain(e => e.Exception == null);
+    }
+
     private sealed class RecordingLogger<T> : ILogger<T> {
         public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
 

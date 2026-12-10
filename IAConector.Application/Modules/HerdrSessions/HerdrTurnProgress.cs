@@ -60,6 +60,13 @@ internal sealed class HerdrTurnProgress {
         }
     }
 
+    /// <summary>herdr no responde: no se sabe si el agente sigue trabajando, así que se corta el "escribiendo…".</summary>
+    public void StopTyping() {
+        foreach(var turn in _turns.Values) {
+            turn.StopTyping();
+        }
+    }
+
     private async Task ObserveAsync(HerdrSession session, ChatRecipient topic, DateTimeOffset now, CancellationToken cancellationToken) {
         var key = session.Key;
         var status = HerdrAgentStatus.Normalize(session.Agent.Status);
