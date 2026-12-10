@@ -19,7 +19,18 @@ public sealed class HerdrSessionsOptions {
 
     public int RadarTailChars { get; set; } = 500;
 
+    /// <summary>
+    /// Qué sesiones puede escribir el bot (delegar, cerrar, cambiar modo); la aprobación con botones se pide siempre.
+    /// All (por defecto): toda sesión con un agente Claude Code. Names: solo las de <see cref="WritableSessionNames"/>.
+    /// Las sesiones que crea el bot son writable en ambos modos.
+    /// </summary>
+    public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.All;
+
+    /// <summary>Nombres de pestaña o de agente writable cuando <see cref="WritableMode"/> es Names.</summary>
     public List<string> WritableSessionNames { get; set; } = [];
+
+    /// <summary>Sesión de herdr, fuera del proceso del bot, que compila, prueba y reinicia IAConector. Vacío: no se indica ninguna.</summary>
+    public string BotMaintenanceSessionName { get; set; } = "locator";
 
     public int DelegationPollSeconds { get; set; } = 3;
 
@@ -46,4 +57,9 @@ public sealed class HerdrSessionsOptions {
     public bool AllowCreateSessions { get; set; }
 
     public string CreateSessionsWorkspaceId { get; set; } = string.Empty;
+}
+
+public enum HerdrWritableMode {
+    All,
+    Names
 }

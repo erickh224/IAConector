@@ -12,7 +12,7 @@ public sealed class AgentTaskRequest {
     /// <summary>Vacío = usa el default de <c>ClaudeCodeOptions</c>.</summary>
     public IReadOnlyList<string> AllowedTools { get; init; } = [];
 
-    /// <summary>Null = usa el default de <c>ClaudeCodeOptions</c>. Ej. "acceptEdits" para tareas acotadas, "bypassPermissions" para modo agente.</summary>
+    /// <summary>Null = usa el default de <c>ClaudeCodeOptions</c>. Ej. "auto", "acceptEdits" o "bypassPermissions".</summary>
     public string? PermissionMode { get; init; }
 
     public int TimeoutSeconds { get; init; } = 1800;
