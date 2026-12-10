@@ -34,6 +34,7 @@ public class HerdrDelegationCoordinatorTests {
     };
 
     private readonly List<string> _sentTexts = [];
+    private string? _transcriptFile;
     private readonly List<(string Text, IReadOnlyList<ChatButton> Buttons)> _sentButtons = [];
     private HerdrAgent _pruebaAgent = new("w1:p2", "w1", "w1:t2", "claude", "idle", "Claude Code", Root, false, "prueba", 10);
     private readonly HerdrAgent _workAgent = new("w1:p1", "w1", "w1:t1", "claude", "idle", "Trabajo real", Root, false, "", 5);
@@ -67,6 +68,7 @@ public class HerdrDelegationCoordinatorTests {
             provider.GetRequiredService<IServiceScopeFactory>(),
             _herdrClientMock.Object,
             registry,
+            new FixedTranscriptLocator(() => _transcriptFile),
             [_outboundMock.Object],
             [_buttonsMock.Object],
             new StaticOptionsMonitor(_options),
@@ -76,6 +78,69 @@ public class HerdrDelegationCoordinatorTests {
 
     private void SetPrueba(string status, long seq) {
         _pruebaAgent = _pruebaAgent with { Status = status, StateSeq = seq };
+    }
+
+    [Fact]
+    public async Task DelegateDirectAsync_SendsTheTextAsIsWithoutTheReplyHint() {
+        _options.DelegationReplyHint = "Responde breve.";
+
+        var ticket = await CreateSut().DelegateDirectAsync("w1:p2", "¿en qué vas?", Requester);
+
+        ticket.Queued.Should().BeFalse();
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "¿en qué vas?", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Direct_reply_comes_from_the_transcript_with_its_footer_and_no_header() {
+        _transcriptFile = NewTranscript("""{"type":"user","message":{"content":"turno viejo"}}""");
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("w1:p2", "crea hola.txt", Requester);
+        AppendTranscript(
+            """{"type":"user","timestamp":"2026-12-10T10:00:00Z","message":{"content":"crea hola.txt"}}""",
+            """{"type":"assistant","timestamp":"2026-12-10T10:00:02Z","message":{"content":[{"type":"tool_use","id":"t1","name":"Write","input":{"file_path":"C:/src/hola.txt"}}]}}""",
+            """{"type":"user","timestamp":"2026-12-10T10:00:03Z","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}""",
+            """{"type":"assistant","timestamp":"2026-12-10T10:00:09Z","message":{"content":[{"type":"text","text":"Listo, creé hola.txt."}]}}""");
+
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        SetPrueba("idle", 12);
+        await sut.TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().Be("Listo, creé hola.txt.\n\n⏱ 9 s · 1 paso · ✏️ hola.txt");
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Approved_delegation_keeps_its_header_and_adds_the_transcript_footer() {
+        _transcriptFile = NewTranscript();
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "revisa", Requester);
+        AppendTranscript(
+            """{"type":"user","message":{"content":"revisa"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Todo en orden."}]}}""");
+
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        SetPrueba("idle", 12);
+        await sut.TickAsync();
+
+        var text = _sentTexts.Should().ContainSingle().Subject;
+        text.Should().StartWith("✅ prueba (#2) terminó");
+        text.Should().Contain("📝 revisa").And.EndWith("Todo en orden.");
+    }
+
+    private static string NewTranscript(params string[] lines) {
+        var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
+        File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));
+        return file;
+    }
+
+    private void AppendTranscript(params string[] lines) {
+        File.AppendAllText(_transcriptFile!, string.Concat(lines.Select(l => l + "\n")));
+    }
+
+    private sealed class FixedTranscriptLocator(Func<string?> file) : ClaudeTranscriptLocator(new StaticOptionsMonitor(new HerdrSessionsOptions())) {
+        public override string? Find(string agentSessionId) => file();
     }
 
     [Fact]

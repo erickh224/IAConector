@@ -36,7 +36,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `AgentMode` | Modo agente | `DefaultWorkingDirectory`, `PermissionMode`, `TimeoutSeconds` |
 | `ClaudeCode` | Ejecutable de Claude Code | `ExecutablePath`, `PermissionMode`, `DefaultTimeoutSeconds` |
 | `Workspaces` | Repos conocidos por el modo agente | `Repositories` |
-| `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath`, `AllowedRootPath`, `WritableMode` (`All` / `Names`), `WritableSessionNames`, `AllowCreateSessions` |
+| `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath`, `AllowedRootPath`, `WritableMode` (`All` / `Names`), `WritableSessionNames`, `AllowCreateSessions`, `DirectTopicMessages` (texto del tema de una sesión directo al agente, por defecto `true`), `ClaudeProjectsPath` (transcripts de Claude Code; vacío: `~/.claude/projects`) |
 | `AgentJobProcessor` | Cola de turnos | `MaxConcurrency`, `PollingIntervalSeconds`, `LeaseDurationMinutes` |
 | `RegionalSettings` | Zona horaria | `TimeZoneId` (default `America/Santiago`) |
 | `ApiKeys` | Llaves de la API HTTP | Arreglo de claves |

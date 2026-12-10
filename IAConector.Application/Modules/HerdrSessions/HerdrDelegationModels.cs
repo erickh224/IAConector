@@ -32,6 +32,14 @@ internal sealed class HerdrDelegation {
     public bool SawActivity { get; set; }
     public DateTimeOffset? ResumedAt { get; set; }
     public Dictionary<string, string> PermissionChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Escrito en el tema de la sesión: va tal cual al agente y su respuesta vuelve sin encabezado.</summary>
+    public bool Direct { get; init; }
+
+    public string? TranscriptFile { get; set; }
+
+    /// <summary>Tamaño del transcript al enviar: la respuesta es lo que se escribió desde ahí.</summary>
+    public long TranscriptMark { get; set; }
 }
 
 public static class HerdrDelegationButtons {

@@ -39,6 +39,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IApprovalGate, ApprovalGate>();
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
+        services.AddSingleton<ClaudeTranscriptLocator>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
         services.AddScoped<IConversationScopeResolver, ConversationScopeResolver>();
         services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();

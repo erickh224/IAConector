@@ -30,6 +30,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
+    private readonly ClaudeTranscriptLocator _transcripts;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
@@ -42,6 +43,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         IServiceScopeFactory scopeFactory,
         IHerdrClient herdrClient,
         HerdrCreatedSessionRegistry createdSessions,
+        ClaudeTranscriptLocator transcripts,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
         IOptionsMonitor<HerdrSessionsOptions> options,
@@ -50,6 +52,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _scopeFactory = scopeFactory;
         _herdrClient = herdrClient;
         _createdSessions = createdSessions;
+        _transcripts = transcripts;
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
         _options = options;
@@ -67,7 +70,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return $"Enviar a la sesión #{target.Number} · {target.DisplayName} ({target.Agent.PaneId})\n\nInstrucción:\n{text}{queueNote}\n\nSi quieres cambiar algo, rechaza y dime qué ajustar.";
     }
 
-    public async Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
+    public Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
+        return EnqueueAsync(session, instruction, requester, direct: false, cancellationToken);
+    }
+
+    public Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string text, HerdrRequester requester, CancellationToken cancellationToken = default) {
+        return EnqueueAsync(session, text, requester, direct: true, cancellationToken);
+    }
+
+    private async Task<HerdrDelegationTicket> EnqueueAsync(string session, string instruction, HerdrRequester requester, bool direct, CancellationToken cancellationToken) {
         var text = NormalizeInstruction(instruction);
         await _gate.WaitAsync(cancellationToken);
         try {
@@ -79,7 +90,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 Number = target.Number,
                 Instruction = text,
                 Requester = requester,
-                CreatedAt = _timeProvider.GetUtcNow()
+                CreatedAt = _timeProvider.GetUtcNow(),
+                Direct = direct
             };
 
             var pendingBefore = _delegations.Count(d => d.PaneId == delegation.PaneId);
@@ -363,8 +375,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
-        var hint = Options.DelegationReplyHint?.Trim();
+        var hint = delegation.Direct ? null : Options.DelegationReplyHint?.Trim();
         var prompt = string.IsNullOrEmpty(hint) ? delegation.Instruction : $"{delegation.Instruction}\n\n{hint}";
+        delegation.TranscriptFile = _transcripts.Find(session.Agent.AgentSessionId);
+        delegation.TranscriptMark = ClaudeTranscript.Size(delegation.TranscriptFile);
         await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
         delegation.State = HerdrDelegationState.Sent;
         delegation.SentAt = _timeProvider.GetUtcNow();
@@ -403,6 +417,12 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task NotifyFinishedAsync(HerdrDelegation delegation, HerdrSession session, TimeSpan elapsed, CancellationToken cancellationToken) {
+        var fromTranscript = ReadTranscriptTurn(delegation);
+        if(fromTranscript != null) {
+            await NotifyAsync(delegation, FinishedFromTranscript(delegation, session, fromTranscript, elapsed), cancellationToken);
+            return;
+        }
+
         AgentTurn turn;
         try {
             var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, Math.Max(1, Options.DelegationReadLines), HerdrReadSource.History, cancellationToken);
@@ -421,6 +441,36 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
         await NotifyAsync(delegation, text.ToString(), cancellationToken);
+    }
+
+    private ClaudeTranscriptTurn? ReadTranscriptTurn(HerdrDelegation delegation) {
+        if(delegation.TranscriptFile == null) {
+            return null;
+        }
+
+        try {
+            var turn = ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark).Turns.LastOrDefault();
+            return turn is { Answer.Length: > 0 } ? turn : null;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            _logger.LogWarning(ex, "No se pudo leer el transcript {File}; la respuesta se toma de la pantalla.", delegation.TranscriptFile);
+            return null;
+        }
+    }
+
+    private string FinishedFromTranscript(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn turn, TimeSpan elapsed) {
+        var answer = Shorten(turn.Answer, Math.Max(100, Options.DelegationReplyChars));
+        var footer = ClaudeTranscript.Footer(turn);
+        if(delegation.Direct) {
+            return footer.Length > 0 ? $"{answer}\n\n{footer}" : answer;
+        }
+
+        var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó · {FormatElapsed(elapsed)}\n");
+        text.Append($"📝 {Preview(delegation.Instruction)}\n\n").Append(answer);
+        if(footer.Length > 0) {
+            text.Append("\n\n").Append(footer);
+        }
+
+        return text.ToString();
     }
 
     private async Task NotifyAsync(HerdrDelegation delegation, string text, CancellationToken cancellationToken) {

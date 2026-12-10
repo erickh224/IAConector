@@ -5,6 +5,9 @@ public interface IHerdrDelegationCoordinator {
 
     Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default);
 
+    /// <summary>Mensaje escrito en el tema de la sesión: va al agente sin aprobación ni indicaciones extra.</summary>
+    Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string text, HerdrRequester requester, CancellationToken cancellationToken = default);
+
     IReadOnlyList<HerdrDelegationSnapshot> ListActive();
 
     Task TickAsync(CancellationToken cancellationToken = default);

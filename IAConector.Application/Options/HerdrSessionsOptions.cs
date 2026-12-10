@@ -56,6 +56,15 @@ public sealed class HerdrSessionsOptions {
 
     public bool AllowCreateSessions { get; set; }
 
+    /// <summary>
+    /// En el tema de una sesión, el texto va directo al agente (sin pasar por Claude ni pedir aprobación) y su
+    /// respuesta vuelve al tema. Con false, el tema conversa con Claude como el General.
+    /// </summary>
+    public bool DirectTopicMessages { get; set; } = true;
+
+    /// <summary>Carpeta de los transcripts de Claude Code; vacío: ~/.claude/projects.</summary>
+    public string ClaudeProjectsPath { get; set; } = string.Empty;
+
     public string CreateSessionsWorkspaceId { get; set; } = string.Empty;
 }
 

@@ -142,6 +142,11 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return await SendSimpleReplyAsync(message, commandReply, cancellationToken);
         }
 
+        var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
+        if(direct.Handled) {
+            return await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
+        }
+
         // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
         // se lo lleva entero Claude Code local, con lo que esa instancia tenga configurado.
         if(await _agentModeManager.IsEnabledAsync(message.Channel.ToString(), message.ConversationId, cancellationToken)) {
@@ -574,6 +579,36 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             (call, ct) => ExecuteGatedToolAsync(call, message, scope, pendingSends, ct),
             _localKnowledgeStore.MaxToolRounds,
             cancellationToken);
+    }
+
+    /// <summary>
+    /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
+    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude.
+    /// </summary>
+    private async Task<(bool Handled, string Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
+            || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
+            return (false, string.Empty);
+        }
+
+        if(await _scopeResolver.ResolveAsync(message, cancellationToken) is not SessionConversationScope topic) {
+            return (false, string.Empty);
+        }
+
+        try {
+            var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.PaneId, message.Text, requester, cancellationToken);
+            if(!ticket.Queued) {
+                return (true, "📤 Enviado.");
+            }
+
+            var reason = ticket.Session.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)
+                ? "está esperando un permiso: respóndelo y"
+                : "está ocupada:";
+            return (true, $"⏳ {ticket.Session.DisplayName} {reason} le envío tu mensaje apenas se libere.");
+        } catch(InvalidOperationException ex) {
+            return (true, $"⚠️ {ex.Message}");
+        }
     }
 
     private bool IsHerdrAvailable() {
