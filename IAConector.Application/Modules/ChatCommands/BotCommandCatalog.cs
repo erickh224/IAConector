@@ -80,9 +80,14 @@ public static class BotCommandCatalog {
         return command != null && command.AppliesTo(inSessionTopic) ? command : null;
     }
 
-    /// <summary>Para el menú de Telegram (setMyCommands): nombre y descripción de hasta 256 caracteres.</summary>
-    public static IReadOnlyList<(string Command, string Description)> Menu() {
-        return All.Select(c => (c.Name, c.Description.Length <= 256 ? c.Description : c.Description[..255] + "…")).ToList();
+    /// <summary>
+    /// Para el menú «/» de Telegram (setMyCommands): nombre y descripción de hasta 256 caracteres. El grupo de temas
+    /// tiene un solo menú para General y los temas, así que lleva los de ambos lugares.
+    /// </summary>
+    public static IReadOnlyList<(string Command, string Description)> Menu(BotCommandPlace place) {
+        return All.Where(c => (c.Place & place) != 0)
+            .Select(c => (c.Name, c.Description.Length <= 256 ? c.Description : c.Description[..255] + "…"))
+            .ToList();
     }
 
     public static string HelpLine(BotCommand command) {

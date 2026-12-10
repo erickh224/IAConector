@@ -54,7 +54,13 @@ public class ChatCommandTextTests {
 
     [Fact]
     public void The_menu_uses_names_Telegram_accepts() {
-        BotCommandCatalog.Menu().Should().OnlyContain(c => System.Text.RegularExpressions.Regex.IsMatch(c.Command, "^[a-z0-9_]{1,32}$") && c.Description.Length > 0 && c.Description.Length <= 256);
+        BotCommandCatalog.Menu(BotCommandPlace.Both).Should().OnlyContain(c => System.Text.RegularExpressions.Regex.IsMatch(c.Command, "^[a-z0-9_]{1,32}$") && c.Description.Length > 0 && c.Description.Length <= 256);
+    }
+
+    [Fact]
+    public void The_private_menu_has_no_topic_only_commands_and_the_forum_menu_has_all() {
+        BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().Contain(BotCommandCatalog.Mcp).And.NotContain(BotCommandCatalog.Monitor);
+        BotCommandCatalog.Menu(BotCommandPlace.Both).Should().HaveCount(BotCommandCatalog.All.Count);
     }
 
     [Fact]

@@ -91,6 +91,7 @@ builder.Services.AddTelegram(builder.Configuration);
 builder.Services.AddChatConnectors();
 builder.Services.AddSingleton<ChatWebhookBackgroundProcessor>();
 builder.Services.AddHostedService<TelegramPollingHostedService>();
+builder.Services.AddHostedService<TelegramCommandMenuService>();
 builder.Services.Configure<AgentJobProcessorOptions>(builder.Configuration.GetSection(AgentJobProcessorOptions.SectionName));
 builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddHostedService<HerdrDelegationWatcherService>();
