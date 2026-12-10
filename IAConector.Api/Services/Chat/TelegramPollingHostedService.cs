@@ -1,4 +1,5 @@
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.Identity;
 using IAConector.Application.Services.Approvals;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
@@ -10,7 +11,7 @@ namespace IAConector.Api.Services.Chat;
 
 /// <summary>
 /// Long polling de Telegram. Los mensajes solo se encolan; los botones se atienden en <see cref="TelegramCallbackDispatcher"/>,
-/// fuera del loop, para que uno lento no congele la entrada.
+/// fuera del loop, para que uno lento no congele la entrada, y pasan todos por <see cref="TelegramCallbackGuard"/> antes de su handler.
 /// </summary>
 public sealed class TelegramPollingHostedService : BackgroundService, ITelegramUpdateSink {
 
@@ -27,8 +28,11 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly IHerdrActivityMonitor _herdrActivityMonitor;
     private readonly ILogger<TelegramPollingHostedService> _logger;
     private readonly TelegramCallbackDispatcher _callbacks;
+    private readonly TelegramCallbackGuard _callbackGuard;
+    private readonly IServiceScopeFactory _scopeFactory;
 
     public TelegramPollingHostedService(
+        IServiceScopeFactory scopeFactory,
         IOptionsMonitor<TelegramOptions> options,
         IOptionsMonitor<TelegramForumOptions> forumOptions,
         ChatWebhookBackgroundProcessor backgroundProcessor,
@@ -49,6 +53,10 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
+        _scopeFactory = scopeFactory;
+        _callbackGuard = new TelegramCallbackGuard(
+            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
+            forumOptions, IsSenderAllowedAsync, timeProvider, logger);
         _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
     }
 
@@ -96,6 +104,12 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     /// del botón, y edita el mensaje para que no quede ahí invitando a apretarlo de nuevo.
     /// </summary>
     private async Task HandleCallbackQueryAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
+        var verdict = await _callbackGuard.AuthorizeAsync(callback, cancellationToken);
+        if(!verdict.Allowed) {
+            await answer.AnswerAsync(verdict.Ack, cancellationToken);
+            return;
+        }
+
         if(callback.Data.StartsWith(HerdrDelegationButtons.Prefix, StringComparison.Ordinal)) {
             await HandleHerdrButtonAsync(callback, answer, cancellationToken);
             return;
@@ -167,6 +181,13 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
                 await _botApi.SendTextAsync(callback.ChatId, callback.ThreadId, reply, null, cancellationToken: cancellationToken);
             }
         }
+    }
+
+    private async Task<bool> IsSenderAllowedAsync(InboundChatMessage probe, CancellationToken cancellationToken) {
+        using var scope = _scopeFactory.CreateScope();
+        var access = scope.ServiceProvider.GetRequiredService<IChatAccessAppService>();
+        var decision = await access.AuthorizeAsync(probe, cancellationToken);
+        return decision.Allowed;
     }
 
     private void LogForumMode() {
