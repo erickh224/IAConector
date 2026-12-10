@@ -2,6 +2,7 @@ using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Services.Approvals;
 using Maxxa.Infra.Telegram;
 using Maxxa.Infra.Telegram.Options;
+using Maxxa.Shared.Abstractions.Chat;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Services.Chat;
@@ -10,6 +11,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<TelegramOptions> _options;
+    private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
     private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
@@ -19,6 +21,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     public TelegramPollingHostedService(
         IServiceScopeFactory scopeFactory,
         IOptionsMonitor<TelegramOptions> options,
+        IOptionsMonitor<TelegramForumOptions> forumOptions,
         ChatWebhookBackgroundProcessor backgroundProcessor,
         IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
@@ -26,6 +29,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
+        _forumOptions = forumOptions;
         _backgroundProcessor = backgroundProcessor;
         _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
@@ -126,6 +130,17 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         }
     }
 
+    private void LogForumMode() {
+        var forum = _forumOptions.CurrentValue;
+        foreach(var problem in forum.Validate()) {
+            _logger.LogWarning("{Problem}", problem);
+        }
+
+        if(forum.IsForumEnabled) {
+            _logger.LogInformation("Telegram en modo Forum: grupo de temas {ChatId}; el chat privado sigue activo.", forum.ForumChatId);
+        }
+    }
+
     private async Task RunPollingLoopAsync(CancellationToken stoppingToken) {
         using var scope = _scopeFactory.CreateScope();
         var botApi = scope.ServiceProvider.GetRequiredService<TelegramBotApi>();
@@ -133,6 +148,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
         await botApi.DeleteWebhookAsync(stoppingToken);
         _logger.LogInformation("Telegram polling started.");
+        LogForumMode();
 
         long offset = 0;
         while(!stoppingToken.IsCancellationRequested) {

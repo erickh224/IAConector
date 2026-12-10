@@ -1,4 +1,5 @@
 using Maxxa.Infra.Telegram.Options;
+using Maxxa.Shared.Abstractions.Chat;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -8,6 +9,7 @@ public static class ServiceCollectionExtensions {
 
     public static IServiceCollection AddTelegram(this IServiceCollection services, IConfiguration configuration) {
         services.Configure<TelegramOptions>(configuration.GetSection(TelegramOptions.SectionName));
+        services.Configure<TelegramForumOptions>(configuration.GetSection(TelegramForumOptions.SectionName));
         services.AddHttpClient<TelegramBotApi>(client => {
             client.Timeout = TimeSpan.FromSeconds(100);
         });

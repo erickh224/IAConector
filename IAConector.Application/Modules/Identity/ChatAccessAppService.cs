@@ -3,6 +3,7 @@ using IAConector.Application.Options;
 using IAConector.Domain.Models;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
+using Maxxa.Shared.Abstractions.Chat;
 using Maxxa.Shared.Abstractions.Chat.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -20,16 +21,19 @@ internal class ChatAccessAppService : IChatAccessAppService {
     private readonly IChatIdentityManager _identityManager;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ChatAccessOptions _options;
+    private readonly TelegramForumOptions _forumOptions;
     private readonly ILogger<ChatAccessAppService> _logger;
 
     public ChatAccessAppService(
         IChatIdentityManager identityManager,
         ICurrentChatUser currentChatUser,
         IOptions<ChatAccessOptions> options,
+        IOptions<TelegramForumOptions> forumOptions,
         ILogger<ChatAccessAppService> logger) {
         _identityManager = identityManager;
         _currentChatUser = currentChatUser;
         _options = options.Value;
+        _forumOptions = forumOptions.Value;
         _logger = logger;
     }
 
@@ -37,6 +41,14 @@ internal class ChatAccessAppService : IChatAccessAppService {
         var channel = message.Channel.ToString();
         var externalUserId = message.Sender?.Id ?? "unknown";
         var displayName = message.Sender?.DisplayName;
+        var isForumChat = IsForumChat(message);
+
+        // Antes que todo, incluso con el control desactivado: en el grupo de temas solo escriben el owner y
+        // la lista blanca, y a un extraño no se le registra identidad ni se le contesta.
+        if(isForumChat && !IsConfiguredOwner(channel, externalUserId) && !_forumOptions.ForumAllowedUserIds.Any(id => string.Equals(id?.Trim(), externalUserId, StringComparison.Ordinal))) {
+            LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.ConversationNotAllowed);
+            return ChatAccessDecision.Deny(ChatAccessOutcome.ConversationNotAllowed, "Remitente fuera de la lista blanca del grupo de temas");
+        }
 
         if(!_options.Enabled) {
             if(Interlocked.Exchange(ref _insecureModeWarned, 1) == 0) {
@@ -87,7 +99,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
         // En un grupo hay N personas: autorizar la conversación no autoriza a todas,
         // por eso se exigen las dos condiciones (conversación permitida Y remitente autorizado).
-        if(message.IsGroupConversation) {
+        if(message.IsGroupConversation && !isForumChat) {
             var conversation = await _identityManager.GetConversationAsync(channel, message.ConversationId, cancellationToken);
             var conversationAllowed = conversation != null
                 && string.Equals(conversation.Status, ChatConversationStatus.Allowed, StringComparison.OrdinalIgnoreCase);
@@ -165,6 +177,11 @@ internal class ChatAccessAppService : IChatAccessAppService {
             "Identidades pendientes de aprobación ({Count}): {Identities}. " +
             "Para autorizar a alguna, agregala a ChatAccess:Owners o asignale un principal en api.chat_principals.",
             pending.Count, detail);
+    }
+
+    /// <summary>El grupo de temas se autoriza por su chat_id configurado, no por la tabla de conversaciones.</summary>
+    private bool IsForumChat(InboundChatMessage message) {
+        return message.Channel == ChatChannel.Telegram && _forumOptions.IsForumChat(message.ConversationId);
     }
 
     private bool IsConfiguredOwner(string channel, string externalUserId) {
