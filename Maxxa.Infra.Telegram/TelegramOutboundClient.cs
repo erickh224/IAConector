@@ -29,13 +29,14 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
+        var address = ChatAddress.Parse(message.ConversationId);
         var replyTo = message.ReplyToMessageId;
         foreach(var chunk in TelegramMarkdown.Split(message.Text, FormattedChunkChars)) {
             if(chunk.Length == 0) {
                 continue;
             }
 
-            await _botApi.SendFormattedTextAsync(message.ConversationId, null, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
+            await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(chunk), chunk, replyTo, cancellationToken);
             replyTo = null;
         }
     }
@@ -45,7 +46,8 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
-        await _botApi.SendChatActionAsync(conversationId, null, TypingAction, cancellationToken);
+        var address = ChatAddress.Parse(conversationId);
+        await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, TypingAction, cancellationToken);
     }
 
     public async Task<string?> StartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
@@ -53,7 +55,8 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return null;
         }
 
-        var messageId = await _botApi.SendEditableTextAsync(conversationId, null, text, cancellationToken);
+        var address = ChatAddress.Parse(conversationId);
+        var messageId = await _botApi.SendEditableTextAsync(address.ChatId, address.ThreadId, text, cancellationToken);
         return messageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
@@ -62,7 +65,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
-        await _botApi.EditMessageTextAsync(conversationId, messageId, text, cancellationToken);
+        await _botApi.EditMessageTextAsync(ChatAddress.Parse(conversationId).ChatId, messageId, text, cancellationToken);
     }
 
     public async Task SendAsync(string conversationId, Guid approvalId, string toolName, string argumentsSummary, CancellationToken cancellationToken = default) {
@@ -76,7 +79,8 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             ("❌ Rechazar", $"{ApprovalCallbackPrefix}reject:{approvalId}")
         };
 
-        await _botApi.SendTextWithButtonsAsync(conversationId, null, text, buttons, cancellationToken);
+        var address = ChatAddress.Parse(conversationId);
+        await _botApi.SendTextWithButtonsAsync(address.ChatId, address.ThreadId, text, buttons, cancellationToken);
     }
 
     public async Task SendWithButtonsAsync(string conversationId, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken = default) {
@@ -85,7 +89,8 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
         }
 
         var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
-        await _botApi.SendTextWithButtonRowsAsync(conversationId, null, safeText, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
+        var address = ChatAddress.Parse(conversationId);
+        await _botApi.SendTextWithButtonRowsAsync(address.ChatId, address.ThreadId, safeText, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
     }
 
     public async Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) {
@@ -93,9 +98,10 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
             return;
         }
 
+        var address = ChatAddress.Parse(document.ConversationId);
         await _botApi.SendDocumentAsync(
-            document.ConversationId,
-            null,
+            address.ChatId,
+            address.ThreadId,
             document.FileName,
             document.Content,
             document.Caption,

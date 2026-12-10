@@ -158,11 +158,13 @@ public static class TelegramUpdateParser {
         // El grupo de temas es del owner: todo lo que escribe ahí es para el bot, sin mencionarlo.
         var mentioned = isForumChat || IsBotMentioned(messageElement, text, options, isPrivate);
 
+        var threadId = isForumChat ? ReadTopicThreadId(messageElement) : null;
+
         return new InboundChatMessage {
             MessageId = messageId,
             Channel = ChatChannel.Telegram,
-            ConversationId = conversationId,
-            ThreadId = isForumChat ? ReadTopicThreadId(messageElement) : null,
+            ConversationId = new ChatAddress(conversationId, threadId).ToString(),
+            ThreadId = threadId,
             Sender = new ChatUser { Id = senderId, DisplayName = displayName },
             Text = text,
             Attachments = attachments,

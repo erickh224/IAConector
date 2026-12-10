@@ -33,6 +33,25 @@ public class ChatAccessForumTests {
     }
 
     [Fact]
+    public async Task Forum_topic_is_authorized_by_its_chat_id() {
+        var message = Message(OwnerId, ForumChatId + ":45", isGroup: true, threadId: 45);
+
+        var decision = await Service(Forum()).AuthorizeAsync(message);
+
+        decision.Allowed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Topic_of_an_allowed_regular_group_is_looked_up_by_the_group_chat_id() {
+        _identities.Setup(x => x.GetConversationAsync("Telegram", "-1005555", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ChatConversation { Channel = "Telegram", ExternalConversationId = "-1005555", Status = ChatConversationStatus.Allowed });
+
+        var decision = await Service(new TelegramForumOptions()).AuthorizeAsync(Message(OwnerId, "-1005555:9", isGroup: true, threadId: 9));
+
+        decision.Allowed.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Forum_stranger_is_denied_silently_and_not_registered() {
         var decision = await Service(Forum()).AuthorizeAsync(Message("2002", ForumChatId, isGroup: true));
 
@@ -84,11 +103,12 @@ public class ChatAccessForumTests {
         return new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
     }
 
-    private static InboundChatMessage Message(string senderId, string conversationId, bool isGroup) {
+    private static InboundChatMessage Message(string senderId, string conversationId, bool isGroup, long? threadId = null) {
         return new InboundChatMessage {
             MessageId = "1",
             Channel = ChatChannel.Telegram,
             ConversationId = conversationId,
+            ThreadId = threadId,
             Sender = new ChatUser { Id = senderId },
             Text = "hola",
             IsGroupConversation = isGroup

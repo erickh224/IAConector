@@ -27,6 +27,7 @@ public class TelegramUpdateParserTests {
         var message = Parse(TopicMessage(ForumChatId, threadId: 45, text: "en qué vas"), Forum);
 
         message!.ThreadId.Should().Be(45);
+        message.ConversationId.Should().Be(ForumChatId + ":45");
         message.IsGroupConversation.Should().BeTrue();
         message.IsBotMentioned.Should().BeTrue();
     }
@@ -36,6 +37,7 @@ public class TelegramUpdateParserTests {
         var message = Parse($$$"""{"message":{"message_id":8,"chat":{"id":{{{ForumChatId}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"resumen"}}""", Forum);
 
         message!.ThreadId.Should().BeNull();
+        message.ConversationId.Should().Be(ForumChatId);
         message.IsBotMentioned.Should().BeTrue();
     }
 
@@ -51,6 +53,7 @@ public class TelegramUpdateParserTests {
         var message = Parse(TopicMessage("-1001111111111", threadId: 45, text: "hola"), Forum);
 
         message!.ThreadId.Should().BeNull();
+        message.ConversationId.Should().Be("-1001111111111");
         message.IsBotMentioned.Should().BeFalse();
     }
 
