@@ -14,10 +14,10 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
     /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
     public const string ApprovalCallbackPrefix = "approval:";
 
-    private readonly TelegramBotApi _botApi;
+    private readonly ITelegramBotApi _botApi;
     private readonly TelegramOptions _options;
 
-    public TelegramOutboundClient(TelegramBotApi botApi, IOptions<TelegramOptions> options) {
+    public TelegramOutboundClient(ITelegramBotApi botApi, IOptions<TelegramOptions> options) {
         _botApi = botApi;
         _options = options.Value;
     }

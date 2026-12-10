@@ -2,6 +2,9 @@ using Maxxa.Infra.Telegram.Options;
 using Maxxa.Shared.Abstractions.Chat;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Maxxa.Infra.Telegram;
 
@@ -13,6 +16,14 @@ public static class ServiceCollectionExtensions {
         services.AddHttpClient<TelegramBotApi>(client => {
             client.Timeout = TimeSpan.FromSeconds(100);
         });
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<TelegramRateLimiter>();
+        services.AddTransient<ITelegramBotApi>(sp => new RateLimitedTelegramBotApi(
+            sp.GetRequiredService<TelegramBotApi>(),
+            sp.GetRequiredService<TelegramRateLimiter>(),
+            sp.GetRequiredService<IOptionsMonitor<TelegramOptions>>(),
+            sp.GetRequiredService<TimeProvider>(),
+            sp.GetRequiredService<ILogger<RateLimitedTelegramBotApi>>()));
         services.AddSingleton<TelegramInboundAdapter>();
         services.AddSingleton<TelegramOutboundClient>();
         services.AddSingleton<TelegramMediaDownloader>();

@@ -61,7 +61,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
     /// <see cref="IApprovalGate"/> que está bloqueado esperando esta decisión, apaga el "cargando…"
     /// del botón, y edita el mensaje para que no quede ahí invitando a apretarlo de nuevo.
     /// </summary>
-    private async Task HandleCallbackQueryAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleCallbackQueryAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         if(callback.Data.StartsWith(HerdrDelegationButtons.Prefix, StringComparison.Ordinal)) {
             await HandleHerdrButtonAsync(botApi, callback, cancellationToken);
             return;
@@ -100,7 +100,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         }
     }
 
-    private async Task HandleHerdrButtonAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleHerdrButtonAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         HerdrButtonOutcome outcome;
         try {
             outcome = await _herdrDelegationCoordinator.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
@@ -115,7 +115,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
         }
     }
 
-    private async Task HandleHerdrActivityButtonAsync(TelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleHerdrActivityButtonAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         HerdrActivityButtonOutcome outcome;
         try {
             outcome = await _herdrActivityMonitor.HandleButtonAsync(callback.Data, ChatChannel.Telegram, callback.FromId, cancellationToken);
@@ -143,7 +143,7 @@ public sealed class TelegramPollingHostedService : BackgroundService {
 
     private async Task RunPollingLoopAsync(CancellationToken stoppingToken) {
         using var scope = _scopeFactory.CreateScope();
-        var botApi = scope.ServiceProvider.GetRequiredService<TelegramBotApi>();
+        var botApi = scope.ServiceProvider.GetRequiredService<ITelegramBotApi>();
         var options = _options.CurrentValue;
 
         await botApi.DeleteWebhookAsync(stoppingToken);

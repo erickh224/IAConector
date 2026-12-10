@@ -30,4 +30,12 @@ public interface IAgentJobQueue {
     /// y periódicamente. Devuelve cuántos se tocaron.
     /// </summary>
     Task<int> ReapExpiredLeasesAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Al arrancar: los jobs que quedaron corriendo a nombre de un proceso anterior de esta misma máquina
+    /// (<paramref name="machinePrefix"/>, sin <paramref name="currentProcessPrefix"/>) no tienen quién los
+    /// termine. Vuelven a la cola (o fallan si agotaron los intentos) sin esperar a que venza el lease, para
+    /// que no bloqueen su conversación. Devuelve cuántos se tocaron.
+    /// </summary>
+    Task<int> RecoverOrphansAsync(string machinePrefix, string currentProcessPrefix, CancellationToken cancellationToken = default);
 }
