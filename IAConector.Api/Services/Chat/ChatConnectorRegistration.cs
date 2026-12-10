@@ -9,6 +9,7 @@ public static class ChatConnectorRegistration {
 
     public static IServiceCollection AddChatConnectors(this IServiceCollection services) {
         services.AddSingleton<IChatInboundAdapterProvider, ChatInboundAdapterProvider>();
+        services.AddSingleton(new InboundMessageDeduplicator());
 
         services.AddSingleton<IEnumerable<IChatOutboundClient>>(sp => [
             sp.GetRequiredService<WhatsAppOutboundClient>(),
@@ -20,6 +21,14 @@ public static class ChatConnectorRegistration {
         // por ahora; WhatsApp/Google Chat no tienen un equivalente simple. La ausencia se resuelve
         // como no-op, no como error.
         services.AddSingleton<IEnumerable<IChatTypingIndicator>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
+        services.AddSingleton<IEnumerable<IChatTypingKeeper>>(sp => [
+            sp.GetRequiredService<TelegramTypingKeeper>()
+        ]);
+
+        services.AddSingleton<IEnumerable<IChatReactions>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 

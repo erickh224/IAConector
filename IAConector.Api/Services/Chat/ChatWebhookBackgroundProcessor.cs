@@ -1,3 +1,4 @@
+using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;
 
@@ -8,24 +9,35 @@ namespace IAConector.Api.Services.Chat;
 /// el trabajo real lo hace <see cref="AgentJobProcessorService"/> leyendo de <c>agent_jobs</c>.
 /// Antes esto era un <c>Task.Run</c> fire-and-forget — si el proceso moría a mitad de un turno,
 /// el mensaje desaparecía sin dejar rastro. Ahora queda en la base hasta que se procese.
+/// Un mensaje que el canal reentrega (mismo chat y message_id) se encola una sola vez.
 /// </summary>
 public sealed class ChatWebhookBackgroundProcessor {
 
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly InboundMessageDeduplicator _deduplicator;
     private readonly ILogger<ChatWebhookBackgroundProcessor> _logger;
 
-    public ChatWebhookBackgroundProcessor(IServiceScopeFactory scopeFactory, ILogger<ChatWebhookBackgroundProcessor> logger) {
+    public ChatWebhookBackgroundProcessor(IServiceScopeFactory scopeFactory, InboundMessageDeduplicator deduplicator, ILogger<ChatWebhookBackgroundProcessor> logger) {
         _scopeFactory = scopeFactory;
+        _deduplicator = deduplicator;
         _logger = logger;
     }
 
     public async Task EnqueueAsync(InboundChatMessage message, CancellationToken cancellationToken = default) {
-        using var scope = _scopeFactory.CreateScope();
-        var jobQueue = scope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
+        if(!_deduplicator.TryRegister(message)) {
+            _logger.LogInformation("Mensaje {MessageId} del canal {Channel} repetido; ya se había encolado.", message.MessageId, message.Channel);
+            return;
+        }
 
         try {
+            using var scope = _scopeFactory.CreateScope();
+            var jobQueue = scope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
             await jobQueue.EnqueueAsync(message, cancellationToken: cancellationToken);
+        } catch(Exception) when(cancellationToken.IsCancellationRequested) {
+            _deduplicator.Forget(message);
+            throw;
         } catch(Exception ex) {
+            _deduplicator.Forget(message);
             _logger.LogError(ex, "No se pudo encolar el mensaje {MessageId} del canal {Channel}", message.MessageId, message.Channel);
         }
     }

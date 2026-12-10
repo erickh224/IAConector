@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt {
 
     private const int MaxTelegramMessageLength = 4096;
     private const int FormattedChunkChars = 3800;
@@ -48,6 +48,18 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatTypingInd
 
         var address = ChatAddress.Parse(conversationId);
         await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, TypingAction, cancellationToken);
+    }
+
+    public async Task<bool> ReactAsync(string conversationId, string messageId, string emoji, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled || !long.TryParse(messageId, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var id)) {
+            return false;
+        }
+
+        try {
+            return await _botApi.SetMessageReactionAsync(ChatAddress.Parse(conversationId).ChatId, id, emoji, cancellationToken);
+        } catch(Exception ex) when(ex is HttpRequestException or InvalidOperationException or TaskCanceledException && !cancellationToken.IsCancellationRequested) {
+            return false;
+        }
     }
 
     public async Task<string?> StartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {

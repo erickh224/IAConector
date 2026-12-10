@@ -20,5 +20,9 @@ public sealed class InboundChatMessage {
     public bool IsGroupConversation { get; init; }
 
     public DateTime ReceivedAtUtc { get; init; }
+    /// <summary>Mensaje al que este responde, si es una respuesta explícita.</summary>
     public string? ReplyToMessageId { get; init; }
+
+    /// <summary>Texto citado o del mensaje respondido, recortado; null si no responde a nada.</summary>
+    public string? QuotedText { get; init; }
 }

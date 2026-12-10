@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -34,19 +36,32 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
             });
         }
 
-        if(!string.IsNullOrWhiteSpace(_options.WebhookSecretToken)) {
-            request.Headers.TryGetValue(SecretTokenHeaderName, out var secret);
-            if(!string.Equals(secret, _options.WebhookSecretToken, StringComparison.Ordinal)) {
-                return Task.FromResult(new InboundWebhookResult {
-                    IsValid = false,
-                    ErrorMessage = "Invalid Telegram webhook secret token."
-                });
-            }
+        if(string.IsNullOrWhiteSpace(_options.WebhookSecretToken)) {
+            return Task.FromResult(new InboundWebhookResult {
+                IsValid = false,
+                ErrorMessage = "Telegram webhook requires Telegram:WebhookSecretToken."
+            });
+        }
+
+        request.Headers.TryGetValue(SecretTokenHeaderName, out var secret);
+        if(!SecretMatches(secret, _options.WebhookSecretToken)) {
+            return Task.FromResult(new InboundWebhookResult {
+                IsValid = false,
+                ErrorMessage = "Invalid Telegram webhook secret token."
+            });
         }
 
         var messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
         return Task.FromResult(new InboundWebhookResult {
             Messages = messages
         });
+    }
+
+    private static bool SecretMatches(string? received, string expected) {
+        if(string.IsNullOrEmpty(received)) {
+            return false;
+        }
+
+        return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(received), Encoding.UTF8.GetBytes(expected));
     }
 }

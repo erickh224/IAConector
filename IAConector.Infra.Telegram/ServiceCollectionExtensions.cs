@@ -18,6 +18,9 @@ public static class ServiceCollectionExtensions {
         });
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<TelegramRateLimiter>();
+        services.AddSingleton(sp => new TelegramUpdateOffsetStore(
+            TelegramUpdateOffsetStore.ResolvePath(sp.GetRequiredService<IOptions<TelegramOptions>>().Value.UpdateOffsetPath),
+            sp.GetRequiredService<TimeProvider>()));
         services.AddTransient<ITelegramBotApi>(sp => new RateLimitedTelegramBotApi(
             sp.GetRequiredService<TelegramBotApi>(),
             sp.GetRequiredService<TelegramRateLimiter>(),
@@ -28,6 +31,7 @@ public static class ServiceCollectionExtensions {
         services.AddSingleton<TelegramOutboundClient>();
         services.AddSingleton<TelegramMediaDownloader>();
         services.AddSingleton<TelegramTopicGateway>();
+        services.AddSingleton<TelegramTypingKeeper>();
         return services;
     }
 }

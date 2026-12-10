@@ -16,6 +16,8 @@ public static class TelegramUpdateParser {
         "message_auto_delete_timer_changed", "video_chat_started", "video_chat_ended", "video_chat_scheduled"
     ];
 
+    public const int MaxQuotedTextChars = 1000;
+
     public static IReadOnlyList<InboundChatMessage> ParseWebhookBody(string rawBody, TelegramOptions options, TelegramForumOptions? forumOptions = null) {
         if(string.IsNullOrWhiteSpace(rawBody)) {
             return [];
@@ -67,12 +69,7 @@ public static class TelegramUpdateParser {
     }
 
     public static InboundChatMessage? TryParseUpdate(JsonElement update, TelegramOptions options, TelegramForumOptions? forumOptions = null) {
-        JsonElement messageElement;
-        if(update.TryGetProperty("message", out var message)) {
-            messageElement = message;
-        } else if(update.TryGetProperty("edited_message", out var edited)) {
-            messageElement = edited;
-        } else {
+        if(!update.TryGetProperty("message", out var messageElement)) {
             return null;
         }
 
@@ -159,6 +156,7 @@ public static class TelegramUpdateParser {
         var mentioned = isForumChat || IsBotMentioned(messageElement, text, options, isPrivate);
 
         var threadId = isForumChat ? ReadTopicThreadId(messageElement) : null;
+        var (replyToMessageId, quotedText) = ReadReply(messageElement);
 
         return new InboundChatMessage {
             MessageId = messageId,
@@ -170,8 +168,52 @@ public static class TelegramUpdateParser {
             Attachments = attachments,
             IsBotMentioned = mentioned,
             IsGroupConversation = !isPrivate,
-            ReceivedAtUtc = receivedAt
+            ReceivedAtUtc = receivedAt,
+            ReplyToMessageId = replyToMessageId,
+            QuotedText = quotedText
         };
+    }
+
+    /// <summary>
+    /// La respuesta explícita y su texto: la parte citada si se eligió una, si no el texto o la leyenda del mensaje
+    /// respondido. En un tema, Telegram pone como reply_to_message el mensaje que creó el tema aunque no se responda a
+    /// nada; ese no cuenta.
+    /// </summary>
+    private static (string? MessageId, string? QuotedText) ReadReply(JsonElement messageElement) {
+        if(!messageElement.TryGetProperty("reply_to_message", out var reply)
+            || !reply.TryGetProperty("message_id", out var replyIdProp)
+            || !replyIdProp.TryGetInt64(out var replyId)
+            || IsTopicRoot(messageElement, reply, replyId)) {
+            return (null, null);
+        }
+
+        var quoted = messageElement.TryGetProperty("quote", out var quote) ? ReadString(quote, "text") : null;
+        if(string.IsNullOrWhiteSpace(quoted)) {
+            quoted = ReadString(reply, "text") ?? ReadString(reply, "caption");
+        }
+
+        return (replyId.ToString(System.Globalization.CultureInfo.InvariantCulture), Trim(quoted));
+    }
+
+    private static bool IsTopicRoot(JsonElement messageElement, JsonElement reply, long replyId) {
+        if(reply.TryGetProperty("forum_topic_created", out _)) {
+            return true;
+        }
+
+        return ReadTopicThreadId(messageElement) == replyId;
+    }
+
+    private static string? ReadString(JsonElement element, string property) {
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private static string? Trim(string? text) {
+        if(string.IsNullOrWhiteSpace(text)) {
+            return null;
+        }
+
+        var trimmed = text.Trim();
+        return trimmed.Length <= MaxQuotedTextChars ? trimmed : trimmed[..MaxQuotedTextChars].TrimEnd() + "…";
     }
 
     /// <summary>
