@@ -9,6 +9,10 @@ hibernación, y cada 15 min desde que se instala (un disparo de hora propio, sin
 sesión). Si la tarea ya está corriendo, el disparo no hace nada (IgnoreNew), y el supervisor además es de instancia
 única, así que nunca quedan dos.
 
+El supervisor corre la versión publicada con scripts\publish.ps1 si existe (en %LOCALAPPDATA%\IAConector\app, o en
+-PublishedAppPath si publicas con publish.ps1 -OutputPath); con -UseDotnetRun corre siempre "dotnet run", y con
+-ExePath, ese ejecutable.
+
 Volver a ejecutarlo actualiza la tarea. Para quitarla: scripts\uninstall-autostart.ps1.
 
 .EXAMPLE
@@ -16,12 +20,17 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1 -ExePath C:\IAConector\IAConector.Api.exe -NoStart
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1 -PublishedAppPath D:\IAConector\app
 #>
 [CmdletBinding()]
 param(
     [string]$TaskName = 'IAConector',
     [string]$ExePath = '',
+    [string]$PublishedAppPath = '',
     [string]$LaunchProfile = 'http',
+    [switch]$UseDotnetRun,
     [switch]$NoStart
 )
 
@@ -40,15 +49,28 @@ if(-not (Test-Path -LiteralPath $supervisor)) {
 if(-not (Test-Path -LiteralPath $conhost)) {
     throw "No encontré $conhost."
 }
+if($ExePath -and $PublishedAppPath) {
+    throw 'Pasa -ExePath o -PublishedAppPath, no los dos.'
+}
+if($UseDotnetRun -and $PublishedAppPath) {
+    throw 'Con -UseDotnetRun el supervisor no usa la versión publicada: no pases -PublishedAppPath.'
+}
 if($ExePath) {
     $ExePath = (Resolve-Path -LiteralPath $ExePath).Path
 } elseif(-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'No encontré dotnet en el PATH. Instala el SDK de .NET 10 o pasa -ExePath con un ejecutable publicado.'
 }
+if($PublishedAppPath) {
+    $PublishedAppPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($PublishedAppPath).TrimEnd('\')
+}
 
 $supervisorArguments = '--headless "{0}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{1}" -RepoPath "{2}" -LaunchProfile {3}' -f $powershell, $supervisor, $repoPath, $LaunchProfile
 if($ExePath) {
     $supervisorArguments += ' -ExePath "{0}"' -f $ExePath
+} elseif($UseDotnetRun) {
+    $supervisorArguments += ' -UseDotnetRun'
+} elseif($PublishedAppPath) {
+    $supervisorArguments += ' -PublishedAppPath "{0}"' -f $PublishedAppPath
 }
 
 $userSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -129,4 +151,4 @@ if($NoStart) {
     return
 }
 Start-ScheduledTask -TaskName $TaskName
-Write-Host 'Tarea arrancada. Si ya corría un bot a mano, el nuevo sale con código 3 y el tuyo sigue.'
+Write-Host 'Tarea arrancada. Si ya corría un bot a mano, el tuyo sigue y el supervisor de la tarea queda en reserva: toma su lugar si se cae.'

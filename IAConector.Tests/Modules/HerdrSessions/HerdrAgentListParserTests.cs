@@ -1,4 +1,5 @@
 using FluentAssertions;
+using IAConector.Abstractions.Herdr;
 using IAConector.Infra.Herdr;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
@@ -91,5 +92,48 @@ public class HerdrAgentListParserTests {
             new IAConector.Abstractions.Herdr.HerdrWorkspace("w3", "Generic"),
             new IAConector.Abstractions.Herdr.HerdrWorkspace("w7", "Architecture"),
             new IAConector.Abstractions.Herdr.HerdrWorkspace("w8", ""));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("{\"result\":{\"agents\":[")]
+    [InlineData("not json")]
+    [InlineData("[1,2]")]
+    [InlineData("\"texto\"")]
+    public void Parsers_WithUnreadableOutput_RaiseInvalidResponse(string output) {
+        var parsers = new Action[] {
+            () => HerdrAgentListParser.Parse(output),
+            () => HerdrAgentListParser.ParseTabs(output),
+            () => HerdrAgentListParser.ParseWorkspaces(output),
+            () => HerdrAgentListParser.ParseCreatedRootPaneId(output)
+        };
+
+        foreach(var parse in parsers) {
+            parse.Should().Throw<HerdrException>().Which.Kind.Should().Be(HerdrErrorKind.InvalidResponse);
+        }
+    }
+
+    [Fact]
+    public void Parse_WithErrorInTheResponse_RaisesThatError() {
+        var act = () => HerdrAgentListParser.Parse("""{"error":{"code":"server_not_running","message":"no herdr server is running"}}""");
+
+        act.Should().Throw<HerdrException>().Which.Kind.Should().Be(HerdrErrorKind.NotRunning);
+    }
+
+    [Fact]
+    public void Parse_SkipsEntriesThatAreNotObjects() {
+        var agents = HerdrAgentListParser.Parse("""{"result":{"agents":["w1:p1",null,{"pane_id":"w1:p2","state_change_seq":"x","agent_session":"s"}]}}""");
+
+        var agent = agents.Should().ContainSingle().Subject;
+        agent.PaneId.Should().Be("w1:p2");
+        agent.StateSeq.Should().Be(0);
+        agent.AgentSessionId.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void ParseCreatedRootPaneId_WithoutPane_RaisesInvalidResponse() {
+        var act = () => HerdrAgentListParser.ParseCreatedRootPaneId("""{"result":{"tab":{}}}""");
+
+        act.Should().Throw<HerdrException>().Which.Message.Should().Be("herdr no devolvió el panel de la pestaña creada");
     }
 }
