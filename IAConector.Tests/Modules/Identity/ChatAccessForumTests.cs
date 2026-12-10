@@ -1,0 +1,109 @@
+using FluentAssertions;
+using IAConector.Application.Modules.Identity;
+using IAConector.Application.Options;
+using IAConector.Domain.Models;
+using IAConector.Domain.Services.Security;
+using IAConector.Domain.Tools;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+namespace IAConector.Tests.Modules.Identity;
+
+public class ChatAccessForumTests {
+
+    private const string OwnerId = "1001";
+    private const string ForumChatId = "-1009876543210";
+
+    private readonly Mock<IChatIdentityManager> _identities = new();
+    private readonly Mock<ICurrentChatUser> _currentUser = new();
+
+    public ChatAccessForumTests() {
+        _identities.Setup(x => x.EnsureOwnerAsync("Telegram", OwnerId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ActiveIdentity(OwnerId, ChatRoles.Owner));
+    }
+
+    [Fact]
+    public async Task Forum_owner_is_allowed_without_a_conversation_entry() {
+        var decision = await Service(Forum()).AuthorizeAsync(Message(OwnerId, ForumChatId, isGroup: true));
+
+        decision.Allowed.Should().BeTrue();
+        _identities.Verify(x => x.GetConversationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Forum_stranger_is_denied_silently_and_not_registered() {
+        var decision = await Service(Forum()).AuthorizeAsync(Message("2002", ForumChatId, isGroup: true));
+
+        decision.Allowed.Should().BeFalse();
+        decision.ReplyText.Should().BeNull();
+        _identities.Verify(x => x.ResolveIdentityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Forum_whitelisted_user_goes_through_the_normal_identity_checks() {
+        var forum = Forum();
+        forum.ForumAllowedUserIds.Add("3003");
+        _identities.Setup(x => x.ResolveIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ActiveIdentity("3003", ChatRoles.Reader));
+
+        var decision = await Service(forum).AuthorizeAsync(Message("3003", ForumChatId, isGroup: true));
+
+        decision.Allowed.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Private_mode_keeps_requiring_the_group_in_the_conversation_list() {
+        var decision = await Service(new TelegramForumOptions { ForumChatId = ForumChatId }).AuthorizeAsync(Message(OwnerId, ForumChatId, isGroup: true));
+
+        decision.Allowed.Should().BeFalse();
+        decision.Outcome.Should().Be(ChatAccessOutcome.ConversationNotAllowed);
+    }
+
+    [Fact]
+    public async Task Private_chat_of_the_owner_is_unchanged() {
+        var decision = await Service(Forum()).AuthorizeAsync(Message(OwnerId, OwnerId, isGroup: false));
+
+        decision.Allowed.Should().BeTrue();
+    }
+
+    private ChatAccessAppService Service(TelegramForumOptions forum) {
+        var access = new ChatAccessOptions {
+            Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OwnerId }]
+        };
+        return new ChatAccessAppService(
+            _identities.Object,
+            _currentUser.Object,
+            Microsoft.Extensions.Options.Options.Create(access),
+            Microsoft.Extensions.Options.Options.Create(forum),
+            NullLogger<ChatAccessAppService>.Instance);
+    }
+
+    private static TelegramForumOptions Forum() {
+        return new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+    }
+
+    private static InboundChatMessage Message(string senderId, string conversationId, bool isGroup) {
+        return new InboundChatMessage {
+            MessageId = "1",
+            Channel = ChatChannel.Telegram,
+            ConversationId = conversationId,
+            Sender = new ChatUser { Id = senderId },
+            Text = "hola",
+            IsGroupConversation = isGroup
+        };
+    }
+
+    private static ChatIdentity ActiveIdentity(string userId, string role) {
+        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = role, Status = ChatPrincipalStatus.Active };
+        return new ChatIdentity {
+            Id = Guid.NewGuid(),
+            Channel = "Telegram",
+            ExternalUserId = userId,
+            Status = ChatIdentityStatus.Active,
+            PrincipalId = principal.Id,
+            Principal = principal
+        };
+    }
+}
