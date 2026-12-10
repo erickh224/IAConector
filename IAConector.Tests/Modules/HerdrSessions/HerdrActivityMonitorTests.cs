@@ -7,6 +7,7 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -50,7 +51,7 @@ public class HerdrActivityMonitorTests {
             });
     }
 
-    private IHerdrActivityMonitor CreateSut() {
+    private IHerdrActivityMonitor CreateSut(ILogger<HerdrActivityMonitor>? logger = null) {
         var services = new ServiceCollection();
         services.AddSingleton(_herdrClientMock.Object);
         services.AddSingleton(new HerdrCreatedSessionRegistry());
@@ -73,7 +74,7 @@ public class HerdrActivityMonitorTests {
             new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
             new StaticOptionsMonitor<HerdrSessionsOptions>(_options),
             _time,
-            NullLogger<HerdrActivityMonitor>.Instance);
+            logger ?? NullLogger<HerdrActivityMonitor>.Instance);
     }
 
     /// <summary>Un ciclo del vigilante 10 s después del anterior: más de lo que done debe sostenerse para avisar que terminó.</summary>
@@ -268,6 +269,37 @@ public class HerdrActivityMonitorTests {
 
         fromOwner.Reply.Should().NotBeNull();
         fromOtherChannel.Reply.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenHerdrIsDown_WarnsOnceAndSaysWhenItIsBack() {
+        var logger = new RecordingLogger<HerdrActivityMonitor>();
+        var sut = CreateSut(logger);
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr terminó con código 1: server not running"));
+
+        await TickAsync(sut);
+        await TickAsync(sut);
+        await TickAsync(sut);
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_agent]);
+        await TickAsync(sut);
+        await TickAsync(sut);
+
+        logger.Entries.Where(e => e.Level >= LogLevel.Information).Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Information);
+        logger.Entries.Should().OnlyContain(e => e.Exception == null);
+    }
+
+    private sealed class RecordingLogger<T> : ILogger<T> {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) {
+            lock(Entries) {
+                Entries.Add((logLevel, formatter(state, exception), exception));
+            }
+        }
     }
 
     private sealed class StaticOptionsMonitor<T>(T value) : IOptionsMonitor<T> {

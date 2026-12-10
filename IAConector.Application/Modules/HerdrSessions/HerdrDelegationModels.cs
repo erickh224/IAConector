@@ -1,4 +1,5 @@
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
@@ -6,7 +7,7 @@ public sealed record HerdrRequester(ChatChannel Channel, string ConversationId, 
 
 public sealed record HerdrDelegationTicket(string Id, HerdrSession Session, bool Queued, int QueuePosition);
 
-public sealed record HerdrDelegationSnapshot(string Id, int Number, string SessionName, string PaneId, string State, string Instruction, TimeSpan Age);
+public sealed record HerdrDelegationSnapshot(string Id, int Number, string SessionName, string PaneId, string State, string Instruction, TimeSpan Age, string TerminalId = "");
 
 public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText);
 
@@ -15,12 +16,25 @@ public sealed record HerdrCreatedSession(string PaneId, string Label, string Cwd
 internal enum HerdrDelegationState {
     Queued,
     Sent,
-    Blocked
+    Blocked,
+
+    /// <summary>Terminó y su aviso final espera salir: se reintenta hasta entregarlo y solo entonces se olvida.</summary>
+    Finished
 }
 
 internal sealed class HerdrDelegation {
+    private int _delivering;
+
     public required string Id { get; init; }
-    public required string PaneId { get; init; }
+
+    /// <summary>Dónde está la sesión ahora: se actualiza en cada ciclo, porque herdr recicla los pane_id.</summary>
+    public required string PaneId { get; set; }
+
+    /// <summary>Identidad de la sesión. Vacía en una sesión recién creada hasta que herdr la informa.</summary>
+    public string TerminalId { get; set; } = string.Empty;
+
+    public string Key => TerminalId.Length > 0 ? TerminalId : PaneId;
+
     public required string SessionName { get; init; }
     public required string Instruction { get; init; }
     public required HerdrRequester Requester { get; init; }
@@ -46,6 +60,94 @@ internal sealed class HerdrDelegation {
 
     /// <summary>Tamaño del transcript al enviar: la respuesta es lo que se escribió desde ahí.</summary>
     public long TranscriptMark { get; set; }
+
+    /// <summary>Aviso final por entregar mientras está en <see cref="HerdrDelegationState.Finished"/>.</summary>
+    public string? PendingNotice { get; set; }
+
+    public int DeliveryAttempts { get; set; }
+
+    public DateTimeOffset? NextDeliveryAt { get; set; }
+
+    /// <summary>Intentos fallidos seguidos de mandar la pregunta de permiso; con cada uno se espera más antes del siguiente.</summary>
+    public int PresentAttempts { get; set; }
+
+    public DateTimeOffset? NextPresentAt { get; set; }
+
+    /// <summary>Desde cuándo el agente se ve quieto (idle o done) en este turno.</summary>
+    public DateTimeOffset? IdleSince { get; set; }
+
+    /// <summary>Relecturas del transcript que aún no traía la respuesta.</summary>
+    public int EmptyAnswerReads { get; set; }
+
+    /// <summary>Su aviso final se entrega sin el carril de la sesión: esto evita entregarlo dos veces a la vez.</summary>
+    public bool TryBeginDelivery() {
+        return Interlocked.CompareExchange(ref _delivering, 1, 0) == 0;
+    }
+
+    public void EndDelivery() {
+        Volatile.Write(ref _delivering, 0);
+    }
+
+    /// <summary>Lo que se guarda: el nombre se recorta a su columna y los textos van sin caracteres nulos, que la base rechaza.</summary>
+    public StoredHerdrDelegation ToStored(DateTimeOffset? endedAt = null) {
+        var name = WithoutNul(SessionName);
+        return new StoredHerdrDelegation {
+            Id = Id,
+            TerminalId = TerminalId,
+            PaneId = PaneId,
+            SessionName = name.Length > StoredHerdrDelegation.MaxSessionNameChars ? name[..StoredHerdrDelegation.MaxSessionNameChars] : name,
+            Number = Number,
+            Instruction = WithoutNul(Instruction),
+            Channel = Requester.Channel,
+            ConversationId = Requester.ConversationId,
+            UserId = Requester.UserId,
+            State = State.ToString(),
+            Direct = Direct,
+            CreatedAt = CreatedAt,
+            SentAt = SentAt,
+            ResumedAt = ResumedAt,
+            SentSeq = SentSeq,
+            SawActivity = SawActivity,
+            TranscriptFile = TranscriptFile,
+            TranscriptMark = TranscriptMark,
+            PromptVersion = PromptVersion,
+            PermissionSignature = WithoutNul(PermissionSignature),
+            PermissionChoices = new SortedDictionary<string, string>(PermissionChoices, StringComparer.Ordinal),
+            PendingNotice = PendingNotice == null ? null : WithoutNul(PendingNotice),
+            DeliveryAttempts = DeliveryAttempts,
+            EndedAt = endedAt
+        };
+    }
+
+    private static string WithoutNul(string text) {
+        return text.Contains('\0') ? text.Replace("\0", string.Empty, StringComparison.Ordinal) : text;
+    }
+
+    public static HerdrDelegation FromStored(StoredHerdrDelegation stored) {
+        return new HerdrDelegation {
+            Id = stored.Id,
+            TerminalId = stored.TerminalId,
+            PaneId = stored.PaneId,
+            SessionName = stored.SessionName,
+            Number = stored.Number,
+            Instruction = stored.Instruction,
+            Requester = new HerdrRequester(stored.Channel, stored.ConversationId, stored.UserId),
+            State = Enum.TryParse<HerdrDelegationState>(stored.State, out var state) ? state : HerdrDelegationState.Queued,
+            Direct = stored.Direct,
+            CreatedAt = stored.CreatedAt,
+            SentAt = stored.SentAt,
+            ResumedAt = stored.ResumedAt,
+            SentSeq = stored.SentSeq,
+            SawActivity = stored.SawActivity,
+            TranscriptFile = stored.TranscriptFile,
+            TranscriptMark = stored.TranscriptMark,
+            PromptVersion = stored.PromptVersion,
+            PermissionSignature = stored.PermissionSignature,
+            PermissionChoices = new Dictionary<string, string>(stored.PermissionChoices, StringComparer.OrdinalIgnoreCase),
+            PendingNotice = stored.PendingNotice,
+            DeliveryAttempts = stored.DeliveryAttempts
+        };
+    }
 }
 
 public static class HerdrDelegationButtons {

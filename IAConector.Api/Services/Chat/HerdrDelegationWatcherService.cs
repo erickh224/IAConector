@@ -35,4 +35,13 @@ public sealed class HerdrDelegationWatcherService : BackgroundService {
             await Task.Delay(TimeSpan.FromSeconds(Math.Max(1, options.DelegationPollSeconds)), stoppingToken);
         }
     }
+
+    public override async Task StopAsync(CancellationToken cancellationToken) {
+        await base.StopAsync(cancellationToken);
+        try {
+            await _coordinator.PersistPendingAsync(cancellationToken);
+        } catch(Exception ex) {
+            _logger.LogWarning("No pude guardar las delegaciones al apagar: {Error}", ex.Message);
+        }
+    }
 }

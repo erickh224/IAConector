@@ -148,7 +148,8 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             return sessions.FirstOrDefault(session => session.Number == number);
         }
 
-        return sessions.FirstOrDefault(session => string.Equals(session.Agent.PaneId, selector, StringComparison.OrdinalIgnoreCase));
+        return sessions.FirstOrDefault(session => session.Agent.TerminalId.Length > 0 && string.Equals(session.Agent.TerminalId, selector, StringComparison.Ordinal))
+            ?? sessions.FirstOrDefault(session => string.Equals(session.Agent.PaneId, selector, StringComparison.OrdinalIgnoreCase));
     }
 
     private static string? NormalizeRoot(string root) {

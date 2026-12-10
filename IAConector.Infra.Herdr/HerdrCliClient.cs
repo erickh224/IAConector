@@ -103,7 +103,7 @@ internal sealed class HerdrCliClient : IHerdrClient {
         var stdout = await stdoutTask;
         var stderr = await stderrTask;
         if(process.ExitCode != 0) {
-            _logger.LogWarning("herdr {Command} terminó con código {ExitCode}: {Stderr}", string.Join(' ', arguments.Take(2)), process.ExitCode, stderr);
+            _logger.LogDebug("herdr {Command} terminó con código {ExitCode}: {Stderr}", string.Join(' ', arguments.Take(2)), process.ExitCode, stderr);
             throw new InvalidOperationException($"herdr terminó con código {process.ExitCode}: {stderr.Trim()}");
         }
 

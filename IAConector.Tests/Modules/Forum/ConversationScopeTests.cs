@@ -16,19 +16,40 @@ public class ConversationScopeTests {
 
     private const string ForumChatId = "-1009876543210";
 
-    private readonly SessionConversationScope _session = new("w3:pD", "w3 · Soportes", number: 4);
+    private readonly SessionConversationScope _session = new("w3:pD", "term_a", "w3 · Soportes", number: 4);
 
     [Fact]
     public void Session_scope_fills_in_its_own_session_when_none_is_given() {
-        _session.ResolveSession(HerdrClaudeTools.DelegateTask, null).Should().Be("w3:pD");
-        _session.ResolveSession(HerdrClaudeTools.ReadSession, " ").Should().Be("w3:pD");
+        _session.ResolveSession(HerdrClaudeTools.DelegateTask, null).Should().Be("term_a");
+        _session.ResolveSession(HerdrClaudeTools.ReadSession, " ").Should().Be("term_a");
     }
 
     [Theory]
     [InlineData("4")]
+    [InlineData("#4")]
     [InlineData("W3:PD")]
-    public void Session_scope_accepts_its_own_number_or_pane(string requested) {
-        _session.ResolveSession(HerdrClaudeTools.CloseSession, requested).Should().Be("w3:pD");
+    [InlineData("term_a")]
+    public void Session_scope_accepts_its_own_number_pane_or_terminal_and_targets_the_terminal(string requested) {
+        _session.ResolveSession(HerdrClaudeTools.CloseSession, requested).Should().Be("term_a");
+    }
+
+    [Fact]
+    public void Legacy_session_scope_without_terminal_targets_the_pane() {
+        new SessionConversationScope("w3:pD", "", "w3 · Soportes", 4).ResolveSession(HerdrClaudeTools.DelegateTask, null).Should().Be("w3:pD");
+    }
+
+    [Fact]
+    public void Closed_session_scope_refuses_to_act_on_its_session_but_still_reads_others() {
+        var closed = new SessionConversationScope("w3:pD", "term_a", "w3 · Soportes", 4, closed: true);
+
+        var write = () => closed.ResolveSession(HerdrClaudeTools.DelegateTask, null);
+        var read = () => closed.ResolveSession(HerdrClaudeTools.ReadSession, "w3:pD");
+
+        write.Should().Throw<InvalidOperationException>().WithMessage("*está cerrada*");
+        read.Should().Throw<InvalidOperationException>().WithMessage("*está cerrada*");
+        closed.ResolveSession(HerdrClaudeTools.ReadSession, "2").Should().Be("2");
+        closed.Number.Should().BeNull();
+        closed.PromptAddendum.Should().Contain("ya está cerrada");
     }
 
     [Fact]
@@ -52,7 +73,7 @@ public class ConversationScopeTests {
 
     [Fact]
     public void Session_scope_tells_the_model_which_session_it_is() {
-        _session.PromptAddendum.Should().Contain("w3 · Soportes").And.Contain("session='w3:pD'");
+        _session.PromptAddendum.Should().Contain("w3 · Soportes").And.Contain("session='term_a'");
     }
 
     [Fact]
@@ -67,13 +88,13 @@ public class ConversationScopeTests {
     public async Task Delegating_from_a_session_topic_goes_to_that_session_without_asking_its_number() {
         var coordinator = new Mock<IHerdrDelegationCoordinator>();
         var requester = new HerdrRequester(ChatChannel.Telegram, ForumChatId + ":45", "1001");
-        coordinator.Setup(x => x.DelegateAsync("w3:pD", "corre los tests", requester, It.IsAny<CancellationToken>()))
+        coordinator.Setup(x => x.DelegateAsync("term_a", "corre los tests", requester, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HerdrDelegationTicket("d1", Session(4, "w3:pD"), false, 0));
         var context = new HerdrToolContext(Mock.Of<IHerdrSessionManager>(), coordinator.Object, requester, _session);
 
         await HerdrClaudeTools.ExecuteAsync(context, new ClaudeToolCall { Id = "t1", Name = HerdrClaudeTools.DelegateTask, InputJson = """{"instruction":"corre los tests"}""" }, CancellationToken.None);
 
-        coordinator.Verify(x => x.DelegateAsync("w3:pD", "corre los tests", requester, It.IsAny<CancellationToken>()), Times.Once);
+        coordinator.Verify(x => x.DelegateAsync("term_a", "corre los tests", requester, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -86,6 +107,50 @@ public class ConversationScopeTests {
         var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
 
         scope.Should().BeOfType<SessionConversationScope>().Which.PaneId.Should().Be("w3:pD");
+    }
+
+    [Fact]
+    public async Task Resolver_finds_the_session_of_a_topic_by_its_terminal_wherever_its_pane_is_now() {
+        var map = new InMemorySessionTopicMap();
+        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        var sessions = new Mock<IHerdrSessionManager>();
+        sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session(2, "w3:pF", "term_a"));
+        sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD", "term_z"));
+
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+
+        var session = scope.Should().BeOfType<SessionConversationScope>().Subject;
+        session.Selector.Should().Be("term_a");
+        session.PaneId.Should().Be("w3:pF");
+        session.Number.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Resolver_never_hands_a_recycled_pane_to_the_topic_of_a_gone_terminal() {
+        var map = new InMemorySessionTopicMap();
+        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        var sessions = new Mock<IHerdrSessionManager>();
+        sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD", "term_z"));
+
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+
+        var session = scope.Should().BeOfType<SessionConversationScope>().Subject;
+        session.Number.Should().BeNull();
+        session.Selector.Should().Be("term_a");
+    }
+
+    [Theory]
+    [InlineData(SessionTopicState.Closed)]
+    [InlineData(SessionTopicState.DeletedByUser)]
+    [InlineData(SessionTopicState.Silenced)]
+    public async Task Resolver_marks_a_topic_that_is_not_open_as_closed_without_asking_herdr(SessionTopicState state) {
+        var map = new InMemorySessionTopicMap();
+        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", state, TerminalId: "term_a"));
+        var sessions = new Mock<IHerdrSessionManager>(MockBehavior.Strict);
+
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+
+        scope.Should().BeOfType<SessionConversationScope>().Which.IsClosed.Should().BeTrue();
     }
 
     [Theory]
@@ -114,7 +179,7 @@ public class ConversationScopeTests {
         };
     }
 
-    private static HerdrSession Session(int number, string paneId) {
-        return new HerdrSession(number, new HerdrAgent(paneId, "w3", "w3:t1", "claude", "idle", "Claude Code", @"C:\src", false), "Soportes", true);
+    private static HerdrSession Session(int number, string paneId, string terminalId = "") {
+        return new HerdrSession(number, new HerdrAgent(paneId, "w3", "w3:t1", "claude", "idle", "Claude Code", @"C:\src", false, TerminalId: terminalId), "Soportes", true);
     }
 }

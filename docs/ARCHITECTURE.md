@@ -104,7 +104,8 @@ sequenceDiagram
 - Auditoría de fechas en UTC aplicada por el `DbContext` al guardar.
 
 Tablas principales: `chat_identities`, `chat_principals`, `chat_conversations`, `chat_interactions`, `agent_jobs`,
-`agent_sessions`, `agent_messages`, `session_topics`, `mcp_server_configs`, `tool_execution_audits`.
+`agent_sessions`, `agent_messages`, `session_topics`, `herdr_delegations` (instrucciones a sesiones de herdr en curso,
+para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server_configs`, `tool_execution_audits`.
 
 ## Convenciones
 
