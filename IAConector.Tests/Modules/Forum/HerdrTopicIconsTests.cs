@@ -107,6 +107,34 @@ public class HerdrTopicIconsTests {
     }
 
     [Fact]
+    public async Task A_timed_out_topic_does_not_stop_the_others_and_is_retried_after_a_minute() {
+        _gateway.TimeOutIcons.Add(100);
+
+        await ApplyAsync(Topic(100, "working"), Topic(101, "working"));
+        _gateway.Calls.Should().Equal($"icon 101 {FakeTopicGateway.WorkingIconId}");
+
+        _gateway.TimeOutIcons.Clear();
+        await ApplyAsync(Topic(100, "working"), Topic(101, "working"));
+        _gateway.IconAttempts.Should().Equal(100, 101);
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await ApplyAsync(Topic(100, "working"), Topic(101, "working"));
+        _gateway.Calls.Should().Contain($"icon 100 {FakeTopicGateway.WorkingIconId}");
+    }
+
+    [Fact]
+    public async Task A_cancelled_tick_stops_instead_of_counting_as_a_failure() {
+        using var cancellation = new CancellationTokenSource();
+        await cancellation.CancelAsync();
+
+        var apply = () => _sut.ApplyAsync([Topic(100, "working")], cancellation.Token);
+
+        await apply.Should().ThrowAsync<OperationCanceledException>();
+        await ApplyAsync(Topic(100, "working"));
+        _gateway.Calls.Should().Equal($"icon 100 {FakeTopicGateway.WorkingIconId}");
+    }
+
+    [Fact]
     public async Task A_topic_deleted_by_hand_is_not_tried_again() {
         _gateway.Deleted.Add(100);
 
@@ -147,6 +175,18 @@ public class HerdrTopicIconsTests {
     }
 
     [Fact]
+    public async Task An_empty_value_keeps_the_last_icon_applied() {
+        _options.TopicStatusIcons.Done = "";
+        await ApplyAsync(Topic(100, "working"));
+
+        await ApplyAsync(Topic(100, "done"));
+        await ApplyAsync(Topic(100, "done"));
+        await ApplyAsync(Topic(100, "done"));
+
+        _gateway.Calls.Should().Equal($"icon 100 {FakeTopicGateway.WorkingIconId}");
+    }
+
+    [Fact]
     public async Task An_emoji_telegram_does_not_offer_leaves_that_status_alone() {
         _options.TopicStatusIcons.Working = "🦖";
 
@@ -167,6 +207,20 @@ public class HerdrTopicIconsTests {
         await ApplyAsync(Topic(100, "working"));
 
         _gateway.IconListRequests.Should().Be(2);
+        _gateway.Calls.Should().Equal($"icon 100 {FakeTopicGateway.WorkingIconId}");
+    }
+
+    [Fact]
+    public async Task If_listing_telegram_icons_times_out_it_is_asked_again_five_minutes_later() {
+        _gateway.TimeOutIconList = true;
+        await ApplyAsync(Topic(100, "working"));
+        await ApplyAsync(Topic(100, "working"));
+        _gateway.IconListRequests.Should().Be(1);
+
+        _gateway.TimeOutIconList = false;
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await ApplyAsync(Topic(100, "working"));
+
         _gateway.Calls.Should().Equal($"icon 100 {FakeTopicGateway.WorkingIconId}");
     }
 

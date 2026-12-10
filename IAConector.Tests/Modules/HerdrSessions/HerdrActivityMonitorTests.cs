@@ -82,6 +82,13 @@ public class HerdrActivityMonitorTests {
         return sut.TickAsync();
     }
 
+    /// <summary>El agente pasa a done y se lo ve así en dos ciclos: lo que pide el aviso de que terminó.</summary>
+    private async Task FinishAsync(IHerdrActivityMonitor sut, long seq) {
+        _agent = _agent with { Status = "done", StateSeq = seq };
+        await TickAsync(sut);
+        await TickAsync(sut);
+    }
+
     [Fact]
     public async Task TickAsync_SessionFinishes_SendsItsLastReplyToTheOwnerWithAViewButton() {
         var sut = CreateSut();
@@ -89,8 +96,7 @@ public class HerdrActivityMonitorTests {
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ReturnsAsync("❯ revisa el ticket\n● Read(ticket.md)\n● Listo: el ticket quedó en Diagnóstico.\n✻ Cooked for 4s");
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         var sent = _sent.Should().ContainSingle().Subject;
         sent.ConversationId.Should().Be(Owner);
@@ -118,8 +124,7 @@ public class HerdrActivityMonitorTests {
         var sut = CreateSut();
         await TickAsync(sut);
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         _sent.Should().BeEmpty();
     }
@@ -158,8 +163,7 @@ public class HerdrActivityMonitorTests {
         var sut = CreateSut();
         await TickAsync(sut);
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         var topic = _topicMap.Links["w1:p1"];
         topic.Name.Should().Be("Soportes WS · Soportes");
@@ -175,8 +179,7 @@ public class HerdrActivityMonitorTests {
         var sut = CreateSut();
         await TickAsync(sut);
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         _sent.Should().ContainSingle().Which.ConversationId.Should().Be(Owner);
     }
@@ -191,8 +194,7 @@ public class HerdrActivityMonitorTests {
         var original = _topicMap.Links["w1:p1"].ThreadId;
         _gateway.Deleted.Add(original);
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         var recreated = _topicMap.Links["w1:p1"];
         recreated.ThreadId.Should().NotBe(original);
@@ -208,19 +210,16 @@ public class HerdrActivityMonitorTests {
         var sut = CreateSut();
         await TickAsync(sut);
         _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
         _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
         _sent.Clear();
 
         _agent = _agent with { Status = "working", StateSeq = 7 };
         await TickAsync(sut);
-        _agent = _agent with { Status = "done", StateSeq = 8 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 8);
         _agent = _agent with { Status = "working", StateSeq = 9 };
         await TickAsync(sut);
-        _agent = _agent with { Status = "done", StateSeq = 10 };
-        await TickAsync(sut);
+        await FinishAsync(sut, 10);
 
         _sent.Should().BeEmpty();
         _topicMap.Links["w1:p1"].State.Should().Be(SessionTopicState.Silenced);
@@ -236,9 +235,7 @@ public class HerdrActivityMonitorTests {
         await TickAsync(sut);
         var thread = _topicMap.Links["w1:p1"].ThreadId;
 
-        _agent = _agent with { Status = "done", StateSeq = 6 };
-        await TickAsync(sut);
-        await TickAsync(sut);
+        await FinishAsync(sut, 6);
 
         _gateway.Calls.Where(c => c.StartsWith("icon")).Should().Equal(
             $"icon {thread} {FakeTopicGateway.WorkingIconId}",

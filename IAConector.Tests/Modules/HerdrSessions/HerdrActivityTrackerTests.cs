@@ -33,18 +33,20 @@ public class HerdrActivityTrackerTests {
     }
 
     [Fact]
-    public void Observe_WorkingThenDone_ReportsFinished() {
+    public void Observe_WorkingThenDoneOnTwoTicks_ReportsFinishedOnTheSecond() {
         Observe(Session("w1:p1", "working", 5));
 
+        Observe(Session("w1:p1", "done", 6)).Should().BeEmpty();
         var events = Observe(Session("w1:p1", "done", 6));
 
         events.Should().ContainSingle().Which.Kind.Should().Be(HerdrActivityKind.Finished);
     }
 
     [Fact]
-    public void Observe_WorkingThenIdle_ReportsFinished() {
+    public void Observe_WorkingThenIdleOnTwoTicks_ReportsFinishedOnTheSecond() {
         Observe(Session("w1:p1", "working", 5));
 
+        Observe(Session("w1:p1", "idle", 6)).Should().BeEmpty();
         Observe(Session("w1:p1", "idle", 6)).Should().ContainSingle().Which.Kind.Should().Be(HerdrActivityKind.Finished);
     }
 
@@ -125,6 +127,7 @@ public class HerdrActivityTrackerTests {
         ObserveAfter(FastTick, Session("w1:p1", "working", 5));
 
         ObserveAfter(FastTick, Session("w1:p1", "done", 6)).Should().BeEmpty();
+        ObserveAfter(FastTick, Session("w1:p1", "done", 6)).Should().BeEmpty();
         ObserveAfter(FastTick, Session("w1:p1", "done", 6)).Should().ContainSingle().Which.Kind.Should().Be(HerdrActivityKind.Finished);
         ObserveAfter(FastTick, Session("w1:p1", "done", 6)).Should().BeEmpty();
     }
@@ -135,8 +138,50 @@ public class HerdrActivityTrackerTests {
         ObserveAfter(FastTick, Session("w1:p1", "working", 5));
 
         ObserveAfter(FastTick, Session("w1:p1", "done", 6)).Should().BeEmpty();
+        ObserveAfter(FastTick, Session("w1:p1", "idle", 7)).Should().BeEmpty();
         ObserveAfter(FastTick, Session("w1:p1", "idle", 7)).Should().ContainSingle().Which.Kind.Should().Be(HerdrActivityKind.Finished);
         ObserveAfter(FastTick, Session("w1:p1", "idle", 7)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Observe_IdleForAnInstantCaughtBySlowTicks_ReportsNothing() {
+        var slowTick = TimeSpan.FromSeconds(8.5);
+        Observe(Session("w1:p1", "working", 5));
+
+        ObserveAfter(slowTick, Session("w1:p1", "idle", 6)).Should().BeEmpty();
+        ObserveAfter(slowTick, Session("w1:p1", "working", 7)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Observe_SessionGoneWhileItsFinishSettles_ReportsFinishedWithTheLastSessionSeen() {
+        Observe(Session("w1:p1", "working", 5), Session("w1:p2", "idle", 3));
+        ObserveAfter(FastTick, Session("w1:p1", "done", 6), Session("w1:p2", "idle", 3));
+
+        var events = ObserveAfter(FastTick, Session("w1:p2", "idle", 3));
+
+        var finished = events.Should().ContainSingle().Subject;
+        finished.Kind.Should().Be(HerdrActivityKind.Finished);
+        finished.Session.Agent.PaneId.Should().Be("w1:p1");
+        finished.Session.Agent.Status.Should().Be("done");
+        ObserveAfter(FastTick, Session("w1:p2", "idle", 3)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Observe_SessionGoneWhileIdle_ReportsNothing() {
+        Observe(Session("w1:p1", "idle", 5), Session("w1:p2", "idle", 3));
+
+        ObserveAfter(FastTick, Session("w1:p2", "idle", 3)).Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Observe_SessionDelegatedWhileItsFinishSettles_ReportsNothingBecauseTheDelegationNotifies() {
+        Observe(Session("w1:p1", "working", 5));
+        ObserveAfter(FastTick, Session("w1:p1", "done", 6));
+
+        _now += FastTick;
+        _tracker.Observe([Session("w1:p1", "working", 7)], new HashSet<string> { "w1:p1" }, [], _now).Should().BeEmpty();
+        ObserveAfter(FastTick, Session("w1:p1", "done", 8)).Should().BeEmpty();
+        ObserveAfter(FastTick, Session("w1:p1", "done", 8)).Should().BeEmpty();
     }
 
     [Fact]
@@ -152,6 +197,7 @@ public class HerdrActivityTrackerTests {
 
         Observe(Session("w1:p1", "idle", 5), Session("w1:p9", "done", 2)).Should().BeEmpty();
         Observe(Session("w1:p1", "idle", 5), Session("w1:p9", "working", 3)).Should().BeEmpty();
+        Observe(Session("w1:p1", "idle", 5), Session("w1:p9", "done", 4)).Should().BeEmpty();
         Observe(Session("w1:p1", "idle", 5), Session("w1:p9", "done", 4)).Should().ContainSingle().Which.Session.Agent.PaneId.Should().Be("w1:p9");
     }
 }

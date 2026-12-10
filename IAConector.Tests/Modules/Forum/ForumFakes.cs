@@ -73,7 +73,9 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
 
     public int IconListRequests { get; private set; }
     public bool FailIconList { get; set; }
+    public bool TimeOutIconList { get; set; }
     public HashSet<long> FailIcons { get; } = [];
+    public HashSet<long> TimeOutIcons { get; } = [];
     public bool DeferIcons { get; set; }
     public List<long> IconAttempts { get; } = [];
 
@@ -116,6 +118,10 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
 
     public Task<IReadOnlyDictionary<string, string>> GetTopicIconsAsync(CancellationToken cancellationToken = default) {
         IconListRequests++;
+        if(TimeOutIconList) {
+            throw new TaskCanceledException("HttpClient.Timeout");
+        }
+
         if(FailIconList) {
             throw new InvalidOperationException("Telegram getForumTopicIconStickers failed (502)");
         }
@@ -125,8 +131,13 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
 
     public Task<bool> SetTopicIconAsync(ChatAddress topic, string iconId, CancellationToken cancellationToken = default) {
         var threadId = topic.ThreadId!.Value;
+        cancellationToken.ThrowIfCancellationRequested();
         IconAttempts.Add(threadId);
         ThrowIfDeleted(topic);
+        if(TimeOutIcons.Contains(threadId)) {
+            throw new TaskCanceledException("HttpClient.Timeout");
+        }
+
         if(FailIcons.Contains(threadId)) {
             throw new InvalidOperationException("Telegram editForumTopic failed (400): not enough rights");
         }

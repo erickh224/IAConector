@@ -99,7 +99,7 @@ internal sealed class HerdrTopicIcons {
         } catch(ChatTopicNotFoundException) {
             _gone.Add(threadId);
             _logger.LogInformation("El tema {ThreadId} ya no existe: no se le cambia más el ícono.", threadId);
-        } catch(Exception ex) when(ex is not OperationCanceledException) {
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _failedAt[threadId] = now;
             _logger.LogWarning(ex, "No se pudo cambiar el ícono del tema {ThreadId}; se reintenta en un minuto.", threadId);
         }
@@ -153,7 +153,7 @@ internal sealed class HerdrTopicIcons {
             }
 
             _chatIcons = icons;
-        } catch(Exception ex) when(ex is not OperationCanceledException) {
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _nextIconListAttempt = now + RetryIconListAfterFailure;
             _logger.LogWarning(ex, "No se pudo leer los íconos de tema que ofrece Telegram; se reintenta en 5 minutos.");
         }
