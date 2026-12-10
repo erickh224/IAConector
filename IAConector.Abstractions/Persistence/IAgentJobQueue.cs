@@ -20,6 +20,12 @@ public interface IAgentJobQueue {
     /// <summary>Reclama el próximo job en cola, si hay alguno. Null si no hay nada pendiente.</summary>
     Task<ClaimedAgentJob?> ClaimNextAsync(string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Extiende el lease de un job que sigue corriendo, solo si todavía lo tiene <paramref name="workerId"/>. False si ya
+    /// no es suyo (el reaper lo devolvió a la cola u otro worker lo tomó).
+    /// </summary>
+    Task<bool> RenewLeaseAsync(Guid jobId, string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default);
+
     Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default);
 
     /// <summary>Marca un intento fallido. Si quedan reintentos, vuelve a <c>queued</c>; si no, a <c>failed</c>.</summary>

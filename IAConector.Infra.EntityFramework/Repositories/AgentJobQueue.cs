@@ -101,6 +101,18 @@ public sealed class AgentJobQueue : IAgentJobQueue {
         };
     }
 
+    public async Task<bool> RenewLeaseAsync(Guid jobId, string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default) {
+        var lockedUntil = DateTime.UtcNow + leaseDuration;
+        var renewed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE api.agent_jobs
+            SET locked_until = {lockedUntil}
+            WHERE id = {jobId}
+              AND status = {AgentJobStatus.Running}
+              AND locked_by = {workerId};
+        ", cancellationToken);
+        return renewed > 0;
+    }
+
     public async Task CompleteAsync(Guid jobId, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
         await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"

@@ -1,5 +1,5 @@
-using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Agents;
 using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Options;
 
@@ -10,7 +10,8 @@ namespace IAConector.Api.Services.Chat;
 /// (la misma llamada que antes disparaba el <c>Task.Run</c>). Corre hasta <c>MaxConcurrency</c> workers:
 /// el claim (<see cref="IAgentJobQueue.ClaimNextAsync"/>) nunca entrega dos jobs de la misma conversación
 /// a la vez, así que los temas avanzan en paralelo y cada uno en orden. Un turno que espera una aprobación
-/// ya no frena a los demás temas.
+/// ya no frena a los demás temas. Cada job corre en <see cref="AgentJobRunner"/>, que renueva su lease mientras dura y
+/// nunca devuelve a la cola uno que ya terminó bien.
 /// </summary>
 public sealed class AgentJobProcessorService : BackgroundService {
 
@@ -18,14 +19,17 @@ public sealed class AgentJobProcessorService : BackgroundService {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly AgentJobProcessorOptions _options;
     private readonly ILogger<AgentJobProcessorService> _logger;
+    private readonly AgentJobRunner _runner;
 
     public AgentJobProcessorService(
         IServiceScopeFactory scopeFactory,
         IOptions<AgentJobProcessorOptions> options,
+        TimeProvider timeProvider,
         ILogger<AgentJobProcessorService> logger) {
         _scopeFactory = scopeFactory;
         _options = options.Value;
         _logger = logger;
+        _runner = new AgentJobRunner(scopeFactory, timeProvider, logger);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
@@ -63,7 +67,9 @@ public sealed class AgentJobProcessorService : BackgroundService {
                 if(!processed) {
                     emptyPolls++;
                     if(reapsLeases && emptyPolls >= reapEveryEmptyPolls) {
-                        await ReapExpiredLeasesAsync(stoppingToken);
+                        if(await _runner.FlushPendingCompletionsAsync(stoppingToken)) {
+                            await ReapExpiredLeasesAsync(stoppingToken);
+                        }
                         emptyPolls = 0;
                     }
                     await Task.Delay(pollingInterval, stoppingToken);
@@ -111,34 +117,7 @@ public sealed class AgentJobProcessorService : BackgroundService {
             return false;
         }
 
-        using var jobScope = _scopeFactory.CreateScope();
-        var chatAssistantAppService = jobScope.ServiceProvider.GetRequiredService<IChatAssistantAppService>();
-        var jobQueue = jobScope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
-
-        try {
-            // HandleInboundAsync ya envía la respuesta (o el mensaje de error) por el canal
-            // correspondiente; acá sólo importa si terminó sin explotar.
-            await chatAssistantAppService.HandleInboundAsync(claimed.Message, stoppingToken);
-            await jobQueue.CompleteAsync(claimed.Id, stoppingToken);
-        } catch(Exception ex) {
-            _logger.LogError(
-                ex, "Job {JobId} falló (intento {Attempt}/{MaxAttempts}) canal={Channel}",
-                claimed.Id, claimed.Attempts, claimed.MaxAttempts, claimed.Message.Channel);
-            await jobQueue.FailAsync(claimed.Id, GetFullErrorMessage(ex), stoppingToken);
-        }
-
+        await _runner.RunAsync(claimed, workerId, leaseDuration, stoppingToken);
         return true;
-    }
-
-    private static string GetFullErrorMessage(Exception ex) {
-        var messages = new List<string>();
-        var current = ex;
-        while(current != null) {
-            if(!string.IsNullOrWhiteSpace(current.Message)) {
-                messages.Add(current.Message);
-            }
-            current = current.InnerException;
-        }
-        return string.Join(" | ", messages.Distinct());
     }
 }

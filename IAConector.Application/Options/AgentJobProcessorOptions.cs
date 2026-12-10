@@ -6,7 +6,7 @@ public sealed class AgentJobProcessorOptions {
     /// <summary>Espera entre polls cuando no hay jobs pendientes.</summary>
     public int PollingIntervalSeconds { get; set; } = 2;
 
-    /// <summary>Duración del lease de un job tomado. Debe superar el peor caso de un turno agéntico.</summary>
+    /// <summary>Duración del lease de un job tomado. Se renueva cada tercio mientras el turno corre: solo fija cuánto tarda en volver a la cola el job de un worker caído.</summary>
     public int LeaseDurationMinutes { get; set; } = 15;
 
     /// <summary>Cada cuántos polls sin trabajo se corre el reaper de leases vencidos (además de al arrancar).</summary>
