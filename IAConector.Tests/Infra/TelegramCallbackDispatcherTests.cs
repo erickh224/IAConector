@@ -73,6 +73,40 @@ public class TelegramCallbackDispatcherTests {
     }
 
     [Fact]
+    public async Task Button_waiting_behind_busy_workers_is_acknowledged_before_any_worker_takes_it() {
+        var release = new TaskCompletionSource();
+        var started = new ConcurrentQueue<string>();
+        var dispatcher = Dispatcher(async (callback, _, _) => {
+            started.Enqueue(callback.Id);
+            await release.Task;
+        }, maxConcurrency: 1, ackDeadline: TimeSpan.FromMilliseconds(20));
+        using var cts = new CancellationTokenSource();
+        var workers = dispatcher.RunAsync(cts.Token);
+
+        await dispatcher.DispatchAsync(Callback("busy"), CancellationToken.None);
+        await dispatcher.DispatchAsync(Callback("waiting"), CancellationToken.None);
+        await WaitUntilAsync(() => _answers.Any(a => a.Id == "waiting"));
+
+        started.Should().Equal("busy");
+        _answers.Should().Contain(("waiting", TelegramCallbackDispatcher.SlowAck));
+        release.SetResult();
+        await WaitUntilAsync(() => started.Count == 2);
+        await StopAsync(cts, workers);
+    }
+
+    [Fact]
+    public async Task Dispatch_after_shutdown_started_throws_instead_of_queueing_a_button_nobody_will_run() {
+        var dispatcher = Dispatcher((_, _, _) => Task.CompletedTask);
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        var act = () => dispatcher.DispatchAsync(Callback("late"), cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        _answers.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task Failing_handler_is_answered_and_the_next_button_still_runs() {
         var second = new TaskCompletionSource();
         var dispatcher = Dispatcher((callback, _, _) => {
