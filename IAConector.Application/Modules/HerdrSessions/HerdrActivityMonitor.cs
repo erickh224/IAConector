@@ -29,6 +29,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly ILogger<HerdrActivityMonitor> _logger;
     private readonly HerdrActivityTracker _tracker = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private bool _herdrDown;
 
     public HerdrActivityMonitor(
         IServiceScopeFactory scopeFactory,
@@ -68,8 +69,19 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             try {
                 sessions = await ListSessionsAsync(cancellationToken);
             } catch(InvalidOperationException ex) {
-                _logger.LogWarning(ex, "No se pudo listar las sesiones de herdr para vigilar su actividad.");
+                if(_herdrDown) {
+                    _logger.LogDebug("herdr sigue sin responder: {Error}", ex.Message);
+                } else {
+                    _herdrDown = true;
+                    _logger.LogWarning("herdr no responde ({Error}): dejo de vigilar la actividad de las sesiones hasta que vuelva. No repito este aviso.", ex.Message);
+                }
+
                 return;
+            }
+
+            if(_herdrDown) {
+                _herdrDown = false;
+                _logger.LogInformation("herdr volvió a responder: retomo la vigilancia de la actividad de las sesiones.");
             }
 
             var topics = await _topics.SyncAsync(sessions, cancellationToken);
