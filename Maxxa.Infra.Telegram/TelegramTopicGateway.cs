@@ -7,9 +7,9 @@ public sealed class TelegramTopicGateway : IChatTopicGateway {
     /// <summary>Límite de Telegram para el nombre de un tema.</summary>
     public const int MaxNameLength = 128;
 
-    private readonly TelegramBotApi _botApi;
+    private readonly ITelegramBotApi _botApi;
 
-    public TelegramTopicGateway(TelegramBotApi botApi) {
+    public TelegramTopicGateway(ITelegramBotApi botApi) {
         _botApi = botApi;
     }
 

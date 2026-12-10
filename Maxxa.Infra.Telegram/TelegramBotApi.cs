@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace Maxxa.Infra.Telegram;
 
-public sealed class TelegramBotApi {
+public sealed class TelegramBotApi : ITelegramBotApi {
 
     private static readonly JsonSerializerOptions _jsonOptions = new() {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
@@ -176,7 +176,7 @@ public sealed class TelegramBotApi {
             string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
         form.Add(streamContent, "document", fileName);
 
-        using var response = await _httpClient.PostAsync(url, form, cancellationToken);
+        using var response = await ThrowIfRateLimitedAsync("sendDocument", await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
         if(!response.IsSuccessStatusCode) {
             var body = await response.Content.ReadAsStringAsync(cancellationToken);
             throw new InvalidOperationException($"Telegram sendDocument failed ({(int)response.StatusCode}): {body}");
@@ -270,7 +270,35 @@ public sealed class TelegramBotApi {
         var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/{method}";
         var json = JsonSerializer.Serialize(payload, _jsonOptions);
         using var content = new StringContent(json, Encoding.UTF8, "application/json");
-        return await _httpClient.PostAsync(url, content, cancellationToken);
+        return await ThrowIfRateLimitedAsync(method, await _httpClient.PostAsync(url, content, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Un 429 se convierte en <see cref="TelegramRateLimitedException"/> con el retry_after que manda Telegram, para que el decorador espere y reintente.</summary>
+    private static async Task<HttpResponseMessage> ThrowIfRateLimitedAsync(string method, HttpResponseMessage response, CancellationToken cancellationToken) {
+        if(response.StatusCode != System.Net.HttpStatusCode.TooManyRequests) {
+            return response;
+        }
+
+        using(response) {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            throw new TelegramRateLimitedException(method, ReadRetryAfter(body), body);
+        }
+    }
+
+    private static TimeSpan ReadRetryAfter(string body) {
+        try {
+            using var document = JsonDocument.Parse(body);
+            if(document.RootElement.TryGetProperty("parameters", out var parameters)
+                && parameters.TryGetProperty("retry_after", out var retryAfter)
+                && retryAfter.TryGetInt32(out var seconds)
+                && seconds > 0) {
+                return TimeSpan.FromSeconds(seconds);
+            }
+        } catch(JsonException) {
+            // Cuerpo no-JSON: se usa la espera mínima.
+        }
+
+        return TimeSpan.FromSeconds(1);
     }
 
     private void EnsureConfigured() {

@@ -11,6 +11,8 @@ namespace Maxxa.Infra.EntityFramework.Repositories;
 /// Cola durable sobre <c>api.agent_jobs</c>. El claim usa <c>UPDATE ... RETURNING</c> con
 /// <c>FOR UPDATE SKIP LOCKED</c> en una sola sentencia: dos workers que compiten nunca se
 /// llevan el mismo job, y el que está bloqueado por otra transacción se salta en vez de esperar.
+/// Solo se toma el job más viejo de una conversación (un chat o un tema) que no tenga otro corriendo:
+/// conversaciones distintas avanzan en paralelo y dentro de una misma se respeta el orden.
 /// </summary>
 public sealed class AgentJobQueue : IAgentJobQueue {
 
@@ -57,9 +59,18 @@ public sealed class AgentJobQueue : IAgentJobQueue {
                     started_at = COALESCE(started_at, {now}),
                     attempts = attempts + 1
                 WHERE id = (
-                    SELECT id FROM api.agent_jobs
-                    WHERE status = {AgentJobStatus.Queued}
-                    ORDER BY created_at ASC
+                    SELECT j.id FROM api.agent_jobs j
+                    WHERE j.status = {AgentJobStatus.Queued}
+                      AND NOT EXISTS (
+                          SELECT 1 FROM api.agent_jobs r
+                          WHERE r.status = {AgentJobStatus.Running}
+                            AND r.channel = j.channel AND r.conversation_id = j.conversation_id)
+                      AND NOT EXISTS (
+                          SELECT 1 FROM api.agent_jobs o
+                          WHERE o.status = {AgentJobStatus.Queued}
+                            AND o.channel = j.channel AND o.conversation_id = j.conversation_id
+                            AND o.created_at < j.created_at)
+                    ORDER BY j.created_at ASC
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
@@ -142,5 +153,24 @@ public sealed class AgentJobQueue : IAgentJobQueue {
         ", cancellationToken);
 
         return requeued + failed;
+    }
+
+    public async Task<int> RecoverOrphansAsync(string machinePrefix, string currentProcessPrefix, CancellationToken cancellationToken = default) {
+        var now = DateTime.UtcNow;
+        var machinePattern = machinePrefix + "%";
+        var currentPattern = currentProcessPrefix + "%";
+
+        return await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE api.agent_jobs
+            SET status = CASE WHEN attempts < max_attempts THEN {AgentJobStatus.Queued} ELSE {AgentJobStatus.Failed} END,
+                locked_by = NULL,
+                locked_until = NULL,
+                error = CASE WHEN attempts < max_attempts THEN error
+                             ELSE COALESCE(error, 'Se agotaron los reintentos tras un reinicio a mitad de proceso.') END,
+                completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE {now} END
+            WHERE status = {AgentJobStatus.Running}
+              AND locked_by LIKE {machinePattern}
+              AND locked_by NOT LIKE {currentPattern};
+        ", cancellationToken);
     }
 }

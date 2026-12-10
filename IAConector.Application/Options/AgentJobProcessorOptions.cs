@@ -11,4 +11,7 @@ public sealed class AgentJobProcessorOptions {
 
     /// <summary>Cada cuántos polls sin trabajo se corre el reaper de leases vencidos (además de al arrancar).</summary>
     public int ReapEveryNEmptyPolls { get; set; } = 30;
+
+    /// <summary>Jobs en paralelo, cada uno de una conversación (chat o tema) distinta. 1 vuelve al procesamiento secuencial.</summary>
+    public int MaxConcurrency { get; set; } = 4;
 }

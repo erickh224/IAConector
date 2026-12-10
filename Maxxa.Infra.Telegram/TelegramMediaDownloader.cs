@@ -7,10 +7,10 @@ namespace Maxxa.Infra.Telegram;
 
 public sealed class TelegramMediaDownloader : IChatMediaDownloader {
 
-    private readonly TelegramBotApi _botApi;
+    private readonly ITelegramBotApi _botApi;
     private readonly TelegramOptions _options;
 
-    public TelegramMediaDownloader(TelegramBotApi botApi, IOptions<TelegramOptions> options) {
+    public TelegramMediaDownloader(ITelegramBotApi botApi, IOptions<TelegramOptions> options) {
         _botApi = botApi;
         _options = options.Value;
     }
