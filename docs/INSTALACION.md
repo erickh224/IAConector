@@ -154,16 +154,98 @@ En el log debe aparecer:
 - con Forum: `Telegram en modo Forum: grupo de temas -100...`
 - si un conector MCP no tiene credenciales: un aviso y no se usa hasta conectarlo.
 
-Corre **una sola instancia**. Si quedó otra viva, detenla antes (`tasklist | findstr IAConector`).
+Corre **una sola instancia**: al arrancar, la API toma un candado (`%LOCALAPPDATA%\IAConector\iaconector.lock`).
+Si ya hay otra corriendo, la nueva escribe `Ya hay otra instancia de IAConector corriendo (PID …)` y sale con
+**código 3** sin arrancar nada. Para ver cuál es: `tasklist | findstr IAConector`. El candado lo suelta Windows
+cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano.
 
-## 7. Probarlo
+## 7. Arranque automático (Windows)
+
+Para que el bot vuelva solo si se cae, si Windows lo mata o si el PC se suspende, registra la tarea programada
+`IAConector`. Desde la raíz del repo:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+```
+
+- Es una tarea **de tu usuario**: no pide permisos de administrador y corre solo con tu sesión abierta.
+- Corre `scripts\supervisor.ps1` sin ventana. Se dispara al iniciar sesión, al desbloquear el PC, al volver de
+  suspensión o hibernación, y cada 15 min. Si ya está corriendo, el disparo no hace nada, y el supervisor
+  también es de instancia única: nunca quedan dos.
+- El supervisor corre `dotnet run --project IAConector.Api --launch-profile http`. Con `-ExePath` corre un
+  ejecutable publicado (`dotnet publish`) en vez de compilar cada vez; con `-NoStart` registra la tarea sin
+  arrancarla.
+- Si el bot termina, lo relanza: espera 5 s, y el doble cada vez que vuelve a caerse, hasta 5 min. Si alcanzó a
+  estar arriba 10 min, la espera vuelve a 5 s.
+- Si el bot sale con **código 3** (otra instancia tiene el candado), el supervisor no insiste y termina. La tarea
+  lo vuelve a intentar en el próximo disparo, así que si el otro bot se cae, el de la tarea toma su lugar en
+  15 min como máximo.
+
+Antes de instalarla, detén el bot que hayas levantado a mano; si no, ese sigue y el de la tarea sale con código 3.
+
+Si prefieres no usar la tarea, corre el supervisor en una terminal propia (por ejemplo, una pestaña de herdr),
+no como tarea de fondo de Claude Code: esas las puede matar el limpiador de memoria.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1
+```
+
+### Logs
+
+Todo queda en `%LOCALAPPDATA%\IAConector\logs\iaconector.log`: la salida del bot y las líneas `[supervisor]`
+(cuándo lo lanzó, con qué código terminó y cuánto espera para relanzarlo). Pasados 10 MB se rota a
+`iaconector.log.1`. Para seguirlo en vivo:
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait
+```
+
+### Detener el bot
+
+Baja el supervisor con todo su árbol (`dotnet` e `IAConector.Api`):
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+  Where-Object CommandLine -like '*supervisor.ps1*' |
+  ForEach-Object { taskkill /PID $_.ProcessId /T /F }
+```
+
+Eso lo apaga solo hasta el próximo disparo de la tarea (15 min como máximo). Para que no vuelva a levantarse,
+desactiva la tarea antes de bajarlo y actívala cuando quieras retomarlo:
+
+```powershell
+Disable-ScheduledTask -TaskName IAConector
+Enable-ScheduledTask -TaskName IAConector
+Start-ScheduledTask -TaskName IAConector
+```
+
+`Stop-ScheduledTask -TaskName IAConector` también detiene la tarea; si después `tasklist | findstr IAConector`
+sigue mostrando el bot, bájalo con el comando de arriba.
+
+### Desinstalar
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\uninstall-autostart.ps1
+```
+
+Borra la tarea y baja el supervisor y el bot que levantó. Con `-KeepRunning` solo borra la tarea: lo que esté
+corriendo sigue, pero ya nadie lo vuelve a levantar si se cae.
+
+### Correr desde el IDE con la tarea activa
+
+Si la tarea tiene un bot corriendo, el que lances desde Visual Studio o `dotnet run` sale con código 3. Detén el
+de la tarea (arriba) antes de depurar. `Bot:SingleInstance: false` apaga el candado, pero dos procesos con el
+mismo token de Telegram se pisan (409); úsalo solo con otro bot o sin Telegram. Para dos bots distintos en el
+mismo PC, dale a cada uno su propio `Bot:InstanceLockPath`.
+
+## 8. Probarlo
 
 1. En el chat privado con el bot: `/start` y luego `/quiensoy`; debe mostrarte como `owner`.
 2. `/ayuda` lista los comandos.
 3. Escribe una pregunta normal: responde Claude.
 4. Con herdr activo: `/sesiones`. En modo Forum, a los ~30 s aparece un tema por sesión.
 
-## 8. Dar acceso a otras personas
+## 9. Dar acceso a otras personas
 
 - Quien le escribe al bot sin acceso queda **pendiente** (se le avisa si `ChatAccess:NotifyPending` es `true`).
 - Al arrancar, el log lista los pendientes con su canal e id.
@@ -171,11 +253,13 @@ Corre **una sola instancia**. Si quedó otra viva, detenla antes (`tasklist | fi
   grupo Forum, suma su id a `Telegram:ForumAllowedUserIds`.
 - Grupos normales (no Forum): agrégalos a `ChatAccess:Conversations` con su chat_id.
 
-## 9. Problemas comunes
+## 10. Problemas comunes
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| `409 Conflict` en el log | Hay otra instancia o un webhook activo; deja una sola |
+| `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
+| La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
+| El bot se cae y no vuelve | La tarea `IAConector` no está instalada o está desactivada; revisa el log del supervisor |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
 | «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |

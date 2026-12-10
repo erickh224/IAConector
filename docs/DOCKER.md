@@ -39,6 +39,7 @@ Compose no inyecta credenciales del bot ni de Claude. Pásalas como variables de
 | `ChatAccess__Owners__0__Channel` / `ChatAccess__Owners__0__ExternalUserId` | `Telegram` / tu `from.id` |
 
 > No corras el contenedor y la API local a la vez con el mismo bot: Telegram responde 409 si hay dos instancias.
+> El candado de instancia única vive en el sistema de archivos de cada uno, así que no ve al otro.
 
 ## Problemas comunes
 

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 
@@ -20,6 +21,7 @@ using IAConector.Infra.OpenAi;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.WhatsApp;
 using IAConector.Abstractions.Mcp;
+using IAConector.Application.Services.Hosting;
 using IAConector.Application.Services.ResponseEnrichment;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
@@ -60,6 +62,19 @@ var configLog = new LoggerConfiguration()
     .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
 
 Log.Logger = configLog.CreateLogger();
+
+var instanceOptions = builder.Configuration.GetSection(BotInstanceOptions.SectionName).Get<BotInstanceOptions>() ?? new BotInstanceOptions();
+SingleInstanceLock? instanceLock = null;
+if(instanceOptions.SingleInstance) {
+    var lockPath = SingleInstanceLock.ResolvePath(instanceOptions.InstanceLockPath);
+    if(!SingleInstanceLock.TryAcquire(lockPath, out instanceLock, out var ownerPid)) {
+        Log.Warning("Ya hay otra instancia de IAConector corriendo (PID {OwnerPid:l}). Esta sale con código {ExitCode} sin arrancar nada. Candado: {LockPath:l}",
+            ownerPid?.ToString(CultureInfo.InvariantCulture) ?? "desconocido", SingleInstanceLock.AnotherInstanceExitCode, lockPath);
+        await Log.CloseAndFlushAsync();
+        return SingleInstanceLock.AnotherInstanceExitCode;
+    }
+}
+using var heldInstanceLock = instanceLock;
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddRegionalSettings(builder.Configuration);
@@ -208,3 +223,4 @@ app.MapMcpOAuthEndpoints();
 #endregion
 
 app.Run();
+return Environment.ExitCode;
