@@ -1,4 +1,5 @@
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
@@ -75,6 +76,61 @@ internal sealed class HerdrDelegation {
 
     /// <summary>Relecturas del transcript que aún no traía la respuesta.</summary>
     public int EmptyAnswerReads { get; set; }
+
+    public StoredHerdrDelegation ToStored(DateTimeOffset? endedAt = null) {
+        return new StoredHerdrDelegation {
+            Id = Id,
+            TerminalId = TerminalId,
+            PaneId = PaneId,
+            SessionName = SessionName,
+            Number = Number,
+            Instruction = Instruction,
+            Channel = Requester.Channel,
+            ConversationId = Requester.ConversationId,
+            UserId = Requester.UserId,
+            State = State.ToString(),
+            Direct = Direct,
+            CreatedAt = CreatedAt,
+            SentAt = SentAt,
+            ResumedAt = ResumedAt,
+            SentSeq = SentSeq,
+            SawActivity = SawActivity,
+            TranscriptFile = TranscriptFile,
+            TranscriptMark = TranscriptMark,
+            PromptVersion = PromptVersion,
+            PermissionSignature = PermissionSignature,
+            PermissionChoices = new SortedDictionary<string, string>(PermissionChoices, StringComparer.Ordinal),
+            PendingNotice = PendingNotice,
+            DeliveryAttempts = DeliveryAttempts,
+            EndedAt = endedAt
+        };
+    }
+
+    public static HerdrDelegation FromStored(StoredHerdrDelegation stored) {
+        return new HerdrDelegation {
+            Id = stored.Id,
+            TerminalId = stored.TerminalId,
+            PaneId = stored.PaneId,
+            SessionName = stored.SessionName,
+            Number = stored.Number,
+            Instruction = stored.Instruction,
+            Requester = new HerdrRequester(stored.Channel, stored.ConversationId, stored.UserId),
+            State = Enum.TryParse<HerdrDelegationState>(stored.State, out var state) ? state : HerdrDelegationState.Queued,
+            Direct = stored.Direct,
+            CreatedAt = stored.CreatedAt,
+            SentAt = stored.SentAt,
+            ResumedAt = stored.ResumedAt,
+            SentSeq = stored.SentSeq,
+            SawActivity = stored.SawActivity,
+            TranscriptFile = stored.TranscriptFile,
+            TranscriptMark = stored.TranscriptMark,
+            PromptVersion = stored.PromptVersion,
+            PermissionSignature = stored.PermissionSignature,
+            PermissionChoices = new Dictionary<string, string>(stored.PermissionChoices, StringComparer.OrdinalIgnoreCase),
+            PendingNotice = stored.PendingNotice,
+            DeliveryAttempts = stored.DeliveryAttempts
+        };
+    }
 }
 
 public static class HerdrDelegationButtons {

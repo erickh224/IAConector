@@ -1,0 +1,54 @@
+using IAConector.Abstractions.Persistence;
+
+namespace IAConector.Tests.Modules.HerdrSessions;
+
+internal sealed class InMemoryHerdrDelegationStore : IHerdrDelegationStore {
+    private readonly Dictionary<string, StoredHerdrDelegation> _rows = new(StringComparer.Ordinal);
+
+    public bool Fail { get; set; }
+
+    public int Saves { get; private set; }
+
+    public IReadOnlyDictionary<string, StoredHerdrDelegation> Rows {
+        get {
+            lock(_rows) {
+                return new Dictionary<string, StoredHerdrDelegation>(_rows);
+            }
+        }
+    }
+
+    public Task<IReadOnlyList<StoredHerdrDelegation>> LoadAsync(DateTimeOffset endedSince, CancellationToken cancellationToken = default) {
+        ThrowIfFailing();
+        lock(_rows) {
+            return Task.FromResult<IReadOnlyList<StoredHerdrDelegation>>(
+                _rows.Values.Where(r => r.EndedAt == null || r.EndedAt >= endedSince).OrderBy(r => r.CreatedAt).ToList());
+        }
+    }
+
+    public Task SaveAsync(StoredHerdrDelegation delegation, CancellationToken cancellationToken = default) {
+        ThrowIfFailing();
+        lock(_rows) {
+            _rows[delegation.Id] = delegation with { PermissionChoices = new Dictionary<string, string>(delegation.PermissionChoices) };
+            Saves++;
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task PurgeEndedAsync(DateTimeOffset endedBefore, CancellationToken cancellationToken = default) {
+        ThrowIfFailing();
+        lock(_rows) {
+            foreach(var id in _rows.Values.Where(r => r.EndedAt < endedBefore).Select(r => r.Id).ToList()) {
+                _rows.Remove(id);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private void ThrowIfFailing() {
+        if(Fail) {
+            throw new InvalidOperationException("La base no responde.");
+        }
+    }
+}

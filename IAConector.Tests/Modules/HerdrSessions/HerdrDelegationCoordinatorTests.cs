@@ -4,6 +4,7 @@ using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -23,6 +24,7 @@ public class HerdrDelegationCoordinatorTests {
     private readonly Mock<IChatOutboundClient> _outboundMock = new();
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
     private readonly ManualTimeProvider _time = new();
+    private readonly InMemoryHerdrDelegationStore _store = new();
     private readonly HerdrSessionsOptions _options = new() {
         Enabled = true,
         AllowedRootPath = Root,
@@ -63,6 +65,7 @@ public class HerdrDelegationCoordinatorTests {
         services.AddSingleton(registry);
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
+        services.AddSingleton<IHerdrDelegationStore>(_store);
         var provider = services.BuildServiceProvider();
 
         return new HerdrDelegationCoordinator(
@@ -396,6 +399,101 @@ public class HerdrDelegationCoordinatorTests {
         sut.ListActive().Single().State.Should().Be("esperando tu permiso");
         var outcome = await sut.HandleButtonAsync(_sentButtons[0].Buttons[0].CallbackData, Owner);
         outcome.Ack.Should().Be("Enviado.");
+    }
+
+    [Fact]
+    public async Task Every_state_change_is_written_to_the_store() {
+        _transcriptFile = NewTranscript();
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(ProceedScreen);
+        var sut = CreateSut();
+        var ticket = await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        _store.Rows[ticket.Id].State.Should().Be("Sent");
+
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+        var blocked = _store.Rows[ticket.Id];
+        blocked.State.Should().Be("Blocked");
+        blocked.PromptVersion.Should().Be(1);
+        blocked.PermissionChoices.Keys.Should().BeEquivalentTo("1", "2", "esc");
+
+        await sut.HandleButtonAsync(_sentButtons.Single().Buttons[0].CallbackData, Owner);
+        _store.Rows[ticket.Id].State.Should().Be("Sent");
+
+        AppendTranscript("""{"type":"assistant","message":{"content":[{"type":"text","text":"Borrado."}]}}""");
+        SetPrueba("working", 12);
+        await sut.TickAsync();
+        await FinishTurnAsync(sut, 13);
+
+        _store.Rows[ticket.Id].EndedAt.Should().Be(_time.GetUtcNow());
+    }
+
+    [Fact]
+    public async Task A_tick_without_changes_writes_nothing() {
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "tarea", Requester);
+        var saves = _store.Saves;
+
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        _store.Saves.Should().Be(saves);
+    }
+
+    [Fact]
+    public async Task After_a_restart_an_old_permission_button_still_answers_the_prompt() {
+        await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+
+        var outcome = await CreateSut().HandleButtonAsync(yes, Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task After_a_restart_the_delegation_is_followed_until_its_reply_is_delivered() {
+        await WorkingDirectDelegationAsync("Listo.");
+
+        var restarted = CreateSut();
+        await FinishTurnAsync(restarted);
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+        _store.Rows.Values.Should().ContainSingle().Which.EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task After_a_restart_a_reply_that_could_not_be_sent_is_delivered() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        FailNextTexts(int.MaxValue);
+        await FinishTurnAsync(sut);
+        var pending = _store.Rows.Values.Should().ContainSingle().Subject;
+        pending.State.Should().Be("Finished");
+        pending.PendingNotice.Should().StartWith("Listo.");
+
+        FailNextTexts(0);
+        await CreateSut().TickAsync();
+
+        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+        _store.Rows.Values.Single().EndedAt.Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task While_the_database_is_down_delegations_keep_working_and_are_saved_when_it_is_back() {
+        _store.Fail = true;
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+
+        var ticket = await sut.DelegateAsync("2", "tarea", Requester);
+        await sut.TickAsync();
+
+        ticket.Queued.Should().BeTrue();
+        sut.ListActive().Should().ContainSingle();
+
+        _store.Fail = false;
+        await sut.TickAsync();
+
+        _store.Rows[ticket.Id].State.Should().Be("Queued");
     }
 
     private static string NewTranscript(params string[] lines) {

@@ -15,6 +15,7 @@ public static class ServiceRegistration {
         valServices.AddTransient(typeof(IRepositoryAsync<>), typeof(RepositoryAsync<>));
         valServices.AddScoped<IAgentJobQueue, AgentJobQueue>();
         valServices.AddScoped<ISessionTopicMap, SessionTopicMap>();
+        valServices.AddScoped<IHerdrDelegationStore, HerdrDelegationStore>();
         return valServices;
     }
 }

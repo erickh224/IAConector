@@ -101,3 +101,9 @@ public class SessionTopicConfiguration : IEntityTypeConfiguration<SessionTopic> 
         builder.HasIndex(x => new { x.Channel, x.ChatId, x.ThreadId });
     }
 }
+
+public class HerdrDelegationRecordConfiguration : IEntityTypeConfiguration<HerdrDelegationRecord> {
+    public void Configure(EntityTypeBuilder<HerdrDelegationRecord> builder) {
+        builder.HasIndex(x => x.EndedAt);
+    }
+}

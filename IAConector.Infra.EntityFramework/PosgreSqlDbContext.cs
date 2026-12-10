@@ -131,6 +131,7 @@ public class PosgreSqlDbContext : DbContext {
     public DbSet<ToolExecutionAudit> ToolExecutionAudits { get; set; }
     public DbSet<AgentModeState> AgentModeStates { get; set; }
     public DbSet<SessionTopic> SessionTopics { get; set; }
+    public DbSet<HerdrDelegationRecord> HerdrDelegations { get; set; }
 
     #endregion
 
