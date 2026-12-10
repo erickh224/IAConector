@@ -27,9 +27,12 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             return [];
         }
 
-        var agents = await _herdrClient.ListAgentsAsync(cancellationToken);
-        var tabLabels = await LoadTabLabelsAsync(cancellationToken);
-        var workspaceLabels = await LoadWorkspaceLabelsAsync(cancellationToken);
+        var agentsTask = _herdrClient.ListAgentsAsync(cancellationToken);
+        var tabLabelsTask = LoadTabLabelsAsync(cancellationToken);
+        var workspaceLabelsTask = LoadWorkspaceLabelsAsync(cancellationToken);
+        var agents = await agentsTask;
+        var tabLabels = await tabLabelsTask;
+        var workspaceLabels = await workspaceLabelsTask;
         return agents
             .Where(agent => IsUnderRoot(agent.Cwd, root))
             .OrderBy(agent => agent.WorkspaceId, StringComparer.Ordinal)
@@ -85,7 +88,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
             return workspaces
                 .GroupBy(workspace => workspace.WorkspaceId, StringComparer.Ordinal)
                 .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal);
-        } catch(Exception ex) when(ex is InvalidOperationException or System.Text.Json.JsonException) {
+        } catch(InvalidOperationException) {
             return null;
         }
     }

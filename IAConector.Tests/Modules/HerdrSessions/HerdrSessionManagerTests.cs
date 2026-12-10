@@ -42,6 +42,23 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
+    public async Task ListAsync_AsksForAgentsTabsAndWorkspacesAtTheSameTime() {
+        var agents = new TaskCompletionSource<IReadOnlyList<HerdrAgent>>();
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).Returns(agents.Task);
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "Prueba")]);
+        _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrWorkspace("w1", "Generic")]);
+
+        var listing = CreateSut().ListAsync();
+        _herdrClientMock.Verify(x => x.ListTabsAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _herdrClientMock.Verify(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        agents.SetResult([Agent("w1:p1", Root)]);
+        var sessions = await listing;
+
+        sessions.Single().TabLabel.Should().Be("Prueba");
+        sessions.Single().WorkspaceLabel.Should().Be("Generic");
+    }
+
+    [Fact]
     public async Task ListAsync_OrdersByWorkspaceAndTabAndNumbersFromOne() {
         SetupAgents(
             Agent("w5:p1", Root, "w5", "w5:t1"),
