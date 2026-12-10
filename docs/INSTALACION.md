@@ -178,16 +178,18 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps
   ya está corriendo, el disparo no hace nada, y el supervisor también es de instancia única: nunca quedan dos.
 - Qué corre el supervisor, en este orden:
   1. con `-ExePath`, ese ejecutable;
-  2. si no, la versión publicada con `scripts\publish.ps1` (`%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe`),
-     si existe (ver [Publicar y reiniciar](#publicar-y-reiniciar-tras-un-cambio-de-código));
+  2. si no, la versión publicada con `scripts\publish.ps1` (`%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe`, u
+     otra carpeta con `-PublishedAppPath`), si existe (ver
+     [Publicar y reiniciar](#publicar-y-reiniciar-tras-un-cambio-de-código));
   3. si no hay versión publicada, o si instalas con `-UseDotnetRun`, `dotnet run --project IAConector.Api
      --launch-profile http`, que compila en cada arranque.
 
   Con `-NoStart` registra la tarea sin arrancarla.
 - Si el bot termina, lo relanza: espera 5 s, y el doble cada vez que vuelve a caerse, hasta 5 min. Si alcanzó a
   estar arriba 10 min, la espera vuelve a 5 s.
-- Si el bot se cae 3 veces en 2 min, o si `dotnet run` no compila, el supervisor deja una línea `ALERTA` en el log
-  y sigue reintentando.
+- Si el bot se cae (sale con un código distinto de 0) 3 veces en 2 min, o si `dotnet run` no compila, el
+  supervisor deja una línea `ALERTA` en el log y sigue reintentando. Los reinicios que pide `publish.ps1 -Restart`
+  no cuentan como caídas.
 - Si otra instancia tiene el candado (o el bot sale con **código 3**), el supervisor **queda en reserva**: revisa
   el candado cada 60 s, sin lanzar nada, y arranca el bot apenas se libera. Si el otro bot se cae, el de la tarea
   toma su lugar en un minuto como máximo.
@@ -245,12 +247,14 @@ compila, el bot sigue con la versión que tenía en vez de quedar caído. Desde 
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Restart
 ```
 
-- Publica `IAConector.Api` en Release en `%LOCALAPPDATA%\IAConector\app.next` (otra carpeta con `-OutputPath`). Si
-  la compilación falla, no cambia nada y te muestra el error.
+- Compila `IAConector.Api` en Release en `%LOCALAPPDATA%\IAConector\app.building` y, solo si sale bien, la deja
+  lista en `app.next`. Si la compilación falla, no cambia nada y te muestra el error: el bot sigue con su versión y,
+  si ya había una versión esperando en `app.next`, esa sigue lista.
 - Si ningún bot corre desde `%LOCALAPPDATA%\IAConector\app`, la versión nueva reemplaza a la anterior de inmediato. Si
-  hay uno corriendo, `-Restart` lo baja y el supervisor lo relanza ya con la versión nueva (en 5 s si llevaba 10 min
-  o más arriba; si se reinició hace poco, la espera es mayor, hasta 5 min). Sin `-Restart`, la versión nueva espera
-  y el supervisor la aplica la próxima vez que lance el bot.
+  hay uno corriendo, `-Restart` lo baja y el supervisor lo relanza en 5 s con la versión nueva; ese reinicio no
+  cuenta como caída ni alarga la espera. Sin `-Restart`, la versión nueva espera y el supervisor la aplica la
+  próxima vez que lance el bot. Si no hay supervisor corriendo, `-Restart` no baja el bot (nadie lo volvería a
+  levantar) y te avisa.
 - La versión anterior queda en `%LOCALAPPDATA%\IAConector\app.old`. El log del supervisor dice qué versión aplicó
   (commit y fecha).
 - La publicación copia los `appsettings` de `IAConector.Api`: si cambias la configuración, vuelve a publicar.
@@ -271,8 +275,19 @@ No corras `dotnet run` a mano mientras la tarea esté activa: compite con el sup
 tuyo sale con código 3 o falla al compilar porque `IAConector.Api.exe` está en uso; si ganas tú, el supervisor
 queda en reserva y vuelve a levantar el bot cuando cierres el tuyo.
 
-Con `-ExePath` el supervisor no publica ni compila: desactiva la tarea y baja el supervisor (arriba), publica de
-nuevo en esa carpeta y vuelve a activar y arrancar la tarea.
+#### Publicar en otra carpeta
+
+Con `-OutputPath` publicas en otra carpeta, pero el supervisor tiene que lanzar el bot desde esa misma carpeta para
+aplicar la versión nueva: instala la tarea con `-PublishedAppPath` apuntando a ella (o con `-ExePath` y el
+`IAConector.Api.exe` de esa carpeta; el supervisor aplica la versión que espere en `<carpeta>.next` también en ese
+caso):
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1 -PublishedAppPath D:\IAConector\app
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -OutputPath D:\IAConector\app -Restart
+```
+
+Si publicas en una carpeta distinta de la por defecto, el script te lo recuerda.
 
 ### Desinstalar
 

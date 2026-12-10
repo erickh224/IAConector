@@ -5,8 +5,9 @@ Mantiene IAConector corriendo: lo lanza, guarda su salida en un log y lo vuelve 
 .DESCRIPTION
 Qué lanza, en este orden: el ejecutable de -ExePath; si no, la versión publicada con scripts\publish.ps1
 (%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe, o -PublishedAppPath) si existe y no se pasó -UseDotnetRun; si no,
-"dotnet run --project <repo>\IAConector.Api --launch-profile http", que compila en cada arranque. Con la versión
-publicada, antes de cada lanzamiento aplica la que publish.ps1 haya dejado lista en <PublishedAppPath>.next.
+"dotnet run --project <repo>\IAConector.Api --launch-profile http", que compila en cada arranque. Con un ejecutable
+(el de -ExePath o el publicado), antes de cada lanzamiento aplica la versión que publish.ps1 haya dejado lista en
+<carpeta del ejecutable>.next.
 
 La salida del bot y la del supervisor van a %LOCALAPPDATA%\IAConector\logs\iaconector.log (pasados -MaxLogMegabytes
 se rota a iaconector.log.1, también con el bot corriendo).
@@ -16,8 +17,9 @@ El supervisor lee la salida del bot por tuberías y es el único que escribe el 
 no traban el log ni el relanzamiento. Si el log está tomado por otro proceso, escribe en uno nuevo con fecha y hora.
 
 Si el bot termina, espera y lo relanza: 5 s la primera vez y el doble cada vez, hasta 5 min. Si el bot alcanzó a
-estar arriba 10 min, la espera vuelve a 5 s. Si se cae -CrashAlertCount veces en -CrashAlertWindowMinutes, o si
-"dotnet run" no compila, deja una línea "ALERTA" en el log.
+estar arriba 10 min, la espera vuelve a 5 s. Si sale con código distinto de 0 -CrashAlertCount veces en
+-CrashAlertWindowMinutes, o si "dotnet run" no compila, deja una línea "ALERTA" en el log. Una salida pedida por
+publish.ps1 -Restart (que deja <carpeta del ejecutable>.restart) no cuenta como caída: lo relanza en 5 s.
 
 Si otra instancia tiene el candado del bot (%LOCALAPPDATA%\IAConector\iaconector.lock, o -LockPath), o si el bot sale
 con código 3, el supervisor queda en reserva: revisa el candado cada -StandbySeconds (60 s) y lanza el bot cuando se
@@ -63,11 +65,13 @@ if(-not $RepoPath) {
     $RepoPath = Split-Path -Parent $PSScriptRoot
 }
 $PublishedAppPath = [System.IO.Path]::GetFullPath($PublishedAppPath).TrimEnd('\')
+if($ExePath) {
+    $ExePath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ExePath)
+}
 $AnotherInstanceExitCode = 3
 $SharingViolation = 32
 $LockViolation = 33
 $LaunchFailedExitCode = -1
-$MutexName = 'Local\IAConector.Supervisor'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $LogShare = [System.IO.FileShare]'ReadWrite, Delete'
 $LockProbeShare = $LogShare
@@ -199,16 +203,47 @@ function Get-BotCommand {
     }
 }
 
-function Install-PendingRelease {
-    $result = Install-StagedRelease $PublishedAppPath
+<#
+.SYNOPSIS
+Carpeta del bot donde publish.ps1 deja versiones nuevas: la del ejecutable de -ExePath o la versión publicada. $null
+con "dotnet run", que compila el repo y no usa versiones publicadas.
+#>
+function Get-ReleaseAppPath {
+    if($ExePath) {
+        return Split-Path -Parent $ExePath
+    }
+    if(Test-UsesPublishedApp) {
+        return $PublishedAppPath
+    }
+    return $null
+}
+
+function Install-PendingRelease([string]$AppPath) {
+    $result = Install-StagedRelease $AppPath
     if($null -eq $result) {
         return
     }
     if($result.Applied) {
-        Write-SupervisorLog "Apliqué la versión publicada nueva ($($result.Description)). La anterior quedó en $(Get-PreviousReleasePath $PublishedAppPath)."
+        Write-SupervisorLog "Apliqué la versión publicada nueva ($($result.Description)). La anterior quedó en $(Get-PreviousReleasePath $AppPath)."
     } else {
         Write-SupervisorLog "No pude aplicar la versión publicada nueva ($($result.Description)): $($result.Error). Sigo con la que había."
     }
+}
+
+function Clear-RestartRequest([string]$AppPath) {
+    if(-not $AppPath) {
+        return $false
+    }
+    $request = Get-RestartRequestPath $AppPath
+    if(-not (Test-Path -LiteralPath $request)) {
+        return $false
+    }
+    try {
+        Remove-Item -LiteralPath $request -Force
+    } catch {
+        Write-SupervisorLog "No pude borrar ${request}: $($_.Exception.GetBaseException().Message)"
+    }
+    return $true
 }
 
 <#
@@ -332,7 +367,7 @@ function Copy-BotOutput($Process) {
     }
 }
 
-$mutex = New-Object System.Threading.Mutex($false, $MutexName)
+$mutex = New-Object System.Threading.Mutex($false, $SupervisorMutexName)
 $ownsMutex = $false
 try {
     $ownsMutex = $mutex.WaitOne(0)
@@ -367,9 +402,11 @@ try {
             $delay = $InitialDelaySeconds
             continue
         }
-        if(Test-UsesPublishedApp) {
-            Install-PendingRelease
+        $appPath = Get-ReleaseAppPath
+        if($appPath) {
+            Install-PendingRelease $appPath
         }
+        [void](Clear-RestartRequest $appPath)
         $command = Get-BotCommand
         Write-SupervisorLog "Lanzo el bot: $($command.Display)"
         $script:WatchBuildErrors = $command.Compiles
@@ -388,12 +425,21 @@ try {
             $delay = $InitialDelaySeconds
             continue
         }
+        if(Clear-RestartRequest $appPath) {
+            Write-SupervisorLog ('El bot se detuvo a pedido de publish.ps1 -Restart (código {0} tras {1:N0} s); no cuenta como caída. Lo relanzo en {2} s.' -f $exitCode, $uptime.TotalSeconds, $InitialDelaySeconds)
+            Start-Sleep -Seconds $InitialDelaySeconds
+            $delay = $InitialDelaySeconds
+            continue
+        }
         if($uptime.TotalMinutes -ge $StableRunMinutes) {
             $delay = $InitialDelaySeconds
             $recentExits = @()
             $crashAlerted = $false
         }
-        $recentExits = @($recentExits | Where-Object { ($now - $_).TotalMinutes -le $CrashAlertWindowMinutes }) + $now
+        $recentExits = @($recentExits | Where-Object { ($now - $_).TotalMinutes -le $CrashAlertWindowMinutes })
+        if($exitCode -ne 0) {
+            $recentExits += $now
+        }
         if($script:SawBuildError -and $exitCode -ne 0) {
             Write-SupervisorLog 'ALERTA: el bot no compila (dotnet run falló al compilar; el error está más arriba en el log). Corrige el código o corre con la versión publicada (scripts\publish.ps1); sigo reintentando con espera creciente.'
         } elseif(-not $crashAlerted -and $recentExits.Count -ge $CrashAlertCount) {
