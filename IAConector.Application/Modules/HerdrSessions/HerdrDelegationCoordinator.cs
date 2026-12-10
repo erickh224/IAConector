@@ -27,6 +27,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private const int ModeFooterReadLines = 12;
     private const string CycleModeKey = "shift+tab";
 
+    private static readonly HerdrButtonOutcome NotWaitingOutcome = new("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta.");
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
@@ -171,16 +173,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     public async Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
-        var parts = callbackData.StartsWith(ButtonPrefix, StringComparison.Ordinal)
-            ? callbackData[ButtonPrefix.Length..].Split(':', 2)
-            : [];
-        if(parts.Length != 2) {
+        if(ParseButton(callbackData) is not { } button) {
             return new HerdrButtonOutcome("Botón inválido.", null);
         }
 
         await _gate.WaitAsync(cancellationToken);
         try {
-            var delegation = _delegations.FirstOrDefault(d => d.Id == parts[0]);
+            var delegation = _delegations.FirstOrDefault(d => d.Id == button.DelegationId);
             if(delegation == null) {
                 return new HerdrButtonOutcome("Esta solicitud ya terminó.", "⏱️ Esta solicitud ya terminó o venció.");
             }
@@ -189,8 +188,12 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return new HerdrButtonOutcome("Solo quien pidió la tarea puede responder.", null);
             }
 
-            if(delegation.State != HerdrDelegationState.Blocked || !delegation.PermissionChoices.TryGetValue(parts[1], out var label)) {
-                return new HerdrButtonOutcome("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta.");
+            if(button.Version != delegation.PromptVersion) {
+                return new HerdrButtonOutcome("Ese botón venció.", "⏱️ Ese botón venció: usa los de la pregunta más reciente.");
+            }
+
+            if(delegation.State != HerdrDelegationState.Blocked || !delegation.PermissionChoices.TryGetValue(button.Key, out var label)) {
+                return NotWaitingOutcome;
             }
 
             var session = await FindSessionAsync(delegation.PaneId, cancellationToken);
@@ -198,7 +201,18 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return new HerdrButtonOutcome("Esa sesión ya no se puede escribir.", null);
             }
 
-            await _herdrClient.SendKeysAsync(delegation.PaneId, [parts[1]], cancellationToken);
+            if(!IsBlocked(session.Agent.Status)) {
+                return NotWaitingOutcome;
+            }
+
+            var screen = await ReadPermissionScreenAsync(delegation.PaneId, cancellationToken);
+            var signature = AgentTurnReader.PermissionSignature(AgentTurnReader.ReadPermissionPrompt(screen));
+            if(delegation.PermissionSignature.Length > 0 && !string.Equals(signature, delegation.PermissionSignature, StringComparison.Ordinal)) {
+                await PresentPermissionAsync(delegation, session, screen, cancellationToken);
+                return new HerdrButtonOutcome("La pregunta cambió: te mandé la nueva.", "⏱️ La pregunta cambió: responde la nueva.");
+            }
+
+            await _herdrClient.SendKeysAsync(delegation.PaneId, [button.Key], cancellationToken);
             delegation.State = HerdrDelegationState.Sent;
             delegation.ResumedAt = _timeProvider.GetUtcNow();
             delegation.PermissionChoices.Clear();
@@ -389,11 +403,19 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private async Task NotifyPermissionAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         string screen;
         try {
-            screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+            screen = await ReadPermissionScreenAsync(session.Agent.PaneId, cancellationToken);
         } catch(InvalidOperationException ex) {
             screen = $"(no pude leer la pantalla: {ex.Message})";
         }
 
+        await PresentPermissionAsync(delegation, session, screen, cancellationToken);
+    }
+
+    private Task<string> ReadPermissionScreenAsync(string paneId, CancellationToken cancellationToken) {
+        return _herdrClient.ReadAsync(paneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+    }
+
+    private async Task PresentPermissionAsync(HerdrDelegation delegation, HerdrSession session, string screen, CancellationToken cancellationToken) {
         var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
         var choices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) está esperando tu respuesta.\n\n");
@@ -409,9 +431,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         choices[EscapeChoice] = "Esc (cancelar)";
         delegation.PermissionChoices = choices;
+        delegation.PermissionSignature = AgentTurnReader.PermissionSignature(prompt);
+        delegation.PromptVersion++;
 
         var buttons = choices
-            .Select(choice => new ChatButton(Shorten(choice.Value, MaxButtonLabelChars), $"{ButtonPrefix}{delegation.Id}:{choice.Key}"))
+            .Select(choice => new ChatButton(Shorten(choice.Value, MaxButtonLabelChars), $"{ButtonPrefix}{delegation.Id}.{delegation.PromptVersion}:{choice.Key}"))
             .ToList();
         await NotifyWithButtonsAsync(delegation, text.ToString(), buttons, cancellationToken);
     }
@@ -529,7 +553,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<(HerdrSession Session, AgentPermissionMode Current)> RequireModeChangeAsync(string session, CancellationToken cancellationToken) {
         var target = await RequireWritableSessionAsync(session, cancellationToken);
-        if(target.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)) {
+        if(IsBlocked(target.Agent.Status)) {
             throw new InvalidOperationException($"La sesión #{target.Number} · {target.DisplayName} está esperando un permiso. Respóndelo primero y después cambio el modo.");
         }
 
@@ -633,6 +657,29 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private static bool IsReady(string status) {
         return status.Equals("idle", StringComparison.OrdinalIgnoreCase) || status.Equals("done", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsBlocked(string status) {
+        return status.Equals("blocked", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>
+    /// Lee "hd:&lt;id&gt;.&lt;versión&gt;:&lt;tecla&gt;". El formato viejo sin versión se acepta
+    /// pero sale con versión nula, así que nunca coincide y responde que venció.
+    /// </summary>
+    private static (string DelegationId, int? Version, string Key)? ParseButton(string callbackData) {
+        if(!callbackData.StartsWith(ButtonPrefix, StringComparison.Ordinal)) {
+            return null;
+        }
+
+        var parts = callbackData[ButtonPrefix.Length..].Split(':', 2);
+        if(parts.Length != 2) {
+            return null;
+        }
+
+        var target = parts[0].Split('.', 2);
+        int? version = target.Length == 2 && int.TryParse(target[1], NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? parsed : null;
+        return (target[0], version, parts[1]);
     }
 
     private static string StateLabel(HerdrDelegationState state) {

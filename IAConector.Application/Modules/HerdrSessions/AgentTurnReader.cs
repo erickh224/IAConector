@@ -92,6 +92,20 @@ internal static partial class AgentTurnReader {
         return new AgentPermissionPrompt(string.Join('\n', question), options.Select(o => o.Option).ToList());
     }
 
+    /// <summary>Identifica el diálogo en pantalla: pregunta y opciones sin espacios de más; vacía si no se reconoció ninguno.</summary>
+    public static string PermissionSignature(AgentPermissionPrompt? prompt) {
+        if(prompt == null) {
+            return string.Empty;
+        }
+
+        var options = prompt.Options.Select(o => $"{o.Key}. {CollapseWhitespace(o.Label)}");
+        return string.Join('\n', [CollapseWhitespace(prompt.Question), .. options]);
+    }
+
+    private static string CollapseWhitespace(string text) {
+        return WhitespacePattern().Replace(text, " ").Trim();
+    }
+
     private static bool IsConsecutive(IEnumerable<string> keys) {
         var expected = 1;
         foreach(var key in keys) {
@@ -129,4 +143,7 @@ internal static partial class AgentTurnReader {
 
     [GeneratedRegex(@"^\s*(?:[❯›>]\s*)?(?<key>\d)\.\s+(?<label>.+)$")]
     private static partial Regex OptionPattern();
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex WhitespacePattern();
 }

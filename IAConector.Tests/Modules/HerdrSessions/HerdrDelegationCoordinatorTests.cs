@@ -262,6 +262,129 @@ public class HerdrDelegationCoordinatorTests {
         _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    private const string ProceedScreen = "Do you want to proceed?\n❯ 1. Yes\n  2. No";
+    private const string OverwriteScreen = "Overwrite config.json?\n❯ 1. Yes\n  2. Yes, allow all edits\n  3. No";
+
+    private string _screen = string.Empty;
+
+    private async Task<IHerdrDelegationCoordinator> BlockedWithButtonsAsync(string screen) {
+        _screen = screen;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => _screen);
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+        return sut;
+    }
+
+    private void VerifyNoKeysSent() {
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WhenScreenUnchanged_RereadsItAndPressesTheKey() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _screen = "Do you   want to proceed?\n  1. Yes\n❯ 2. No";
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner);
+
+        yes.Should().MatchRegex(@"^hd:[0-9a-f]{8}\.1:1$");
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WhenQuestionChanged_DoesNotPressAndSendsTheNewOneWithANewVersion() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var oldYes = _sentButtons.Single().Buttons[0].CallbackData;
+        _screen = OverwriteScreen;
+
+        var outcome = await sut.HandleButtonAsync(oldYes, Owner);
+
+        outcome.Should().Be(new HerdrButtonOutcome("La pregunta cambió: te mandé la nueva.", "⏱️ La pregunta cambió: responde la nueva."));
+        VerifyNoKeysSent();
+        _sentButtons.Should().HaveCount(2);
+        var (text, buttons) = _sentButtons[1];
+        text.Should().Contain("Overwrite config.json?");
+        buttons.Select(b => b.Text).Should().Equal("1. Yes", "2. Yes, allow all edits", "3. No", "Esc (cancelar)");
+        buttons[0].CallbackData.Should().MatchRegex(@"^hd:[0-9a-f]{8}\.2:1$");
+
+        var retry = await sut.HandleButtonAsync(oldYes, Owner);
+
+        retry.Ack.Should().Be("Ese botón venció.");
+        VerifyNoKeysSent();
+
+        await sut.HandleButtonAsync(buttons[2].CallbackData, Owner);
+
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "3"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithButtonFromAnEarlierPrompt_IsRejectedAsExpired() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var firstYes = _sentButtons.Single().Buttons[0].CallbackData;
+        SetPrueba("working", 12);
+        await sut.TickAsync();
+        SetPrueba("blocked", 13);
+        await sut.TickAsync();
+
+        var outcome = await sut.HandleButtonAsync(firstYes, Owner);
+
+        outcome.Should().Be(new HerdrButtonOutcome("Ese botón venció.", "⏱️ Ese botón venció: usa los de la pregunta más reciente."));
+        VerifyNoKeysSent();
+        _sentButtons.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithLegacyButtonWithoutVersion_IsRejectedAsExpired() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var legacy = _sentButtons.Single().Buttons[0].CallbackData.Replace(".1:", ":", StringComparison.Ordinal);
+
+        var outcome = await sut.HandleButtonAsync(legacy, Owner);
+
+        outcome.Ack.Should().Be("Ese botón venció.");
+        VerifyNoKeysSent();
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WhenAgentNoLongerBlocked_DoesNotPress() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        SetPrueba("working", 12);
+
+        var outcome = await sut.HandleButtonAsync(_sentButtons.Single().Buttons[0].CallbackData, Owner);
+
+        outcome.Should().Be(new HerdrButtonOutcome("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta."));
+        VerifyNoKeysSent();
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_TappedTwice_PressesOnlyOnce() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+
+        var first = sut.HandleButtonAsync(yes, Owner);
+        var second = sut.HandleButtonAsync(yes, Owner);
+        var outcomes = await Task.WhenAll(first, second);
+
+        outcomes.Select(o => o.Ack).Should().BeEquivalentTo("Enviado.", "El agente ya no está esperando esa respuesta.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithFallbackButtons_OnlyChecksTheLiveStatus() {
+        var sut = await BlockedWithButtonsAsync("algo que no es un menú");
+        var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;
+        _screen = "otra pantalla distinta";
+
+        var outcome = await sut.HandleButtonAsync(enter, Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "enter"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     [Fact]
     public async Task CloseSessionAsync_OnReadOnlySession_ThrowsWithoutClosing() {
         var act = () => CreateSut().CloseSessionAsync("1");

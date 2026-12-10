@@ -33,6 +33,12 @@ internal sealed class HerdrDelegation {
     public DateTimeOffset? ResumedAt { get; set; }
     public Dictionary<string, string> PermissionChoices { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Sube con cada pregunta de permiso enviada: los botones de una versión anterior vencen.</summary>
+    public int PromptVersion { get; set; }
+
+    /// <summary>Firma del diálogo al enviar los botones; vacía si no se reconoció y solo se mandó Enter/Esc.</summary>
+    public string PermissionSignature { get; set; } = string.Empty;
+
     /// <summary>Escrito en el tema de la sesión: va tal cual al agente y su respuesta vuelve sin encabezado.</summary>
     public bool Direct { get; init; }
 

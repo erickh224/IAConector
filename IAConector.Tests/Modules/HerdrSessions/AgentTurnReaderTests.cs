@@ -66,4 +66,25 @@ public class AgentTurnReaderTests {
     public void ReadPermissionPrompt_WithoutOptions_ReturnsNull() {
         AgentTurnReader.ReadPermissionPrompt("texto suelto\nsin opciones").Should().BeNull();
     }
+
+    [Fact]
+    public void PermissionSignature_IgnoresCursorPositionAndExtraSpaces() {
+        var before = AgentTurnReader.ReadPermissionPrompt("Do you want to proceed?\n❯ 1. Yes\n  2. No");
+        var after = AgentTurnReader.ReadPermissionPrompt("Do you  want to   proceed?\n  1. Yes\n❯ 2.  No");
+
+        AgentTurnReader.PermissionSignature(after).Should().Be(AgentTurnReader.PermissionSignature(before)).And.NotBeEmpty();
+    }
+
+    [Fact]
+    public void PermissionSignature_ChangesWithTheQuestionOrTheOptions() {
+        var original = AgentTurnReader.PermissionSignature(AgentTurnReader.ReadPermissionPrompt("Delete a.txt?\n❯ 1. Yes\n  2. No"));
+
+        AgentTurnReader.PermissionSignature(AgentTurnReader.ReadPermissionPrompt("Delete b.txt?\n❯ 1. Yes\n  2. No")).Should().NotBe(original);
+        AgentTurnReader.PermissionSignature(AgentTurnReader.ReadPermissionPrompt("Delete a.txt?\n❯ 1. Yes\n  2. Yes, always\n  3. No")).Should().NotBe(original);
+    }
+
+    [Fact]
+    public void PermissionSignature_WithoutPrompt_IsEmpty() {
+        AgentTurnReader.PermissionSignature(null).Should().BeEmpty();
+    }
 }
