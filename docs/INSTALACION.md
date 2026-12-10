@@ -176,16 +176,23 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps
 - Corre `scripts\supervisor.ps1` sin ventana. Se dispara al iniciar sesión, al desbloquear el PC, al volver de
   suspensión o hibernación, y cada 15 min desde el momento en que la instalas (no hace falta cerrar sesión). Si
   ya está corriendo, el disparo no hace nada, y el supervisor también es de instancia única: nunca quedan dos.
-- El supervisor corre `dotnet run --project IAConector.Api --launch-profile http`. Con `-ExePath` corre un
-  ejecutable publicado (`dotnet publish`) en vez de compilar cada vez; con `-NoStart` registra la tarea sin
-  arrancarla.
+- Qué corre el supervisor, en este orden:
+  1. con `-ExePath`, ese ejecutable;
+  2. si no, la versión publicada con `scripts\publish.ps1` (`%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe`),
+     si existe (ver [Publicar y reiniciar](#publicar-y-reiniciar-tras-un-cambio-de-código));
+  3. si no hay versión publicada, o si instalas con `-UseDotnetRun`, `dotnet run --project IAConector.Api
+     --launch-profile http`, que compila en cada arranque.
+
+  Con `-NoStart` registra la tarea sin arrancarla.
 - Si el bot termina, lo relanza: espera 5 s, y el doble cada vez que vuelve a caerse, hasta 5 min. Si alcanzó a
   estar arriba 10 min, la espera vuelve a 5 s.
-- Si el bot sale con **código 3** (otra instancia tiene el candado), el supervisor no insiste y termina. La tarea
-  lo vuelve a intentar en el próximo disparo, así que si el otro bot se cae, el de la tarea toma su lugar en
-  15 min como máximo.
+- Si el bot se cae 3 veces en 2 min, o si `dotnet run` no compila, el supervisor deja una línea `ALERTA` en el log
+  y sigue reintentando.
+- Si otra instancia tiene el candado (o el bot sale con **código 3**), el supervisor **queda en reserva**: revisa
+  el candado cada 60 s, sin lanzar nada, y arranca el bot apenas se libera. Si el otro bot se cae, el de la tarea
+  toma su lugar en un minuto como máximo.
 
-Antes de instalarla, detén el bot que hayas levantado a mano; si no, ese sigue y el de la tarea sale con código 3.
+Si ya tienes un bot levantado a mano al instalarla, ese sigue y el supervisor queda en reserva.
 
 Si prefieres no usar la tarea, corre el supervisor en una terminal propia (por ejemplo, una pestaña de herdr),
 no como tarea de fondo de Claude Code: esas las puede matar el limpiador de memoria.
@@ -229,23 +236,43 @@ Start-ScheduledTask -TaskName IAConector
 `Stop-ScheduledTask -TaskName IAConector` también detiene la tarea; si después `tasklist | findstr IAConector`
 sigue mostrando el bot, bájalo con el comando de arriba.
 
-### Reiniciar tras un cambio de código
+### Publicar y reiniciar tras un cambio de código
 
-Con la tarea activa, baja **solo** el bot y deja que el supervisor lo vuelva a compilar y lanzar:
+Lo recomendado es que el supervisor corra una versión publicada: arranca más rápido y, si el código nuevo no
+compila, el bot sigue con la versión que tenía en vez de quedar caído. Desde la raíz del repo:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Restart
+```
+
+- Publica `IAConector.Api` en Release en `%LOCALAPPDATA%\IAConector\app.next` (otra carpeta con `-OutputPath`). Si
+  la compilación falla, no cambia nada y te muestra el error.
+- Si ningún bot corre desde `%LOCALAPPDATA%\IAConector\app`, la versión nueva reemplaza a la anterior de inmediato. Si
+  hay uno corriendo, `-Restart` lo baja y el supervisor lo relanza ya con la versión nueva (en 5 s si llevaba 10 min
+  o más arriba; si se reinició hace poco, la espera es mayor, hasta 5 min). Sin `-Restart`, la versión nueva espera
+  y el supervisor la aplica la próxima vez que lance el bot.
+- La versión anterior queda en `%LOCALAPPDATA%\IAConector\app.old`. El log del supervisor dice qué versión aplicó
+  (commit y fecha).
+- La publicación copia los `appsettings` de `IAConector.Api`: si cambias la configuración, vuelve a publicar.
+- La primera vez, si el bot corría con `dotnet run`, el script te indica cómo bajarlo para que el supervisor pase
+  a la versión publicada.
+
+Para volver a la versión anterior: desactiva la tarea y baja el supervisor (arriba), cambia el nombre de `app.old`
+a `app` (y el de la `app` mala a otro) y vuelve a activar y arrancar la tarea.
+
+Si prefieres que el supervisor compile en cada arranque, instala la tarea con `-UseDotnetRun` (o borra la carpeta
+`app`) y reinicia bajando **solo** el bot; el supervisor corre otra vez `dotnet run`, que compila los cambios:
 
 ```powershell
 Stop-Process -Name IAConector.Api
 ```
 
-El supervisor corre otra vez `dotnet run`, que compila los cambios. Lo relanza en 5 s si el bot llevaba 10 min o
-más arriba; si se reinició hace poco, la espera es mayor (hasta 5 min). Sigue el log para ver cuándo arranca.
-
 No corras `dotnet run` a mano mientras la tarea esté activa: compite con el supervisor. Si el supervisor gana, el
 tuyo sale con código 3 o falla al compilar porque `IAConector.Api.exe` está en uso; si ganas tú, el supervisor
-sale con código 3 y tu bot queda corriendo sin nadie que lo vuelva a levantar.
+queda en reserva y vuelve a levantar el bot cuando cierres el tuyo.
 
-Con `-ExePath` el supervisor no compila: desactiva la tarea y baja el supervisor (arriba), publica de nuevo en esa
-carpeta y vuelve a activar y arrancar la tarea.
+Con `-ExePath` el supervisor no publica ni compila: desactiva la tarea y baja el supervisor (arriba), publica de
+nuevo en esa carpeta y vuelve a activar y arrancar la tarea.
 
 ### Desinstalar
 
@@ -286,6 +313,10 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 | `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
 | La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
 | El bot se cae y no vuelve | La tarea `IAConector` no está instalada o está desactivada; revisa el log del supervisor |
+| `ALERTA: el bot no compila` en el log | El supervisor corre `dotnet run` y el código no compila: corrígelo, o publica una versión que compile con `scripts\publish.ps1` |
+| `ALERTA: el bot se cayó 3 veces en 2 min` | El bot falla al arrancar (por ejemplo, Postgres apagado o configuración inválida); la causa está en las líneas anteriores del log |
+| `quedo en reserva` en el log | Otra instancia tiene el candado; el supervisor arranca el bot cuando esa se cierre |
+| `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
 | «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |

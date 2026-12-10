@@ -9,6 +9,9 @@ hibernación, y cada 15 min desde que se instala (un disparo de hora propio, sin
 sesión). Si la tarea ya está corriendo, el disparo no hace nada (IgnoreNew), y el supervisor además es de instancia
 única, así que nunca quedan dos.
 
+El supervisor corre la versión publicada con scripts\publish.ps1 si existe; con -UseDotnetRun corre siempre
+"dotnet run", y con -ExePath, ese ejecutable.
+
 Volver a ejecutarlo actualiza la tarea. Para quitarla: scripts\uninstall-autostart.ps1.
 
 .EXAMPLE
@@ -22,6 +25,7 @@ param(
     [string]$TaskName = 'IAConector',
     [string]$ExePath = '',
     [string]$LaunchProfile = 'http',
+    [switch]$UseDotnetRun,
     [switch]$NoStart
 )
 
@@ -49,6 +53,8 @@ if($ExePath) {
 $supervisorArguments = '--headless "{0}" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{1}" -RepoPath "{2}" -LaunchProfile {3}' -f $powershell, $supervisor, $repoPath, $LaunchProfile
 if($ExePath) {
     $supervisorArguments += ' -ExePath "{0}"' -f $ExePath
+} elseif($UseDotnetRun) {
+    $supervisorArguments += ' -UseDotnetRun'
 }
 
 $userSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
@@ -129,4 +135,4 @@ if($NoStart) {
     return
 }
 Start-ScheduledTask -TaskName $TaskName
-Write-Host 'Tarea arrancada. Si ya corría un bot a mano, el nuevo sale con código 3 y el tuyo sigue.'
+Write-Host 'Tarea arrancada. Si ya corría un bot a mano, el tuyo sigue y el supervisor de la tarea queda en reserva: toma su lugar si se cae.'

@@ -3,17 +3,25 @@
 Mantiene IAConector corriendo: lo lanza, guarda su salida en un log y lo vuelve a lanzar si termina.
 
 .DESCRIPTION
-Por defecto corre "dotnet run --project <repo>\IAConector.Api --launch-profile http"; con -ExePath corre un
-ejecutable publicado. La salida del bot y la del supervisor van a %LOCALAPPDATA%\IAConector\logs\iaconector.log
-(pasados -MaxLogMegabytes se rota a iaconector.log.1, también con el bot corriendo).
+Qué lanza, en este orden: el ejecutable de -ExePath; si no, la versión publicada con scripts\publish.ps1
+(%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe, o -PublishedAppPath) si existe y no se pasó -UseDotnetRun; si no,
+"dotnet run --project <repo>\IAConector.Api --launch-profile http", que compila en cada arranque. Con la versión
+publicada, antes de cada lanzamiento aplica la que publish.ps1 haya dejado lista en <PublishedAppPath>.next.
+
+La salida del bot y la del supervisor van a %LOCALAPPDATA%\IAConector\logs\iaconector.log (pasados -MaxLogMegabytes
+se rota a iaconector.log.1, también con el bot corriendo).
 
 El supervisor lee la salida del bot por tuberías y es el único que escribe el log: los procesos que lance el bot
 (claude, servidores MCP, herdr) heredan a lo más la tubería, nunca el archivo, así que si quedan vivos tras una caída
 no traban el log ni el relanzamiento. Si el log está tomado por otro proceso, escribe en uno nuevo con fecha y hora.
 
 Si el bot termina, espera y lo relanza: 5 s la primera vez y el doble cada vez, hasta 5 min. Si el bot alcanzó a
-estar arriba 10 min, la espera vuelve a 5 s. Si el bot sale con código 3, otra instancia tiene el candado: el
-supervisor no insiste y termina con ese mismo código.
+estar arriba 10 min, la espera vuelve a 5 s. Si se cae -CrashAlertCount veces en -CrashAlertWindowMinutes, o si
+"dotnet run" no compila, deja una línea "ALERTA" en el log.
+
+Si otra instancia tiene el candado del bot (%LOCALAPPDATA%\IAConector\iaconector.lock, o -LockPath), o si el bot sale
+con código 3, el supervisor queda en reserva: revisa el candado cada -StandbySeconds (60 s) y lanza el bot cuando se
+libere, así que toma el lugar del otro si este se cae.
 
 Un solo supervisor a la vez (mutex con nombre): si ya hay uno, este termina sin hacer nada.
 
@@ -22,35 +30,53 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1 -ExePath C:\IAConector\IAConector.Api.exe
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1 -UseDotnetRun
 #>
 [CmdletBinding()]
 param(
     [string]$RepoPath = '',
     [string]$ExePath = '',
+    [switch]$UseDotnetRun,
+    [string]$PublishedAppPath = (Join-Path $env:LOCALAPPDATA 'IAConector\app'),
     [string]$LaunchProfile = 'http',
     [string]$AspNetCoreEnvironment = 'Development',
     [string]$Urls = 'http://localhost:5180',
     [string]$LogDirectory = (Join-Path $env:LOCALAPPDATA 'IAConector\logs'),
+    [string]$LockPath = (Join-Path $env:LOCALAPPDATA 'IAConector\iaconector.lock'),
     [int]$InitialDelaySeconds = 5,
     [int]$MaxDelaySeconds = 300,
     [int]$StableRunMinutes = 10,
+    [int]$StandbySeconds = 60,
+    [int]$CrashAlertCount = 3,
+    [int]$CrashAlertWindowMinutes = 2,
     [int]$MaxLogMegabytes = 10
 )
 
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
+. (Join-Path $PSScriptRoot 'published-app.ps1')
+
 if(-not $RepoPath) {
     $RepoPath = Split-Path -Parent $PSScriptRoot
 }
+$PublishedAppPath = [System.IO.Path]::GetFullPath($PublishedAppPath).TrimEnd('\')
 $AnotherInstanceExitCode = 3
+$SharingViolation = 32
+$LockViolation = 33
 $LaunchFailedExitCode = -1
 $MutexName = 'Local\IAConector.Supervisor'
 $Utf8NoBom = New-Object System.Text.UTF8Encoding($false)
 $LogShare = [System.IO.FileShare]'ReadWrite, Delete'
+$LockProbeShare = $LogShare
 $MaxLogBytes = [long]$MaxLogMegabytes * 1MB
 $RotationRetryBytes = 1MB
 $OutputDrainSeconds = 3
+$BuildErrorPattern = '\berror (CS|MSB|NETSDK|NU)\d{4}\b'
+$script:WatchBuildErrors = $false
+$script:SawBuildError = $false
 
 New-Item -ItemType Directory -Force -Path $LogDirectory | Out-Null
 $LogFile = Join-Path $LogDirectory 'iaconector.log'
@@ -133,20 +159,34 @@ function Write-SupervisorLog([string]$Message) {
     Write-LogLine $line
 }
 
+function New-ExeCommand([string]$Exe) {
+    return @{
+        FileName = $Exe
+        Arguments = ''
+        Display = $Exe
+        WorkingDirectory = Split-Path -Parent $Exe
+        Environment = @{ ASPNETCORE_ENVIRONMENT = $AspNetCoreEnvironment; ASPNETCORE_URLS = $Urls }
+        Compiles = $false
+    }
+}
+
+function Test-UsesPublishedApp {
+    return (-not $ExePath) -and (-not $UseDotnetRun)
+}
+
 function Get-BotCommand {
     if($ExePath) {
-        $exe = (Resolve-Path -LiteralPath $ExePath).Path
-        return @{
-            FileName = $exe
-            Arguments = ''
-            Display = $exe
-            WorkingDirectory = Split-Path -Parent $exe
-            Environment = @{ ASPNETCORE_ENVIRONMENT = $AspNetCoreEnvironment; ASPNETCORE_URLS = $Urls }
+        return New-ExeCommand (Resolve-Path -LiteralPath $ExePath).Path
+    }
+    if(Test-UsesPublishedApp) {
+        $published = Join-Path $PublishedAppPath 'IAConector.Api.exe'
+        if(Test-Path -LiteralPath $published) {
+            return New-ExeCommand $published
         }
     }
     $project = Join-Path $RepoPath 'IAConector.Api'
     if(-not (Test-Path -LiteralPath (Join-Path $project 'IAConector.Api.csproj'))) {
-        throw "No encontré IAConector.Api.csproj en $project. Pasa -RepoPath o -ExePath."
+        throw "No encontré IAConector.Api.csproj en $project. Pasa -RepoPath o -ExePath, o publica con scripts\publish.ps1."
     }
     $arguments = 'run --project "{0}" --launch-profile {1}' -f $project, $LaunchProfile
     return @{
@@ -155,7 +195,68 @@ function Get-BotCommand {
         Display = "dotnet $arguments"
         WorkingDirectory = $project
         Environment = @{}
+        Compiles = $true
     }
+}
+
+function Install-PendingRelease {
+    $result = Install-StagedRelease $PublishedAppPath
+    if($null -eq $result) {
+        return
+    }
+    if($result.Applied) {
+        Write-SupervisorLog "Apliqué la versión publicada nueva ($($result.Description)). La anterior quedó en $(Get-PreviousReleasePath $PublishedAppPath)."
+    } else {
+        Write-SupervisorLog "No pude aplicar la versión publicada nueva ($($result.Description)): $($result.Error). Sigo con la que había."
+    }
+}
+
+<#
+.SYNOPSIS
+Si otro proceso tiene el candado del bot. El bot abre el archivo para escritura compartiendo solo la lectura, así que
+pedir escritura falla con una violación de uso compartido mientras él viva. Cualquier otro error se toma como libre:
+lo peor que pasa es que el bot salga con código 3 y el supervisor vuelva a la reserva.
+#>
+function Test-InstanceLockHeld {
+    if(-not (Test-Path -LiteralPath $LockPath)) {
+        return $false
+    }
+    try {
+        $stream = New-Object System.IO.FileStream($LockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::ReadWrite, $LockProbeShare)
+        $stream.Dispose()
+        return $false
+    } catch {
+        $code = $_.Exception.GetBaseException().HResult -band 0xFFFF
+        return ($code -eq $SharingViolation) -or ($code -eq $LockViolation)
+    }
+}
+
+function Get-InstanceLockOwner {
+    try {
+        $stream = New-Object System.IO.FileStream($LockPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, $LockProbeShare)
+        $reader = New-Object System.IO.StreamReader($stream)
+        try {
+            $content = $reader.ReadToEnd()
+        } finally {
+            $reader.Dispose()
+        }
+        if($content -match 'pid=(\d+)') {
+            return $Matches[1]
+        }
+    } catch {
+        return $null
+    }
+    return $null
+}
+
+function Wait-InstanceLockRelease([string]$Reason) {
+    $owner = Get-InstanceLockOwner
+    $ownerText = if($owner) { " (PID $owner)" } else { '' }
+    Write-SupervisorLog "Otra instancia de IAConector$ownerText tiene el candado ($Reason): quedo en reserva, reviso cada $StandbySeconds s y lanzo el bot cuando se libere."
+    do {
+        Start-Sleep -Seconds $StandbySeconds
+    } while(Test-InstanceLockHeld)
+    Write-SupervisorLog 'El candado está libre: salgo de la reserva.'
 }
 
 function Invoke-Bot($Command) {
@@ -216,6 +317,9 @@ function Copy-BotOutput($Process) {
                 $output.Reader = $null
             } else {
                 Write-LogLine $line
+                if($script:WatchBuildErrors -and $line -match $BuildErrorPattern) {
+                    $script:SawBuildError = $true
+                }
             }
         }
         if($Process.HasExited) {
@@ -250,14 +354,26 @@ try {
 $supervisorExitCode = 0
 try {
     Open-Log
-    $command = Get-BotCommand
     $delay = $InitialDelaySeconds
+    $recentExits = @()
+    $crashAlerted = $false
     Write-SupervisorLog "Supervisor iniciado (PID $PID). Log: $LogFile"
     while($true) {
         if(-not $script:Log) {
             Open-Log
         }
+        if(Test-InstanceLockHeld) {
+            Wait-InstanceLockRelease 'detectado antes de lanzar el bot'
+            $delay = $InitialDelaySeconds
+            continue
+        }
+        if(Test-UsesPublishedApp) {
+            Install-PendingRelease
+        }
+        $command = Get-BotCommand
         Write-SupervisorLog "Lanzo el bot: $($command.Display)"
+        $script:WatchBuildErrors = $command.Compiles
+        $script:SawBuildError = $false
         $started = Get-Date
         try {
             $exitCode = Invoke-Bot $command
@@ -265,14 +381,24 @@ try {
             Write-SupervisorLog "No pude lanzar el bot: $($_.Exception.Message)"
             $exitCode = $LaunchFailedExitCode
         }
-        $uptime = (Get-Date) - $started
+        $now = Get-Date
+        $uptime = $now - $started
         if($exitCode -eq $AnotherInstanceExitCode) {
-            Write-SupervisorLog 'El bot salió con código 3: ya hay otra instancia de IAConector con el candado. El supervisor termina.'
-            $supervisorExitCode = $AnotherInstanceExitCode
-            break
+            Wait-InstanceLockRelease 'el bot salió con código 3'
+            $delay = $InitialDelaySeconds
+            continue
         }
         if($uptime.TotalMinutes -ge $StableRunMinutes) {
             $delay = $InitialDelaySeconds
+            $recentExits = @()
+            $crashAlerted = $false
+        }
+        $recentExits = @($recentExits | Where-Object { ($now - $_).TotalMinutes -le $CrashAlertWindowMinutes }) + $now
+        if($script:SawBuildError -and $exitCode -ne 0) {
+            Write-SupervisorLog 'ALERTA: el bot no compila (dotnet run falló al compilar; el error está más arriba en el log). Corrige el código o corre con la versión publicada (scripts\publish.ps1); sigo reintentando con espera creciente.'
+        } elseif(-not $crashAlerted -and $recentExits.Count -ge $CrashAlertCount) {
+            Write-SupervisorLog ('ALERTA: el bot se cayó {0} veces en {1} min, al arrancar o poco después; la causa está más arriba en el log. Sigo reintentando con espera creciente.' -f $recentExits.Count, $CrashAlertWindowMinutes)
+            $crashAlerted = $true
         }
         Write-SupervisorLog ('El bot terminó con código {0} tras {1:N0} s; lo relanzo en {2} s.' -f $exitCode, $uptime.TotalSeconds, $delay)
         Start-Sleep -Seconds $delay
