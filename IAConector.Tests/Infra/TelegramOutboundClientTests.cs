@@ -1,0 +1,64 @@
+using System.Net;
+using System.Text.Json;
+using FluentAssertions;
+using Maxxa.Infra.Telegram;
+using Maxxa.Infra.Telegram.Options;
+using Maxxa.Shared.Abstractions.Chat;
+using Maxxa.Shared.Abstractions.Chat.Models;
+
+namespace IAConector.Tests.Infra;
+
+public class TelegramOutboundClientTests {
+
+    private readonly RecordingHandler _handler = new();
+    private readonly TelegramOutboundClient _client;
+
+    public TelegramOutboundClientTests() {
+        var options = Microsoft.Extensions.Options.Options.Create(new TelegramOptions { Enabled = true, BotToken = "t" });
+        _client = new TelegramOutboundClient(new TelegramBotApi(new HttpClient(_handler), options), options);
+    }
+
+    [Fact]
+    public async Task Text_to_a_topic_goes_to_the_chat_with_its_thread() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "hola" });
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("chat_id").GetString().Should().Be("-100123");
+        body.GetProperty("message_thread_id").GetInt64().Should().Be(45);
+    }
+
+    [Fact]
+    public async Task Text_to_the_private_chat_has_no_thread() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "1001", Text = "hola" });
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("chat_id").GetString().Should().Be("1001");
+        body.TryGetProperty("message_thread_id", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Approval_buttons_land_in_the_topic_that_asked() {
+        await _client.SendAsync("-100123:46", Guid.NewGuid(), "herdr_delegate_task", "resumen");
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("message_thread_id").GetInt64().Should().Be(46);
+    }
+
+    [Fact]
+    public async Task Typing_and_progress_follow_the_topic() {
+        await _client.SendTypingAsync("-100123:47");
+        await _client.StartAsync("-100123:47", "procesando");
+
+        _handler.Bodies.Should().HaveCount(2).And.OnlyContain(b => b.GetProperty("message_thread_id").GetInt64() == 47);
+    }
+
+    private sealed class RecordingHandler : HttpMessageHandler {
+        public List<JsonElement> Bodies { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            var json = await request.Content!.ReadAsStringAsync(cancellationToken);
+            Bodies.Add(JsonDocument.Parse(json).RootElement.Clone());
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true,"result":{"message_id":1}}""") };
+        }
+    }
+}

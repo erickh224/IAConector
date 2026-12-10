@@ -100,7 +100,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
         // En un grupo hay N personas: autorizar la conversación no autoriza a todas,
         // por eso se exigen las dos condiciones (conversación permitida Y remitente autorizado).
         if(message.IsGroupConversation && !isForumChat) {
-            var conversation = await _identityManager.GetConversationAsync(channel, message.ConversationId, cancellationToken);
+            var conversation = await _identityManager.GetConversationAsync(channel, ContainerConversationId(message), cancellationToken);
             var conversationAllowed = conversation != null
                 && string.Equals(conversation.Status, ChatConversationStatus.Allowed, StringComparison.OrdinalIgnoreCase);
 
@@ -181,7 +181,12 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
     /// <summary>El grupo de temas se autoriza por su chat_id configurado, no por la tabla de conversaciones.</summary>
     private bool IsForumChat(InboundChatMessage message) {
-        return message.Channel == ChatChannel.Telegram && _forumOptions.IsForumChat(message.ConversationId);
+        return message.Channel == ChatChannel.Telegram && _forumOptions.IsForumChat(ContainerConversationId(message));
+    }
+
+    /// <summary>El acceso se decide por el chat, nunca por el tema: autorizar un grupo autoriza todos sus temas.</summary>
+    private static string ContainerConversationId(InboundChatMessage message) {
+        return message.ThreadId != null ? ChatAddress.Parse(message.ConversationId).ChatId : message.ConversationId;
     }
 
     private bool IsConfiguredOwner(string channel, string externalUserId) {
