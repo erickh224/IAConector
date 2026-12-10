@@ -36,7 +36,7 @@ internal sealed class HerdrDelegation {
     /// <summary>Sube con cada pregunta de permiso enviada: los botones de una versión anterior vencen.</summary>
     public int PromptVersion { get; set; }
 
-    /// <summary>Firma del diálogo al enviar los botones; vacía si no se reconoció y solo se mandó Enter/Esc.</summary>
+    /// <summary>Firma de lo que se mostró con los botones: el diálogo reconocido o, si solo se mandó Enter/Esc, las líneas de pantalla.</summary>
     public string PermissionSignature { get; set; } = string.Empty;
 
     /// <summary>Escrito en el tema de la sesión: va tal cual al agente y su respuesta vuelve sin encabezado.</summary>

@@ -361,28 +361,101 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task HandleButtonAsync_TappedTwice_PressesOnlyOnce() {
+    public async Task HandleButtonAsync_TappedTwiceWhileTheFirstPressIsInFlight_PressesOnlyOnce() {
         var sut = await BlockedWithButtonsAsync(ProceedScreen);
         var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        var press = new TaskCompletionSource();
+        _herdrClientMock.Setup(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .Returns(press.Task);
 
         var first = sut.HandleButtonAsync(yes, Owner);
         var second = sut.HandleButtonAsync(yes, Owner);
+
+        second.IsCompleted.Should().BeFalse();
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Once);
+
+        press.SetResult();
         var outcomes = await Task.WhenAll(first, second);
 
-        outcomes.Select(o => o.Ack).Should().BeEquivalentTo("Enviado.", "El agente ya no está esperando esa respuesta.");
+        outcomes.Select(o => o.Ack).Should().Equal("Enviado.", "El agente ya no está esperando esa respuesta.");
         _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
-    public async Task HandleButtonAsync_WithFallbackButtons_OnlyChecksTheLiveStatus() {
+    public async Task HandleButtonAsync_WhenTheRereadFails_DoesNotPressAndKeepsTheButtons() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        var yes = _sentButtons.Single().Buttons[0].CallbackData;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
+
+        var outcome = await sut.HandleButtonAsync(yes, Owner);
+
+        outcome.Should().Be(new HerdrButtonOutcome("No pude leer la pantalla: intenta de nuevo.", null));
+        VerifyNoKeysSent();
+        _sentButtons.Should().HaveCount(1);
+
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ProceedScreen);
+        var retry = await sut.HandleButtonAsync(yes, Owner);
+
+        retry.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithFallbackButtons_PressesEnterWhenTheScreenIsTheSame() {
+        var sut = await BlockedWithButtonsAsync("algo que no es un menú\n  1. opción partida en");
+        var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;
+        _screen = "algo que  no es un menú\n\n  1. opción partida en  ";
+
+        var outcome = await sut.HandleButtonAsync(enter, Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "enter"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithFallbackButtons_WhenADialogAppeared_DoesNotPressAndSendsIt() {
+        var sut = await BlockedWithButtonsAsync("algo que no es un menú");
+        var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;
+        _screen = ProceedScreen;
+
+        var outcome = await sut.HandleButtonAsync(enter, Owner);
+
+        outcome.Ack.Should().Be("La pregunta cambió: te mandé la nueva.");
+        VerifyNoKeysSent();
+        _sentButtons[1].Buttons.Select(b => b.Text).Should().Equal("1. Yes", "2. No", "Esc (cancelar)");
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_WithFallbackButtons_WhenTheScreenChanged_DoesNotPressAndSendsIt() {
         var sut = await BlockedWithButtonsAsync("algo que no es un menú");
         var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;
         _screen = "otra pantalla distinta";
 
         var outcome = await sut.HandleButtonAsync(enter, Owner);
 
-        outcome.Ack.Should().Be("Enviado.");
-        _herdrClientMock.Verify(x => x.SendKeysAsync("w1:p2", It.Is<IReadOnlyList<string>>(k => k.Single() == "enter"), It.IsAny<CancellationToken>()), Times.Once);
+        outcome.Ack.Should().Be("La pregunta cambió: te mandé la nueva.");
+        VerifyNoKeysSent();
+        _sentButtons[1].Text.Should().Contain("otra pantalla distinta");
+    }
+
+    [Fact]
+    public async Task HandleButtonAsync_AfterTheTickCouldNotReadTheScreen_SendsTheRealScreenInsteadOfPressing() {
+        _herdrClientMock.SetupSequence(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."))
+            .ReturnsAsync("pantalla real sin menú");
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+        var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;
+
+        var outcome = await sut.HandleButtonAsync(enter, Owner);
+
+        outcome.Ack.Should().Be("La pregunta cambió: te mandé la nueva.");
+        VerifyNoKeysSent();
+        _sentButtons[1].Text.Should().Contain("pantalla real sin menú");
     }
 
     [Fact]

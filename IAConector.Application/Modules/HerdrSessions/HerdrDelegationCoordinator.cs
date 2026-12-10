@@ -205,9 +205,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 return NotWaitingOutcome;
             }
 
-            var screen = await ReadPermissionScreenAsync(delegation.PaneId, cancellationToken);
-            var signature = AgentTurnReader.PermissionSignature(AgentTurnReader.ReadPermissionPrompt(screen));
-            if(delegation.PermissionSignature.Length > 0 && !string.Equals(signature, delegation.PermissionSignature, StringComparison.Ordinal)) {
+            string screen;
+            try {
+                screen = await ReadPermissionScreenAsync(delegation.PaneId, cancellationToken);
+            } catch(InvalidOperationException ex) {
+                _logger.LogWarning(ex, "No se pudo releer la pantalla de {PaneId} antes de responder el permiso.", delegation.PaneId);
+                return new HerdrButtonOutcome("No pude leer la pantalla: intenta de nuevo.", null);
+            }
+
+            if(!string.Equals(AgentTurnReader.PermissionSignature(screen), delegation.PermissionSignature, StringComparison.Ordinal)) {
                 await PresentPermissionAsync(delegation, session, screen, cancellationToken);
                 return new HerdrButtonOutcome("La pregunta cambió: te mandé la nueva.", "⏱️ La pregunta cambió: responde la nueva.");
             }
@@ -425,13 +431,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 choices[option.Key] = $"{option.Key}. {option.Label}";
             }
         } else {
-            text.Append(AgentScreenTrimmer.Tail(screen, 12));
+            text.Append(AgentTurnReader.PermissionFallbackText(screen));
             choices[EnterChoice] = "Enter (opción marcada)";
         }
 
         choices[EscapeChoice] = "Esc (cancelar)";
         delegation.PermissionChoices = choices;
-        delegation.PermissionSignature = AgentTurnReader.PermissionSignature(prompt);
+        delegation.PermissionSignature = AgentTurnReader.PermissionSignature(screen);
         delegation.PromptVersion++;
 
         var buttons = choices

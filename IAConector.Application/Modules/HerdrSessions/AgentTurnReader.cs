@@ -14,6 +14,7 @@ internal static partial class AgentTurnReader {
     private const string PromptMarker = "❯ ";
     private const int MaxQuestionLines = 8;
     private const int PermissionScanLines = 40;
+    private const int PermissionFallbackLines = 12;
 
     public static AgentTurn ReadLastTurn(string content, int maxReplyChars) {
         var lines = SplitLines(content);
@@ -92,10 +93,18 @@ internal static partial class AgentTurnReader {
         return new AgentPermissionPrompt(string.Join('\n', question), options.Select(o => o.Option).ToList());
     }
 
-    /// <summary>Identifica el diálogo en pantalla: pregunta y opciones sin espacios de más; vacía si no se reconoció ninguno.</summary>
-    public static string PermissionSignature(AgentPermissionPrompt? prompt) {
+    public static string PermissionFallbackText(string screen) {
+        return AgentScreenTrimmer.Tail(screen, PermissionFallbackLines);
+    }
+
+    /// <summary>
+    /// Identifica lo que se le mostró al usuario: la pregunta y las opciones sin espacios de más o,
+    /// si no se reconoce un diálogo, las últimas líneas que se muestran en su lugar.
+    /// </summary>
+    public static string PermissionSignature(string screen) {
+        var prompt = ReadPermissionPrompt(screen);
         if(prompt == null) {
-            return string.Empty;
+            return CollapseWhitespace(PermissionFallbackText(screen));
         }
 
         var options = prompt.Options.Select(o => $"{o.Key}. {CollapseWhitespace(o.Label)}");
