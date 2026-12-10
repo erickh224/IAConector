@@ -13,6 +13,9 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
     private const string HtmlParseMode = "HTML";
 
+    /// <summary>Sin edited_message: corregir un mensaje ya enviado no debe volver a mandarle el pedido al agente.</summary>
+    public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query"];
+
     private readonly HttpClient _httpClient;
     private readonly TelegramOptions _options;
 
@@ -34,7 +37,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         var payload = new {
             offset,
             timeout = timeoutSeconds,
-            allowed_updates = new[] { "message", "edited_message", "callback_query" }
+            allowed_updates = AllowedUpdates
         };
 
         using var response = await PostAsync("getUpdates", payload, cancellationToken);

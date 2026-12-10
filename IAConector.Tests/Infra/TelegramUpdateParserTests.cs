@@ -94,6 +94,16 @@ public class TelegramUpdateParserTests {
         TelegramUpdateParser.TryParseCallbackQuery(document.RootElement)!.ThreadId.Should().BeNull();
     }
 
+    [Fact]
+    public void Edited_message_is_ignored_so_fixing_a_typo_does_not_resend_the_prompt() {
+        Parse("""{"edited_message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"hola"}}""", Forum).Should().BeNull();
+    }
+
+    [Fact]
+    public void Polling_does_not_ask_telegram_for_edited_messages() {
+        TelegramBotApi.AllowedUpdates.Should().BeEquivalentTo("message", "callback_query");
+    }
+
     private static string TopicMessage(string chatId, long threadId, string text) {
         return $$$"""{"message":{"message_id":11,"message_thread_id":{{{threadId}}},"is_topic_message":true,"chat":{"id":{{{chatId}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"{{{text}}}"}}""";
     }

@@ -9,6 +9,7 @@ public static class ChatConnectorRegistration {
 
     public static IServiceCollection AddChatConnectors(this IServiceCollection services) {
         services.AddSingleton<IChatInboundAdapterProvider, ChatInboundAdapterProvider>();
+        services.AddSingleton(new InboundMessageDeduplicator());
 
         services.AddSingleton<IEnumerable<IChatOutboundClient>>(sp => [
             sp.GetRequiredService<WhatsAppOutboundClient>(),

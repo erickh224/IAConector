@@ -67,12 +67,7 @@ public static class TelegramUpdateParser {
     }
 
     public static InboundChatMessage? TryParseUpdate(JsonElement update, TelegramOptions options, TelegramForumOptions? forumOptions = null) {
-        JsonElement messageElement;
-        if(update.TryGetProperty("message", out var message)) {
-            messageElement = message;
-        } else if(update.TryGetProperty("edited_message", out var edited)) {
-            messageElement = edited;
-        } else {
+        if(!update.TryGetProperty("message", out var messageElement)) {
             return null;
         }
 
