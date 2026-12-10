@@ -544,6 +544,27 @@ public class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task Final_reply_answers_the_message_that_asked_even_after_a_restart() {
+        var replies = new List<string?>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => replies.Add(m.ReplyToMessageId))
+            .Returns(Task.CompletedTask);
+        _transcriptFile = NewTranscript();
+        await CreateSut().DelegateDirectAsync("2", "explica", Requester with { MessageId = "77" });
+        AppendTranscript(
+            """{"type":"user","message":{"content":"explica"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Listo."}]}}""");
+
+        var restarted = CreateSut();
+        SetPrueba("working", 11);
+        await restarted.TickAsync();
+        await FinishTurnAsync(restarted);
+
+        _store.Rows.Values.Single().ReplyToMessageId.Should().Be("77");
+        replies.Should().ContainSingle().Which.Should().Be("77");
+    }
+
+    [Fact]
     public async Task A_hung_database_does_not_hold_the_button_answer_and_the_change_is_saved_later() {
         var sut = await BlockedWithButtonsAsync(ProceedScreen);
         var yes = _sentButtons.Single().Buttons[0].CallbackData;

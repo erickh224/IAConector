@@ -145,6 +145,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
+    /// <summary>Si el mensaje al que responde ya no existe (lo borraron), sale igual, sin la respuesta: no se pierde ni se reintenta en vano.</summary>
     public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
         var payload = Payload(chatId, messageThreadId, ("text", text));
 
@@ -154,7 +155,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
 
         if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
-            payload["reply_to_message_id"] = replyId;
+            payload["reply_parameters"] = new { message_id = replyId, allow_sending_without_reply = true };
         }
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);

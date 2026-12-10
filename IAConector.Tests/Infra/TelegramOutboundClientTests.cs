@@ -37,6 +37,15 @@ public class TelegramOutboundClientTests {
     }
 
     [Fact]
+    public async Task A_reply_survives_the_original_message_being_deleted() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "listo", ReplyToMessageId = "77" });
+
+        var reply = _handler.Bodies.Should().ContainSingle().Subject.GetProperty("reply_parameters");
+        reply.GetProperty("message_id").GetInt64().Should().Be(77);
+        reply.GetProperty("allow_sending_without_reply").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
     public async Task Approval_buttons_land_in_the_topic_that_asked() {
         await _client.SendAsync("-100123:46", Guid.NewGuid(), "herdr_delegate_task", "resumen");
 

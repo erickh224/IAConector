@@ -833,6 +833,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             await client.SendTextAsync(new OutboundChatMessage {
                 Channel = delegation.Requester.Channel,
                 ConversationId = delegation.Requester.ConversationId,
+                ReplyToMessageId = delegation.Requester.MessageId,
                 Text = text
             }, cancellationToken);
             return true;
