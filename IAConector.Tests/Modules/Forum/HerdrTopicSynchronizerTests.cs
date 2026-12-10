@@ -38,6 +38,42 @@ public class HerdrTopicSynchronizerTests {
     }
 
     [Fact]
+    public async Task Topic_takes_the_workspace_name_from_herdr() {
+        await Sut().SyncAsync([Session(1, "w3:pD", "w3", "Soportes") with { WorkspaceLabel = "Generic" }]);
+
+        _gateway.Calls.Should().Equal("create 100 Generic · Soportes");
+    }
+
+    [Fact]
+    public async Task Existing_topic_named_by_workspace_id_is_renamed_not_recreated() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes]);
+
+        await sut.SyncAsync([Soportes with { WorkspaceLabel = "Generic" }]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "rename 100 Generic · Soportes");
+        _map.Links.Should().ContainSingle().Which.Value.Should().Be(new SessionTopicLink("w3:pD", 100, "Generic · Soportes", SessionTopicState.Open));
+    }
+
+    [Fact]
+    public async Task When_herdr_cannot_report_the_workspace_name_existing_topics_keep_their_name() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes with { WorkspaceLabel = "Generic" }]);
+
+        await sut.SyncAsync([Soportes with { WorkspaceLabel = null }]);
+
+        _gateway.Calls.Should().ContainSingle();
+        _map.Links["w3:pD"].Name.Should().Be("Generic · Soportes");
+    }
+
+    [Fact]
+    public async Task Workspace_without_a_name_in_herdr_falls_back_to_its_id() {
+        await Sut().SyncAsync([Soportes with { WorkspaceLabel = "" }, Otra with { WorkspaceLabel = null }]);
+
+        _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "create 101 w3 · Otra");
+    }
+
+    [Fact]
     public async Task Same_session_on_the_next_tick_does_nothing() {
         var sut = Sut();
         await sut.SyncAsync([Soportes]);
