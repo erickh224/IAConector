@@ -30,6 +30,7 @@ public static class ServiceCollectionExtensions {
         services.AddSingleton<TelegramOutboundClient>();
         services.AddSingleton<TelegramMediaDownloader>();
         services.AddSingleton<TelegramTopicGateway>();
+        services.AddSingleton<TelegramTypingKeeper>();
         return services;
     }
 }

@@ -50,6 +50,15 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return BestEffortAsync(() => _inner.SendChatActionAsync(chatId, messageThreadId, action, cancellationToken));
     }
 
+    public async Task<bool> SetMessageReactionAsync(string chatId, long messageId, string? emoji, CancellationToken cancellationToken = default) {
+        try {
+            return await _inner.SetMessageReactionAsync(chatId, messageId, emoji, cancellationToken);
+        } catch(TelegramRateLimitedException ex) {
+            _logger.LogDebug(ex, "Telegram con 429 al poner una reacción; se descarta.");
+            return false;
+        }
+    }
+
     public Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default) {
         return BestEffortAsync(() => _inner.AnswerCallbackQueryAsync(callbackQueryId, text, cancellationToken));
     }

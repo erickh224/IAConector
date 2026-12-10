@@ -12,6 +12,9 @@ public interface ITelegramBotApi {
 
     Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default);
 
+    /// <summary>Pone (o con un emoji vacío, quita) la reacción del bot sobre un mensaje. False si Telegram no la aceptó.</summary>
+    Task<bool> SetMessageReactionAsync(string chatId, long messageId, string? emoji, CancellationToken cancellationToken = default);
+
     Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default);
 
     Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);

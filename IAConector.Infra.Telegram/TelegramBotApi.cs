@@ -63,6 +63,12 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         using var response = await PostAsync("sendChatAction", Payload(chatId, messageThreadId, ("action", action)), cancellationToken);
     }
 
+    public async Task<bool> SetMessageReactionAsync(string chatId, long messageId, string? emoji, CancellationToken cancellationToken = default) {
+        object[] reaction = string.IsNullOrEmpty(emoji) ? [] : [new { type = "emoji", emoji }];
+        using var response = await PostAsync("setMessageReaction", new { chat_id = chatId, message_id = messageId, reaction }, cancellationToken);
+        return response.IsSuccessStatusCode;
+    }
+
     /// <summary>Como <see cref="SendTextAsync"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
     public async Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("sendMessage", Payload(chatId, messageThreadId, ("text", text)), cancellationToken);

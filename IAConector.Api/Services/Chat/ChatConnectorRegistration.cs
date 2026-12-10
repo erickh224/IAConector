@@ -24,6 +24,14 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
+        services.AddSingleton<IEnumerable<IChatTypingKeeper>>(sp => [
+            sp.GetRequiredService<TelegramTypingKeeper>()
+        ]);
+
+        services.AddSingleton<IEnumerable<IChatReactions>>(sp => [
+            sp.GetRequiredService<TelegramOutboundClient>()
+        ]);
+
         services.AddSingleton<IEnumerable<IChatProgressReporter>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
