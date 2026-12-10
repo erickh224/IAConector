@@ -106,6 +106,25 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "deleteForumTopic", () => _inner.DeleteForumTopicAsync(chatId, messageThreadId, cancellationToken), cancellationToken);
     }
 
+    public Task<IReadOnlyList<(string Emoji, string CustomEmojiId)>> GetForumTopicIconStickersAsync(CancellationToken cancellationToken = default) {
+        return _inner.GetForumTopicIconStickersAsync(cancellationToken);
+    }
+
+    /// <summary>Cosmético: sale solo si hay un turno de sobra en el momento y, ante un 429, se deja para después sin esperar.</summary>
+    public async Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default) {
+        if(!_limiter.TryReserveSpare(chatId, _timeProvider.GetUtcNow())) {
+            return false;
+        }
+
+        try {
+            return await _inner.EditForumTopicIconAsync(chatId, messageThreadId, customEmojiId, cancellationToken);
+        } catch(TelegramRateLimitedException ex) {
+            _limiter.HoldSpare(chatId, _timeProvider.GetUtcNow() + ex.RetryAfter);
+            _logger.LogDebug(ex, "Telegram con 429 al cambiar el ícono de un tema; se deja para después.");
+            return false;
+        }
+    }
+
     private async Task InTurnAsync(string chatId, string method, Func<Task> call, CancellationToken cancellationToken) {
         await InTurnAsync(chatId, method, async () => {
             await call();

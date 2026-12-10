@@ -8,11 +8,12 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Application.Modules.SessionTopics;
 
 /// <summary>
-/// Corre dentro del vigilante de actividad (cada ~30 s) y mantiene un tema por pestaña de herdr:
+/// Corre dentro del vigilante de actividad (cada ~5 s) y mantiene un tema por pestaña de herdr:
 /// <list type="bullet">
 /// <item>Sesión nueva: crea su tema. Pestaña renombrada: renombra el tema.</item>
-/// <item>Sesión que falta <see cref="TelegramForumOptions.EffectiveMissingCyclesBeforeClose"/> ciclos seguidos:
-/// cierra su tema (o lo borra, según ForumOnSessionClosed). Una lista vacía o un fallo de herdr no cuentan como ciclo.</item>
+/// <item>Sesión que falta <see cref="TelegramForumOptions.EffectiveMissingTimeBeforeClose"/> (un minuto) y al menos
+/// <see cref="TelegramForumOptions.EffectiveMissingCyclesBeforeClose"/> ciclos seguidos: cierra su tema (o lo borra,
+/// según ForumOnSessionClosed). Una lista vacía o un fallo de herdr no cuentan como ciclo.</item>
 /// <item>La sesión se reconoce por su terminal (herdr recicla los pane_id). Tras reiniciar herdr las terminales cambian:
 /// una sesión en el mismo pane y con el mismo nombre que un tema sin dueño se queda con ese tema.</item>
 /// <item>Sesión que vuelve: reabre su tema; si lo borraron mientras estaba cerrado, crea otro.</item>
@@ -28,26 +29,29 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IEnumerable<IChatTopicGateway> _gateways;
     private readonly IOptionsMonitor<TelegramForumOptions> _options;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrTopicSynchronizer> _logger;
-    private readonly Dictionary<long, int> _missedCycles = [];
+    private readonly Dictionary<long, (DateTimeOffset Since, int Cycles)> _missing = [];
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public HerdrTopicSynchronizer(
         IServiceScopeFactory scopeFactory,
         IEnumerable<IChatTopicGateway> gateways,
         IOptionsMonitor<TelegramForumOptions> options,
+        TimeProvider timeProvider,
         ILogger<HerdrTopicSynchronizer> logger) {
         _scopeFactory = scopeFactory;
         _gateways = gateways;
         _options = options;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
-    public async Task SyncAsync(IReadOnlyList<HerdrSession> sessions, CancellationToken cancellationToken = default) {
+    public async Task<IReadOnlyList<HerdrSessionTopic>> SyncAsync(IReadOnlyList<HerdrSession> sessions, CancellationToken cancellationToken = default) {
         var options = _options.CurrentValue;
         var gateway = Gateway();
         if(!options.IsForumEnabled || gateway == null) {
-            return;
+            return [];
         }
 
         var chatId = options.ForumChatId.Trim();
@@ -58,6 +62,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
             var links = await map.ListAsync(Channel, chatId, cancellationToken);
             var matches = SessionTopicMatcher.Match(sessions, links, session => HerdrTopicNamer.Name(session, options.WorkspaceNames));
             var claimed = new HashSet<long>();
+            var topics = new List<HerdrSessionTopic>();
 
             foreach(var session in sessions) {
                 var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
@@ -65,7 +70,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                 try {
                     if(link != null) {
                         claimed.Add(link.ThreadId);
-                        _missedCycles.Remove(link.ThreadId);
+                        _missing.Remove(link.ThreadId);
                         if(HerdrTopicNamer.WorkspaceNameUnknown(session, options.WorkspaceNames)) {
                             // herdr no informó el nombre del workspace: se deja el nombre que el tema ya tiene.
                             name = link.Name;
@@ -79,6 +84,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                     }
 
                     claimed.Add(updated.ThreadId);
+                    topics.Add(new HerdrSessionTopic(session, updated));
                 } catch(Exception ex) when(ex is not OperationCanceledException) {
                     _logger.LogWarning(ex, "No se pudo sincronizar el tema de la sesión {PaneId} ({Name}).", session.Agent.PaneId, name);
                 }
@@ -86,22 +92,25 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
             // Una lista vacía suele ser herdr reiniciándose, no que se cerró todo: no cuenta como ciclo.
             if(sessions.Count == 0) {
-                return;
+                return topics;
             }
 
+            var now = _timeProvider.GetUtcNow();
             foreach(var link in links.Where(l => l.State != SessionTopicState.Closed && !claimed.Contains(l.ThreadId))) {
-                var missed = _missedCycles[link.ThreadId] = _missedCycles.GetValueOrDefault(link.ThreadId) + 1;
-                if(missed < options.EffectiveMissingCyclesBeforeClose) {
+                var missing = _missing[link.ThreadId] = _missing.TryGetValue(link.ThreadId, out var seen) ? (seen.Since, seen.Cycles + 1) : (now, 1);
+                if(missing.Cycles < options.EffectiveMissingCyclesBeforeClose || now - missing.Since < options.EffectiveMissingTimeBeforeClose) {
                     continue;
                 }
 
                 try {
                     await RetireAsync(gateway, map, chatId, link, options.ForumOnSessionClosed, cancellationToken);
-                    _missedCycles.Remove(link.ThreadId);
+                    _missing.Remove(link.ThreadId);
                 } catch(Exception ex) when(ex is not OperationCanceledException) {
                     _logger.LogWarning(ex, "No se pudo cerrar el tema {ThreadId} de la sesión {PaneId}.", link.ThreadId, link.PaneId);
                 }
             }
+
+            return topics;
         } finally {
             _gate.Release();
         }

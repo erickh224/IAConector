@@ -111,7 +111,9 @@ Sin owners nadie puede usar el bot: el acceso es cerrado por defecto.
   "ForumAllowedUserIds": [],
   "WorkspaceNames": {},
   "ForumOnSessionClosed": "Close",
-  "SessionMissingCyclesBeforeClose": 2
+  "SessionMissingSecondsBeforeClose": 60,
+  "SessionMissingCyclesBeforeClose": 2,
+  "TopicStatusIcons": { "Enabled": true, "Working": "⚡", "Blocked": "❗", "Done": "✅", "Idle": "💬" }
 }
 ```
 
@@ -121,7 +123,9 @@ Sin owners nadie puede usar el bot: el acceso es cerrado por defecto.
 | `ForumAllowedUserIds` | Otros `from.id` que pueden escribir en el grupo |
 | `WorkspaceNames` | Opcional: renombrar workspaces de herdr (`"w3": "Soportes"`). Sin entrada se usa el nombre que da herdr |
 | `ForumOnSessionClosed` | `Close` conserva el tema y lo reabre si la sesión vuelve; `Delete` lo borra (irreversible) |
-| `SessionMissingCyclesBeforeClose` | Ciclos de ~30 s que una sesión debe faltar antes de cerrar su tema (mínimo 2) |
+| `SessionMissingSecondsBeforeClose` | Segundos que una sesión debe faltar antes de cerrar su tema (60 por defecto) |
+| `SessionMissingCyclesBeforeClose` | Además, revisiones seguidas (cada ~5 s) en que debe faltar (mínimo 2) |
+| `TopicStatusIcons` | Ícono del tema según el estado del agente: trabajando, esperando, terminó, quieto. Cada valor es un emoji de los que Telegram admite para temas o su `custom_emoji_id`; vacío deja ese estado sin ícono. `Enabled: false` lo apaga |
 
 Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias nombres en herdr.
 
@@ -161,7 +165,7 @@ Corre **una sola instancia**. Si quedó otra viva, detenla antes (`tasklist | fi
 1. En el chat privado con el bot: `/start` y luego `/quiensoy`; debe mostrarte como `owner`.
 2. `/ayuda` lista los comandos.
 3. Escribe una pregunta normal: responde Claude.
-4. Con herdr activo: `/sesiones`. En modo Forum, a los ~30 s aparece un tema por sesión.
+4. Con herdr activo: `/sesiones`. En modo Forum, a los pocos segundos aparece un tema por sesión, con el estado del agente como ícono.
 
 ## 8. Dar acceso a otras personas
 

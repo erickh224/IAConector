@@ -16,6 +16,8 @@ public class HerdrTopicSynchronizerTests {
     private readonly InMemorySessionTopicMap _map = new();
     private readonly FakeTopicGateway _gateway = new();
     private readonly TelegramForumOptions _options = new() { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+    private readonly ManualTimeProvider _time = new();
+    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
 
     private static readonly HerdrSession Soportes = Session(1, "w3:pD", "w3", "Soportes");
     private static readonly HerdrSession Otra = Session(2, "w3:pE", "w3", "Otra");
@@ -95,26 +97,49 @@ public class HerdrTopicSynchronizerTests {
     }
 
     [Fact]
-    public async Task Closed_session_keeps_its_topic_open_for_one_missing_cycle_and_closes_it_on_the_second() {
+    public async Task Closed_session_keeps_its_topic_open_until_it_has_been_missing_for_a_minute() {
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
 
         await sut.SyncAsync([Otra]);
+        for(var i = 0; i < 11; i++) {
+            _time.Advance(Tick);
+            await sut.SyncAsync([Otra]);
+        }
+
         _gateway.Calls.Should().NotContain("close 100");
         _map.Links["w3:pD"].State.Should().Be(SessionTopicState.Open);
 
+        _time.Advance(Tick);
         await sut.SyncAsync([Otra]);
         _gateway.Calls.Should().Contain("close 100");
         _map.Links["w3:pD"].State.Should().Be(SessionTopicState.Closed);
     }
 
     [Fact]
-    public async Task Missing_cycles_must_be_consecutive() {
+    public async Task Without_a_minimum_time_one_missing_cycle_still_is_not_enough() {
+        _options.SessionMissingSecondsBeforeClose = 0;
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
 
         await sut.SyncAsync([Otra]);
+        _gateway.Calls.Should().NotContain("close 100");
+
+        await sut.SyncAsync([Otra]);
+        _gateway.Calls.Should().Contain("close 100");
+    }
+
+    [Fact]
+    public async Task A_session_that_shows_up_again_restarts_the_count() {
+        var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
+
+        await sut.SyncAsync([Otra]);
+        _time.Advance(TimeSpan.FromSeconds(50));
+        await sut.SyncAsync([Soportes, Otra]);
+        _time.Advance(TimeSpan.FromSeconds(50));
+        await sut.SyncAsync([Otra]);
+        _time.Advance(TimeSpan.FromSeconds(50));
         await sut.SyncAsync([Otra]);
 
         _gateway.Calls.Should().NotContain(c => c.StartsWith("close"));
@@ -127,6 +152,7 @@ public class HerdrTopicSynchronizerTests {
         await sut.SyncAsync([Soportes, Otra]);
 
         await sut.SyncAsync([]);
+        _time.Advance(TimeSpan.FromMinutes(5));
         await sut.SyncAsync([]);
         await sut.SyncAsync([Otra]);
 
@@ -138,8 +164,7 @@ public class HerdrTopicSynchronizerTests {
     public async Task Session_that_comes_back_reopens_the_same_topic() {
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
-        await sut.SyncAsync([Otra]);
-        await sut.SyncAsync([Otra]);
+        await MissingForAMinuteAsync(sut, Otra);
 
         await sut.SyncAsync([Soportes, Otra]);
 
@@ -153,8 +178,7 @@ public class HerdrTopicSynchronizerTests {
         _options.ForumOnSessionClosed = ForumSessionClosedAction.Delete;
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
-        await sut.SyncAsync([Otra]);
-        await sut.SyncAsync([Otra]);
+        await MissingForAMinuteAsync(sut, Otra);
 
         _gateway.Calls.Should().Contain("delete 100").And.NotContain(c => c.StartsWith("close"));
         _map.Links.Should().NotContainKey("w3:pD");
@@ -167,8 +191,7 @@ public class HerdrTopicSynchronizerTests {
     public async Task Closed_topic_deleted_by_hand_is_replaced_when_the_session_comes_back() {
         var sut = Sut();
         await sut.SyncAsync([Soportes, Otra]);
-        await sut.SyncAsync([Otra]);
-        await sut.SyncAsync([Otra]);
+        await MissingForAMinuteAsync(sut, Otra);
         _gateway.Deleted.Add(100);
 
         await sut.SyncAsync([Soportes, Otra]);
@@ -216,8 +239,7 @@ public class HerdrTopicSynchronizerTests {
         await sut.SyncAsync([Soportes, Otra]);
         await _map.SaveAsync("Telegram", ForumChatId, _map.Links["w3:pD"] with { State = SessionTopicState.Silenced });
 
-        await sut.SyncAsync([Otra]);
-        await sut.SyncAsync([Otra]);
+        await MissingForAMinuteAsync(sut, Otra);
 
         _gateway.Calls.Should().NotContain(c => c.StartsWith("close"));
         _map.Links.Should().NotContainKey("w3:pD");
@@ -249,8 +271,7 @@ public class HerdrTopicSynchronizerTests {
         await sut.SyncAsync([Soportes.WithTerminal("term_a"), Otra.WithTerminal("term_b")]);
 
         var recycled = Session(1, "w3:pD", "w3", "Nueva").WithTerminal("term_c");
-        await sut.SyncAsync([recycled, Otra.WithTerminal("term_b")]);
-        await sut.SyncAsync([recycled, Otra.WithTerminal("term_b")]);
+        await MissingForAMinuteAsync(sut, recycled, Otra.WithTerminal("term_b"));
 
         _gateway.Calls.Should().Equal("create 100 w3 · Soportes", "create 101 w3 · Otra", "create 102 w3 · Nueva", "close 100");
         _map.Links["term_c"].ThreadId.Should().Be(102);
@@ -293,11 +314,31 @@ public class HerdrTopicSynchronizerTests {
         _map.Links.Should().ContainSingle().Which.Value.Should().Be(new SessionTopicLink("w3:pD", 100, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
     }
 
+    [Fact]
+    public async Task Returns_the_topic_of_each_live_session_including_those_deleted_by_hand() {
+        var sut = Sut();
+        await sut.SyncAsync([Soportes, Otra]);
+        _gateway.Deleted.Add(100);
+
+        var topics = await sut.SyncAsync([Soportes with { TabLabel = "Soportes 2" }, Otra]);
+
+        topics.Select(t => (t.Session.Agent.PaneId, t.Topic.ThreadId, t.Topic.State)).Should().Equal(
+            ("w3:pD", 100L, SessionTopicState.DeletedByUser),
+            ("w3:pE", 101L, SessionTopicState.Open));
+    }
+
     private HerdrTopicSynchronizer Sut() {
         var services = new ServiceCollection();
         services.AddSingleton<ISessionTopicMap>(_map);
         var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
-        return new HerdrTopicSynchronizer(scopes, [_gateway], new StaticOptions<TelegramForumOptions>(_options), NullLogger<HerdrTopicSynchronizer>.Instance);
+        return new HerdrTopicSynchronizer(scopes, [_gateway], new StaticOptions<TelegramForumOptions>(_options), _time, NullLogger<HerdrTopicSynchronizer>.Instance);
+    }
+
+    /// <summary>Dos ciclos sin la sesión, separados por un minuto: lo justo para que se cierre su tema.</summary>
+    private async Task MissingForAMinuteAsync(HerdrTopicSynchronizer sut, params HerdrSession[] remaining) {
+        await sut.SyncAsync(remaining);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await sut.SyncAsync(remaining);
     }
 
     private static HerdrSession Session(int number, string paneId, string workspaceId, string tabLabel) {

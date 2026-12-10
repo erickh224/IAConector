@@ -22,8 +22,10 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
     private readonly IHerdrTopicSynchronizer _topics;
+    private readonly HerdrTopicIcons _topicIcons;
     private readonly IHerdrNotificationRouter _router;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
+    private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrActivityMonitor> _logger;
     private readonly HerdrActivityTracker _tracker = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -35,8 +37,10 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
         IHerdrTopicSynchronizer topics,
+        HerdrTopicIcons topicIcons,
         IHerdrNotificationRouter router,
         IOptionsMonitor<HerdrSessionsOptions> options,
+        TimeProvider timeProvider,
         ILogger<HerdrActivityMonitor> logger) {
         _scopeFactory = scopeFactory;
         _herdrClient = herdrClient;
@@ -44,8 +48,10 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
         _topics = topics;
+        _topicIcons = topicIcons;
         _router = router;
         _options = options;
+        _timeProvider = timeProvider;
         _logger = logger;
     }
 
@@ -66,10 +72,11 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                 return;
             }
 
-            await _topics.SyncAsync(sessions, cancellationToken);
+            var topics = await _topics.SyncAsync(sessions, cancellationToken);
+            await _topicIcons.ApplyAsync(topics, cancellationToken);
 
             var delegated = _delegations.ListActive().Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
-            var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames);
+            var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());
             foreach(var activity in events) {
                 var text = activity.Kind == HerdrActivityKind.Finished
                     ? await DescribeFinishedAsync(activity.Session, cancellationToken)

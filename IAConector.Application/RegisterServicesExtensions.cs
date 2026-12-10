@@ -43,6 +43,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
         services.AddScoped<IConversationScopeResolver, ConversationScopeResolver>();
         services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();
+        services.AddSingleton<HerdrTopicIcons>();
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.TryAddSingleton(TimeProvider.System);

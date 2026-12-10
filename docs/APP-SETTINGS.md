@@ -26,7 +26,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `Anthropic` | Chat con Claude | `ApiKey` (obligatoria), `Model`, `TimeoutSeconds` |
 | `ChatAssistant` | Comportamiento del chat | `TriggerKeywords` en grupos, `HistoryMaxMessages`, `SessionIdleTimeoutMinutes`, límites de adjuntos y respuesta, `Effort` |
 | `ChatAccess` | Quién puede usar el bot | `Owners`, `Conversations`, `DefaultRole`, `MinimumRole`, `AutoRegisterUnknown`, `NotifyPending` |
-| `Telegram` | Canal Telegram | `Enabled`, `BotToken`, `BotUsername`, `UsePolling`, `Mode`, `ForumChatId`, `ForumAllowedUserIds`, `WorkspaceNames`, `ForumOnSessionClosed`, `SessionMissingCyclesBeforeClose`, `GroupMessagesPerMinute` |
+| `Telegram` | Canal Telegram | `Enabled`, `BotToken`, `BotUsername`, `UsePolling`, `Mode`, `ForumChatId`, `ForumAllowedUserIds`, `WorkspaceNames`, `ForumOnSessionClosed`, `SessionMissingSecondsBeforeClose` (cuánto debe faltar una sesión antes de cerrar su tema, 60 por defecto), `SessionMissingCyclesBeforeClose` (además, revisiones seguidas; mínimo 2), `TopicStatusIcons` (ícono del tema según el estado del agente: `Enabled`, `Working`, `Blocked`, `Done`, `Idle`; cada valor es un emoji que Telegram admite para temas o su `custom_emoji_id`, vacío deja ese estado sin ícono), `GroupMessagesPerMinute` |
 | `WhatsApp` | Canal WhatsApp Cloud API | `Enabled`, `AccessToken`, `PhoneNumberId`, `AppSecret`, `VerifyToken` |
 | `GoogleChat` | Canal Google Chat | `Enabled`, `UseSynchronousReplies`, cuenta de servicio |
 | `OpenAiSpeech` | Transcribir notas de voz | `ApiKey`, `Model` |
@@ -36,7 +36,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `AgentMode` | Modo agente | `DefaultWorkingDirectory`, `PermissionMode`, `TimeoutSeconds` |
 | `ClaudeCode` | Ejecutable de Claude Code | `ExecutablePath`, `PermissionMode`, `DefaultTimeoutSeconds` |
 | `Workspaces` | Repos conocidos por el modo agente | `Repositories` |
-| `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath`, `AllowedRootPath`, `WritableMode` (`All` / `Names`), `WritableSessionNames`, `AllowCreateSessions`, `DirectTopicMessages` (texto del tema de una sesión directo al agente, por defecto `true`), `ClaudeProjectsPath` (transcripts de Claude Code; vacío: `~/.claude/projects`) |
+| `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath`, `AllowedRootPath`, `WritableMode` (`All` / `Names`), `WritableSessionNames`, `AllowCreateSessions`, `ActivityPollSeconds` (cada cuánto se revisa herdr para avisos, temas e íconos; 5 por defecto y mínimo), `DirectTopicMessages` (texto del tema de una sesión directo al agente, por defecto `true`), `ClaudeProjectsPath` (transcripts de Claude Code; vacío: `~/.claude/projects`) |
 | `AgentJobProcessor` | Cola de turnos | `MaxConcurrency`, `PollingIntervalSeconds`, `LeaseDurationMinutes` |
 | `RegionalSettings` | Zona horaria | `TimeZoneId` (default `America/Santiago`) |
 | `ApiKeys` | Llaves de la API HTTP | Arreglo de claves |

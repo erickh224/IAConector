@@ -39,14 +39,61 @@ public class TelegramTopicErrorTests {
         await act.Should().ThrowAsync<ChatTopicNotFoundException>();
     }
 
+    [Fact]
+    public async Task Setting_the_icon_a_topic_already_has_is_not_an_error() {
+        var applied = await Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_NOT_MODIFIED"}""").EditForumTopicIconAsync(Group, 45, "5001");
+
+        applied.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Setting_the_icon_of_a_deleted_topic_throws_topic_not_found() {
+        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_ID_INVALID"}""").EditForumTopicIconAsync(Group, 45, "5001");
+
+        await act.Should().ThrowAsync<ChatTopicNotFoundException>();
+    }
+
+    [Fact]
+    public async Task Setting_the_icon_sends_only_the_icon_so_the_topic_keeps_its_name() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":true}""");
+
+        await Api(handler).EditForumTopicIconAsync(Group, 45, "5001");
+
+        handler.LastPath.Should().EndWith("/editForumTopic");
+        handler.LastBody.Should().Contain("\"icon_custom_emoji_id\":\"5001\"").And.Contain("\"message_thread_id\":45").And.NotContain("\"name\"");
+    }
+
+    [Fact]
+    public async Task Reads_the_topic_icons_telegram_offers() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """
+            {"ok":true,"result":[
+              {"emoji":"💬","custom_emoji_id":"5417915203100613993","type":"custom_emoji"},
+              {"emoji":"✅","custom_emoji_id":"5237699328843200968","type":"custom_emoji"},
+              {"custom_emoji_id":"1","type":"custom_emoji"}
+            ]}
+            """);
+
+        var icons = await Api(handler).GetForumTopicIconStickersAsync();
+
+        icons.Should().Equal(("💬", "5417915203100613993"), ("✅", "5237699328843200968"));
+    }
+
     private static TelegramBotApi Api(string errorBody) {
-        return new TelegramBotApi(new HttpClient(new StaticHandler(HttpStatusCode.BadRequest, errorBody)),
-            Microsoft.Extensions.Options.Options.Create(new TelegramOptions { Enabled = true, BotToken = "t" }));
+        return Api(new StaticHandler(HttpStatusCode.BadRequest, errorBody));
+    }
+
+    private static TelegramBotApi Api(StaticHandler handler) {
+        return new TelegramBotApi(new HttpClient(handler), Microsoft.Extensions.Options.Options.Create(new TelegramOptions { Enabled = true, BotToken = "t" }));
     }
 
     private sealed class StaticHandler(HttpStatusCode status, string body) : HttpMessageHandler {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+        public string LastPath { get; private set; } = string.Empty;
+        public string LastBody { get; private set; } = string.Empty;
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            LastPath = request.RequestUri!.AbsolutePath;
+            LastBody = request.Content == null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(status) { Content = new StringContent(body) };
         }
     }
 }

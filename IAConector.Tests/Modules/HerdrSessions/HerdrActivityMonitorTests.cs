@@ -30,6 +30,7 @@ public class HerdrActivityMonitorTests {
     private readonly TelegramForumOptions _forum = new();
     private readonly InMemorySessionTopicMap _topicMap = new();
     private readonly FakeTopicGateway _gateway = new();
+    private readonly ManualTimeProvider _time = new();
     private readonly List<(string ConversationId, string Text, IReadOnlyList<ChatButton> Buttons)> _sent = [];
     private HerdrAgent _agent = new("w1:p1", "w1", "w1:t1", "claude", "working", "Claude Code", Root, false, "", 5);
 
@@ -59,7 +60,7 @@ public class HerdrActivityMonitorTests {
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         var forum = new StaticOptionsMonitor<TelegramForumOptions>(_forum);
-        var topics = new HerdrTopicSynchronizer(scopes, [_gateway], forum, NullLogger<HerdrTopicSynchronizer>.Instance);
+        var topics = new HerdrTopicSynchronizer(scopes, [_gateway], forum, _time, NullLogger<HerdrTopicSynchronizer>.Instance);
 
         return new HerdrActivityMonitor(
             provider.GetRequiredService<IServiceScopeFactory>(),
@@ -68,20 +69,28 @@ public class HerdrActivityMonitorTests {
             [],
             [_buttonsMock.Object],
             topics,
+            new HerdrTopicIcons([_gateway], forum, _time, NullLogger<HerdrTopicIcons>.Instance),
             new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
             new StaticOptionsMonitor<HerdrSessionsOptions>(_options),
+            _time,
             NullLogger<HerdrActivityMonitor>.Instance);
+    }
+
+    /// <summary>Un ciclo del vigilante 10 s después del anterior: más de lo que done debe sostenerse para avisar que terminó.</summary>
+    private Task TickAsync(IHerdrActivityMonitor sut) {
+        _time.Advance(TimeSpan.FromSeconds(10));
+        return sut.TickAsync();
     }
 
     [Fact]
     public async Task TickAsync_SessionFinishes_SendsItsLastReplyToTheOwnerWithAViewButton() {
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ReturnsAsync("❯ revisa el ticket\n● Read(ticket.md)\n● Listo: el ticket quedó en Diagnóstico.\n✻ Cooked for 4s");
 
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         var sent = _sent.Should().ContainSingle().Subject;
         sent.ConversationId.Should().Be(Owner);
@@ -92,12 +101,12 @@ public class HerdrActivityMonitorTests {
     [Fact]
     public async Task TickAsync_SessionAsksForPermission_SendsTheQuestionAndItsOptions() {
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Bash command\n  rm -rf bin\nDo you want to proceed?\n❯ 1. Yes\n  2. No");
 
         _agent = _agent with { Status = "blocked", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         var text = _sent.Should().ContainSingle().Subject.Text;
         text.Should().StartWith("⏸️ Soportes (#1) espera tu respuesta").And.Contain("Do you want to proceed?").And.Contain("1. Yes").And.Contain("2. No");
@@ -107,10 +116,10 @@ public class HerdrActivityMonitorTests {
     public async Task TickAsync_WithoutOwners_SendsNothing() {
         _accessOptions.Owners = [];
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _sent.Should().BeEmpty();
     }
@@ -147,10 +156,10 @@ public class HerdrActivityMonitorTests {
         _forum.WorkspaceNames["w1"] = "Soportes WS";
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         var topic = _topicMap.Links["w1:p1"];
         topic.Name.Should().Be("Soportes WS · Soportes");
@@ -164,10 +173,10 @@ public class HerdrActivityMonitorTests {
         _gateway.FailCreates = true;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _sent.Should().ContainSingle().Which.ConversationId.Should().Be(Owner);
     }
@@ -178,12 +187,12 @@ public class HerdrActivityMonitorTests {
         _forum.ForumChatId = ForumChatId;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
         var original = _topicMap.Links["w1:p1"].ThreadId;
         _gateway.Deleted.Add(original);
 
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         var recreated = _topicMap.Links["w1:p1"];
         recreated.ThreadId.Should().NotBe(original);
@@ -197,25 +206,59 @@ public class HerdrActivityMonitorTests {
         _forum.ForumChatId = ForumChatId;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
-        await sut.TickAsync();
+        await TickAsync(sut);
         _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
         _agent = _agent with { Status = "done", StateSeq = 6 };
-        await sut.TickAsync();
+        await TickAsync(sut);
         _gateway.Deleted.Add(_topicMap.Links["w1:p1"].ThreadId);
         _sent.Clear();
 
         _agent = _agent with { Status = "working", StateSeq = 7 };
-        await sut.TickAsync();
+        await TickAsync(sut);
         _agent = _agent with { Status = "done", StateSeq = 8 };
-        await sut.TickAsync();
+        await TickAsync(sut);
         _agent = _agent with { Status = "working", StateSeq = 9 };
-        await sut.TickAsync();
+        await TickAsync(sut);
         _agent = _agent with { Status = "done", StateSeq = 10 };
-        await sut.TickAsync();
+        await TickAsync(sut);
 
         _sent.Should().BeEmpty();
         _topicMap.Links["w1:p1"].State.Should().Be(SessionTopicState.Silenced);
         _gateway.Calls.Count(c => c.StartsWith("create")).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task TickAsync_InForumMode_ShowsTheSessionStatusAsItsTopicIcon() {
+        _forum.Mode = TelegramMode.Forum;
+        _forum.ForumChatId = ForumChatId;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
+        var sut = CreateSut();
+        await TickAsync(sut);
+        var thread = _topicMap.Links["w1:p1"].ThreadId;
+
+        _agent = _agent with { Status = "done", StateSeq = 6 };
+        await TickAsync(sut);
+        await TickAsync(sut);
+
+        _gateway.Calls.Where(c => c.StartsWith("icon")).Should().Equal(
+            $"icon {thread} {FakeTopicGateway.WorkingIconId}",
+            $"icon {thread} {FakeTopicGateway.DoneIconId}");
+        _sent.Should().ContainSingle().Which.Text.Should().StartWith("✅ Soportes (#1) terminó");
+    }
+
+    [Fact]
+    public async Task TickAsync_IdleForAnInstantOnFiveSecondTicks_DoesNotSayTheSessionFinished() {
+        var sut = CreateSut();
+        await sut.TickAsync();
+
+        _time.Advance(TimeSpan.FromSeconds(5));
+        _agent = _agent with { Status = "idle", StateSeq = 6 };
+        await sut.TickAsync();
+        _time.Advance(TimeSpan.FromSeconds(5));
+        _agent = _agent with { Status = "working", StateSeq = 7 };
+        await sut.TickAsync();
+
+        _sent.Should().BeEmpty();
     }
 
     [Fact]

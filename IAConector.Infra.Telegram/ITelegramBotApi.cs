@@ -41,6 +41,11 @@ public interface ITelegramBotApi {
     Task ReopenForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
 
     Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default);
+
+    Task<IReadOnlyList<(string Emoji, string CustomEmojiId)>> GetForumTopicIconStickersAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>Cambia solo el ícono del tema. False: se dejó para después por el límite de frecuencia del grupo.</summary>
+    Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Telegram respondió 429: hay que esperar <see cref="RetryAfter"/> antes de volver a mandar.</summary>
