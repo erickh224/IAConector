@@ -1,6 +1,7 @@
 using System.Text.Json;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
+using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
@@ -51,6 +52,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly AgentModeOptions _agentModeOptions;
     private readonly IHerdrSessionManager _herdrSessionManager;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
+    private readonly IConversationScopeResolver _scopeResolver;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly IEnumerable<IChatMediaDownloader> _mediaDownloaders;
@@ -81,6 +83,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IOptions<AgentModeOptions> agentModeOptions,
         IHerdrSessionManager herdrSessionManager,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
+        IConversationScopeResolver scopeResolver,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
         IEnumerable<IChatMediaDownloader> mediaDownloaders,
@@ -109,6 +112,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _agentModeOptions = agentModeOptions.Value;
         _herdrSessionManager = herdrSessionManager;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
+        _scopeResolver = scopeResolver;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
         _mediaDownloaders = mediaDownloaders;
@@ -219,8 +223,9 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 .ToList();
             var localMcpTools = await _mcpLocalToolProvider.ListToolsAsync(cancellationToken);
 
+            var scope = await _scopeResolver.ResolveAsync(message, cancellationToken);
             var request = new ClaudeRequest {
-                SystemPrompt = await BuildSystemPromptAsync(localMcpTools, cancellationToken),
+                SystemPrompt = await BuildSystemPromptAsync(localMcpTools, scope, cancellationToken),
                 Messages = messages,
                 MaxTokens = _options.MaxTokens,
                 Effort = _options.Effort,
@@ -252,7 +257,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             ClaudeResponse claudeResponse;
             string? mcpFallbackNotice = null;
             try {
-                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, pendingSends, cancellationToken);
+                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, scope, pendingSends, cancellationToken);
             } catch(InvalidOperationException ex) when(request.McpServers.Count > 0 && McpAuthFailureDetector.TryGetServerName(ex.Message, out var failedServer)) {
                 _logger.LogWarning("El MCP remoto '{Server}' no autenticó; se reintenta sin MCP remotos.", failedServer);
                 request = new ClaudeRequest {
@@ -263,7 +268,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     Model = request.Model,
                     CacheSystemPrompt = request.CacheSystemPrompt
                 };
-                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, pendingSends, cancellationToken);
+                claudeResponse = await CallClaudeAsync(request, toolDefinitions, message, scope, pendingSends, cancellationToken);
                 McpAuthFailureDetector.MarkFailed(failedServer, DateTimeOffset.UtcNow);
                 mcpFallbackNotice = $"(El conector {failedServer} no autenticó, así que respondí sin él y lo dejo fuera {McpAuthFailureDetector.Cooldown.TotalMinutes:0} min. Reconéctalo con /mcp connect {failedServer}.)";
             }
@@ -445,6 +450,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private async Task<string> ExecuteGatedToolAsync(
         ClaudeToolCall call,
         InboundChatMessage message,
+        IConversationScope scope,
         List<PendingLocalDocumentSend> pendingSends,
         CancellationToken cancellationToken) {
         var decision = _toolPolicyManager.Evaluate(call.Name);
@@ -476,7 +482,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     }
 
                     outcome = "invalid";
-                    approvalSummary = await HerdrClaudeTools.DescribeForApprovalAsync(_herdrDelegationCoordinator, call, cancellationToken);
+                    approvalSummary = await HerdrClaudeTools.DescribeForApprovalAsync(_herdrDelegationCoordinator, scope, call, cancellationToken);
                 }
 
                 var approval = await _approvalGate.RequestApprovalAsync(
@@ -523,7 +529,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 var herdrContext = new HerdrToolContext(
                     _herdrSessionManager,
                     _herdrDelegationCoordinator,
-                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id));
+                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id),
+                    scope);
                 resultText = await HerdrClaudeTools.ExecuteAsync(herdrContext, call, cancellationToken);
                 return resultText;
             }
@@ -553,6 +560,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         ClaudeRequest request,
         List<ClaudeToolDefinition> toolDefinitions,
         InboundChatMessage message,
+        IConversationScope scope,
         List<PendingLocalDocumentSend> pendingSends,
         CancellationToken cancellationToken) {
         if(toolDefinitions.Count == 0) {
@@ -562,7 +570,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         return _claudeClient.CompleteWithToolsAsync(
             request,
             toolDefinitions,
-            (call, ct) => ExecuteGatedToolAsync(call, message, pendingSends, ct),
+            (call, ct) => ExecuteGatedToolAsync(call, message, scope, pendingSends, ct),
             _localKnowledgeStore.MaxToolRounds,
             cancellationToken);
     }
@@ -777,7 +785,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    private async Task<string> BuildSystemPromptAsync(IReadOnlyList<McpToolDescriptor> localMcpTools, CancellationToken cancellationToken) {
+    private async Task<string> BuildSystemPromptAsync(IReadOnlyList<McpToolDescriptor> localMcpTools, IConversationScope scope, CancellationToken cancellationToken) {
         var prompt = _options.SystemPrompt +
             " Usa español neutro con tuteo, nunca voseo. Tus respuestas se leen en un chat de teléfono: usa Markdown simple " +
             "(negritas, cursivas, listas, `código` y bloques de código). Cuando el usuario pida una tabla, o compares varios elementos " +
@@ -830,7 +838,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                     ? string.Empty
                     : $" Para compilar, probar, reiniciar o cambiar este mismo bot (IAConector), delega en la sesión «{_herdrOptions.BotMaintenanceSessionName}» " +
                       $"con {HerdrClaudeTools.DelegateTask} y no uses {RunAgentTaskToolName}: el agente de código corre dentro del bot y reiniciar la API lo corta a mitad de la tarea.") +
-                (_herdrOptions.AllowCreateSessions ? $" Para abrir una sesión nueva usa {HerdrClaudeTools.CreateSession}." : string.Empty);
+                (_herdrOptions.AllowCreateSessions ? $" Para abrir una sesión nueva usa {HerdrClaudeTools.CreateSession}." : string.Empty) +
+                scope.PromptAddendum;
         }
 
         if(!_localKnowledgeStore.IsEnabled && localServerNames.Count == 0) {
