@@ -13,6 +13,9 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
     private const string HtmlParseMode = "HTML";
 
+    /// <summary>Lo más que la Bot API deja bajar con getFile.</summary>
+    public const long MaxDownloadBytes = 20L * 1024 * 1024;
+
     /// <summary>Sin edited_message: corregir un mensaje ya enviado no debe volver a mandarle el pedido al agente.</summary>
     public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query"];
 
@@ -220,10 +223,19 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         var metaBody = await metaResponse.Content.ReadAsStringAsync(cancellationToken);
         using var metaDocument = JsonDocument.Parse(metaBody);
         if(!metaDocument.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            if(metaBody.Contains("file is too big", StringComparison.OrdinalIgnoreCase)) {
+                throw new IAConector.Abstractions.Chat.ChatAttachmentTooLargeException(null, MaxDownloadBytes);
+            }
+
             throw new InvalidOperationException($"Telegram getFile failed: {metaBody}");
         }
 
-        var filePath = metaDocument.RootElement.GetProperty("result").TryGetProperty("file_path", out var pathProp)
+        var result = metaDocument.RootElement.GetProperty("result");
+        if(result.TryGetProperty("file_size", out var sizeProp) && sizeProp.TryGetInt64(out var size) && size > MaxDownloadBytes) {
+            throw new IAConector.Abstractions.Chat.ChatAttachmentTooLargeException(size, MaxDownloadBytes);
+        }
+
+        var filePath = result.TryGetProperty("file_path", out var pathProp)
             ? pathProp.GetString()
             : null;
         if(string.IsNullOrWhiteSpace(filePath)) {

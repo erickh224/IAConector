@@ -150,6 +150,12 @@ public static class TelegramUpdateParser {
             var mime = audio.TryGetProperty("mime_type", out var mimeProp) ? mimeProp.GetString() ?? "audio/mpeg" : "audio/mpeg";
             var fileName = audio.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
             attachments.Add(CreateAttachment(audio, mime, fileName));
+        } else if(messageElement.TryGetProperty("video", out var video)) {
+            var mime = video.TryGetProperty("mime_type", out var mimeProp) ? mimeProp.GetString() ?? "video/mp4" : "video/mp4";
+            var fileName = video.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
+            attachments.Add(CreateAttachment(video, mime, fileName));
+        } else if(messageElement.TryGetProperty("video_note", out var videoNote)) {
+            attachments.Add(CreateAttachment(videoNote, "video/mp4", "video_note.mp4"));
         }
 
         // El grupo de temas es del owner: todo lo que escribe ahí es para el bot, sin mencionarlo.
@@ -170,7 +176,8 @@ public static class TelegramUpdateParser {
             IsGroupConversation = !isPrivate,
             ReceivedAtUtc = receivedAt,
             ReplyToMessageId = replyToMessageId,
-            QuotedText = quotedText
+            QuotedText = quotedText,
+            MediaGroupId = ReadString(messageElement, "media_group_id")
         };
     }
 

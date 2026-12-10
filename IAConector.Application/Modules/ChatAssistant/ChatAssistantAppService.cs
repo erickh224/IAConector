@@ -5,6 +5,7 @@ using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Application.Modules.ToolAudit;
 using IAConector.Application.Modules.ToolAudit.Dtos;
@@ -59,6 +60,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
     private readonly IEnumerable<IChatProgressReporter> _progressReporters;
+    private readonly ISessionAttachmentInbox _sessionAttachments;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -90,6 +92,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
         IEnumerable<IChatProgressReporter> progressReporters,
+        ISessionAttachmentInbox sessionAttachments,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -119,6 +122,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
         _progressReporters = progressReporters;
+        _sessionAttachments = sessionAttachments;
         _options = options.Value;
         _logger = logger;
     }
@@ -144,7 +148,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
         var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
         if(direct.Handled) {
-            return await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
+            return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
         }
 
         // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
@@ -613,11 +617,12 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
     /// <summary>
     /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude.
+    /// al agente. La respuesta llega al tema cuando termina. Un adjunto se guarda en disco y al agente le llega su ruta.
     /// </summary>
-    private async Task<(bool Handled, string Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
-        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
-            || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
+    private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        var hasAttachments = message.Attachments.Count > 0;
+        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null
+            || (!hasAttachments && string.IsNullOrWhiteSpace(message.Text)) || !IsHerdrAvailable()) {
             return (false, string.Empty);
         }
 
@@ -633,9 +638,13 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return (true, $"⚠️ No encuentro abierta la sesión «{topic.Name}» en herdr: no le entregué tu mensaje.");
         }
 
+        if(hasAttachments) {
+            return (true, await _sessionAttachments.AcceptAsync(message, topic.Selector, cancellationToken));
+        }
+
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text, requester, cancellationToken);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text!, requester, cancellationToken);
             if(!ticket.Queued) {
                 return (true, "📤 Enviado.");
             }

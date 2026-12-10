@@ -4,6 +4,7 @@ using IAConector.Application.Behaviors;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Agents;
@@ -46,6 +47,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<HerdrTopicIcons>();
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
+        services.AddSingleton<ISessionAttachmentInbox, SessionAttachmentInbox>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;
