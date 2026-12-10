@@ -5,8 +5,9 @@ Registra la tarea programada "IAConector" que mantiene el bot corriendo sin vent
 .DESCRIPTION
 La tarea es de tu usuario (no pide permisos de administrador) y corre scripts\supervisor.ps1 oculto
 (conhost --headless). Se dispara al iniciar sesión, al desbloquear el equipo, al volver de suspensión o
-hibernación, y cada 15 min. Si la tarea ya está corriendo, el disparo no hace nada (IgnoreNew), y el supervisor
-además es de instancia única, así que nunca quedan dos.
+hibernación, y cada 15 min desde que se instala (un disparo de hora propio, sin esperar a un nuevo inicio de
+sesión). Si la tarea ya está corriendo, el disparo no hace nada (IgnoreNew), y el supervisor además es de instancia
+única, así que nunca quedan dos.
 
 Volver a ejecutarlo actualiza la tarea. Para quitarla: scripts\uninstall-autostart.ps1.
 
@@ -51,6 +52,7 @@ if($ExePath) {
 }
 
 $userSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$repetitionStart = (Get-Date).ToString('s', [System.Globalization.CultureInfo]::InvariantCulture)
 $wakeQuery = '<QueryList><Query Id="0" Path="System">' +
     '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Power-Troubleshooter''] and EventID=1]]</Select>' +
     '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Kernel-Power''] and EventID=507]]</Select>' +
@@ -70,11 +72,15 @@ $taskXml = @"
     <LogonTrigger>
       <Enabled>true</Enabled>
       <UserId>$(ConvertTo-XmlText $userSid)</UserId>
+    </LogonTrigger>
+    <TimeTrigger>
+      <Enabled>true</Enabled>
+      <StartBoundary>$repetitionStart</StartBoundary>
       <Repetition>
         <Interval>PT15M</Interval>
         <StopAtDurationEnd>false</StopAtDurationEnd>
       </Repetition>
-    </LogonTrigger>
+    </TimeTrigger>
     <SessionStateChangeTrigger>
       <Enabled>true</Enabled>
       <StateChange>SessionUnlock</StateChange>

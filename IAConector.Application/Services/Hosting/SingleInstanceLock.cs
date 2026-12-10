@@ -16,6 +16,10 @@ public sealed class SingleInstanceLock : IDisposable {
 
     private const string PidKey = "pid=";
 
+    private const int ErrorSharingViolation = 32;
+
+    private const int ErrorLockViolation = 33;
+
     private static readonly FileShare HolderShare = OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None;
 
     private readonly FileStream _stream;
@@ -26,14 +30,17 @@ public sealed class SingleInstanceLock : IDisposable {
 
     public string FilePath => _stream.Name;
 
+    /// <summary>
+    /// Una ruta relativa se resuelve contra la carpeta por defecto del candado, no contra el directorio actual: este
+    /// cambia según quién lance el bot (supervisor, IDE, ejecutable publicado) y cada uno tomaría un archivo distinto.
+    /// </summary>
     public static string ResolvePath(string? configuredPath) {
-        if(!string.IsNullOrWhiteSpace(configuredPath)) {
-            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configuredPath));
+        var directory = DefaultDirectory();
+        if(string.IsNullOrWhiteSpace(configuredPath)) {
+            return Path.Combine(directory, "iaconector.lock");
         }
 
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;
-        return Path.Combine(root, "IAConector", "iaconector.lock");
+        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configuredPath), directory);
     }
 
     public static bool TryAcquire(string path, [NotNullWhen(true)] out SingleInstanceLock? instanceLock, out int? ownerProcessId) {
@@ -42,7 +49,7 @@ public sealed class SingleInstanceLock : IDisposable {
         FileStream stream;
         try {
             stream = new FileStream(fullPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, HolderShare);
-        } catch(IOException ex) when(ex is not (DirectoryNotFoundException or PathTooLongException or FileNotFoundException)) {
+        } catch(IOException ex) when(IsHeldByAnotherProcess(ex)) {
             instanceLock = null;
             ownerProcessId = ReadOwnerProcessId(fullPath);
             return false;
@@ -56,6 +63,26 @@ public sealed class SingleInstanceLock : IDisposable {
 
     public void Dispose() {
         _stream.Dispose();
+    }
+
+    /// <summary>
+    /// Solo una violación de uso compartido o de bloqueo significa que otro proceso tiene el candado. Cualquier otro
+    /// error de E/S (unidad no disponible, error del dispositivo) se propaga: el proceso cae con un código distinto de
+    /// 3 y el supervisor lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
+    /// IOException sin un código de Windows.
+    /// </summary>
+    internal static bool IsHeldByAnotherProcess(IOException exception) {
+        if(OperatingSystem.IsWindows()) {
+            return (exception.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
+        }
+
+        return exception is not (DirectoryNotFoundException or PathTooLongException or FileNotFoundException);
+    }
+
+    private static string DefaultDirectory() {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;
+        return Path.Combine(root, "IAConector");
     }
 
     private static void WriteOwner(FileStream stream) {

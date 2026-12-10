@@ -9,6 +9,6 @@ public sealed class BotInstanceOptions {
     /// </summary>
     public bool SingleInstance { get; set; } = true;
 
-    /// <summary>Archivo del candado; vacío: %LOCALAPPDATA%\IAConector\iaconector.lock.</summary>
+    /// <summary>Archivo del candado; vacío: %LOCALAPPDATA%\IAConector\iaconector.lock. Una ruta relativa se toma desde %LOCALAPPDATA%\IAConector.</summary>
     public string InstanceLockPath { get; set; } = string.Empty;
 }

@@ -170,8 +170,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps
 
 - Es una tarea **de tu usuario**: no pide permisos de administrador y corre solo con tu sesión abierta.
 - Corre `scripts\supervisor.ps1` sin ventana. Se dispara al iniciar sesión, al desbloquear el PC, al volver de
-  suspensión o hibernación, y cada 15 min. Si ya está corriendo, el disparo no hace nada, y el supervisor
-  también es de instancia única: nunca quedan dos.
+  suspensión o hibernación, y cada 15 min desde el momento en que la instalas (no hace falta cerrar sesión). Si
+  ya está corriendo, el disparo no hace nada, y el supervisor también es de instancia única: nunca quedan dos.
 - El supervisor corre `dotnet run --project IAConector.Api --launch-profile http`. Con `-ExePath` corre un
   ejecutable publicado (`dotnet publish`) en vez de compilar cada vez; con `-NoStart` registra la tarea sin
   arrancarla.
@@ -194,7 +194,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1
 
 Todo queda en `%LOCALAPPDATA%\IAConector\logs\iaconector.log`: la salida del bot y las líneas `[supervisor]`
 (cuándo lo lanzó, con qué código terminó y cuánto espera para relanzarlo). Pasados 10 MB se rota a
-`iaconector.log.1`. Para seguirlo en vivo:
+`iaconector.log.1`, también con el bot corriendo. El supervisor es el único que escribe ese archivo: lo que lance
+el bot (`claude`, servidores MCP, herdr) no lo hereda, así que si algo queda vivo tras una caída no traba el
+relanzamiento. Si otro programa tiene el log tomado, el supervisor escribe en `iaconector-<fecha>-<hora>.log`, en
+la misma carpeta. Para seguirlo en vivo:
 
 ```powershell
 Get-Content "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait
@@ -222,6 +225,24 @@ Start-ScheduledTask -TaskName IAConector
 `Stop-ScheduledTask -TaskName IAConector` también detiene la tarea; si después `tasklist | findstr IAConector`
 sigue mostrando el bot, bájalo con el comando de arriba.
 
+### Reiniciar tras un cambio de código
+
+Con la tarea activa, baja **solo** el bot y deja que el supervisor lo vuelva a compilar y lanzar:
+
+```powershell
+Stop-Process -Name IAConector.Api
+```
+
+El supervisor corre otra vez `dotnet run`, que compila los cambios. Lo relanza en 5 s si el bot llevaba 10 min o
+más arriba; si se reinició hace poco, la espera es mayor (hasta 5 min). Sigue el log para ver cuándo arranca.
+
+No corras `dotnet run` a mano mientras la tarea esté activa: compite con el supervisor. Si el supervisor gana, el
+tuyo sale con código 3 o falla al compilar porque `IAConector.Api.exe` está en uso; si ganas tú, el supervisor
+sale con código 3 y tu bot queda corriendo sin nadie que lo vuelva a levantar.
+
+Con `-ExePath` el supervisor no compila: desactiva la tarea y baja el supervisor (arriba), publica de nuevo en esa
+carpeta y vuelve a activar y arrancar la tarea.
+
 ### Desinstalar
 
 ```powershell
@@ -236,7 +257,8 @@ corriendo sigue, pero ya nadie lo vuelve a levantar si se cae.
 Si la tarea tiene un bot corriendo, el que lances desde Visual Studio o `dotnet run` sale con código 3. Detén el
 de la tarea (arriba) antes de depurar. `Bot:SingleInstance: false` apaga el candado, pero dos procesos con el
 mismo token de Telegram se pisan (409); úsalo solo con otro bot o sin Telegram. Para dos bots distintos en el
-mismo PC, dale a cada uno su propio `Bot:InstanceLockPath`.
+mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se toma desde
+`%LOCALAPPDATA%\IAConector`, no desde la carpeta desde la que se lanza el bot).
 
 ## 8. Probarlo
 

@@ -79,10 +79,42 @@ public sealed class SingleInstanceLockTests : IDisposable {
     }
 
     [Fact]
-    public void Configured_path_is_made_absolute() {
-        SingleInstanceLock.ResolvePath("bot.lock").Should().Be(Path.GetFullPath("bot.lock"));
+    public void Relative_configured_path_resolves_under_local_app_data_and_not_the_current_directory() {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        SingleInstanceLock.ResolvePath("bot.lock").Should().Be(Path.Combine(localAppData, "IAConector", "bot.lock"));
+        SingleInstanceLock.ResolvePath(Path.Combine("locks", "bot.lock")).Should().Be(Path.Combine(localAppData, "IAConector", "locks", "bot.lock"));
     }
 
+    [Fact]
+    public void Absolute_configured_path_is_kept() {
+        var absolute = Path.Combine(_dir, "bot.lock");
+
+        SingleInstanceLock.ResolvePath(absolute).Should().Be(absolute);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070020))]
+    [InlineData(unchecked((int)0x80070021))]
+    public void Sharing_or_lock_violation_means_another_instance_holds_the_lock_on_windows(int hResult) {
+        if(!OperatingSystem.IsWindows()) {
+            return;
+        }
+
+        SingleInstanceLock.IsHeldByAnotherProcess(new IOException("en uso", hResult)).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070015))]
+    [InlineData(unchecked((int)0x8007045D))]
+    [InlineData(unchecked((int)0x80070035))]
+    public void Other_io_errors_are_not_taken_as_another_instance_on_windows(int hResult) {
+        if(!OperatingSystem.IsWindows()) {
+            return;
+        }
+
+        SingleInstanceLock.IsHeldByAnotherProcess(new IOException("unidad no disponible", hResult)).Should().BeFalse();
+    }
     public void Dispose() {
         if(Directory.Exists(_dir)) {
             Directory.Delete(_dir, true);
