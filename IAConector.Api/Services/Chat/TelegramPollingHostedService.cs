@@ -8,44 +8,60 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Api.Services.Chat;
 
+/// <summary>
+/// Long polling de Telegram. Los mensajes solo se encolan; los botones se atienden en <see cref="TelegramCallbackDispatcher"/>,
+/// fuera del loop, para que uno lento no congele la entrada.
+/// </summary>
 public sealed class TelegramPollingHostedService : BackgroundService, ITelegramUpdateSink {
 
-    private readonly IServiceScopeFactory _scopeFactory;
+    private const int CallbackWorkers = 4;
+
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly IOptionsMonitor<TelegramForumOptions> _forumOptions;
     private readonly ChatWebhookBackgroundProcessor _backgroundProcessor;
     private readonly TelegramUpdateOffsetStore _offsetStore;
+    private readonly ITelegramBotApi _botApi;
     private readonly TimeProvider _timeProvider;
     private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly IHerdrActivityMonitor _herdrActivityMonitor;
     private readonly ILogger<TelegramPollingHostedService> _logger;
-    private ITelegramBotApi? _botApi;
+    private readonly TelegramCallbackDispatcher _callbacks;
 
     public TelegramPollingHostedService(
-        IServiceScopeFactory scopeFactory,
         IOptionsMonitor<TelegramOptions> options,
         IOptionsMonitor<TelegramForumOptions> forumOptions,
         ChatWebhookBackgroundProcessor backgroundProcessor,
         TelegramUpdateOffsetStore offsetStore,
+        ITelegramBotApi botApi,
         TimeProvider timeProvider,
         IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
         ILogger<TelegramPollingHostedService> logger) {
-        _scopeFactory = scopeFactory;
         _options = options;
         _forumOptions = forumOptions;
         _backgroundProcessor = backgroundProcessor;
         _offsetStore = offsetStore;
+        _botApi = botApi;
         _timeProvider = timeProvider;
         _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
+        _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
+        var callbackWorkers = _callbacks.RunAsync(stoppingToken);
+        try {
+            await PollAsync(stoppingToken);
+        } finally {
+            await callbackWorkers;
+        }
+    }
+
+    private async Task PollAsync(CancellationToken stoppingToken) {
         while(!stoppingToken.IsCancellationRequested) {
             var options = _options.CurrentValue;
             if(!options.Enabled || !options.UsePolling || string.IsNullOrWhiteSpace(options.BotToken)) {
@@ -54,7 +70,9 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             }
 
             try {
-                await RunPollingLoopAsync(stoppingToken);
+                LogForumMode();
+                var poller = new TelegramUpdatePoller(_botApi, _offsetStore, this, _options, _forumOptions, _timeProvider, _logger);
+                await poller.RunAsync(stoppingToken);
             } catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {
                 break;
             } catch(Exception ex) {
@@ -64,31 +82,39 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         }
     }
 
+    Task ITelegramUpdateSink.OnMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        return _backgroundProcessor.EnqueueAsync(message, cancellationToken);
+    }
+
+    Task ITelegramUpdateSink.OnCallbackAsync(TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+        return _callbacks.DispatchAsync(callback, cancellationToken);
+    }
+
     /// <summary>
-    /// Un botón de aprobación apretado. No pasa por el pipeline normal de mensajes: sólo resuelve el
+    /// Un botón apretado. No pasa por el pipeline normal de mensajes. Uno de aprobación solo resuelve el
     /// <see cref="IApprovalGate"/> que está bloqueado esperando esta decisión, apaga el "cargando…"
     /// del botón, y edita el mensaje para que no quede ahí invitando a apretarlo de nuevo.
     /// </summary>
-    private async Task HandleCallbackQueryAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleCallbackQueryAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         if(callback.Data.StartsWith(HerdrDelegationButtons.Prefix, StringComparison.Ordinal)) {
-            await HandleHerdrButtonAsync(botApi, callback, cancellationToken);
+            await HandleHerdrButtonAsync(callback, answer, cancellationToken);
             return;
         }
 
         if(callback.Data.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)) {
-            await HandleHerdrActivityButtonAsync(botApi, callback, cancellationToken);
+            await HandleHerdrActivityButtonAsync(callback, answer, cancellationToken);
             return;
         }
 
         if(!callback.Data.StartsWith(TelegramOutboundClient.ApprovalCallbackPrefix, StringComparison.Ordinal)) {
-            await botApi.AnswerCallbackQueryAsync(callback.Id, cancellationToken: cancellationToken);
+            await answer.AnswerAsync(null, cancellationToken);
             return;
         }
 
         var parts = callback.Data[TelegramOutboundClient.ApprovalCallbackPrefix.Length..].Split(':', 2);
         if(parts.Length != 2 || !Guid.TryParse(parts[1], out var approvalId)) {
             _logger.LogWarning("callback_data de aprobación mal formado: {Data}", callback.Data);
-            await botApi.AnswerCallbackQueryAsync(callback.Id, "Botón inválido.", cancellationToken);
+            await answer.AnswerAsync("Botón inválido.", cancellationToken);
             return;
         }
 
@@ -98,17 +124,17 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         var ackText = resolved
             ? (approved ? "Permitido." : "Rechazado.")
             : "Este pedido ya venció, ya se resolvió o no es tuyo.";
-        await botApi.AnswerCallbackQueryAsync(callback.Id, ackText, cancellationToken);
+        await answer.AnswerAsync(ackText, cancellationToken);
 
         var resolutionText = resolved
             ? (approved ? "✅ Lo permitiste." : "❌ Lo rechazaste.")
             : null;
         if(resolutionText != null) {
-            await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, resolutionText, cancellationToken);
+            await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, resolutionText, cancellationToken);
         }
     }
 
-    private async Task HandleHerdrButtonAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleHerdrButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         HerdrButtonOutcome outcome;
         try {
             outcome = await _herdrDelegationCoordinator.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
@@ -117,13 +143,13 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             outcome = new HerdrButtonOutcome("No pude enviarlo a la sesión.", $"⚠️ No pude enviarlo a la sesión: {ex.Message}");
         }
 
-        await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
+        await answer.AnswerAsync(outcome.Ack, cancellationToken);
         if(outcome.ReplacementText != null) {
-            await botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
+            await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
         }
     }
 
-    private async Task HandleHerdrActivityButtonAsync(ITelegramBotApi botApi, TelegramCallbackQuery callback, CancellationToken cancellationToken) {
+    private async Task HandleHerdrActivityButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         HerdrActivityButtonOutcome outcome;
         try {
             outcome = await _herdrActivityMonitor.HandleButtonAsync(callback.Data, ChatChannel.Telegram, callback.FromId, cancellationToken);
@@ -132,13 +158,13 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             outcome = new HerdrActivityButtonOutcome("No pude leer la sesión.", $"⚠️ No pude leer la sesión: {ex.Message}");
         }
 
-        await botApi.AnswerCallbackQueryAsync(callback.Id, outcome.Ack, cancellationToken);
+        await answer.AnswerAsync(outcome.Ack, cancellationToken);
         if(outcome.Reply != null) {
             var reply = TelegramBoxTables.ToMarkdown(outcome.Reply, out var hadTables);
             if(hadTables) {
-                await botApi.SendFormattedTextAsync(callback.ChatId, callback.ThreadId, TelegramMarkdown.ToHtml(reply), reply, null, cancellationToken);
+                await _botApi.SendFormattedTextAsync(callback.ChatId, callback.ThreadId, TelegramMarkdown.ToHtml(reply), reply, null, cancellationToken);
             } else {
-                await botApi.SendTextAsync(callback.ChatId, callback.ThreadId, reply, null, cancellationToken: cancellationToken);
+                await _botApi.SendTextAsync(callback.ChatId, callback.ThreadId, reply, null, cancellationToken: cancellationToken);
             }
         }
     }
@@ -152,22 +178,5 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         if(forum.IsForumEnabled) {
             _logger.LogInformation("Telegram en modo Forum: grupo de temas {ChatId}; el chat privado sigue activo.", forum.ForumChatId);
         }
-    }
-
-    private async Task RunPollingLoopAsync(CancellationToken stoppingToken) {
-        using var scope = _scopeFactory.CreateScope();
-        _botApi = scope.ServiceProvider.GetRequiredService<ITelegramBotApi>();
-        LogForumMode();
-
-        var poller = new TelegramUpdatePoller(_botApi, _offsetStore, this, _options, _forumOptions, _timeProvider, _logger);
-        await poller.RunAsync(stoppingToken);
-    }
-
-    Task ITelegramUpdateSink.OnMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
-        return _backgroundProcessor.EnqueueAsync(message, cancellationToken);
-    }
-
-    Task ITelegramUpdateSink.OnCallbackAsync(TelegramCallbackQuery callback, CancellationToken cancellationToken) {
-        return HandleCallbackQueryAsync(_botApi!, callback, cancellationToken);
     }
 }
