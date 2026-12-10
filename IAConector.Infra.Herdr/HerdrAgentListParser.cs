@@ -3,13 +3,15 @@ using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Infra.Herdr;
 
+/// <summary>
+/// Lee el JSON de herdr. Un JSON roto o con otra forma lanza HerdrException (que es InvalidOperationException), nunca
+/// JsonException; si herdr informó un error en la respuesta, se lanza ese error traducido.
+/// </summary>
 public static class HerdrAgentListParser {
 
     public static IReadOnlyList<HerdrAgent> Parse(string json) {
-        using var document = JsonDocument.Parse(json);
-        if(!document.RootElement.TryGetProperty("result", out var result)
-            || !result.TryGetProperty("agents", out var agents)
-            || agents.ValueKind != JsonValueKind.Array) {
+        using var document = ParseDocument(json);
+        if(!TryGetResultArray(document.RootElement, "agents", out var agents)) {
             return [];
         }
 
@@ -31,19 +33,17 @@ public static class HerdrAgentListParser {
                 GetString(agent, "cwd"),
                 agent.TryGetProperty("focused", out var focused) && focused.ValueKind == JsonValueKind.True,
                 GetString(agent, "name"),
-                agent.TryGetProperty("state_change_seq", out var seq) && seq.TryGetInt64(out var seqValue) ? seqValue : 0,
+                agent.TryGetProperty("state_change_seq", out var seq) && seq.ValueKind == JsonValueKind.Number && seq.TryGetInt64(out var seqValue) ? seqValue : 0,
                 GetString(agent, "terminal_id"),
-                agent.TryGetProperty("agent_session", out var agentSession) && agentSession.ValueKind == JsonValueKind.Object ? GetString(agentSession, "value") : string.Empty));
+                agent.TryGetProperty("agent_session", out var agentSession) ? GetString(agentSession, "value") : string.Empty));
         }
 
         return parsed;
     }
 
     public static IReadOnlyList<HerdrTab> ParseTabs(string json) {
-        using var document = JsonDocument.Parse(json);
-        if(!document.RootElement.TryGetProperty("result", out var result)
-            || !result.TryGetProperty("tabs", out var tabs)
-            || tabs.ValueKind != JsonValueKind.Array) {
+        using var document = ParseDocument(json);
+        if(!TryGetResultArray(document.RootElement, "tabs", out var tabs)) {
             return [];
         }
 
@@ -54,10 +54,8 @@ public static class HerdrAgentListParser {
     }
 
     public static IReadOnlyList<HerdrWorkspace> ParseWorkspaces(string json) {
-        using var document = JsonDocument.Parse(json);
-        if(!document.RootElement.TryGetProperty("result", out var result)
-            || !result.TryGetProperty("workspaces", out var workspaces)
-            || workspaces.ValueKind != JsonValueKind.Array) {
+        using var document = ParseDocument(json);
+        if(!TryGetResultArray(document.RootElement, "workspaces", out var workspaces)) {
             return [];
         }
 
@@ -68,8 +66,9 @@ public static class HerdrAgentListParser {
     }
 
     public static string ParseCreatedRootPaneId(string json) {
-        using var document = JsonDocument.Parse(json);
+        using var document = ParseDocument(json);
         if(document.RootElement.TryGetProperty("result", out var result)
+            && result.ValueKind == JsonValueKind.Object
             && result.TryGetProperty("root_pane", out var rootPane)) {
             var paneId = GetString(rootPane, "pane_id");
             if(paneId.Length > 0) {
@@ -77,11 +76,45 @@ public static class HerdrAgentListParser {
             }
         }
 
-        throw new InvalidOperationException("herdr no devolvió el panel de la pestaña creada.");
+        throw new HerdrException(HerdrErrorKind.InvalidResponse, "herdr no devolvió el panel de la pestaña creada");
+    }
+
+    private static JsonDocument ParseDocument(string json) {
+        JsonDocument document;
+        try {
+            document = JsonDocument.Parse(json);
+        } catch(JsonException ex) {
+            throw HerdrErrors.InvalidResponse(ex);
+        }
+
+        if(document.RootElement.ValueKind != JsonValueKind.Object) {
+            document.Dispose();
+            throw HerdrErrors.InvalidResponse();
+        }
+
+        var error = HerdrErrors.FromErrorElement(document.RootElement);
+        if(error != null) {
+            document.Dispose();
+            throw error;
+        }
+
+        return document;
+    }
+
+    private static bool TryGetResultArray(JsonElement root, string name, out JsonElement array) {
+        if(root.TryGetProperty("result", out var result)
+            && result.ValueKind == JsonValueKind.Object
+            && result.TryGetProperty(name, out array)
+            && array.ValueKind == JsonValueKind.Array) {
+            return true;
+        }
+
+        array = default;
+        return false;
     }
 
     private static string GetString(JsonElement element, string name) {
-        return element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+        return element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
             ? value.GetString() ?? string.Empty
             : string.Empty;
     }

@@ -1,7 +1,5 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using IAConector.Infra.Herdr.Options;
 using IAConector.Abstractions.Herdr;
 using Microsoft.Extensions.Logging;
@@ -12,12 +10,15 @@ namespace IAConector.Infra.Herdr;
 internal sealed class HerdrCliClient : IHerdrClient {
 
     private const int AgentStartTimeoutSeconds = 75;
+    private const int MaxLoggedStderrChars = 1000;
 
     private readonly IOptionsMonitor<HerdrClientOptions> _options;
+    private readonly IHerdrProcessRunner _processRunner;
     private readonly ILogger<HerdrCliClient> _logger;
 
-    public HerdrCliClient(IOptionsMonitor<HerdrClientOptions> options, ILogger<HerdrCliClient> logger) {
+    public HerdrCliClient(IOptionsMonitor<HerdrClientOptions> options, IHerdrProcessRunner processRunner, ILogger<HerdrCliClient> logger) {
         _options = options;
+        _processRunner = processRunner;
         _logger = logger;
     }
 
@@ -67,55 +68,28 @@ internal sealed class HerdrCliClient : IHerdrClient {
 
     private async Task<string> RunAsync(IReadOnlyList<string> arguments, CancellationToken cancellationToken, int? timeoutSeconds = null) {
         var options = _options.CurrentValue;
-        var startInfo = new ProcessStartInfo {
-            FileName = options.ExecutablePath,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true,
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            StandardOutputEncoding = Encoding.UTF8,
-            StandardErrorEncoding = Encoding.UTF8
-        };
-        foreach(var argument in arguments) {
-            startInfo.ArgumentList.Add(argument);
-        }
-
-        using var process = new Process { StartInfo = startInfo };
-        try {
-            process.Start();
-        } catch(Win32Exception ex) {
-            throw new InvalidOperationException($"No se encontró herdr en '{options.ExecutablePath}'.", ex);
-        }
-
-        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var effectiveTimeout = timeoutSeconds ?? options.TimeoutSeconds;
-        timeoutCts.CancelAfter(TimeSpan.FromSeconds(effectiveTimeout));
-
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(timeoutCts.Token);
-        var stderrTask = process.StandardError.ReadToEndAsync(timeoutCts.Token);
+        HerdrProcessResult result;
         try {
-            await process.WaitForExitAsync(timeoutCts.Token);
-        } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
-            TryKill(process);
-            throw new InvalidOperationException($"herdr no respondió en {effectiveTimeout}s.");
+            result = await _processRunner.RunAsync(options.ExecutablePath, arguments, TimeSpan.FromSeconds(effectiveTimeout), cancellationToken);
+        } catch(Win32Exception ex) {
+            throw HerdrErrors.NotInstalled(options.ExecutablePath, ex);
+        } catch(TimeoutException) {
+            throw HerdrErrors.Timeout(effectiveTimeout);
         }
 
-        var stdout = await stdoutTask;
-        var stderr = await stderrTask;
-        if(process.ExitCode != 0) {
-            _logger.LogWarning("herdr {Command} terminó con código {ExitCode}: {Stderr}", string.Join(' ', arguments.Take(2)), process.ExitCode, stderr);
-            throw new InvalidOperationException($"herdr terminó con código {process.ExitCode}: {stderr.Trim()}");
+        if(result.ExitCode != 0) {
+            var error = HerdrErrors.FromExit(result.ExitCode, result.Stderr, result.Stdout);
+            _logger.LogWarning(
+                "herdr {Command} terminó con código {ExitCode} ({Error}): {Stderr}",
+                string.Join(' ', arguments.Take(2)), result.ExitCode, error.Message, Truncate(result.Stderr.Trim(), MaxLoggedStderrChars));
+            throw error;
         }
 
-        return stdout;
+        return result.Stdout;
     }
 
-    private static void TryKill(Process process) {
-        try {
-            if(!process.HasExited) {
-                process.Kill(entireProcessTree: true);
-            }
-        } catch(InvalidOperationException) {
-        }
+    private static string Truncate(string text, int maxChars) {
+        return text.Length > maxChars ? text[..maxChars] : text;
     }
 }

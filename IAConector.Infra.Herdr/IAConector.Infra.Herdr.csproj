@@ -17,4 +17,9 @@
 		<ProjectReference Include="..\IAConector.Abstractions\IAConector.Abstractions.csproj" />
 	</ItemGroup>
 
+	<ItemGroup>
+		<InternalsVisibleTo Include="IAConector.Tests" />
+		<InternalsVisibleTo Include="DynamicProxyGenAssembly2" />
+	</ItemGroup>
+
 </Project>
