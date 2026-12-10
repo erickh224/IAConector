@@ -77,14 +77,16 @@ internal sealed class HerdrDelegation {
     /// <summary>Relecturas del transcript que aún no traía la respuesta.</summary>
     public int EmptyAnswerReads { get; set; }
 
+    /// <summary>Lo que se guarda: el nombre se recorta a su columna y los textos van sin caracteres nulos, que la base rechaza.</summary>
     public StoredHerdrDelegation ToStored(DateTimeOffset? endedAt = null) {
+        var name = WithoutNul(SessionName);
         return new StoredHerdrDelegation {
             Id = Id,
             TerminalId = TerminalId,
             PaneId = PaneId,
-            SessionName = SessionName,
+            SessionName = name.Length > StoredHerdrDelegation.MaxSessionNameChars ? name[..StoredHerdrDelegation.MaxSessionNameChars] : name,
             Number = Number,
-            Instruction = Instruction,
+            Instruction = WithoutNul(Instruction),
             Channel = Requester.Channel,
             ConversationId = Requester.ConversationId,
             UserId = Requester.UserId,
@@ -98,12 +100,16 @@ internal sealed class HerdrDelegation {
             TranscriptFile = TranscriptFile,
             TranscriptMark = TranscriptMark,
             PromptVersion = PromptVersion,
-            PermissionSignature = PermissionSignature,
+            PermissionSignature = WithoutNul(PermissionSignature),
             PermissionChoices = new SortedDictionary<string, string>(PermissionChoices, StringComparer.Ordinal),
-            PendingNotice = PendingNotice,
+            PendingNotice = PendingNotice == null ? null : WithoutNul(PendingNotice),
             DeliveryAttempts = DeliveryAttempts,
             EndedAt = endedAt
         };
+    }
+
+    private static string WithoutNul(string text) {
+        return text.Contains('\0') ? text.Replace("\0", string.Empty, StringComparison.Ordinal) : text;
     }
 
     public static HerdrDelegation FromStored(StoredHerdrDelegation stored) {

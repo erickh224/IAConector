@@ -185,6 +185,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     public async Task TickAsync(CancellationToken cancellationToken = default) {
         await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        await _journal.PurgeIfDueAsync(BackgroundStoreBudget, cancellationToken);
         await DeliverDueNoticesAsync(cancellationToken);
         await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
 

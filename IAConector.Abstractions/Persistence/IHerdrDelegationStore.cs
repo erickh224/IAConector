@@ -8,6 +8,8 @@ namespace IAConector.Abstractions.Persistence;
 /// tiempo para reconocer sus botones viejos.
 /// </summary>
 public sealed record StoredHerdrDelegation {
+    public const int MaxSessionNameChars = 128;
+
     public required string Id { get; init; }
     public string TerminalId { get; init; } = string.Empty;
     public required string PaneId { get; init; }

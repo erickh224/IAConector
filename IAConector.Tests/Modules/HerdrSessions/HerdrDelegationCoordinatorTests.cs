@@ -745,6 +745,58 @@ public class HerdrDelegationCoordinatorTests {
         _store.Rows[ticket.Id].State.Should().Be("Queued");
     }
 
+    [Fact]
+    public async Task A_row_the_store_always_rejects_does_not_hold_back_the_others_and_is_dropped_after_five_rejections() {
+        _options.WritableSessionNames = ["prueba", "Soportes"];
+        var badAttempts = 0;
+        _store.Reject = r => r.Instruction == "mala" && ++badAttempts > 0;
+        var logger = new RecordingLogger<HerdrDelegationCoordinator>();
+        var sut = CreateSut(logger);
+        await sut.DelegateDirectAsync("2", "mala", Requester);
+
+        var good = new List<string>();
+        for(var i = 0; i < 7; i++) {
+            good.Add((await sut.DelegateDirectAsync("1", $"buena {i}", Requester)).Id);
+        }
+
+        _store.Rows.Keys.Should().BeEquivalentTo(good);
+        badAttempts.Should().Be(6);
+        logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Error).Which.Message.Should().Contain("dejo de intentar guardarla");
+    }
+
+    [Fact]
+    public void Stored_delegation_fits_the_session_name_column_and_drops_nul_characters() {
+        var delegation = new HerdrDelegation {
+            Id = "abc",
+            PaneId = "w1:p2",
+            SessionName = new string('n', 200),
+            Instruction = "uno\0dos",
+            Requester = Requester,
+            CreatedAt = _time.GetUtcNow(),
+            PendingNotice = "fin\0"
+        };
+
+        var stored = delegation.ToStored();
+
+        stored.SessionName.Should().HaveLength(StoredHerdrDelegation.MaxSessionNameChars);
+        stored.Instruction.Should().Be("unodos");
+        stored.PendingNotice.Should().Be("fin");
+    }
+
+    [Fact]
+    public async Task Ended_rows_drop_their_reply_and_are_purged_a_day_later_without_a_restart() {
+        var sut = await WorkingDirectDelegationAsync("Listo.");
+        await FinishTurnAsync(sut);
+        var ended = _store.Rows.Values.Should().ContainSingle().Subject;
+        ended.EndedAt.Should().NotBeNull();
+        ended.PendingNotice.Should().BeNull();
+
+        _time.Advance(TimeSpan.FromHours(25));
+        await sut.TickAsync();
+
+        _store.Rows.Should().BeEmpty();
+    }
+
     private static string NewTranscript(params string[] lines) {
         var file = Path.Combine(Path.GetTempPath(), $"iac-coordinator-{Guid.NewGuid():N}.jsonl");
         File.WriteAllText(file, string.Concat(lines.Select(l => l + "\n")));

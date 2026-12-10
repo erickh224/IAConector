@@ -54,7 +54,12 @@ public sealed class HerdrDelegationStore : IHerdrDelegationStore {
         row.PendingNotice = delegation.PendingNotice;
         row.DeliveryAttempts = delegation.DeliveryAttempts;
         row.EndedAt = delegation.EndedAt?.UtcDateTime;
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        try {
+            await _dbContext.SaveChangesAsync(cancellationToken);
+        } catch {
+            _dbContext.ChangeTracker.Clear();
+            throw;
+        }
     }
 
     public async Task PurgeEndedAsync(DateTimeOffset endedBefore, CancellationToken cancellationToken = default) {
