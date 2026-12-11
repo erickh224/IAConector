@@ -448,4 +448,136 @@ public partial class HerdrDelegationCoordinatorTests {
         allowed.Ack.Should().Be("Escribe tu respuesta.");
         request.Verify(x => x.RequestTextAsync(Topic, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
+
+    [Fact]
+    public async Task A_real_question_gets_a_button_per_option_without_the_free_text_row() {
+        await BlockedWithButtonsAsync(AgentAskRealScreens.SingleQuestion);
+
+        var (text, buttons) = _sentButtons.Should().ContainSingle().Subject;
+        text.Should().StartWith("❓ prueba (#2) te pregunta:\n\nWhich color do you prefer?").And.Contain("3. Blue — Cool color").And.NotContain("Type something");
+        buttons.Select(b => b.Text).Should().Equal("1. Red", "2. Green", "3. Blue", "✍️ Otro…", "Esc (cancelar)");
+    }
+
+    [Fact]
+    public async Task In_a_real_question_an_option_is_pressed_after_leaving_the_text_field_that_already_has_text() {
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.SingleTypedInField);
+        OnKeys((key, _) => key switch {
+            "up" => AgentAskRealScreens.SingleAfterLeavingField,
+            "2" => "● Answered Claude's questions:",
+            _ => null
+        });
+
+        var outcome = await sut.HandleButtonAsync(Button("2. Green"), Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _keys.Should().Equal("up", "2");
+    }
+
+    [Fact]
+    public async Task In_a_real_question_other_opens_the_empty_field_types_and_submits_with_enter() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.SingleQuestion);
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        OnKeys((key, screen) => key switch {
+            "4" => AgentAskRealScreens.WithCursorOn(screen, "4."),
+            "enter" => "● Answered Claude's questions:\n  ⎿  · Which color do you prefer? → Lemonade",
+            _ => null
+        });
+        OnText((text, screen) => screen.Replace("4. Type something else", $"4. {text}", StringComparison.Ordinal));
+
+        var reply = await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "Lemonade");
+
+        reply.Should().Be("✍️ Respondí «Lemonade» en prueba. Te aviso cuando termine.");
+        _keys.Should().Equal("4", "enter");
+        _typed.Should().Equal("Lemonade");
+    }
+
+    [Fact]
+    public async Task Other_does_not_type_in_a_real_field_that_already_has_text() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.SingleAfterLeavingField);
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        OnKeys((_, _) => null);
+
+        var reply = await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "Lemonade");
+
+        reply.Should().StartWith("⚠️ El campo para escribir ya tiene texto en la terminal");
+        VerifyNoKeysSent();
+        _typed.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_real_single_multi_select_question_is_sent_with_its_submit_row() {
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.MultiSelect);
+        var rows = new[] { "1.", "2.", "3.", "4.", "Submit" };
+        var cursor = 0;
+        OnKeys((key, screen) => key switch {
+            "down" => AgentAskRealScreens.WithCursorOn(screen, rows[++cursor]),
+            "enter" when rows[cursor] == "Submit" => "● Answered Claude's questions:",
+            _ => Toggle(key, screen)
+        });
+
+        _sentButtons.Single().Buttons.Select(b => b.Text).Should().Equal("☐ Apple", "☐ Pear", "☐ Grape", "☐ ✍️ Otro…", "✅ Enviar", "Esc (cancelar)");
+        (await sut.HandleButtonAsync(Button("☐ Grape"), Owner)).Ack.Should().Be("Marcada.");
+        var outcome = await sut.HandleButtonAsync(Button("✅ Enviar"), Owner);
+
+        _keys.Should().Equal("3", "down", "down", "down", "down", "enter");
+        outcome.ReplacementText.Should().Be("▶️ Envié lo que marcaste en prueba. Te aviso cuando termine.");
+    }
+
+    [Fact]
+    public async Task Other_in_a_real_checklist_marks_it_moves_to_the_field_and_types() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.MultiSelect);
+        await sut.HandleButtonAsync(Button("☐ ✍️ Otro…"), Owner, TopicRecipient);
+        var rows = new[] { "1.", "2.", "3.", "4.", "Submit" };
+        var cursor = 0;
+        OnKeys((key, screen) => key == "down" ? AgentAskRealScreens.WithCursorOn(screen, rows[++cursor]) : Toggle(key, screen));
+        OnText((text, screen) => screen.Replace("4. [✔] Type something else", $"4. [✔] {text}", StringComparison.Ordinal));
+
+        var reply = await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "Kiwi");
+
+        reply.Should().Be("✍️ Escribí «Kiwi» en «Otro». Revisa lo marcado y toca «Enviar».");
+        _keys.Should().Equal("4", "down", "down", "down");
+        _typed.Should().Equal("Kiwi");
+        _sentButtons[^1].Buttons.Select(b => b.Text).Should().Contain("☑ ✍️ Otro…");
+    }
+
+    [Fact]
+    public async Task Real_tabs_go_from_the_first_question_to_the_checklist_with_next_and_then_to_the_review() {
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.FirstOfTwo);
+        var rows = new[] { "1.", "2.", "3.", "4.", "Next" };
+        var cursor = 0;
+        OnKeys((key, screen) => key switch {
+            "2" when screen == AgentAskRealScreens.FirstOfTwo => AgentAskRealScreens.SecondOfTwoMulti,
+            "down" => AgentAskRealScreens.WithCursorOn(screen, rows[++cursor]),
+            "enter" when rows[cursor] == "Next" => AgentAskRealScreens.Review,
+            _ => Toggle(key, screen)
+        });
+
+        var first = await sut.HandleButtonAsync(Button("2. Large"), Owner);
+        var (text, buttons) = _sentButtons[^1];
+        await sut.HandleButtonAsync(Button("☐ Cheese"), Owner);
+        var next = await sut.HandleButtonAsync(Button("➡️ Siguiente"), Owner);
+
+        first.ReplacementText.Should().Be("▶️ Respondí «2. Large» en prueba. Te mandé la siguiente.");
+        text.Should().Contain("te pregunta (2 de 2)").And.EndWith("Marca una o varias y toca «Siguiente».");
+        buttons.Select(b => b.Text).Should().Equal("☐ Cheese", "☐ Ham", "☐ Corn", "☐ ✍️ Otro…", "➡️ Siguiente", "Esc (cancelar)");
+        _keys.Should().Equal("2", "1", "down", "down", "down", "down", "enter");
+        next.ReplacementText.Should().Be("▶️ Pasé a la siguiente pregunta en prueba con lo que marcaste. Te mandé la siguiente.");
+        var (review, reviewButtons) = _sentButtons[^1];
+        review.Should().Contain("Size: Large\nToppings: Cheese, Corn");
+        reviewButtons.Select(b => b.Text).Should().Equal("✅ Enviar respuestas", "✖ Cancelar");
+    }
+
+    [Fact]
+    public async Task The_real_review_is_submitted_with_enter_on_submit_answers() {
+        var sut = await BlockedWithButtonsAsync(AgentAskRealScreens.Review);
+        OnKeys((key, _) => key == "enter" ? "● Answered Claude's questions:" : null);
+
+        var outcome = await sut.HandleButtonAsync(Button("✅ Enviar respuestas"), Owner);
+
+        _keys.Should().Equal("enter");
+        outcome.ReplacementText.Should().Be("▶️ Envié tus respuestas a prueba. Te aviso cuando termine.");
+    }
 }
