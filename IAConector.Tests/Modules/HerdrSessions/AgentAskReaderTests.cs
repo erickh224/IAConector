@@ -127,4 +127,103 @@ public class AgentAskReaderTests {
 
         AgentTurnReader.PermissionSignature(AgentAskScreens.FirstOfTwo).Should().Be(ask.Signature).And.StartWith("ask 1/2 single");
     }
+
+    [Fact]
+    public void A_real_single_question_reads_its_header_options_and_free_text() {
+        var ask = AgentAskReader.Read(AgentAskRealScreens.SingleQuestion)!;
+
+        ask.Question.Should().Be("Which color do you prefer?");
+        ask.MultiSelect.Should().BeFalse();
+        ask.Review.Should().BeFalse();
+        (ask.QuestionIndex, ask.QuestionCount).Should().Be((1, 1));
+        ask.Options.Select(o => (o.Number, o.Label, o.Description)).Should().Equal(
+            (1, "Red", "Warm color"), (2, "Green", "Calm color"), (3, "Blue", "Cool color"), (4, "Type something else", ""));
+        ask.FreeText!.Number.Should().Be(4);
+        ask.FreeText.HasTypedText.Should().BeFalse();
+        ask.CursorOption.Should().Be(1);
+    }
+
+    [Fact]
+    public void Text_typed_in_the_real_free_text_field_keeps_it_as_the_field_and_the_signature_unchanged() {
+        var signature = AgentAskReader.Read(AgentAskRealScreens.SingleQuestion)!.Signature;
+
+        var inField = AgentAskReader.Read(AgentAskRealScreens.SingleTypedInField)!;
+        var leftField = AgentAskReader.Read(AgentAskRealScreens.SingleAfterLeavingField)!;
+
+        inField.FreeText!.Should().Be(new AgentAskOption(4, "Purple", "", null, true, true));
+        inField.CursorOption.Should().Be(4);
+        leftField.FreeText!.Label.Should().Be("Purple");
+        leftField.CursorOption.Should().Be(3);
+        inField.Signature.Should().Be(signature);
+        leftField.Signature.Should().Be(signature);
+    }
+
+    [Fact]
+    public void A_real_multi_select_question_has_checks_and_submit() {
+        var ask = AgentAskReader.Read(AgentAskRealScreens.MultiSelect)!;
+
+        ask.MultiSelect.Should().BeTrue();
+        ask.ConfirmGoesNext.Should().BeFalse();
+        ask.Question.Should().Be("Which fruits do you want?");
+        ask.Options.Select(o => (o.Label, o.Checked)).Should().Equal(("Apple", false), ("Pear", false), ("Grape", false), ("Type something else", false));
+        ask.Options[0].Description.Should().Be("Red fruit");
+        ask.FreeText!.Number.Should().Be(4);
+        (ask.CursorOption, ask.CursorOnSubmit).Should().Be((1, false));
+    }
+
+    [Fact]
+    public void The_real_multi_select_reads_the_typed_field_and_the_cursor_on_submit() {
+        var typed = AgentAskReader.Read(AgentAskRealScreens.MultiTypedInField)!;
+        var onSubmit = AgentAskReader.Read(AgentAskRealScreens.MultiCursorOnSubmit)!;
+
+        typed.Options.Select(o => o.Checked).Should().Equal(false, false, true, true);
+        typed.FreeText!.Should().Be(new AgentAskOption(4, "Kiwi", "", true, true, true));
+        typed.CursorOption.Should().Be(4);
+        (onSubmit.CursorOption, onSubmit.CursorOnSubmit).Should().Be((null, true));
+        onSubmit.Signature.Should().Be(AgentAskReader.Read(AgentAskRealScreens.MultiSelect)!.Signature);
+    }
+
+    [Fact]
+    public void The_real_tab_bar_counts_the_questions_and_the_first_without_a_check_is_the_current_one() {
+        var first = AgentAskReader.Read(AgentAskRealScreens.FirstOfTwo)!;
+        var second = AgentAskReader.Read(AgentAskRealScreens.SecondOfTwoMulti)!;
+
+        (first.QuestionIndex, first.QuestionCount, first.MultiSelect).Should().Be((1, 2, false));
+        first.Question.Should().Be("Which size?");
+        first.Options.Select(o => o.Label).Should().Equal("Small", "Large", "Type something else");
+        (second.QuestionIndex, second.QuestionCount, second.MultiSelect).Should().Be((2, 2, true));
+        second.Question.Should().Be("Which toppings?");
+        AgentTurnReader.PermissionSignature(AgentAskRealScreens.FirstOfTwo).Should().StartWith("ask 1/2 single");
+        second.Signature.Should().StartWith("ask 2/2 multi");
+    }
+
+    [Fact]
+    public void With_several_real_questions_the_multi_select_confirms_with_next() {
+        var ask = AgentAskReader.Read(AgentAskRealScreens.SecondOfTwoOnNext)!;
+
+        ask.ConfirmGoesNext.Should().BeTrue();
+        (ask.CursorOption, ask.CursorOnSubmit).Should().Be((null, true));
+        ask.Options.Select(o => o.Checked).Should().Equal(true, false, true, false);
+        AgentAskReader.Read(AgentAskRealScreens.SecondOfTwoMulti)!.ConfirmGoesNext.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_real_review_tab_has_no_title_but_its_answers_and_submit_option() {
+        var ask = AgentAskReader.Read(AgentAskRealScreens.Review)!;
+
+        ask.Review.Should().BeTrue();
+        ask.MultiSelect.Should().BeFalse();
+        (ask.QuestionIndex, ask.QuestionCount).Should().Be((2, 2));
+        ask.ReviewSummary.Should().Be("Size: Large\nToppings: Cheese, Corn");
+        ask.Options.Select(o => (o.Label, o.IsFreeText)).Should().Equal(("Submit answers", false), ("Cancel", false));
+        ask.CursorOption.Should().Be(1);
+        ask.Signature.Should().StartWith("ask 2/2 review");
+    }
+
+    [Fact]
+    public void An_ask_header_that_is_not_under_the_dialog_frame_is_not_a_question() {
+        var screen = AgentAskRealScreens.SingleQuestion.Replace("  Ask · Color", "● Listo.\n  Ask · Color", StringComparison.Ordinal);
+
+        AgentAskReader.Read(screen).Should().BeNull();
+    }
 }
