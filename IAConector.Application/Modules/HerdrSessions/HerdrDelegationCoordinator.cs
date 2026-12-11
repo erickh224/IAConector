@@ -77,6 +77,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly TopicScreenSettings _screenSettings;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
+    private readonly IEnumerable<IChatReactions> _reactions;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrDelegationCoordinator> _logger;
@@ -103,6 +104,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         HerdrReplyFilesQueue replyFiles,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
+        IEnumerable<IChatReactions> reactions,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrDelegationCoordinator> logger) {
@@ -115,6 +117,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _replyFiles = replyFiles;
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
+        _reactions = reactions;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -894,7 +897,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     /// <summary>
     /// El envío se guarda apenas se escribe, sin esperar al final del ciclo: si el bot se reinicia antes, la fila
-    /// seguiría en cola y la instrucción se le escribiría dos veces al agente.
+    /// seguiría en cola y la instrucción se le escribiría dos veces al agente. Un mensaje escrito en el tema, que quedó
+    /// con la reacción de en cola, pasa a la de recibido en vez de recibir otro mensaje.
     /// </summary>
     private async Task SendQueuedAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         if(!session.Writable) {
@@ -913,7 +917,16 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
         await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
 
+        if(delegation.Direct && await ReactAsync(delegation.Requester, ChatReactionEmojis.Seen, cancellationToken)) {
+            return;
+        }
+
         await NotifyAsync(delegation, $"📤 {session.DisplayName} (#{session.Number}) quedó libre: le envié tu instrucción en cola.\n📝 {Preview(delegation.Instruction)}", cancellationToken);
+    }
+
+    private async Task<bool> ReactAsync(HerdrRequester requester, string emoji, CancellationToken cancellationToken) {
+        var reactions = _reactions.FirstOrDefault(r => r.Channel == requester.Channel);
+        return reactions != null && requester.MessageId != null && await reactions.ReactAsync(requester.ConversationId, requester.MessageId, emoji, cancellationToken);
     }
 
     private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {

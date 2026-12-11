@@ -45,6 +45,7 @@ public partial class HerdrDelegationCoordinatorTests {
     private string? _transcriptFile;
     private readonly List<(string Text, IReadOnlyList<ChatButton> Buttons)> _sentButtons = [];
     private readonly List<IChatOutboundClient> _otherOutbound = [];
+    private readonly List<IChatReactions> _reactions = [];
     private HerdrAgent _pruebaAgent = new("w1:p2", "w1", "w1:t2", "claude", "idle", "Claude Code", Root, false, "prueba", 10);
     private readonly HerdrAgent _workAgent = new("w1:p1", "w1", "w1:t1", "claude", "idle", "Trabajo real", Root, false, "", 5);
 
@@ -94,6 +95,7 @@ public partial class HerdrDelegationCoordinatorTests {
             ReplyFiles,
             [_outboundMock.Object, .. _otherOutbound],
             [_buttonsMock.Object],
+            _reactions,
             new StaticOptionsMonitor(_options),
             _time,
             logger ?? NullLogger<HerdrDelegationCoordinator>.Instance);
@@ -146,6 +148,26 @@ public partial class HerdrDelegationCoordinatorTests {
         _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         _sentTexts.Should().ContainSingle().Which.Should().Contain("ya no está abierta");
         sut.ListActive().Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task A_queued_topic_message_turns_its_reaction_to_seen_when_sent_and_only_without_it_gets_a_message(bool reacts, bool expectsText) {
+        var reactions = new Mock<IChatReactions>();
+        reactions.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        reactions.Setup(x => x.ReactAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(reacts);
+        _reactions.Add(reactions.Object);
+        SetPrueba("working", 10);
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "y los tests?", Requester with { MessageId = "55" });
+
+        SetPrueba("idle", 11);
+        await sut.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "y los tests?", It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync("chat-1", "55", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        _sentTexts.Any(t => t.Contains("quedó libre")).Should().Be(expectsText);
     }
 
     [Fact]
