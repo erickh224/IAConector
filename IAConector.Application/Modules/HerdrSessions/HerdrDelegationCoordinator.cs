@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.ChatCommands;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -84,6 +85,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _lanes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, EndedHerdrDelegation> _ended = new(StringComparer.Ordinal);
     private readonly HerdrDelegationJournal _journal;
+    private readonly ConcurrentQueue<QueuedReplyFiles> _replyFiles = new();
+    private readonly object _replyFilesSync = new();
+    private Task _replyFilesSending = Task.CompletedTask;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private volatile bool _loaded;
     private bool _storedClaimsSettled;
@@ -305,6 +309,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     public async Task TickAsync(CancellationToken cancellationToken = default) {
+        try {
+            await AdvanceAllAsync(cancellationToken);
+        } finally {
+            StartSendingReplyFiles(cancellationToken);
+        }
+    }
+
+    private async Task AdvanceAllAsync(CancellationToken cancellationToken) {
         await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
         await SettleStoredClaimsAsync(cancellationToken);
         await _journal.PurgeIfDueAsync(BackgroundStoreBudget, cancellationToken);
@@ -412,6 +424,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.PendingNotice = notice;
         delegation.PermissionChoices.Clear();
         delegation.DeliveryAttempts = 0;
+        delegation.DeliveredParts = 0;
         delegation.NextDeliveryAt = null;
         await DeliverAsync(delegation, cancellationToken);
     }
@@ -429,7 +442,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task TryDeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
-        if(await NotifyAsync(delegation, delegation.PendingNotice ?? string.Empty, cancellationToken)) {
+        if(await NotifyFinalAsync(delegation, cancellationToken)) {
+            QueueReplyFiles(delegation);
             Forget(delegation);
             return;
         }
@@ -442,6 +456,57 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         delegation.NextDeliveryAt = _timeProvider.GetUtcNow() + Backoff(DeliveryRetryBase, delegation.DeliveryAttempts, MaxDeliveryRetryDelay);
+    }
+
+    /// <summary>Las imágenes y PDF que menciona la respuesta van después del texto, una sola vez: si fallan, la respuesta igual quedó entregada.</summary>
+    private void QueueReplyFiles(HerdrDelegation delegation) {
+        if(delegation.ReplyFiles is not { } reply) {
+            return;
+        }
+
+        delegation.ReplyFiles = null;
+        _replyFiles.Enqueue(new QueuedReplyFiles(delegation.Id, delegation.Requester, reply));
+    }
+
+    /// <summary>
+    /// Leer y subir hasta 5 archivos puede tardar decenas de segundos con el límite del grupo: se hace aparte, fuera del
+    /// carril de la sesión y del tick, para que un mensaje nuevo o un permiso de otra sesión no esperen a Telegram.
+    /// </summary>
+    private void StartSendingReplyFiles(CancellationToken cancellationToken) {
+        lock(_replyFilesSync) {
+            if(_replyFiles.IsEmpty) {
+                return;
+            }
+
+            var previous = _replyFilesSending;
+            _replyFilesSending = Task.Run(async () => {
+                await previous;
+                await SendQueuedReplyFilesAsync(cancellationToken);
+            }, CancellationToken.None);
+        }
+    }
+
+    internal Task ReplyFilesSent {
+        get {
+            lock(_replyFilesSync) {
+                return _replyFilesSending;
+            }
+        }
+    }
+
+    private async Task SendQueuedReplyFilesAsync(CancellationToken cancellationToken) {
+        while(!cancellationToken.IsCancellationRequested && _replyFiles.TryDequeue(out var queued)) {
+            try {
+                using var scope = _scopeFactory.CreateScope();
+                if(scope.ServiceProvider.GetService<ISessionMediaSender>() is { } sender) {
+                    await sender.SendReferencedFilesAsync(queued.Files.Answer, queued.Files.SessionFolder, queued.Requester.Channel, queued.Requester.ConversationId, cancellationToken);
+                }
+            } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
+                return;
+            } catch(Exception ex) {
+                _logger.LogWarning("No pude mandar los archivos que menciona la respuesta de la delegación {Id}: {Error}", queued.DelegationId, ex.Message);
+            }
+        }
     }
 
     private static TimeSpan Backoff(TimeSpan first, int attempt, TimeSpan max) {
@@ -951,6 +1016,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn? fromTranscript, TimeSpan elapsed, CancellationToken cancellationToken) {
         if(fromTranscript is { Answer.Length: > 0 }) {
+            delegation.ReplyFiles = new HerdrReplyFiles(fromTranscript.Answer, session.Agent.Cwd);
             return FinishedFromTranscript(delegation, session, fromTranscript, elapsed);
         }
 
@@ -968,6 +1034,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             var listed = string.Join(", ", turn.Actions.Take(MaxListedActions).Select(a => Shorten(a, 60)));
             var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
             text.Append($"🔧 {listed}{extra}\n");
+        }
+
+        if(turn.Reply != null) {
+            delegation.ReplyFiles = new HerdrReplyFiles(turn.Reply, session.Agent.Cwd);
         }
 
         text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
@@ -1035,6 +1105,32 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 Text = text
             }, cancellationToken);
             return true;
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning("No se pudo avisar de la delegación {Id}: {Error}", delegation.Id, ex.Message);
+            return false;
+        }
+    }
+
+    /// <summary>Como <see cref="NotifyAsync"/>, pero si el aviso se cortó a mitad recuerda cuántas partes salieron para no repetirlas.</summary>
+    private async Task<bool> NotifyFinalAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
+        var client = _outboundClients.FirstOrDefault(c => c.Channel == delegation.Requester.Channel);
+        if(client == null) {
+            return await NotifyAsync(delegation, delegation.PendingNotice ?? string.Empty, cancellationToken);
+        }
+
+        try {
+            await client.SendTextAsync(new OutboundChatMessage {
+                Channel = delegation.Requester.Channel,
+                ConversationId = delegation.Requester.ConversationId,
+                ReplyToMessageId = delegation.Requester.MessageId,
+                Text = delegation.PendingNotice ?? string.Empty,
+                SkipParts = delegation.DeliveredParts
+            }, cancellationToken);
+            return true;
+        } catch(ChatPartialDeliveryException ex) when(!cancellationToken.IsCancellationRequested) {
+            delegation.DeliveredParts = Math.Max(delegation.DeliveredParts, ex.DeliveredParts);
+            _logger.LogWarning("El aviso final de la delegación {Id} se cortó tras {Parts} de {Total} partes: reintento solo las que faltan. {Error}", delegation.Id, ex.DeliveredParts, ex.TotalParts, ex.InnerException?.Message);
+            return false;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogWarning("No se pudo avisar de la delegación {Id}: {Error}", delegation.Id, ex.Message);
             return false;

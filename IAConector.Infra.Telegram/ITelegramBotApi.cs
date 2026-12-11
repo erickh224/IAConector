@@ -35,9 +35,26 @@ public interface ITelegramBotApi {
 
     Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default);
 
+    /// <summary>Como el anterior; con <paramref name="disableNotification"/> el mensaje llega sin sonido.</summary>
+    Task SendFormattedTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string html,
+        string plainFallback,
+        string? replyToMessageId,
+        bool disableNotification,
+        CancellationToken cancellationToken = default);
+
     Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default);
 
     Task SendDocumentAsync(string chatId, long? messageThreadId, string fileName, byte[] content, string? caption, string? replyToMessageId, string? mimeType, CancellationToken cancellationToken = default);
+
+    Task SendDocumentAsync(string chatId, long? messageThreadId, TelegramUpload document, bool disableNotification, CancellationToken cancellationToken = default);
+
+    Task SendPhotoAsync(string chatId, long? messageThreadId, TelegramUpload photo, bool disableNotification, CancellationToken cancellationToken = default);
+
+    /// <summary>De 2 a 10 fotos en un solo álbum.</summary>
+    Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default);
 
     Task<(byte[] Content, string? FilePath)> DownloadFileAsync(string fileId, CancellationToken cancellationToken = default);
 
@@ -56,6 +73,8 @@ public interface ITelegramBotApi {
     /// <summary>Cambia solo el ícono del tema. False: se dejó para después por el límite de frecuencia del grupo.</summary>
     Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default);
 }
+
+public sealed record TelegramUpload(string FileName, byte[] Content, string? MimeType, string? Caption = null);
 
 /// <summary>Telegram respondió 429: hay que esperar <see cref="RetryAfter"/> antes de volver a mandar.</summary>
 public sealed class TelegramRateLimitedException : InvalidOperationException {

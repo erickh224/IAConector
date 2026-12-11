@@ -87,12 +87,40 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, cancellationToken), cancellationToken);
     }
 
+    public Task SendFormattedTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string html,
+        string plainFallback,
+        string? replyToMessageId,
+        bool disableNotification,
+        CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendMessage", () => _inner.SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, disableNotification, cancellationToken), cancellationToken);
+    }
+
     public Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
         return InTurnAsync(chatId, "sendMessage", () => _inner.SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, cancellationToken), cancellationToken);
     }
 
     public Task SendDocumentAsync(string chatId, long? messageThreadId, string fileName, byte[] content, string? caption, string? replyToMessageId, string? mimeType, CancellationToken cancellationToken = default) {
         return InTurnAsync(chatId, "sendDocument", () => _inner.SendDocumentAsync(chatId, messageThreadId, fileName, content, caption, replyToMessageId, mimeType, cancellationToken), cancellationToken);
+    }
+
+    public Task SendDocumentAsync(string chatId, long? messageThreadId, TelegramUpload document, bool disableNotification, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendDocument", () => _inner.SendDocumentAsync(chatId, messageThreadId, document, disableNotification, cancellationToken), cancellationToken);
+    }
+
+    public Task SendPhotoAsync(string chatId, long? messageThreadId, TelegramUpload photo, bool disableNotification, CancellationToken cancellationToken = default) {
+        return InTurnAsync(chatId, "sendPhoto", () => _inner.SendPhotoAsync(chatId, messageThreadId, photo, disableNotification, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Cada foto del álbum cuenta como un mensaje para el tope del grupo, así que reserva un turno por foto.</summary>
+    public async Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default) {
+        for(var extra = 1; extra < photos.Count; extra++) {
+            await _limiter.WaitAsync(chatId, cancellationToken);
+        }
+
+        await InTurnAsync(chatId, "sendMediaGroup", () => _inner.SendMediaGroupAsync(chatId, messageThreadId, photos, disableNotification, cancellationToken), cancellationToken);
     }
 
     public Task<long> CreateForumTopicAsync(string chatId, string name, CancellationToken cancellationToken = default) {

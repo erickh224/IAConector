@@ -19,6 +19,8 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
 | herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
 | Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo. En el tema llegan con botones los permisos que pida la sesión (si escribes mientras espera uno, vuelve el diálogo), los turnos escritos en la terminal (completos, desde el transcript), «escribiendo…» y un avance en los turnos largos |
+| Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje, antes que el texto que escribas después. El bot no toca ningún `.gitignore`: si no quieres que `.iaconector` termine en un commit, ignóralo tú. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `%LOCALAPPDATA%\IAConector\inbox\<terminal>` |
+| Archivos del agente | Si la respuesta final de un agente menciona imágenes (png, jpg, gif, webp) o PDF locales, por ruta absoluta o relativa a su carpeta, llegan después del texto y sin sonido: hasta 5, de hasta 10 MB cada una. Solo salen archivos dentro de `Herdr:AllowedRootPath` o de la carpeta de la sesión, ya resueltos los `..` y los enlaces, y cuyo contenido es de verdad una imagen o un PDF |
 | Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
 | Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
 | Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |
@@ -60,7 +62,8 @@ como respuesta a tu mensaje.
 - **WhatsApp y Google Chat son MVP**: funcionan, pero el canal más probado es Telegram. El modo Forum es solo de Telegram.
 - **Borrar un tema en Telegram no toca herdr.** La sesión sigue viva; el bot recrea el tema una vez y, si lo
   vuelves a borrar, lo deja en silencio.
-- **Límites de Telegram**: los mensajes largos se parten (4096 caracteres) y en grupos se respetan ~20 mensajes por minuto.
+- **Límites de Telegram**: los mensajes largos se parten (4096 caracteres) y solo el primero suena; en grupos se respetan
+  ~20 mensajes por minuto. El bot solo puede bajar archivos de hasta 20 MB.
 
 ## Stack
 

@@ -6,6 +6,7 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Application.Modules.ToolAudit;
 using IAConector.Application.Modules.ToolAudit.Dtos;
@@ -62,6 +63,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatProgressReporter> _progressReporters;
     private readonly IEnumerable<IChatReactions> _reactions;
     private readonly IEnumerable<IChatKeyboardPrompt> _keyboards;
+    private readonly ISessionAttachmentInbox _sessionAttachments;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -95,6 +97,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatProgressReporter> progressReporters,
         IEnumerable<IChatReactions> reactions,
         IEnumerable<IChatKeyboardPrompt> keyboards,
+        ISessionAttachmentInbox sessionAttachments,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -126,6 +129,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _progressReporters = progressReporters;
         _reactions = reactions;
         _keyboards = keyboards;
+        _sessionAttachments = sessionAttachments;
         _options = options.Value;
         _logger = logger;
     }
@@ -620,14 +624,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
     /// <summary>
     /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina, como respuesta al mensaje. Los adjuntos siguen yendo a
-    /// Claude. Un /comando que no es del bot va tal cual (sin el «@bot» del menú) y uno con «//» va con una sola barra;
-    /// si el mensaje responde o cita otro, el agente recibe esa cita como contexto. El acuse es una reacción, que no
-    /// gasta el cupo de mensajes del grupo; solo si no se puede poner se contesta con texto.
+    /// al agente. La respuesta llega al tema cuando termina, como respuesta al mensaje. Un adjunto se guarda en disco
+    /// y al agente le llega su ruta. Un /comando que no es del bot va tal cual (sin el «@bot» del menú) y uno con «//»
+    /// va con una sola barra; si el mensaje responde o cita otro, el agente recibe esa cita como contexto. El acuse es
+    /// una reacción, que no gasta el cupo de mensajes del grupo; solo si no se puede poner se contesta con texto.
     /// </summary>
     private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
-        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
-            || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
+        var hasAttachments = message.Attachments.Count > 0;
+        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null
+            || (!hasAttachments && string.IsNullOrWhiteSpace(message.Text)) || !IsHerdrAvailable()) {
             return (false, null);
         }
 
@@ -643,6 +648,11 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return (true, $"⚠️ No encuentro abierta la sesión «{topic.Name}» en herdr: no le entregué tu mensaje.");
         }
 
+        if(hasAttachments) {
+            return (true, await _sessionAttachments.AcceptAsync(message, topic.Selector, cancellationToken));
+        }
+
+        await _sessionAttachments.FlushPendingAsync(message.Channel, message.ConversationId, cancellationToken);
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
             var prompt = SessionTopicPrompt.Build(message.Text, message.QuotedText);

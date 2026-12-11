@@ -25,4 +25,7 @@ public sealed class InboundChatMessage {
 
     /// <summary>Texto citado o del mensaje respondido, recortado; null si no responde a nada.</summary>
     public string? QuotedText { get; init; }
+
+    /// <summary>Álbum al que pertenece: Telegram manda cada foto o archivo de un álbum como un mensaje aparte con el mismo id.</summary>
+    public string? MediaGroupId { get; init; }
 }

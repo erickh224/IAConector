@@ -162,6 +162,36 @@ public class TelegramUpdateParserTests {
         message.QuotedText.Should().BeNull();
     }
 
+    [Fact]
+    public void Photo_of_an_album_keeps_its_group_and_its_caption() {
+        var json = $$$$"""{"message":{"message_id":70,"message_thread_id":45,"is_topic_message":true,"media_group_id":"13579","chat":{"id":{{{{ForumChatId}}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"caption":"compara","photo":[{"file_id":"small","file_size":10},{"file_id":"big","file_size":900}]}}""";
+
+        var message = Parse(json, Forum);
+
+        message!.MediaGroupId.Should().Be("13579");
+        message.Text.Should().Be("compara");
+        message.Attachments.Should().ContainSingle().Which.ExternalMediaId.Should().Be("big");
+    }
+
+    [Fact]
+    public void Video_comes_as_an_attachment_with_its_name_and_size() {
+        var message = Parse("""{"message":{"message_id":71,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"video":{"file_id":"v1","file_name":"demo.mp4","mime_type":"video/mp4","file_size":2048}}}""", Forum);
+
+        var video = message!.Attachments.Should().ContainSingle().Subject;
+        video.ExternalMediaId.Should().Be("v1");
+        video.FileName.Should().Be("demo.mp4");
+        video.MimeType.Should().Be("video/mp4");
+        video.SizeBytes.Should().Be(2048);
+        message.MediaGroupId.Should().BeNull();
+    }
+
+    [Fact]
+    public void Round_video_note_comes_as_an_mp4_attachment() {
+        var message = Parse("""{"message":{"message_id":72,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"video_note":{"file_id":"n1","length":240}}}""", Forum);
+
+        message!.Attachments.Should().ContainSingle().Which.MimeType.Should().Be("video/mp4");
+    }
+
     private static string TopicMessage(string chatId, long threadId, string text) {
         return $$$"""{"message":{"message_id":11,"message_thread_id":{{{threadId}}},"is_topic_message":true,"chat":{"id":{{{chatId}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"{{{text}}}"}}""";
     }

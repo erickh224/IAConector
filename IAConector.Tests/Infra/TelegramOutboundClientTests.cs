@@ -100,10 +100,105 @@ public class TelegramOutboundClientTests {
         body.GetProperty("text").GetString().Should().Be("✅ Hermes (#16) terminó\n\nListo: *nada* que ver");
     }
 
+    [Fact]
+    public async Task Long_reply_rings_only_on_its_first_part() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", ReplyToMessageId = "9", Text = LongText(3) });
+
+        _handler.Bodies.Should().HaveCount(3);
+        _handler.Bodies[0].TryGetProperty("disable_notification", out _).Should().BeFalse();
+        _handler.Bodies[0].GetProperty("reply_parameters").GetProperty("message_id").GetInt64().Should().Be(9);
+        _handler.Bodies.Skip(1).Select(b => b.GetProperty("disable_notification").GetBoolean()).Should().AllBeEquivalentTo(true);
+        _handler.Bodies.Skip(1).Select(b => b.TryGetProperty("reply_parameters", out _)).Should().AllBeEquivalentTo(false);
+    }
+
+    [Fact]
+    public async Task Silent_message_never_rings() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "hola", Silent = true });
+
+        _handler.Bodies.Should().ContainSingle().Which.GetProperty("disable_notification").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Reply_cut_mid_way_reports_the_parts_that_went_out_and_a_retry_sends_only_the_rest() {
+        var text = LongText(3);
+        _handler.FailRequest = 2;
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = text });
+
+        var failure = (await act.Should().ThrowAsync<ChatPartialDeliveryException>()).Which;
+        failure.DeliveredParts.Should().Be(1);
+        failure.TotalParts.Should().Be(3);
+
+        _handler.Bodies.Clear();
+        _handler.FailRequest = 0;
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = text, SkipParts = failure.DeliveredParts });
+
+        _handler.Bodies.Should().HaveCount(2).And.OnlyContain(b => b.GetProperty("disable_notification").GetBoolean());
+        _handler.Bodies[0].GetProperty("text").GetString().Should().Contain("bloque 2");
+    }
+
+    [Fact]
+    public async Task Later_part_timing_out_is_reported_as_a_partial_delivery() {
+        _handler.TimeOutRequest = 2;
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = LongText(3) });
+
+        var failure = (await act.Should().ThrowAsync<ChatPartialDeliveryException>()).Which;
+        failure.DeliveredParts.Should().Be(1);
+        failure.InnerException.Should().BeOfType<TaskCanceledException>();
+    }
+
+    [Fact]
+    public async Task Caller_cancelling_mid_way_is_not_reported_as_a_partial_delivery() {
+        using var cancellation = new CancellationTokenSource();
+        _handler.CancelOnRequest = (2, cancellation);
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = LongText(3) }, cancellation.Token);
+
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.Should().NotBeOfType<ChatPartialDeliveryException>();
+    }
+
+    [Fact]
+    public async Task First_part_failing_is_reported_as_the_original_error() {
+        _handler.FailRequest = 1;
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = LongText(2) });
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+    }
+
+    private static string LongText(int blocks) {
+        return string.Join("\n\n", Enumerable.Range(1, blocks).Select(i => $"bloque {i}\n" + new string('x', 3500)));
+    }
+
     private sealed class RecordingHandler : HttpMessageHandler {
+        private int _requests;
+
         public List<JsonElement> Bodies { get; } = [];
 
+        /// <summary>Número de pedido (desde 1) que Telegram rechaza; 0: ninguno.</summary>
+        public int FailRequest { get; set; }
+
+        /// <summary>Número de pedido que no responde y vence como el timeout de HttpClient, sin que nadie lo cancele.</summary>
+        public int TimeOutRequest { get; set; }
+
+        public (int Request, CancellationTokenSource Source)? CancelOnRequest { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            ++_requests;
+            if(_requests == TimeOutRequest) {
+                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException());
+            }
+
+            if(CancelOnRequest is { } cancel && _requests == cancel.Request) {
+                await cancel.Source.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if(_requests == FailRequest) {
+                return new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("""{"ok":false,"error_code":502,"description":"Bad Gateway"}""") };
+            }
+
             var json = await request.Content!.ReadAsStringAsync(cancellationToken);
             Bodies.Add(JsonDocument.Parse(json).RootElement.Clone());
             return new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true,"result":{"message_id":1}}""") };

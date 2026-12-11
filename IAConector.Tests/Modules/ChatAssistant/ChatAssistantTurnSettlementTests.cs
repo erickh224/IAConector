@@ -133,6 +133,7 @@ public sealed class ChatAssistantTurnSettlementTests {
             [],
             [],
             [],
+            Mock.Of<IAConector.Application.Modules.SessionMedia.ISessionAttachmentInbox>(),
             MsOptions.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }

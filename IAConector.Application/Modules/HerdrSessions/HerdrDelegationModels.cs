@@ -35,6 +35,10 @@ internal enum HerdrDelegationState {
     Finished
 }
 
+internal sealed record HerdrReplyFiles(string Answer, string SessionFolder);
+
+internal sealed record QueuedReplyFiles(string DelegationId, HerdrRequester Requester, HerdrReplyFiles Files);
+
 internal sealed class HerdrDelegation {
     private int _delivering;
 
@@ -85,6 +89,12 @@ internal sealed class HerdrDelegation {
     public string? PendingNotice { get; set; }
 
     public int DeliveryAttempts { get; set; }
+
+    /// <summary>Partes del aviso final que ya salieron en un intento cortado: el reintento manda solo las que faltan. Vive en memoria.</summary>
+    public int DeliveredParts { get; set; }
+
+    /// <summary>La respuesta final y la carpeta de la sesión, para mandar después del texto las imágenes y PDF que menciona. Vive en memoria.</summary>
+    public HerdrReplyFiles? ReplyFiles { get; set; }
 
     public DateTimeOffset? NextDeliveryAt { get; set; }
 

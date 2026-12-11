@@ -26,7 +26,15 @@ public sealed class TelegramMediaDownloader : IChatMediaDownloader {
             throw new InvalidOperationException("Telegram attachment file_id is empty.");
         }
 
+        if(attachment.SizeBytes > TelegramBotApi.MaxDownloadBytes) {
+            throw new ChatAttachmentTooLargeException(attachment.SizeBytes, TelegramBotApi.MaxDownloadBytes);
+        }
+
         var (content, filePath) = await _botApi.DownloadFileAsync(attachment.ExternalMediaId, cancellationToken);
+        if(content.LongLength > TelegramBotApi.MaxDownloadBytes) {
+            throw new ChatAttachmentTooLargeException(content.LongLength, TelegramBotApi.MaxDownloadBytes);
+        }
+
         var fileName = attachment.FileName;
         if(string.IsNullOrWhiteSpace(fileName) && !string.IsNullOrWhiteSpace(filePath)) {
             fileName = Path.GetFileName(filePath);

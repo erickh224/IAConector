@@ -13,6 +13,9 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
     private const string HtmlParseMode = "HTML";
 
+    /// <summary>Lo más que la Bot API deja bajar con getFile.</summary>
+    public const long MaxDownloadBytes = 20L * 1024 * 1024;
+
     /// <summary>Sin edited_message: corregir un mensaje ya enviado no debe volver a mandarle el pedido al agente.</summary>
     public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query"];
 
@@ -161,16 +164,38 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
 
-    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+    public Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        return SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, false, cancellationToken);
+    }
+
+    public async Task SendFormattedTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string html,
+        string plainFallback,
+        string? replyToMessageId,
+        bool disableNotification,
+        CancellationToken cancellationToken = default) {
         try {
-            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, disableNotification, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
-            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, disableNotification, cancellationToken);
         }
     }
 
+    public Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+        return SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, false, cancellationToken);
+    }
+
     /// <summary>Si el mensaje al que responde ya no existe (lo borraron), sale igual, sin la respuesta: no se pierde ni se reintenta en vano.</summary>
-    public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
+    private async Task SendTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string text,
+        string? replyToMessageId,
+        string? parseMode,
+        bool disableNotification,
+        CancellationToken cancellationToken) {
         var payload = Payload(chatId, messageThreadId, ("text", text));
 
         if(parseMode != null) {
@@ -182,13 +207,17 @@ public sealed class TelegramBotApi : ITelegramBotApi {
             payload["reply_parameters"] = new { message_id = replyId, allow_sending_without_reply = true };
         }
 
+        if(disableNotification) {
+            payload["disable_notification"] = true;
+        }
+
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
             ThrowIfSendFailed("sendMessage", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
-    public async Task SendDocumentAsync(
+    public Task SendDocumentAsync(
         string chatId,
         long? messageThreadId,
         string fileName,
@@ -197,34 +226,81 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         string? replyToMessageId,
         string? mimeType,
         CancellationToken cancellationToken = default) {
-        EnsureConfigured();
-        if(content.Length == 0) {
-            throw new InvalidOperationException("Cannot send an empty document to Telegram.");
+        return UploadAsync("sendDocument", chatId, messageThreadId, UploadFields(caption, replyToMessageId, false), [("document", new TelegramUpload(fileName, content, mimeType))], cancellationToken);
+    }
+
+    public Task SendDocumentAsync(string chatId, long? messageThreadId, TelegramUpload document, bool disableNotification, CancellationToken cancellationToken = default) {
+        return UploadAsync("sendDocument", chatId, messageThreadId, UploadFields(document.Caption, null, disableNotification), [("document", document)], cancellationToken);
+    }
+
+    public Task SendPhotoAsync(string chatId, long? messageThreadId, TelegramUpload photo, bool disableNotification, CancellationToken cancellationToken = default) {
+        return UploadAsync("sendPhoto", chatId, messageThreadId, UploadFields(photo.Caption, null, disableNotification), [("photo", photo)], cancellationToken);
+    }
+
+    public Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default) {
+        var media = photos.Select((photo, index) => {
+            var item = new Dictionary<string, string> { ["type"] = "photo", ["media"] = $"attach://photo{index}" };
+            if(!string.IsNullOrWhiteSpace(photo.Caption)) {
+                item["caption"] = photo.Caption;
+            }
+
+            return item;
+        }).ToList();
+        var fields = UploadFields(null, null, disableNotification);
+        fields.Add(("media", JsonSerializer.Serialize(media)));
+        return UploadAsync("sendMediaGroup", chatId, messageThreadId, fields, photos.Select((photo, index) => ($"photo{index}", photo)).ToList(), cancellationToken);
+    }
+
+    private static List<(string Key, string Value)> UploadFields(string? caption, string? replyToMessageId, bool disableNotification) {
+        var fields = new List<(string Key, string Value)>();
+        if(!string.IsNullOrWhiteSpace(caption)) {
+            fields.Add(("caption", caption));
         }
 
-        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/sendDocument";
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            fields.Add(("reply_to_message_id", replyId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+        }
+
+        if(disableNotification) {
+            fields.Add(("disable_notification", "true"));
+        }
+
+        return fields;
+    }
+
+    private async Task UploadAsync(
+        string method,
+        string chatId,
+        long? messageThreadId,
+        IReadOnlyList<(string Key, string Value)> fields,
+        IReadOnlyList<(string Field, TelegramUpload File)> files,
+        CancellationToken cancellationToken) {
+        EnsureConfigured();
+        if(files.Any(f => f.File.Content.Length == 0)) {
+            throw new InvalidOperationException($"Cannot send an empty file to Telegram ({method}).");
+        }
+
+        var url = $"{_options.ApiBaseUrl.TrimEnd('/')}/bot{_options.BotToken}/{method}";
         using var form = new MultipartFormDataContent();
         form.Add(new StringContent(chatId), "chat_id");
         if(messageThreadId is { } threadId) {
             form.Add(new StringContent(threadId.ToString(System.Globalization.CultureInfo.InvariantCulture)), "message_thread_id");
         }
 
-        if(!string.IsNullOrWhiteSpace(caption)) {
-            form.Add(new StringContent(caption), "caption");
+        foreach(var (key, value) in fields) {
+            form.Add(new StringContent(value), key);
         }
 
-        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
-            form.Add(new StringContent(replyId.ToString()), "reply_to_message_id");
+        foreach(var (field, file) in files) {
+            var fileContent = new ByteArrayContent(file.Content);
+            fileContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
+                string.IsNullOrWhiteSpace(file.MimeType) ? "application/octet-stream" : file.MimeType);
+            form.Add(fileContent, field, file.FileName);
         }
 
-        var streamContent = new ByteArrayContent(content);
-        streamContent.Headers.ContentType = new System.Net.Http.Headers.MediaTypeHeaderValue(
-            string.IsNullOrWhiteSpace(mimeType) ? "application/octet-stream" : mimeType);
-        form.Add(streamContent, "document", fileName);
-
-        using var response = await ThrowIfRateLimitedAsync("sendDocument", await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
+        using var response = await ThrowIfRateLimitedAsync(method, await _httpClient.PostAsync(url, form, cancellationToken), cancellationToken);
         if(!response.IsSuccessStatusCode) {
-            ThrowIfSendFailed("sendDocument", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+            ThrowIfSendFailed(method, messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
         }
     }
 
@@ -233,10 +309,19 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         var metaBody = await metaResponse.Content.ReadAsStringAsync(cancellationToken);
         using var metaDocument = JsonDocument.Parse(metaBody);
         if(!metaDocument.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean()) {
+            if(metaBody.Contains("file is too big", StringComparison.OrdinalIgnoreCase)) {
+                throw new IAConector.Abstractions.Chat.ChatAttachmentTooLargeException(null, MaxDownloadBytes);
+            }
+
             throw new InvalidOperationException($"Telegram getFile failed: {metaBody}");
         }
 
-        var filePath = metaDocument.RootElement.GetProperty("result").TryGetProperty("file_path", out var pathProp)
+        var result = metaDocument.RootElement.GetProperty("result");
+        if(result.TryGetProperty("file_size", out var sizeProp) && sizeProp.TryGetInt64(out var size) && size > MaxDownloadBytes) {
+            throw new IAConector.Abstractions.Chat.ChatAttachmentTooLargeException(size, MaxDownloadBytes);
+        }
+
+        var filePath = result.TryGetProperty("file_path", out var pathProp)
             ? pathProp.GetString()
             : null;
         if(string.IsNullOrWhiteSpace(filePath)) {
