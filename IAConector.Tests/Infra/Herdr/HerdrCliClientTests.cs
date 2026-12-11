@@ -178,6 +178,29 @@ public class HerdrCliClientTests {
         _runner.Calls.Single().Should().Equal("agent", "prompt", "w1:p1", "Instrucción: --help me");
     }
 
+    [Theory]
+    [InlineData("revisa\u001b[Z el modo", "revisa[Z el modo")]
+    [InlineData("corta\u0003aquí", "cortaaquí")]
+    [InlineData("borra\u007f\u009bnada", "borranada")]
+    [InlineData("párrafo\u2028otro\u2029fin\u0085ya", "párrafo\notro\nfin\nya")]
+    [InlineData("línea 1\r\n\tlínea 2\rlínea 3", "línea 1\n\tlínea 2\nlínea 3")]
+    [InlineData("\u001b-- help", "Instrucción: -- help")]
+    public async Task Prompt_RemovesControlCharactersButKeepsLinesAndTabs(string text, string expected) {
+        await CreateSut().PromptAsync("w1:p1", text);
+
+        _runner.Calls.Single()[3].Should().Be(expected);
+    }
+
+    [Theory]
+    [InlineData("\u001b\u0003")]
+    [InlineData(" \u009b\n\t ")]
+    public async Task Prompt_WithoutVisibleText_DoesNotCallHerdr(string text) {
+        var act = () => CreateSut().PromptAsync("w1:p1", text);
+
+        await act.Should().ThrowAsync<InvalidOperationException>();
+        _runner.Calls.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task SendKeys_PassesEachKeyAsItsOwnArgument() {
         await CreateSut().SendKeysAsync("w1:p1", ["Down", "Enter"]);

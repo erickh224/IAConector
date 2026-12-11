@@ -45,8 +45,18 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
         return HerdrAgentListParser.ParseWorkspaces(output);
     }
 
+    /// <summary>
+    /// El texto puede venir de otro mensaje citado o de lo que el modelo leyó: sin caracteres de control (salvo saltos de
+    /// línea y tabulaciones) para que un ESC o un Ctrl+C escondidos no lleguen al agente como teclas.
+    /// </summary>
     public async Task PromptAsync(string paneId, string text, CancellationToken cancellationToken = default) {
-        var safeText = text.TrimStart().StartsWith('-') ? $"Instrucción: {text.Trim()}" : text.Trim();
+        var multiLine = PromptLineBreak().Replace(text, "\n");
+        var printable = PromptControl().Replace(multiLine, string.Empty).Trim();
+        if(!printable.Any(c => !char.IsWhiteSpace(c))) {
+            throw new InvalidOperationException("La instrucción no tiene texto que se pueda escribir.");
+        }
+
+        var safeText = printable.StartsWith('-') ? $"Instrucción: {printable}" : printable;
         await RunAsync(["agent", "prompt", paneId, safeText], cancellationToken);
     }
 
@@ -106,6 +116,12 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
 
     [GeneratedRegex(@"[\u0000-\u001F\u007F-\u009F]")]
     private static partial Regex TerminalControl();
+
+    [GeneratedRegex(@"\r\n|\r|\u0085|\u2028|\u2029")]
+    private static partial Regex PromptLineBreak();
+
+    [GeneratedRegex(@"[\u0000-\u0008\u000B-\u001F\u007F-\u009F]")]
+    private static partial Regex PromptControl();
 
     private static string Truncate(string text, int maxChars) {
         return text.Length > maxChars ? text[..maxChars] : text;
