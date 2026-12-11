@@ -103,6 +103,24 @@ public class SessionTopicDeliveryTests {
     }
 
     [Fact]
+    public async Task Text_after_an_album_reaches_the_agent_after_the_album() {
+        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        var session = Session("w3:pF", "term_a");
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
+        var order = new List<string>();
+        _attachments.Setup(x => x.FlushPendingAsync(ChatChannel.Telegram, Conversation, It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("album"))
+            .Returns(Task.CompletedTask);
+        _coordinator.Setup(x => x.DelegateDirectAsync("term_a", "¿qué ves?", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("text"))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", session, false, 0));
+
+        await CreateSut().HandleInboundAsync(Message("¿qué ves?"));
+
+        order.Should().Equal("album", "text");
+    }
+
+    [Fact]
     public async Task Album_item_waiting_for_the_rest_gets_no_reply_yet() {
         await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));

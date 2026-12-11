@@ -642,6 +642,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return (true, await _sessionAttachments.AcceptAsync(message, topic.Selector, cancellationToken));
         }
 
+        await _sessionAttachments.FlushPendingAsync(message.Channel, message.ConversationId, cancellationToken);
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
             var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text!, requester, cancellationToken);

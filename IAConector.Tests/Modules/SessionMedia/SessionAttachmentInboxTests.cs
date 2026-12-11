@@ -89,11 +89,12 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     }
 
     [Fact]
-    public async Task Inbox_ignores_itself_in_git_without_touching_the_repo_gitignore() {
+    public async Task Only_the_received_file_is_written_in_the_session_folder() {
         await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
 
-        File.ReadAllText(Path.Combine(_sessionFolder, ".iaconector", ".gitignore")).Should().Be("*\n");
-        File.Exists(Path.Combine(_sessionFolder, ".gitignore")).Should().BeFalse();
+        Directory.GetFiles(_sessionFolder, "*", SearchOption.AllDirectories)
+            .Select(path => Path.GetRelativePath(_sessionFolder, path))
+            .Should().ContainSingle().Which.Should().MatchRegex(@"^\.iaconector\\inbox\\\d{8}-\d{6}-a\.txt$");
     }
 
     [Fact]
@@ -206,6 +207,48 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         reply.Text.Should().Be("📤 Envié 2 archivos.");
         reply.ReplyToMessageId.Should().Be("7");
         reply.ConversationId.Should().Be(Conversation);
+    }
+
+    [Fact]
+    public async Task Text_written_after_an_album_flushes_it_first_and_only_once() {
+        var time = new ManualTimeProvider();
+        var sut = CreateSut(time, TimeSpan.FromMilliseconds(50));
+        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("8", null, Document("b.png"), group: "g1"), Terminal);
+
+        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+
+        _prompts.Should().ContainSingle().Which.Should().StartWith("Te envié unos archivos");
+        _replies.Should().ContainSingle().Which.Text.Should().Be("📤 Envié 2 archivos.");
+
+        time.Advance(TimeSpan.FromSeconds(5));
+        await Task.Delay(300);
+        _prompts.Should().ContainSingle();
+        _replies.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Album_of_another_conversation_is_not_flushed() {
+        var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
+        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), Terminal);
+
+        await sut.FlushPendingAsync(ChatChannel.Telegram, "-1009876543210:46");
+
+        _prompts.Should().BeEmpty();
+        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+        _prompts.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Single_file_after_an_album_reaches_the_agent_after_it() {
+        var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
+        await sut.AcceptAsync(Message("7", "las fotos", Document("a.png"), group: "g1"), Terminal);
+
+        await sut.AcceptAsync(Message("9", "y el informe", Document("informe.pdf")), Terminal);
+
+        _prompts.Should().HaveCount(2);
+        _prompts[0].Should().StartWith("las fotos");
+        _prompts[1].Should().StartWith("y el informe");
     }
 
     private SessionAttachmentInbox CreateSut(TimeProvider? time = null, TimeSpan? albumWindow = null) {

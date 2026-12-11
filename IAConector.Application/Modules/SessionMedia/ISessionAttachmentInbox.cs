@@ -1,3 +1,4 @@
+using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 
 namespace IAConector.Application.Modules.SessionMedia;
@@ -10,4 +11,10 @@ public interface ISessionAttachmentInbox {
     /// el chat, o null si el mensaje es parte de un álbum: el álbum se entrega junto y responde solo al terminar.
     /// </summary>
     Task<string?> AcceptAsync(InboundChatMessage message, string sessionSelector, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Entrega ya el álbum que se esté juntando en esa conversación (y espera al que ya se está entregando), para que
+    /// un texto escrito después le llegue al agente detrás de los archivos y no antes.
+    /// </summary>
+    Task FlushPendingAsync(ChatChannel channel, string conversationId, CancellationToken cancellationToken = default);
 }

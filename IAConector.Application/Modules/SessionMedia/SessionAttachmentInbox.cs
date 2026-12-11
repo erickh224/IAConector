@@ -33,6 +33,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
     private readonly ILogger<SessionAttachmentInbox> _logger;
     private readonly object _sync = new();
     private readonly Dictionary<string, PendingAlbum> _albums = new(StringComparer.Ordinal);
+    private readonly List<PendingAlbum> _delivering = [];
 
     public SessionAttachmentInbox(
         IServiceScopeFactory scopeFactory,
@@ -57,7 +58,9 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
     public string FallbackRoot { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IAConector", "inbox");
 
     public async Task<string?> AcceptAsync(InboundChatMessage message, string sessionSelector, CancellationToken cancellationToken = default) {
-        var album = string.IsNullOrWhiteSpace(message.MediaGroupId) ? null : JoinAlbum(message, sessionSelector);
+        var albumKey = string.IsNullOrWhiteSpace(message.MediaGroupId) ? null : $"{ConversationKey(message.Channel, message.ConversationId)}|{message.MediaGroupId}";
+        await FlushPendingAsync(ConversationKey(message.Channel, message.ConversationId), albumKey, cancellationToken);
+        var album = albumKey == null ? null : JoinAlbum(albumKey, message, sessionSelector);
         try {
             var batch = await SaveAsync(message, sessionSelector, cancellationToken);
             if(album == null) {
@@ -158,19 +161,10 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
                 return null;
             }
 
-            KeepOutOfGit(realAppFolder);
             return realInbox;
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
             _logger.LogWarning("No se pudo preparar la bandeja de adjuntos en {Folder}: {Error}", cwd, ex.Message);
             return null;
-        }
-    }
-
-    /// <summary>La bandeja se ignora a sí misma en git sin tocar el .gitignore del repo: lo que manda el usuario no termina en un commit por descuido.</summary>
-    private static void KeepOutOfGit(string appFolder) {
-        var gitignore = Path.Combine(appFolder, ".gitignore");
-        if(!File.Exists(gitignore)) {
-            File.WriteAllText(gitignore, "*\n");
         }
     }
 
@@ -208,7 +202,13 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         throw new IOException($"No hay un nombre libre para {safeName} en {folder}.");
     }
 
-    private async Task<string> DeliverAsync(string sessionSelector, HerdrRequester requester, IReadOnlyList<string> paths, string? caption, IReadOnlyList<string> failures, CancellationToken cancellationToken) {
+    private async Task<string> DeliverAsync(
+        string sessionSelector,
+        HerdrRequester requester,
+        IReadOnlyList<string> paths,
+        string? caption,
+        IReadOnlyList<string> failures,
+        CancellationToken cancellationToken) {
         var lines = new List<string>();
         if(paths.Count > 0) {
             try {
@@ -244,13 +244,51 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         return $"⏳ {ticket.Session.DisplayName} {reason} le envío {what} apenas se libere.";
     }
 
-    private PendingAlbum JoinAlbum(InboundChatMessage message, string sessionSelector) {
-        var key = $"{message.Channel}|{message.ConversationId}|{message.MediaGroupId}";
+    public Task FlushPendingAsync(ChatChannel channel, string conversationId, CancellationToken cancellationToken = default) {
+        return FlushPendingAsync(ConversationKey(channel, conversationId), null, cancellationToken);
+    }
+
+    private async Task FlushPendingAsync(string conversation, string? exceptAlbumKey, CancellationToken cancellationToken) {
+        var claimed = new List<PendingAlbum>();
+        var others = new List<Task>();
+        lock(_sync) {
+            foreach(var album in _albums.Values.Where(a => a.Conversation == conversation && a.Key != exceptAlbumKey).ToList()) {
+                if(album.InFlight > 0) {
+                    others.Add(album.Delivered.Task);
+                    continue;
+                }
+
+                Claim(album);
+                claimed.Add(album);
+            }
+
+            others.AddRange(_delivering.Where(a => a.Conversation == conversation && !claimed.Contains(a)).Select(a => a.Delivered.Task));
+        }
+
+        foreach(var album in claimed) {
+            await DeliverAlbumAsync(album);
+        }
+
+        await Task.WhenAll(others).WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Sale de los álbumes abiertos: un archivo que llegue tarde con el mismo grupo arma uno nuevo.</summary>
+    private void Claim(PendingAlbum album) {
+        album.Claimed = true;
+        _albums.Remove(album.Key);
+        _delivering.Add(album);
+    }
+
+    private static string ConversationKey(ChatChannel channel, string conversationId) {
+        return $"{channel}|{conversationId}";
+    }
+
+    private PendingAlbum JoinAlbum(string key, InboundChatMessage message, string sessionSelector) {
         PendingAlbum album;
         var started = false;
         lock(_sync) {
             if(!_albums.TryGetValue(key, out album!)) {
-                album = new PendingAlbum(key, sessionSelector, RequesterOf(message));
+                album = new PendingAlbum(key, ConversationKey(message.Channel, message.ConversationId), sessionSelector, RequesterOf(message));
                 _albums[key] = album;
                 started = true;
             }
@@ -278,9 +316,13 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
             while(true) {
                 TimeSpan wait;
                 lock(_sync) {
+                    if(album.Claimed) {
+                        return;
+                    }
+
                     var quiet = _timeProvider.GetUtcNow() - album.LastActivity;
                     if(album.InFlight == 0 && quiet >= AlbumWindow) {
-                        _albums.Remove(album.Key);
+                        Claim(album);
                         break;
                     }
 
@@ -290,9 +332,23 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
                 await Task.Delay(wait, _timeProvider);
             }
 
+            await DeliverAlbumAsync(album);
+        } catch(Exception ex) {
+            _logger.LogError(ex, "No se pudo esperar el álbum de adjuntos para la sesión {Session}.", album.Selector);
+        }
+    }
+
+    private async Task DeliverAlbumAsync(PendingAlbum album) {
+        try {
             await FlushAlbumAsync(album);
         } catch(Exception ex) {
             _logger.LogError(ex, "No se pudo entregar el álbum de adjuntos para la sesión {Session}.", album.Selector);
+        } finally {
+            lock(_sync) {
+                _delivering.Remove(album);
+            }
+
+            album.Delivered.TrySetResult();
         }
     }
 
@@ -382,12 +438,15 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         public List<string> Failures { get; } = [];
     }
 
-    private sealed class PendingAlbum(string key, string selector, HerdrRequester requester) {
+    private sealed class PendingAlbum(string key, string conversation, string selector, HerdrRequester requester) {
         public string Key { get; } = key;
+        public string Conversation { get; } = conversation;
         public string Selector { get; } = selector;
         public HerdrRequester Requester { get; } = requester;
         public List<AttachmentBatch> Batches { get; } = [];
         public int InFlight { get; set; }
         public DateTimeOffset LastActivity { get; set; }
+        public bool Claimed { get; set; }
+        public TaskCompletionSource Delivered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 }
