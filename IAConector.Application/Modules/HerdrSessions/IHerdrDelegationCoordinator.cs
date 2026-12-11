@@ -1,3 +1,5 @@
+using IAConector.Abstractions.Chat;
+
 namespace IAConector.Application.Modules.HerdrSessions;
 
 public interface IHerdrDelegationCoordinator {
@@ -9,6 +11,12 @@ public interface IHerdrDelegationCoordinator {
     Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string text, HerdrRequester requester, CancellationToken cancellationToken = default);
 
     IReadOnlyList<HerdrDelegationSnapshot> ListActive();
+
+    /// <summary>
+    /// Sesión bloqueada que nadie delegó: manda su diálogo con botones a <paramref name="conversationId"/> (su tema).
+    /// No hace nada si una delegación de esa sesión ya lo muestra. True si quedó mostrado.
+    /// </summary>
+    Task<bool> PresentBlockedAsync(HerdrSession session, ChatChannel channel, string conversationId, CancellationToken cancellationToken = default);
 
     Task TickAsync(CancellationToken cancellationToken = default);
 

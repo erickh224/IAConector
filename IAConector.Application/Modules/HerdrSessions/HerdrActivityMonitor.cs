@@ -24,6 +24,9 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IHerdrTopicSynchronizer _topics;
     private readonly HerdrTopicIcons _topicIcons;
     private readonly IHerdrNotificationRouter _router;
+    private readonly HerdrTurnMirror _mirror;
+    private readonly HerdrTurnProgress _progress;
+    private readonly HashSet<string> _presentFailing = new(StringComparer.Ordinal);
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrActivityMonitor> _logger;
@@ -40,6 +43,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         IHerdrTopicSynchronizer topics,
         HerdrTopicIcons topicIcons,
         IHerdrNotificationRouter router,
+        HerdrTurnMirror mirror,
+        HerdrTurnProgress progress,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrActivityMonitor> logger) {
@@ -51,6 +56,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         _topics = topics;
         _topicIcons = topicIcons;
         _router = router;
+        _mirror = mirror;
+        _progress = progress;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -69,6 +76,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             try {
                 sessions = await ListSessionsAsync(cancellationToken);
             } catch(InvalidOperationException ex) {
+                _progress.StopTyping();
                 if(_herdrDown) {
                     _logger.LogDebug("herdr sigue sin responder: {Error}", ex.Message);
                 } else {
@@ -87,9 +95,25 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             var topics = await _topics.SyncAsync(sessions, cancellationToken);
             await _topicIcons.ApplyAsync(topics, cancellationToken);
 
-            var delegated = _delegations.ListActive().Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
+            var active = _delegations.ListActive();
+            var delegatedKeys = KeysOf(active);
+            var topicOf = OpenTopics(topics);
+            var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
+            await PresentBlockedAsync(watched, KeysOf(active.Where(d => d.Following)), cancellationToken);
+            await _mirror.MirrorAsync(watched, delegatedKeys, cancellationToken);
+            await _progress.UpdateAsync(watched, cancellationToken);
+
+            var delegated = active.Where(d => !d.IsWatch).Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());
             foreach(var activity in events) {
+                if(activity.Kind == HerdrActivityKind.WaitingInput && AnswersWithButtons(activity.Session, topicOf)) {
+                    continue;
+                }
+
+                if(activity.Kind == HerdrActivityKind.Finished && topicOf.ContainsKey(activity.Session.Key) && _mirror.Covers(activity.Session)) {
+                    continue;
+                }
+
                 var text = activity.Kind == HerdrActivityKind.Finished
                     ? await DescribeFinishedAsync(activity.Session, cancellationToken)
                     : await DescribeWaitingAsync(activity.Session, cancellationToken);
@@ -101,6 +125,57 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         } finally {
             _gate.Release();
         }
+    }
+
+    /// <summary>
+    /// Toda sesión bloqueada con tema y que se pueda escribir recibe su diálogo con botones, aunque nadie la haya
+    /// delegado; también la que ya esperaba antes de reiniciar el bot. Se revisa en cada ciclo por estado, no por evento:
+    /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. La que ya tiene una delegación
+    /// enviada no se toca: esa delegación muestra y reintenta su propio diálogo. Una que solo tiene instrucciones en cola
+    /// sí recibe el suyo: la cola no avanza hasta que alguien responda.
+    /// </summary>
+    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, IReadOnlySet<string> followedKeys, CancellationToken cancellationToken) {
+        foreach(var (session, topic) in watched) {
+            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable || followedKeys.Contains(session.Key)) {
+                continue;
+            }
+
+            try {
+                await _delegations.PresentBlockedAsync(session, topic.Channel, topic.ConversationId, cancellationToken);
+                _presentFailing.Remove(session.Key);
+            } catch(Exception ex) when(ex is not OperationCanceledException) {
+                if(_presentFailing.Add(session.Key)) {
+                    _logger.LogWarning("No se pudo mostrar el permiso pendiente de la sesión {PaneId} ({Error}); lo reintento sin repetir este aviso.", session.Agent.PaneId, ex.Message);
+                } else {
+                    _logger.LogDebug("Sigo sin poder mostrar el permiso pendiente de la sesión {PaneId}: {Error}", session.Agent.PaneId, ex.Message);
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> KeysOf(IEnumerable<HerdrDelegationSnapshot> delegations) {
+        return delegations.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
+    }
+
+    private static bool AnswersWithButtons(HerdrSession session, IReadOnlyDictionary<string, ChatRecipient> topicOf) {
+        return session.Writable && topicOf.ContainsKey(session.Key);
+    }
+
+    private bool IsIgnored(HerdrSession session) {
+        return Options.ActivityIgnoredSessionNames.Any(name =>
+            string.Equals(name, session.Agent.Name, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(name, session.TabLabel, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private Dictionary<string, ChatRecipient> OpenTopics(IReadOnlyList<HerdrSessionTopic> topics) {
+        var open = new Dictionary<string, ChatRecipient>(StringComparer.Ordinal);
+        foreach(var (session, link) in topics) {
+            if(_router.TopicOf(link) is { } topic) {
+                open[session.Key] = topic;
+            }
+        }
+
+        return open;
     }
 
     public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, ChatChannel channel, string fromUserId, CancellationToken cancellationToken = default) {

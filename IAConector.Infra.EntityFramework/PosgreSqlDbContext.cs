@@ -132,6 +132,7 @@ public class PosgreSqlDbContext : DbContext {
     public DbSet<AgentModeState> AgentModeStates { get; set; }
     public DbSet<SessionTopic> SessionTopics { get; set; }
     public DbSet<HerdrDelegationRecord> HerdrDelegations { get; set; }
+    public DbSet<HerdrTranscriptMarkRecord> HerdrTranscriptMarks { get; set; }
 
     #endregion
 

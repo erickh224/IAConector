@@ -14,7 +14,7 @@ using Moq;
 
 namespace IAConector.Tests.Modules.HerdrSessions;
 
-public class HerdrActivityMonitorTests {
+public partial class HerdrActivityMonitorTests {
 
     private const string Root = @"C:\Users\dev\source";
     private const string Owner = "1001";
@@ -58,21 +58,29 @@ public class HerdrActivityMonitorTests {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<ISessionTopicMap>(_topicMap);
+        services.AddSingleton<IHerdrTranscriptMarkStore>(_markStore);
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         var forum = new StaticOptionsMonitor<TelegramForumOptions>(_forum);
+        var options = new StaticOptionsMonitor<HerdrSessionsOptions>(_options);
         var topics = new HerdrTopicSynchronizer(scopes, [_gateway], forum, _time, NullLogger<HerdrTopicSynchronizer>.Instance);
+        var router = new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance);
+        var locator = new FixedTranscriptLocator(() => _transcriptFile);
+        Marks = new HerdrTranscriptMarks(scopes, _time, NullLogger<HerdrTranscriptMarks>.Instance);
+        var outbound = new[] { _outboundMock.Object };
 
         return new HerdrActivityMonitor(
-            provider.GetRequiredService<IServiceScopeFactory>(),
+            scopes,
             _herdrClientMock.Object,
             _delegationsMock.Object,
-            [],
+            outbound,
             [_buttonsMock.Object],
             topics,
-            new HerdrTopicIcons([_gateway], forum, _time, NullLogger<HerdrTopicIcons>.Instance),
-            new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance),
-            new StaticOptionsMonitor<HerdrSessionsOptions>(_options),
+            new HerdrTopicIcons([_gateway], scopes, forum, _time, NullLogger<HerdrTopicIcons>.Instance),
+            router,
+            new HerdrTurnMirror(locator, Marks, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
+            new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, options, _time, NullLogger<HerdrTurnProgress>.Instance),
+            options,
             _time,
             logger ?? NullLogger<HerdrActivityMonitor>.Instance);
     }
@@ -117,6 +125,102 @@ public class HerdrActivityMonitorTests {
 
         var text = _sent.Should().ContainSingle().Subject.Text;
         text.Should().StartWith("⏸️ Soportes (#1) espera tu respuesta").And.Contain("Do you want to proceed?").And.Contain("1. Yes").And.Contain("2. No");
+    }
+
+    private void UseForum() {
+        _forum.Mode = TelegramMode.Forum;
+        _forum.ForumChatId = ForumChatId;
+    }
+
+    private string TopicOf(string key) {
+        return $"{ForumChatId}:{_topicMap.Links[key].ThreadId}";
+    }
+
+    [Fact]
+    public async Task TickAsync_SessionWithTopicAsksForPermission_ShowsTheDialogWithButtonsInItsTopic() {
+        UseForum();
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+        await TickAsync(sut);
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.Is<HerdrSession>(s => s.Agent.PaneId == "w1:p1"), ChatChannel.Telegram, TopicOf("w1:p1"), It.IsAny<CancellationToken>()), Times.Once);
+        _sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TickAsync_PermissionPendingBeforeARestart_IsShownOnTheFirstTick() {
+        UseForum();
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+
+        await TickAsync(CreateSut());
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), ChatChannel.Telegram, TopicOf("w1:p1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TickAsync_BlockedSessionAlreadyFollowedByADelegation_IsLeftToIt() {
+        UseForum();
+        _agent = _agent with { Status = "blocked", StateSeq = 6, TerminalId = "term_1" };
+        _delegationsMock.Setup(x => x.ListActive()).Returns([new HerdrDelegationSnapshot("d1", 1, "Soportes", "w1:p1", "esperando tu permiso", "borra", TimeSpan.Zero, "term_1")]);
+
+        await TickAsync(CreateSut());
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("en cola")]
+    [InlineData("entregando el aviso final")]
+    public async Task TickAsync_BlockedSessionWhoseOnlyDelegationIsNotSentYetOrAlreadyDone_StillGetsItsDialog(string state) {
+        UseForum();
+        _agent = _agent with { Status = "blocked", StateSeq = 6, TerminalId = "term_1" };
+        _delegationsMock.Setup(x => x.ListActive()).Returns([new HerdrDelegationSnapshot("d1", 1, "Soportes", "w1:p1", state, "corre los tests", TimeSpan.Zero, "term_1", Following: false)]);
+
+        await TickAsync(CreateSut());
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.Is<HerdrSession>(s => s.Key == "term_1"), ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TickAsync_TerminalTurnThatWentThroughAPermissionButton_StillAnnouncesItsEndFromTheScreen() {
+        UseForum();
+        _options.MirrorTerminalTurns = false;
+        _agent = _agent with { Status = "idle", StateSeq = 5, TerminalId = "term_1" };
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("● Listo: corrí los tests.");
+        var watch = new HerdrDelegationSnapshot("w1", 1, "Soportes", "w1:p1", "esperando tu permiso", "(permiso pedido en la terminal)", TimeSpan.Zero, "term_1", IsWatch: true);
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+        _delegationsMock.Setup(x => x.ListActive()).Returns([watch]);
+        await TickAsync(sut);
+        _agent = _agent with { Status = "working", StateSeq = 7 };
+        await TickAsync(sut);
+        _agent = _agent with { Status = "idle", StateSeq = 8 };
+        await TickAsync(sut);
+        _delegationsMock.Setup(x => x.ListActive()).Returns([]);
+        await TickAsync(sut);
+        await TickAsync(sut);
+
+        _sent.Should().ContainSingle().Which.Text.Should().StartWith("✅ Soportes (#1) terminó").And.Contain("corrí los tests");
+    }
+
+    [Fact]
+    public async Task TickAsync_ReadOnlySessionWithTopic_KeepsTheTextNotice() {
+        UseForum();
+        _options.WritableMode = HerdrWritableMode.Names;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("Do you want to proceed?\n❯ 1. Yes\n  2. No");
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+        await TickAsync(sut);
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _sent.Should().ContainSingle().Which.Text.Should().StartWith("⏸️ Soportes (#1) espera tu respuesta");
     }
 
     [Fact]
@@ -286,6 +390,40 @@ public class HerdrActivityMonitorTests {
 
         logger.Entries.Where(e => e.Level >= LogLevel.Information).Select(e => e.Level).Should().Equal(LogLevel.Warning, LogLevel.Information);
         logger.Entries.Should().OnlyContain(e => e.Exception == null);
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenHerdrGoesDown_StopsTypingInTheTopic() {
+        UseForum();
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _typingKeeper.Active.Should().ContainSingle();
+
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr terminó con código 1: server not running"));
+        await TickAsync(sut);
+
+        _typingKeeper.Active.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TickAsync_WhenAPendingPermissionKeepsFailingToShow_WarnsOnceUntilItWorks() {
+        UseForum();
+        _agent = _agent with { Status = "blocked" };
+        var logger = new RecordingLogger<HerdrActivityMonitor>();
+        var sut = CreateSut(logger);
+        var fail = true;
+        _delegationsMock.Setup(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => fail ? throw new InvalidOperationException("pane not found") : true);
+
+        await TickAsync(sut);
+        await TickAsync(sut);
+        await TickAsync(sut);
+        fail = false;
+        await TickAsync(sut);
+        fail = true;
+        await TickAsync(sut);
+
+        logger.Entries.Where(e => e.Level >= LogLevel.Warning).Should().HaveCount(2).And.OnlyContain(e => e.Exception == null);
     }
 
     private sealed class RecordingLogger<T> : ILogger<T> {

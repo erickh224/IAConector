@@ -66,6 +66,11 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
         return Owners().Any(owner => owner.Channel == channel && string.Equals(owner.ConversationId, userId.Trim(), StringComparison.Ordinal));
     }
 
+    public ChatRecipient? TopicOf(SessionTopicLink link) {
+        var forum = _forumOptions.CurrentValue;
+        return forum.IsForumEnabled && link.IsOpen ? Topic(new ChatAddress(forum.ForumChatId.Trim(), link.ThreadId)) : null;
+    }
+
     private static ChatRecipient Topic(ChatAddress address) {
         return new ChatRecipient(ChatChannel.Telegram, address.ToString());
     }

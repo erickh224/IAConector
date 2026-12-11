@@ -7,7 +7,19 @@ public sealed record HerdrRequester(ChatChannel Channel, string ConversationId, 
 
 public sealed record HerdrDelegationTicket(string Id, HerdrSession Session, bool Queued, int QueuePosition);
 
-public sealed record HerdrDelegationSnapshot(string Id, int Number, string SessionName, string PaneId, string State, string Instruction, TimeSpan Age, string TerminalId = "");
+/// <param name="Following">Su instrucción ya se envió (trabajando o esperando un permiso): la delegación muestra los diálogos de su sesión.</param>
+/// <param name="IsWatch">Solo atiende un permiso de un turno escrito en la terminal: no avisa el fin de ese turno.</param>
+public sealed record HerdrDelegationSnapshot(
+    string Id,
+    int Number,
+    string SessionName,
+    string PaneId,
+    string State,
+    string Instruction,
+    TimeSpan Age,
+    string TerminalId = "",
+    bool Following = true,
+    bool IsWatch = false);
 
 public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText);
 
@@ -55,6 +67,13 @@ internal sealed class HerdrDelegation {
 
     /// <summary>Escrito en el tema de la sesión: va tal cual al agente y su respuesta vuelve sin encabezado.</summary>
     public bool Direct { get; init; }
+
+    /// <summary>
+    /// Sin instrucción: el bot no le pidió nada a la sesión, solo atiende el permiso que pide un turno escrito en la
+    /// terminal. No avisa el fin del turno (lo hace el espejo del transcript o, sin él, el aviso de la pantalla) y la
+    /// responde quien pueda escribir en la sesión.
+    /// </summary>
+    public bool IsWatch => Instruction.Length == 0;
 
     public string? TranscriptFile { get; set; }
 
