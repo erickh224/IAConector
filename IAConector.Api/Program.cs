@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json.Serialization;
 
 
+using IAConector.Api.Commands;
 using IAConector.Api.Endpoints;
 using IAConector.Api.Filters;
 using IAConector.Api.Services.Chat;
@@ -39,7 +40,16 @@ using Npgsql;
 using Serilog;
 using Serilog.Events;
 
-var builder = WebApplication.CreateBuilder(args);
+if(SetupCommand.IsRequested(args)) {
+    return await SetupCommand.RunAsync(args);
+}
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions {
+    Args = args,
+    ContentRootPath = AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory)
+});
+var userConfigPath = UserConfigFile.ResolvePath();
+UserConfigFile.AddTo(builder.Configuration, userConfigPath);
 
 var cnn = PostgreSqlOptionsConfigurator.NormalizeConnectionString(
     builder.Configuration.GetConnectionString("DefaultConnection")
@@ -62,6 +72,9 @@ var configLog = new LoggerConfiguration()
     .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
 
 Log.Logger = configLog.CreateLogger();
+if(!File.Exists(userConfigPath) && !builder.Configuration.GetValue<bool>("Telegram:Enabled")) {
+    Log.Warning("Telegram está apagado y no hay configuración de usuario en {UserConfigPath:l}. Para configurarlo, corre: IAConector setup", userConfigPath);
+}
 
 var instanceOptions = builder.Configuration.GetSection(BotInstanceOptions.SectionName).Get<BotInstanceOptions>() ?? new BotInstanceOptions();
 SingleInstanceLock? instanceLock = null;
