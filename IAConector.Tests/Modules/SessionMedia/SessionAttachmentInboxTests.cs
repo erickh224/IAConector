@@ -28,8 +28,11 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     private readonly Mock<IChatOutboundClient> _outbound = new();
     private readonly List<string> _prompts = [];
     private readonly List<OutboundChatMessage> _replies = [];
+    private readonly List<IChatReactions> _reactions = [];
+    private readonly List<HerdrRequester> _requesters = [];
     private HerdrSession _session;
     private bool _queued;
+    private string _queuedStatus = "working";
 
     public SessionAttachmentInboxTests() {
         _root = Directory.CreateDirectory(Path.Combine(_workspace, "source")).FullName;
@@ -39,12 +42,13 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
 
         _sessions.Setup(x => x.FindAsync(Terminal, It.IsAny<CancellationToken>())).ReturnsAsync(() => _session);
         _coordinator.Setup(x => x.DelegateDirectAsync(Terminal, It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, HerdrRequester, CancellationToken>((_, prompt, _, _) => {
+            .Callback<string, string, HerdrRequester, CancellationToken>((_, prompt, requester, _) => {
                 lock(_prompts) {
                     _prompts.Add(prompt);
+                    _requesters.Add(requester);
                 }
             })
-            .ReturnsAsync(() => new HerdrDelegationTicket("d1", _session with { Agent = _session.Agent with { Status = _queued ? "working" : "idle" } }, _queued, _queued ? 1 : 0));
+            .ReturnsAsync(() => new HerdrDelegationTicket("d1", _session with { Agent = _session.Agent with { Status = _queued ? _queuedStatus : "idle" } }, _queued, _queued ? 1 : 0));
         _downloader.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
         _downloader.Setup(x => x.DownloadAsync(It.IsAny<ChatAttachment>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((ChatAttachment a, CancellationToken _) => new DownloadedMedia { Content = [1, 2, 3], MimeType = a.MimeType, FileName = a.FileName, SizeBytes = 3 });
@@ -240,6 +244,53 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     }
 
     [Fact]
+    public async Task A_file_is_acknowledged_with_a_reaction_and_the_answer_goes_as_a_reply_to_it() {
+        var reactions = AcceptingReactions();
+
+        var reply = await CreateSut().AcceptAsync(Message("7", "revisa esto", Document("informe.pdf")), Terminal);
+
+        reply.Should().BeNull();
+        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        _requesters.Should().ContainSingle().Which.MessageId.Should().Be("7");
+    }
+
+    [Fact]
+    public async Task A_queued_file_gets_the_queued_reaction_and_its_text_fallback_names_si_and_no() {
+        _queued = true;
+        _queuedStatus = "blocked";
+        var reactions = AcceptingReactions();
+        await CreateSut().AcceptAsync(Message("7", null, Document("informe.pdf")), Terminal);
+        _reactions.Clear();
+
+        var reply = await CreateSut().AcceptAsync(Message("8", null, Document("otro.pdf")), Terminal);
+
+        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
+        reply.Should().Contain("está esperando un permiso: respóndelo (/si, /no) y le envío tu archivo");
+    }
+
+    [Fact]
+    public async Task An_album_is_acknowledged_on_its_first_message_and_answered_as_a_reply_to_it() {
+        var reactions = AcceptingReactions();
+        var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
+        await sut.AcceptAsync(Message("9", null, Document("b.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("8", "compara", Document("a.png"), group: "g1"), Terminal);
+
+        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+
+        _requesters.Should().ContainSingle().Which.MessageId.Should().Be("8");
+        reactions.Verify(x => x.ReactAsync(Conversation, "8", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        _replies.Should().BeEmpty();
+    }
+
+    private Mock<IChatReactions> AcceptingReactions() {
+        var reactions = new Mock<IChatReactions>();
+        reactions.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        reactions.Setup(x => x.ReactAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _reactions.Add(reactions.Object);
+        return reactions;
+    }
+
+    [Fact]
     public async Task Single_file_after_an_album_reaches_the_agent_after_it() {
         var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
         await sut.AcceptAsync(Message("7", "las fotos", Document("a.png"), group: "g1"), Terminal);
@@ -261,6 +312,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
             _coordinator.Object,
             [_downloader.Object],
             [_outbound.Object],
+            _reactions,
             new StaticOptions<HerdrSessionsOptions>(options),
             time ?? new ManualTimeProvider(),
             NullLogger<SessionAttachmentInbox>.Instance) {

@@ -14,7 +14,9 @@ namespace IAConector.Application.Modules.SessionMedia;
 /// (si no, en %LOCALAPPDATA%/IAConector/inbox/&lt;terminal&gt;), nunca pisa un archivo y le pasa las rutas al agente por el
 /// mismo camino que el texto: misma regla de sesiones writable y misma cola si está ocupada. Solo escribe en la carpeta de
 /// una sesión writable. Las fotos de un álbum llegan como mensajes sueltos: se juntan hasta que pasa
-/// <see cref="AlbumWindow"/> sin novedades y van en un solo prompt.
+/// <see cref="AlbumWindow"/> sin novedades y van en un solo prompt. Como con el texto, el acuse es una reacción sobre el
+/// mensaje (el primero del álbum) y la respuesta del agente vuelve como respuesta a él; solo si no se puede reaccionar
+/// se contesta con texto.
 /// </summary>
 internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
@@ -28,6 +30,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
     private readonly IHerdrDelegationCoordinator _coordinator;
     private readonly IEnumerable<IChatMediaDownloader> _downloaders;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
+    private readonly IEnumerable<IChatReactions> _reactions;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SessionAttachmentInbox> _logger;
@@ -40,6 +43,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         IHerdrDelegationCoordinator coordinator,
         IEnumerable<IChatMediaDownloader> downloaders,
         IEnumerable<IChatOutboundClient> outboundClients,
+        IEnumerable<IChatReactions> reactions,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<SessionAttachmentInbox> logger) {
@@ -47,6 +51,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         _coordinator = coordinator;
         _downloaders = downloaders;
         _outboundClients = outboundClients;
+        _reactions = reactions;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -64,7 +69,8 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         try {
             var batch = await SaveAsync(message, sessionSelector, cancellationToken);
             if(album == null) {
-                return await DeliverAsync(sessionSelector, RequesterOf(message), batch.Paths, batch.Caption, batch.Failures, cancellationToken);
+                var reply = await DeliverAsync(sessionSelector, RequesterOf(message), batch.Paths, batch.Caption, batch.Failures, cancellationToken);
+                return reply.Length == 0 ? null : reply;
             }
 
             lock(_sync) {
@@ -213,7 +219,9 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         if(paths.Count > 0) {
             try {
                 var ticket = await _coordinator.DelegateDirectAsync(sessionSelector, BuildPrompt(caption, paths), requester, cancellationToken);
-                lines.Add(Acknowledge(ticket, paths.Count));
+                if(!await ReactAsync(requester, ticket.Queued ? ChatReactionEmojis.Queued : ChatReactionEmojis.Seen, cancellationToken)) {
+                    lines.Add(Acknowledge(ticket, paths.Count));
+                }
             } catch(InvalidOperationException ex) {
                 lines.Add($"⚠️ {ex.Message}");
             }
@@ -221,6 +229,11 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
         lines.AddRange(failures.Select(failure => $"⚠️ {failure}"));
         return string.Join("\n", lines);
+    }
+
+    private async Task<bool> ReactAsync(HerdrRequester requester, string emoji, CancellationToken cancellationToken) {
+        var reactions = _reactions.FirstOrDefault(r => r.Channel == requester.Channel);
+        return reactions != null && requester.MessageId != null && await reactions.ReactAsync(requester.ConversationId, requester.MessageId, emoji, cancellationToken);
     }
 
     public static string BuildPrompt(string? caption, IReadOnlyList<string> paths) {
@@ -238,7 +251,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         }
 
         var reason = ticket.Session.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)
-            ? "está esperando un permiso: respóndelo y"
+            ? "está esperando un permiso: respóndelo (/si, /no) y"
             : "está ocupada:";
         var what = files == 1 ? "tu archivo" : $"tus {files} archivos";
         return $"⏳ {ticket.Session.DisplayName} {reason} le envío {what} apenas se libere.";
@@ -363,9 +376,10 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         }
 
         var caption = string.Join("\n\n", batches.Select(b => b.Caption).Where(c => !string.IsNullOrWhiteSpace(c)));
+        var requester = album.Requester with { MessageId = batches[0].MessageId };
         var reply = await DeliverAsync(
             album.Selector,
-            album.Requester,
+            requester,
             batches.SelectMany(b => b.Paths).ToList(),
             caption,
             batches.SelectMany(b => b.Failures).Distinct().ToList(),
@@ -389,7 +403,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
     }
 
     private static HerdrRequester RequesterOf(InboundChatMessage message) {
-        return new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
+        return new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
     }
 
     private static long OrderOf(InboundChatMessage message) {
