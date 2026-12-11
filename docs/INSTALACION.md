@@ -35,8 +35,9 @@ La API crea las tablas sola al arrancar (migraciones automáticas); solo hace fa
 3. BotFather te entrega el **token** (`123456789:AA...`). Guárdalo: va en `Telegram:BotToken` y no se comparte.
 4. Opcional, en BotFather:
    - `/setjoingroups` → **Enable**, si vas a usar el modo Forum.
-   - `/setcommands` para que Telegram sugiera los comandos (`ayuda`, `nuevo`, `estado`, `quiensoy`, `mcp`,
-     `agente`, `sesiones`, `leer`, `modo`).
+   - No hace falta `/setcommands`: el bot publica su menú de comandos al arrancar (en todos los chats y en el
+     grupo de temas; ahí solo los que responde dentro de un tema, para no tapar los de Claude Code como `/mcp`.
+     `/estado`, `/mcp` y `/agente` se escriben igual en General y salen en `/ayuda`).
 
 ### Tu id de usuario
 
@@ -312,6 +313,7 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 2. `/ayuda` lista los comandos.
 3. Escribe una pregunta normal: responde Claude.
 4. Con herdr activo: `/sesiones`. En modo Forum, a los pocos segundos aparece un tema por sesión, con el estado del agente como ícono.
+5. Con `Herdr:AllowCreateSessions: true`: `/nuevo <carpeta>` en General abre una sesión nueva y responde con el enlace a su tema.
 
 ## 9. Dar acceso a otras personas
 

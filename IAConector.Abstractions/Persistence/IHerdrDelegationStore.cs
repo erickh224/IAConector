@@ -19,6 +19,9 @@ public sealed record StoredHerdrDelegation {
     public required ChatChannel Channel { get; init; }
     public required string ConversationId { get; init; }
     public required string UserId { get; init; }
+
+    /// <summary>Mensaje del usuario al que responde el aviso final; null si no se conoce.</summary>
+    public string? ReplyToMessageId { get; init; }
     public required string State { get; init; }
     public bool Direct { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }

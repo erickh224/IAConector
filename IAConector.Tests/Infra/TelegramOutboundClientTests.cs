@@ -37,6 +37,33 @@ public class TelegramOutboundClientTests {
     }
 
     [Fact]
+    public async Task A_reply_survives_the_original_message_being_deleted() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "listo", ReplyToMessageId = "77" });
+
+        var reply = _handler.Bodies.Should().ContainSingle().Subject.GetProperty("reply_parameters");
+        reply.GetProperty("message_id").GetInt64().Should().Be(77);
+        reply.GetProperty("allow_sending_without_reply").GetBoolean().Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Keyboard_keeps_its_rows_and_mixes_link_and_callback_buttons() {
+        await _client.SendKeyboardAsync("-100123:45", "elige", [
+            [ChatButton.Link("❗ Soportes", "https://t.me/c/123/45"), new ChatButton("Sí", "cc:ab")],
+            [new ChatButton("No", "cc:cd")]
+        ], "9");
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        var rows = body.GetProperty("reply_markup").GetProperty("inline_keyboard");
+        rows.GetArrayLength().Should().Be(2);
+        rows[0][0].GetProperty("url").GetString().Should().Be("https://t.me/c/123/45");
+        rows[0][0].TryGetProperty("callback_data", out _).Should().BeFalse();
+        rows[0][1].GetProperty("callback_data").GetString().Should().Be("cc:ab");
+        rows[1].GetArrayLength().Should().Be(1);
+        body.GetProperty("message_thread_id").GetInt64().Should().Be(45);
+        body.GetProperty("reply_parameters").GetProperty("message_id").GetInt64().Should().Be(9);
+    }
+
+    [Fact]
     public async Task Approval_buttons_land_in_the_topic_that_asked() {
         await _client.SendAsync("-100123:46", Guid.NewGuid(), "herdr_delegate_task", "resumen");
 

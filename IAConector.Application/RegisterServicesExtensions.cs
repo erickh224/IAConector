@@ -2,6 +2,7 @@ using System.Reflection;
 using FluentValidation;
 using IAConector.Application.Behaviors;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.SessionTopics;
@@ -49,6 +50,9 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<HerdrTurnMirror>();
         services.AddSingleton<HerdrTurnProgress>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
+        services.AddSingleton<TopicScreenSettings>();
+        services.AddSingleton<ChatCommandButtons>();
+        services.AddSingleton<ClaudeSkillCatalog>();
         services.TryAddSingleton(TimeProvider.System);
 
         return services;

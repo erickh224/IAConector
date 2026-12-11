@@ -3,6 +3,7 @@ using System.Text.Json;
 using IAConector.Api.Services.Chat;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Infra.GoogleChat.Options;
+using IAConector.Infra.Telegram;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
@@ -55,20 +56,13 @@ public static class ChatWebhookEndpoints {
             return Results.Ok();
         }).WithTags(groupName).WithMetadata(new EndpointNameMetadata($"{groupName}_GoogleChat"));
 
-        endpoints.MapPost("api/v1/webhooks/telegram", async (HttpContext httpContext, IChatInboundAdapterProvider adapterProvider, ChatWebhookBackgroundProcessor backgroundProcessor) => {
+        endpoints.MapPost("api/v1/webhooks/telegram", async (HttpContext httpContext, TelegramInboundAdapter adapter, ITelegramUpdateSink updateSink) => {
             var request = await BuildWebhookRequestAsync(httpContext);
-            var adapter = adapterProvider.GetAdapter(ChatChannel.Telegram);
-            var result = await adapter.ParseWebhookAsync(request, httpContext.RequestAborted);
-
-            if(!result.IsValid) {
-                return Results.Unauthorized();
-            }
-
-            foreach(var message in result.Messages) {
-                await backgroundProcessor.EnqueueAsync(message, httpContext.RequestAborted);
-            }
-
-            return Results.Ok();
+            return await adapter.DispatchWebhookAsync(request, updateSink, httpContext.RequestAborted) switch {
+                TelegramWebhookOutcome.Rejected => Results.Unauthorized(),
+                TelegramWebhookOutcome.Malformed => Results.BadRequest(),
+                _ => Results.Ok()
+            };
         }).WithTags(groupName).WithMetadata(new EndpointNameMetadata($"{groupName}_Telegram"));
     }
 

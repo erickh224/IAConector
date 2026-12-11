@@ -37,6 +37,10 @@ public class HerdrDelegationRecord : IHasCreationTime, IHasModificationTime {
     [MaxLength(120)]
     public string UserId { get; set; } = null!;
 
+    /// <summary>Mensaje del usuario al que responde el aviso final.</summary>
+    [MaxLength(256)]
+    public string? ReplyToMessageId { get; set; }
+
     /// <summary>Queued, Sent, Blocked o Finished (aviso final por entregar).</summary>
     [MaxLength(20)]
     public string State { get; set; } = null!;

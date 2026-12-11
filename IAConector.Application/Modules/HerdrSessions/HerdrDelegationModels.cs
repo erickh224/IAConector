@@ -3,7 +3,8 @@ using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-public sealed record HerdrRequester(ChatChannel Channel, string ConversationId, string UserId);
+/// <param name="MessageId">El mensaje que originó el pedido: la respuesta final va como respuesta a él. Null si no se conoce.</param>
+public sealed record HerdrRequester(ChatChannel Channel, string ConversationId, string UserId, string? MessageId = null);
 
 public sealed record HerdrDelegationTicket(string Id, HerdrSession Session, bool Queued, int QueuePosition);
 
@@ -120,6 +121,7 @@ internal sealed class HerdrDelegation {
             Channel = Requester.Channel,
             ConversationId = Requester.ConversationId,
             UserId = Requester.UserId,
+            ReplyToMessageId = Requester.MessageId,
             State = State.ToString(),
             Direct = Direct,
             CreatedAt = CreatedAt,
@@ -150,7 +152,7 @@ internal sealed class HerdrDelegation {
             SessionName = stored.SessionName,
             Number = stored.Number,
             Instruction = stored.Instruction,
-            Requester = new HerdrRequester(stored.Channel, stored.ConversationId, stored.UserId),
+            Requester = new HerdrRequester(stored.Channel, stored.ConversationId, stored.UserId, stored.ReplyToMessageId),
             State = Enum.TryParse<HerdrDelegationState>(stored.State, out var state) ? state : HerdrDelegationState.Queued,
             Direct = stored.Direct,
             CreatedAt = stored.CreatedAt,

@@ -2,6 +2,7 @@ using System.Text.Json;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
@@ -59,6 +60,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatTypingIndicator> _typingIndicators;
     private readonly IEnumerable<IChatProgressReporter> _progressReporters;
+    private readonly IEnumerable<IChatReactions> _reactions;
+    private readonly IEnumerable<IChatKeyboardPrompt> _keyboards;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -90,6 +93,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatTypingIndicator> typingIndicators,
         IEnumerable<IChatProgressReporter> progressReporters,
+        IEnumerable<IChatReactions> reactions,
+        IEnumerable<IChatKeyboardPrompt> keyboards,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -119,6 +124,8 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _outboundClients = outboundClients;
         _typingIndicators = typingIndicators;
         _progressReporters = progressReporters;
+        _reactions = reactions;
+        _keyboards = keyboards;
         _options = options.Value;
         _logger = logger;
     }
@@ -137,14 +144,14 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
 
         // Los comandos se resuelven sin llamar al modelo: no gastan tokens ni ensucian el historial.
-        if(_commandManager.IsCommand(message.Text)) {
-            var commandReply = await _commandManager.ExecuteAsync(message, cancellationToken);
-            return await SendSimpleReplyAsync(message, commandReply, cancellationToken);
+        var command = await _commandManager.TryExecuteAsync(message, cancellationToken);
+        if(command.Handled) {
+            return command.Reply == null ? null : await SendCommandReplyAsync(message, command, cancellationToken);
         }
 
         var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
         if(direct.Handled) {
-            return await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
+            return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
         }
 
         // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
@@ -384,7 +391,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         var userPrompt = BuildUserPrompt(message);
 
         if(string.IsNullOrWhiteSpace(_agentModeOptions.DefaultWorkingDirectory) || !Directory.Exists(_agentModeOptions.DefaultWorkingDirectory)) {
-            var configError = "Modo agente sin `AgentMode:DefaultWorkingDirectory` configurado (o la carpeta no existe). Avisale al owner.";
+            var configError = "Modo agente sin `AgentMode:DefaultWorkingDirectory` configurado (o la carpeta no existe). Avísale al owner.";
             return await SendSimpleReplyAsync(message, configError, cancellationToken);
         }
 
@@ -565,7 +572,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 var herdrContext = new HerdrToolContext(
                     _herdrSessionManager,
                     _herdrDelegationCoordinator,
-                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id),
+                    new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId),
                     scope);
                 resultText = await HerdrClaudeTools.ExecuteAsync(herdrContext, call, cancellationToken);
                 return resultText;
@@ -613,16 +620,19 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
     /// <summary>
     /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina. Los adjuntos siguen yendo a Claude.
+    /// al agente. La respuesta llega al tema cuando termina, como respuesta al mensaje. Los adjuntos siguen yendo a
+    /// Claude. Un /comando que no es del bot va tal cual (sin el «@bot» del menú) y uno con «//» va con una sola barra;
+    /// si el mensaje responde o cita otro, el agente recibe esa cita como contexto. El acuse es una reacción, que no
+    /// gasta el cupo de mensajes del grupo; solo si no se puede poner se contesta con texto.
     /// </summary>
-    private async Task<(bool Handled, string Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+    private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || message.Attachments.Count > 0
             || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
-            return (false, string.Empty);
+            return (false, null);
         }
 
         if(await _scopeResolver.ResolveAsync(message, cancellationToken) is not SessionConversationScope topic) {
-            return (false, string.Empty);
+            return (false, null);
         }
 
         if(topic.IsClosed) {
@@ -634,19 +644,29 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
 
         try {
-            var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, message.Text, requester, cancellationToken);
+            var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
+            var prompt = SessionTopicPrompt.Build(message.Text, message.QuotedText);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, prompt, requester, cancellationToken);
             if(!ticket.Queued) {
-                return (true, "📤 Enviado.");
+                return await ReactAsync(message, ChatReactionEmojis.Seen, cancellationToken) ? (true, null) : (true, "📤 Enviado.");
+            }
+
+            if(await ReactAsync(message, ChatReactionEmojis.Queued, cancellationToken)) {
+                return (true, null);
             }
 
             var reason = ticket.Session.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)
-                ? "está esperando un permiso: respóndelo y"
+                ? "está esperando un permiso: respóndelo (/si, /no) y"
                 : "está ocupada:";
             return (true, $"⏳ {ticket.Session.DisplayName} {reason} le envío tu mensaje apenas se libere.");
         } catch(InvalidOperationException ex) {
             return (true, $"⚠️ {ex.Message}");
         }
+    }
+
+    private async Task<bool> ReactAsync(InboundChatMessage message, string emoji, CancellationToken cancellationToken) {
+        var reactions = _reactions.FirstOrDefault(r => r.Channel == message.Channel);
+        return reactions != null && await reactions.ReactAsync(message.ConversationId, message.MessageId, emoji, cancellationToken);
     }
 
     private bool IsHerdrAvailable() {
@@ -802,6 +822,27 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
 
         return SendSimpleReplyAsync(message, access.ReplyText, cancellationToken)!;
+    }
+
+    /// <summary>
+    /// Con botones si el comando los trae y el canal los tiene; si no, o si fallan, solo el texto.
+    /// Nunca propaga un error de entrega: el comando ya hizo su efecto y reintentarlo lo repetiría.
+    /// </summary>
+    private async Task<OutboundChatMessage?> SendCommandReplyAsync(InboundChatMessage message, ChatCommandResult command, CancellationToken cancellationToken) {
+        var keyboard = command.Keyboard != null && ShouldSendViaOutboundClient(message.Channel)
+            ? _keyboards.FirstOrDefault(k => k.Channel == message.Channel)
+            : null;
+        if(keyboard == null) {
+            return await SendSimpleReplyAsync(message, command.Reply!, cancellationToken);
+        }
+
+        try {
+            await keyboard.SendKeyboardAsync(message.ConversationId, command.Reply!, command.Keyboard!, message.MessageId, cancellationToken);
+            return new OutboundChatMessage { Channel = message.Channel, ConversationId = message.ConversationId, ReplyToMessageId = message.MessageId, Text = command.Reply! };
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning(ex, "No se pudieron mandar los botones del comando; va solo el texto.");
+            return await SendSimpleReplyAsync(message, command.Reply!, cancellationToken);
+        }
     }
 
     /// <summary>Responde algo que no vino del modelo (comandos, rechazos) por el canal correspondiente.</summary>

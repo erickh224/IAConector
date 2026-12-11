@@ -1,4 +1,5 @@
 using FluentAssertions;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
@@ -25,6 +26,7 @@ public partial class HerdrDelegationCoordinatorTests {
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
     private readonly ManualTimeProvider _time = new();
     private readonly InMemoryHerdrDelegationStore _store = new();
+    private readonly TopicScreenSettings _screenSettings = new();
     private readonly HerdrSessionsOptions _options = new() {
         Enabled = true,
         AllowedRootPath = Root,
@@ -81,6 +83,7 @@ public partial class HerdrDelegationCoordinatorTests {
             registry,
             new FixedTranscriptLocator(() => _transcriptFile),
             Marks,
+            _screenSettings,
             [_outboundMock.Object, .. _otherOutbound],
             [_buttonsMock.Object],
             new StaticOptionsMonitor(_options),
@@ -284,6 +287,31 @@ public partial class HerdrDelegationCoordinatorTests {
 
         _sentTexts.Should().ContainSingle().Which.Should().StartWith("Aquí va.");
         _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(40, 40)]
+    [InlineData(null, 200)]
+    public async Task The_screen_fallback_reads_the_lines_set_with_monitor_in_the_conversation_that_asked(int? monitorLines, int expected) {
+        if(monitorLines is { } lines) {
+            _screenSettings.Set(Requester.ConversationId, lines);
+        }
+
+        _transcriptFile = NewTranscript();
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
+            .ReturnsAsync("❯ explica\n● Respuesta en pantalla.");
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "explica", Requester);
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+
+        await FinishTurnAsync(sut);
+        for(var i = 0; i < 3; i++) {
+            await sut.TickAsync();
+        }
+
+        _sentTexts.Should().ContainSingle().Which.Should().Contain("Respuesta en pantalla.");
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", expected, HerdrReadSource.History, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -551,6 +579,27 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task Final_reply_answers_the_message_that_asked_even_after_a_restart() {
+        var replies = new List<string?>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => replies.Add(m.ReplyToMessageId))
+            .Returns(Task.CompletedTask);
+        _transcriptFile = NewTranscript();
+        await CreateSut().DelegateDirectAsync("2", "explica", Requester with { MessageId = "77" });
+        AppendTranscript(
+            """{"type":"user","message":{"content":"explica"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Listo."}]}}""");
+
+        var restarted = CreateSut();
+        SetPrueba("working", 11);
+        await restarted.TickAsync();
+        await FinishTurnAsync(restarted);
+
+        _store.Rows.Values.Single().ReplyToMessageId.Should().Be("77");
+        replies.Should().ContainSingle().Which.Should().Be("77");
+    }
+
+    [Fact]
     public async Task A_hung_database_does_not_hold_the_button_answer_and_the_change_is_saved_later() {
         var sut = await BlockedWithButtonsAsync(ProceedScreen);
         var yes = _sentButtons.Single().Buttons[0].CallbackData;
@@ -646,6 +695,18 @@ public partial class HerdrDelegationCoordinatorTests {
 
         outcome.Ack.Should().Be("Te mandé la pregunta actual.");
         _sentButtons.Should().HaveCount(2);
+    }
+
+    [Fact]
+    public async Task After_a_restart_a_reopened_ended_delegation_still_answers_the_message_that_asked() {
+        var (_, oldYes) = await FinishedAfterAnsweringAsync();
+        var ended = _store.Rows.Values.Single();
+        await _store.SaveAsync(ended with { ReplyToMessageId = "77" });
+        SetPrueba("blocked", 14);
+
+        await CreateSut().HandleButtonAsync(oldYes, Owner);
+
+        _store.Rows.Values.Should().ContainSingle(r => r.EndedAt == null).Which.ReplyToMessageId.Should().Be("77");
     }
 
     [Fact]

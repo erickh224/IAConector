@@ -39,6 +39,7 @@ public sealed class HerdrDelegationStore : IHerdrDelegationStore {
         row.Channel = delegation.Channel.ToString();
         row.ConversationId = delegation.ConversationId;
         row.UserId = delegation.UserId;
+        row.ReplyToMessageId = delegation.ReplyToMessageId;
         row.State = delegation.State;
         row.Direct = delegation.Direct;
         row.CreatedAt = delegation.CreatedAt.UtcDateTime;
@@ -80,6 +81,7 @@ public sealed class HerdrDelegationStore : IHerdrDelegationStore {
             Channel = Enum.TryParse<ChatChannel>(row.Channel, out var channel) ? channel : ChatChannel.Telegram,
             ConversationId = row.ConversationId,
             UserId = row.UserId,
+            ReplyToMessageId = row.ReplyToMessageId,
             State = row.State,
             Direct = row.Direct,
             CreatedAt = AsUtc(row.CreatedAt),

@@ -1,11 +1,18 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
+
+public enum TelegramWebhookOutcome {
+    Accepted,
+    Rejected,
+    Malformed
+}
 
 public sealed class TelegramInboundAdapter : IChatInboundAdapter {
 
@@ -22,39 +29,81 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
     public ChatChannel Channel => ChatChannel.Telegram;
 
     public Task<InboundWebhookResult> ParseWebhookAsync(InboundWebhookRequest request, CancellationToken cancellationToken = default) {
-        if(!_options.Enabled) {
+        var rejection = Reject(request);
+        if(rejection != null) {
             return Task.FromResult(new InboundWebhookResult {
                 IsValid = false,
-                ErrorMessage = "Telegram connector is disabled."
+                ErrorMessage = rejection
             });
         }
 
-        if(_options.UsePolling) {
+        IReadOnlyList<InboundChatMessage> messages;
+        try {
+            messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
+        } catch(Exception ex) when(IsMalformed(ex)) {
             return Task.FromResult(new InboundWebhookResult {
                 IsValid = false,
-                ErrorMessage = "Telegram webhook is disabled while UsePolling=true."
+                ErrorMessage = "Malformed Telegram update."
             });
         }
 
-        if(string.IsNullOrWhiteSpace(_options.WebhookSecretToken)) {
-            return Task.FromResult(new InboundWebhookResult {
-                IsValid = false,
-                ErrorMessage = "Telegram webhook requires Telegram:WebhookSecretToken."
-            });
-        }
-
-        request.Headers.TryGetValue(SecretTokenHeaderName, out var secret);
-        if(!SecretMatches(secret, _options.WebhookSecretToken)) {
-            return Task.FromResult(new InboundWebhookResult {
-                IsValid = false,
-                ErrorMessage = "Invalid Telegram webhook secret token."
-            });
-        }
-
-        var messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
         return Task.FromResult(new InboundWebhookResult {
             Messages = messages
         });
+    }
+
+    /// <summary>
+    /// Un update del webhook va al mismo destino que uno del polling: los mensajes a la cola y los botones al
+    /// despachador, que los pasa por el mismo filtro de acceso. Un cuerpo que no es un update JSON da Malformed.
+    /// </summary>
+    public async Task<TelegramWebhookOutcome> DispatchWebhookAsync(InboundWebhookRequest request, ITelegramUpdateSink sink, CancellationToken cancellationToken = default) {
+        if(Reject(request) != null) {
+            return TelegramWebhookOutcome.Rejected;
+        }
+
+        TelegramCallbackQuery? callback;
+        InboundChatMessage? message;
+        try {
+            using var document = JsonDocument.Parse(request.RawBody);
+            var update = document.RootElement;
+            if(update.ValueKind != JsonValueKind.Object) {
+                return TelegramWebhookOutcome.Malformed;
+            }
+
+            callback = TelegramUpdateParser.TryParseCallbackQuery(update);
+            message = callback == null ? TelegramUpdateParser.TryParseUpdate(update, _options, _forumOptions) : null;
+        } catch(Exception ex) when(IsMalformed(ex)) {
+            return TelegramWebhookOutcome.Malformed;
+        }
+
+        if(callback != null) {
+            await sink.OnCallbackAsync(callback, cancellationToken);
+        } else if(message != null) {
+            await sink.OnMessageAsync(message, cancellationToken);
+        }
+
+        return TelegramWebhookOutcome.Accepted;
+    }
+
+    private static bool IsMalformed(Exception ex) {
+        return ex is JsonException or InvalidOperationException or ArgumentException or FormatException;
+    }
+
+    private string? Reject(InboundWebhookRequest request) {
+        if(!_options.Enabled) {
+            return "Telegram connector is disabled.";
+        }
+
+        if(_options.UsePolling) {
+            return "Telegram webhook is disabled while UsePolling=true.";
+        }
+
+        if(string.IsNullOrWhiteSpace(_options.WebhookSecretToken)) {
+            return "Telegram webhook requires Telegram:WebhookSecretToken.";
+        }
+
+        request.Headers.TryGetValue(SecretTokenHeaderName, out var secret);
+        return SecretMatches(secret, _options.WebhookSecretToken) ? null : "Invalid Telegram webhook secret token.";
     }
 
     private static bool SecretMatches(string? received, string expected) {

@@ -39,6 +39,9 @@ public class SessionTopicDeliveryTests {
     private readonly Mock<IHerdrSessionManager> _sessions = new();
     private readonly Mock<IHerdrDelegationCoordinator> _coordinator = new();
     private readonly Mock<IChatOutboundClient> _outbound = new();
+    private readonly Mock<IChatCommandManager> _commands = new();
+    private readonly List<IChatReactions> _reactions = [];
+    private readonly List<IChatKeyboardPrompt> _keyboards = [];
     private readonly List<string> _replies = [];
 
     public SessionTopicDeliveryTests() {
@@ -46,6 +49,7 @@ public class SessionTopicDeliveryTests {
         _outbound.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Callback<OutboundChatMessage, CancellationToken>((m, _) => _replies.Add(m.Text))
             .Returns(Task.CompletedTask);
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>())).ReturnsAsync(ChatCommandResult.NotCommand);
     }
 
     [Fact]
@@ -60,6 +64,126 @@ public class SessionTopicDeliveryTests {
 
         _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "corre los tests", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
         _replies.Should().Equal("📤 Enviado.");
+    }
+
+    [Theory]
+    [InlineData("//help", "/help")]
+    [InlineData("/compact@mi_bot", "/compact")]
+    [InlineData("/review el PR 12", "/review el PR 12")]
+    public async Task Slash_commands_reach_the_agent_with_one_slash_and_without_the_bot_suffix(string text, string expected) {
+        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        var session = Session("w3:pF", "term_a");
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
+        _coordinator.Setup(x => x.DelegateDirectAsync("term_a", It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", session, false, 0));
+
+        await CreateSut().HandleInboundAsync(Message(text));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", expected, It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Delivered_text_is_acknowledged_with_a_reaction_instead_of_a_message() {
+        var reactions = Reactions(accepts: true);
+        var session = OpenTopic("idle");
+        Delivers(session, queued: false);
+
+        var reply = await CreateSut().HandleInboundAsync(Message("corre los tests"));
+
+        reply.Should().BeNull();
+        _replies.Should().BeEmpty();
+        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_command_with_buttons_answers_with_a_keyboard_and_falls_back_to_text_without_one() {
+        ChatButton[] row = [new("Sí, limpiar", "cc:a"), new("Cancelar", "cc:b")];
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatCommandResult.WithButtons("¿Limpio?", [row]));
+
+        await CreateSut().HandleInboundAsync(Message("/limpiar"));
+        var keyboard = new Mock<IChatKeyboardPrompt>();
+        keyboard.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        _keyboards.Add(keyboard.Object);
+        await CreateSut().HandleInboundAsync(Message("/limpiar"));
+
+        _replies.Should().Equal("¿Limpio?");
+        keyboard.Verify(x => x.SendKeyboardAsync(Conversation, "¿Limpio?", It.Is<IReadOnlyList<IReadOnlyList<ChatButton>>>(r => r.Single().Count == 2), "7", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_keyboard_that_times_out_falls_back_to_text_so_the_command_is_not_retried() {
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatCommandResult.WithButtons("✅ Sesión creada", [[new ChatButton("Abrir", "u:1")]]));
+        var keyboard = new Mock<IChatKeyboardPrompt>();
+        keyboard.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        keyboard.Setup(x => x.SendKeyboardAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<IReadOnlyList<ChatButton>>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+        _keyboards.Add(keyboard.Object);
+
+        var act = () => CreateSut().HandleInboundAsync(Message("/nuevo repo"));
+
+        await act.Should().NotThrowAsync();
+        _replies.Should().Equal("✅ Sesión creada");
+    }
+
+    [Fact]
+    public async Task Queued_text_is_acknowledged_with_its_own_reaction() {
+        var reactions = Reactions(accepts: true);
+        Delivers(OpenTopic("working"), queued: true);
+
+        await CreateSut().HandleInboundAsync(Message("y después esto"));
+
+        _replies.Should().BeEmpty();
+        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task When_the_reaction_fails_a_short_reply_says_why_it_waits() {
+        Reactions(accepts: false);
+        Delivers(OpenTopic("blocked"), queued: true);
+
+        await CreateSut().HandleInboundAsync(Message("sigue"));
+
+        _replies.Should().ContainSingle().Which.Should().Contain("esperando un permiso").And.Contain("/si");
+    }
+
+    [Fact]
+    public async Task The_final_reply_is_tied_to_the_message_that_asked() {
+        Delivers(OpenTopic("idle"), queued: false);
+
+        await CreateSut().HandleInboundAsync(Message("corre los tests"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", It.IsAny<string>(), It.Is<HerdrRequester>(r => r.MessageId == "7" && r.UserId == "1001"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_reply_to_another_message_brings_it_as_a_quote() {
+        Delivers(OpenTopic("idle"), queued: false);
+
+        await CreateSut().HandleInboundAsync(Message("hazlo con la segunda", quoted: "Hay dos opciones:\n1. A\n2. B"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "En respuesta a:\n> Hay dos opciones:\n> 1. A\n> 2. B\n\nhazlo con la segunda", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private HerdrSession OpenTopic(string status) {
+        _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
+        var session = Session("w3:pF", "term_a") is var s ? s with { Agent = s.Agent with { Status = status } } : null!;
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
+        return session;
+    }
+
+    private void Delivers(HerdrSession session, bool queued) {
+        _coordinator.Setup(x => x.DelegateDirectAsync("term_a", It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", session, queued, queued ? 1 : 0));
+    }
+
+    private Mock<IChatReactions> Reactions(bool accepts) {
+        var reactions = new Mock<IChatReactions>();
+        reactions.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        reactions.Setup(x => x.ReactAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(accepts);
+        _reactions.Add(reactions.Object);
+        return reactions;
     }
 
     [Theory]
@@ -102,7 +226,7 @@ public class SessionTopicDeliveryTests {
             manager.Object,
             access.Object,
             Mock.Of<IAgentSessionManager>(),
-            Mock.Of<IChatCommandManager>(),
+            _commands.Object,
             Mock.Of<IMcpServerManager>(),
             Mock.Of<IClaudeClient>(),
             Mock.Of<IDocumentTextExtractor>(),
@@ -126,12 +250,15 @@ public class SessionTopicDeliveryTests {
             [_outbound.Object],
             [],
             [],
+            _reactions,
+            _keyboards,
             Microsoft.Extensions.Options.Options.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }
 
-    private static InboundChatMessage Message(string text) {
+    private static InboundChatMessage Message(string text, string? quoted = null) {
         return new InboundChatMessage {
+            QuotedText = quoted,
             MessageId = "7",
             Channel = ChatChannel.Telegram,
             ConversationId = Conversation,

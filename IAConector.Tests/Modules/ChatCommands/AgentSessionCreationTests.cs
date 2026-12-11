@@ -1,0 +1,232 @@
+using FluentAssertions;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Persistence;
+using IAConector.Application.Modules.ChatCommands;
+using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.SessionTopics;
+using IAConector.Application.Modules.Workspaces;
+using IAConector.Application.Options;
+using IAConector.Domain.Services.Security;
+using IAConector.Tests.Modules.Forum;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+
+namespace IAConector.Tests.Modules.ChatCommands;
+
+public class AgentSessionCreationTests : IDisposable {
+
+    private const string ForumChatId = "-1009876543210";
+    private const string Pane = "w2:p9";
+    private const string DialogOnNo = "Do you trust the files in this folder?\n\n   1. Yes, I trust this folder\n ❯ 2. No, exit";
+    private const string DialogOnYes = "Do you trust the files in this folder?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit";
+
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"iac-nuevo-{Guid.NewGuid():N}");
+    private readonly Mock<IHerdrClient> _herdr = new();
+    private readonly Mock<IHerdrSessionManager> _sessions = new();
+    private readonly Mock<IHerdrTopicSynchronizer> _topics = new();
+    private readonly Mock<IWorkspaceCatalogManager> _workspaces = new();
+    private readonly Mock<ICurrentChatUser> _user = new();
+    private readonly HerdrCreatedSessionRegistry _created = new();
+    private readonly HerdrSessionsOptions _options;
+    private readonly List<string> _screens = [];
+    private readonly List<string> _keys = [];
+    private int _screenIndex;
+    private TaskCompletionSource _agentReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+    public AgentSessionCreationTests() {
+        Directory.CreateDirectory(Path.Combine(_root, "repo"));
+        _options = new HerdrSessionsOptions { Enabled = true, AllowCreateSessions = true, AllowedRootPath = _root };
+        _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
+        _herdr.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            new HerdrAgent("w1:p1", "w1", "w1:t1", "claude", "idle", "", _root, false, StateSeq: 90),
+            new HerdrAgent("w2:p1", "w2", "w2:t1", "claude", "idle", "", _root, true, StateSeq: 10)
+        ]);
+        _herdr.Setup(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Pane);
+        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
+        _herdr.Setup(x => x.ReadAsync(Pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => _screens.Count == 0 ? string.Empty : _screens[Math.Min(_screenIndex++, _screens.Count - 1)]);
+        _herdr.Setup(x => x.SendKeysAsync(Pane, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, IReadOnlyList<string>, CancellationToken>((_, keys, _) => {
+                _keys.AddRange(keys);
+                if(keys.Contains("enter")) {
+                    _agentReady.TrySetResult();
+                }
+            })
+            .Returns(Task.CompletedTask);
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([NewSession()]);
+        _topics.Setup(x => x.SyncAsync(It.IsAny<IReadOnlyList<HerdrSession>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<HerdrSession> sessions, CancellationToken _) => [new HerdrSessionTopic(sessions[0], new SessionTopicLink(Pane, 77, "repo", SessionTopicState.Open))]);
+    }
+
+    [Fact]
+    public async Task Opens_claude_in_the_folder_accepts_the_trust_prompt_and_links_the_topic() {
+        _screens.AddRange(["arrancando…", DialogOnNo, DialogOnYes]);
+
+        var result = await CreateSut().CreateAsync("repo Mi repo", Message());
+
+        _herdr.Verify(x => x.CreateTabAsync("w2", Path.Combine(_root, "repo"), "Mi repo", It.IsAny<CancellationToken>()), Times.Once);
+        _keys.Should().Equal("up", "enter");
+        _created.Contains(Pane).Should().BeTrue();
+        result.Reply.Should().Contain("Abrí «Mi repo» (#5)").And.Contain("https://t.me/c/9876543210/77");
+        result.Keyboard!.Single().Single().Url.Should().Be("https://t.me/c/9876543210/77");
+    }
+
+    [Fact]
+    public async Task The_trust_prompt_is_not_answered_when_the_cursor_cannot_be_put_on_yes() {
+        _screens.AddRange([DialogOnNo]);
+        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no quedó listo"));
+
+        var result = await CreateSut().CreateAsync("repo", Message());
+
+        _keys.Should().NotContain("enter");
+        result.Reply.Should().Contain("Claude Code no arrancó").And.Contain("no quedó listo");
+    }
+
+    [Fact]
+    public async Task Without_a_trust_prompt_it_just_waits_for_claude() {
+        _agentReady.SetResult();
+
+        var result = await CreateSut().CreateAsync("repo", Message());
+
+        _keys.Should().BeEmpty();
+        result.Reply.Should().StartWith("✅ Abrí «repo»");
+    }
+
+    [Theory]
+    [InlineData("..")]
+    [InlineData("repo/../..")]
+    [InlineData(@"C:\Windows")]
+    public async Task A_folder_outside_the_allowed_root_is_refused(string folder) {
+        var result = await CreateSut().CreateAsync(folder, Message());
+
+        result.Reply.Should().Contain("fuera de la permitida");
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_link_inside_the_root_that_points_outside_is_refused() {
+        var outside = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"iac-fuera-{Guid.NewGuid():N}"));
+        try {
+            try {
+                Directory.CreateSymbolicLink(Path.Combine(_root, "atajo"), outside.FullName);
+            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+                return;
+            }
+
+            var result = await CreateSut().CreateAsync("atajo", Message());
+
+            result.Reply.Should().Contain("fuera de la permitida");
+            _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        } finally {
+            outside.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public async Task A_catalog_repo_outside_the_root_is_refused_too() {
+        _workspaces.Setup(x => x.ResolvePath("sistema")).Returns(@"C:\Windows");
+
+        var result = await CreateSut().CreateAsync("sistema", Message());
+
+        result.Reply.Should().Contain("fuera de la permitida");
+    }
+
+    [Fact]
+    public async Task A_catalog_repo_inside_the_root_is_found_by_name() {
+        _workspaces.Setup(x => x.ResolvePath("cartera")).Returns(Path.Combine(_root, "repo"));
+        _agentReady.SetResult();
+
+        await CreateSut().CreateAsync("cartera", Message());
+
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), Path.Combine(_root, "repo"), "cartera", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_missing_folder_is_refused() {
+        var result = await CreateSut().CreateAsync("no-existe", Message());
+
+        result.Reply.Should().Contain("no existe");
+    }
+
+    [Fact]
+    public async Task The_configured_workspace_wins_and_without_sessions_herdr_picks_one() {
+        _agentReady.SetResult();
+        _options.CreateSessionsWorkspaceId = "w7";
+        await CreateSut().CreateAsync("repo", Message());
+
+        _options.CreateSessionsWorkspaceId = string.Empty;
+        _herdr.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
+        await CreateSut().CreateAsync("repo", Message());
+
+        _herdr.Verify(x => x.CreateTabAsync("w7", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        _herdr.Verify(x => x.CreateTabAsync("", It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task When_creating_is_off_it_explains_how_to_turn_it_on() {
+        _options.AllowCreateSessions = false;
+
+        var result = await CreateSut().CreateAsync("repo", Message());
+
+        result.Reply.Should().Contain("AllowCreateSessions");
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Only_the_owner_opens_sessions() {
+        _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(false);
+
+        var result = await CreateSut().CreateAsync("repo", Message());
+
+        result.Reply.Should().Contain("Solo el owner");
+    }
+
+    [Theory]
+    [InlineData(DialogOnYes, true, 0)]
+    [InlineData(DialogOnNo, false, 1)]
+    [InlineData("Do you want to proceed?\n❯ 1. Yes\n  2. No", null, 0)]
+    [InlineData(" ❯ 1. Yes, I trust this folder\n   2. No, exit", null, 0)]
+    public void The_trust_dialog_is_recognized_only_with_its_question(string screen, bool? onYes, int moves) {
+        var dialog = TrustDialog.Read(screen);
+
+        (dialog?.OnYes).Should().Be(onYes);
+        (dialog?.Keys.Count ?? 0).Should().Be(moves);
+    }
+
+    public void Dispose() {
+        if(Directory.Exists(_root)) {
+            Directory.Delete(_root, recursive: true);
+        }
+    }
+
+    private AgentSessionCreationManager CreateSut() {
+        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        return new AgentSessionCreationManager(
+            _herdr.Object,
+            _sessions.Object,
+            _created,
+            _topics.Object,
+            _workspaces.Object,
+            new StaticOptions<HerdrSessionsOptions>(_options),
+            new StaticOptions<TelegramForumOptions>(forum),
+            _user.Object,
+            TimeProvider.System,
+            NullLogger<AgentSessionCreationManager>.Instance) { PollInterval = TimeSpan.FromMilliseconds(5), SessionWaitInterval = TimeSpan.Zero };
+    }
+
+    private HerdrSession NewSession() {
+        return new HerdrSession(5, new HerdrAgent(Pane, "w2", "w2:t9", "claude", "idle", "Claude Code", Path.Combine(_root, "repo"), false, TerminalId: "term_n"), "Mi repo", true);
+    }
+
+    private static InboundChatMessage Message() {
+        return new InboundChatMessage {
+            MessageId = "7",
+            Channel = ChatChannel.Telegram,
+            ConversationId = ForumChatId,
+            Sender = new ChatUser { Id = "1001" },
+            Text = "/nuevo"
+        };
+    }
+}

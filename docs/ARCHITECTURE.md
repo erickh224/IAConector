@@ -86,6 +86,7 @@ sequenceDiagram
 | Módulo | Qué contiene |
 |--------|--------------|
 | `ChatAssistant` | Orquestación del turno, comandos del chat, conectores MCP en el turno |
+| `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad |

@@ -23,6 +23,12 @@ public interface ITelegramBotApi {
 
     Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 
+    /// <summary>Mensaje con un teclado inline de varias filas; los botones pueden ser de callback o de enlace.</summary>
+    Task SendTextWithKeyboardAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<IReadOnlyList<TelegramInlineButton>> rows, string? replyToMessageId, CancellationToken cancellationToken = default);
+
+    /// <summary>Publica el menú «/» del bot: para todos los chats si <paramref name="chatId"/> es null, o solo para ese chat.</summary>
+    Task SetMyCommandsAsync(IReadOnlyList<TelegramBotCommand> commands, string? chatId, CancellationToken cancellationToken = default);
+
     Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default);
 
     Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);

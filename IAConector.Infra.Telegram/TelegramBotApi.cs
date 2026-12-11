@@ -114,6 +114,30 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
+    public async Task SendTextWithKeyboardAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<IReadOnlyList<TelegramInlineButton>> rows, string? replyToMessageId, CancellationToken cancellationToken = default) {
+        var keyboard = rows.Where(r => r.Count > 0)
+            .Select(r => r.Select(b => b.Url != null ? (object)new { text = b.Text, url = b.Url } : new { text = b.Text, callback_data = b.CallbackData ?? string.Empty }).ToArray())
+            .ToArray();
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new { inline_keyboard = keyboard }));
+        if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
+            payload["reply_parameters"] = new { message_id = replyId, allow_sending_without_reply = true };
+        }
+
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendMessage (con teclado)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
+    }
+
+    public async Task SetMyCommandsAsync(IReadOnlyList<TelegramBotCommand> commands, string? chatId, CancellationToken cancellationToken = default) {
+        object scope = chatId == null ? new { type = "default" } : new { type = "chat", chat_id = chatId };
+        var payload = new { commands = commands.Select(c => new { command = c.Command, description = c.Description }).ToArray(), scope };
+        using var response = await PostAsync("setMyCommands", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            throw new InvalidOperationException($"Telegram setMyCommands failed ({(int)response.StatusCode}): {await response.Content.ReadAsStringAsync(cancellationToken)}");
+        }
+    }
+
     private async Task SendWithButtonRowsAsync(string chatId, long? messageThreadId, string text, string? parseMode, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken) {
         var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
             inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray()
@@ -145,6 +169,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
+    /// <summary>Si el mensaje al que responde ya no existe (lo borraron), sale igual, sin la respuesta: no se pierde ni se reintenta en vano.</summary>
     public async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default) {
         var payload = Payload(chatId, messageThreadId, ("text", text));
 
@@ -154,7 +179,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
 
         if(!string.IsNullOrWhiteSpace(replyToMessageId) && long.TryParse(replyToMessageId, out var replyId)) {
-            payload["reply_to_message_id"] = replyId;
+            payload["reply_parameters"] = new { message_id = replyId, allow_sending_without_reply = true };
         }
 
         using var response = await PostAsync("sendMessage", payload, cancellationToken);

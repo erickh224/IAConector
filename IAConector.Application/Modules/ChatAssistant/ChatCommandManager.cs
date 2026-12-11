@@ -1,6 +1,8 @@
 using System.Globalization;
 using IAConector.Application.Modules.AgentMode;
 using IAConector.Application.Modules.AgentSessions;
+using IAConector.Application.Modules.ChatAssistant.Scopes;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
@@ -14,18 +16,6 @@ namespace IAConector.Application.Modules.ChatAssistant;
 
 internal class ChatCommandManager : IChatCommandManager {
 
-    private const string CommandNueva = "/nuevo";
-    private const string CommandEstado = "/estado";
-    private const string CommandAyuda = "/ayuda";
-    private const string CommandHelp = "/help";
-    private const string CommandQuienSoy = "/quiensoy";
-    private const string CommandStart = "/start";
-    private const string CommandMcp = "/mcp";
-    private const string CommandAgente = "/agente";
-    private const string CommandSesiones = "/sesiones";
-    private const string CommandLeer = "/leer";
-    private const string CommandModo = "/modo";
-
     /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
     private const string OAuthCallbackPath = "/api/v1/mcp/oauth-callback";
 
@@ -35,6 +25,10 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IAgentModeManager _agentModeManager;
     private readonly IHerdrSessionManager _herdrSessionManager;
     private readonly IHerdrDelegationCoordinator _herdrCoordinator;
+    private readonly IConversationScopeResolver _scopeResolver;
+    private readonly IAgentSessionCommandManager _agentCommands;
+    private readonly IAgentSessionCreationManager _sessionCreator;
+    private readonly TopicScreenSettings _screenSettings;
     private readonly McpOptions _mcpOptions;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
@@ -47,6 +41,10 @@ internal class ChatCommandManager : IChatCommandManager {
         IAgentModeManager agentModeManager,
         IHerdrSessionManager herdrSessionManager,
         IHerdrDelegationCoordinator herdrCoordinator,
+        IConversationScopeResolver scopeResolver,
+        IAgentSessionCommandManager agentCommands,
+        IAgentSessionCreationManager sessionCreator,
+        TopicScreenSettings screenSettings,
         IOptions<McpOptions> mcpOptions,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
@@ -57,31 +55,74 @@ internal class ChatCommandManager : IChatCommandManager {
         _agentModeManager = agentModeManager;
         _herdrSessionManager = herdrSessionManager;
         _herdrCoordinator = herdrCoordinator;
+        _scopeResolver = scopeResolver;
+        _agentCommands = agentCommands;
+        _sessionCreator = sessionCreator;
+        _screenSettings = screenSettings;
         _mcpOptions = mcpOptions.Value;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
         _logger = logger;
     }
 
-    public bool IsCommand(string? text) {
-        return ParseCommand(text) != null;
+    public async Task<ChatCommandResult> TryExecuteAsync(InboundChatMessage message, CancellationToken cancellationToken = default) {
+        if(!ChatCommandText.TryParse(message.Text, out var name, out var arguments)) {
+            return ChatCommandResult.NotCommand;
+        }
+
+        var topic = await ResolveSessionTopicAsync(message, cancellationToken);
+        var inSessionTopic = topic != null && _herdrOptions.DirectTopicMessages;
+        var command = BotCommandCatalog.Find(name, inSessionTopic);
+        if(command == null) {
+            return ChatCommandResult.NotCommand;
+        }
+
+        var channel = message.Channel.ToString();
+        return command.Name switch {
+            BotCommandCatalog.Nuevo when inSessionTopic => await _agentCommands.ExecuteAsync(BotCommandCatalog.Limpiar, arguments, message, topic, cancellationToken),
+            BotCommandCatalog.Nuevo when arguments.Length > 0 => await _sessionCreator.CreateAsync(arguments, message, cancellationToken),
+            BotCommandCatalog.Nuevo => ChatCommandResult.Text(await StartNewSessionAsync(channel, message.ConversationId, cancellationToken)),
+            BotCommandCatalog.Estado => ChatCommandResult.Text(await BuildStatusAsync(channel, message.ConversationId, cancellationToken)),
+            BotCommandCatalog.QuienSoy => ChatCommandResult.Text(BuildWhoAmI()),
+            BotCommandCatalog.Mcp => ChatCommandResult.Text(await ExecuteMcpAsync(arguments, cancellationToken)),
+            BotCommandCatalog.Agente => ChatCommandResult.Text(await ExecuteAgentModeAsync(channel, message.ConversationId, arguments, cancellationToken)),
+            BotCommandCatalog.Sesiones => ChatCommandResult.Text(await ListHerdrSessionsAsync(cancellationToken)),
+            BotCommandCatalog.Leer => ChatCommandResult.Text(await ReadHerdrSessionAsync(WithTopicScreen(arguments, topic, message.ConversationId), cancellationToken)),
+            BotCommandCatalog.Modo => ChatCommandResult.Text(await ExecutePermissionModeAsync(WithTopicSessionForMode(arguments, topic), cancellationToken)),
+            BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic)),
+            _ => await _agentCommands.ExecuteAsync(command.Name, arguments, message, topic, cancellationToken)
+        };
     }
 
-    public async Task<string> ExecuteAsync(InboundChatMessage message, CancellationToken cancellationToken = default) {
-        var command = ParseCommand(message.Text);
-        var channel = message.Channel.ToString();
+    public Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
+        return _agentCommands.HandleButtonAsync(presser, callbackData, cancellationToken);
+    }
 
-        return command switch {
-            CommandNueva => await StartNewSessionAsync(channel, message.ConversationId, cancellationToken),
-            CommandEstado => await BuildStatusAsync(channel, message.ConversationId, cancellationToken),
-            CommandQuienSoy => BuildWhoAmI(),
-            CommandMcp => await ExecuteMcpAsync(GetCommandArguments(message.Text), cancellationToken),
-            CommandAgente => await ExecuteAgentModeAsync(channel, message.ConversationId, GetCommandArguments(message.Text), cancellationToken),
-            CommandSesiones => await ListHerdrSessionsAsync(cancellationToken),
-            CommandLeer => await ReadHerdrSessionAsync(GetCommandArguments(message.Text), cancellationToken),
-            CommandModo => await ExecutePermissionModeAsync(GetCommandArguments(message.Text), cancellationToken),
-            _ => BuildHelp()
-        };
+    /// <summary>El tema de una sesión desde el que se escribió; null en General, en el chat privado o si quien escribe no puede usar herdr.</summary>
+    private async Task<SessionConversationScope?> ResolveSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        if(message.ThreadId == null || !_herdrOptions.Enabled || !_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
+            return null;
+        }
+
+        return await _scopeResolver.ResolveAsync(message, cancellationToken) as SessionConversationScope;
+    }
+
+    /// <summary>/leer sin nada en un tema: su sesión, con las líneas fijadas en ese tema con /monitor si las hay.</summary>
+    private string WithTopicScreen(string arguments, SessionConversationScope? topic, string conversationId) {
+        if(topic == null || arguments.Length > 0) {
+            return arguments;
+        }
+
+        return _screenSettings.LinesFor(conversationId) is { } lines ? $"{topic.Selector} {lines}" : topic.Selector;
+    }
+
+    private static string WithTopicSessionForMode(string arguments, SessionConversationScope? topic) {
+        if(topic == null) {
+            return arguments;
+        }
+
+        var first = arguments.Split((char[])[' ', '\t'], 2, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+        return first == null || AgentPermissionModeReader.TryParse(first, out _) ? $"{topic.Selector} {arguments}".Trim() : arguments;
     }
 
     private async Task<string> StartNewSessionAsync(string channel, string conversationId, CancellationToken cancellationToken) {
@@ -162,7 +203,7 @@ internal class ChatCommandManager : IChatCommandManager {
             var updated = await _mcpServerManager.SetEnabledAsync(name, enabled, cancellationToken);
             return updated
                 ? $"MCP '{name}' {(enabled ? "habilitado" : "deshabilitado")}."
-                : $"No existe un MCP server llamado '{name}'. Mirá /mcp para ver los configurados.";
+                : $"No existe un MCP server llamado '{name}'. Mira /mcp para ver los configurados.";
         }
 
         var servers = await _mcpServerManager.ListAsync(cancellationToken);
@@ -340,7 +381,7 @@ internal class ChatCommandManager : IChatCommandManager {
             _logger.LogInformation("/mcp connect {Name}: authorization url lista: {Url}", name, prepared.AuthorizationUrl);
 
             return string.Join("\n", [
-                $"Abrí este link en un navegador (no en Telegram) para conectar '{name}':",
+                $"Abre este link en un navegador (no en Telegram) para conectar '{name}':",
                 prepared.AuthorizationUrl,
                 "",
                 "Vence en 10 minutos y sirve una sola vez."
@@ -349,74 +390,5 @@ internal class ChatCommandManager : IChatCommandManager {
             _logger.LogError(ex, "/mcp connect {Name}: falló al preparar la autorización OAuth", name);
             return $"No se pudo iniciar la conexión OAuth de '{name}': {ex.Message}";
         }
-    }
-
-    private static string BuildHelp() {
-        return string.Join("\n", [
-            "*Comandos disponibles*",
-            "",
-            "*Conversación*",
-            "/nuevo — cierra la conversación actual y empieza sin contexto previo",
-            "/estado — mensajes, modelo y tokens consumidos de la conversación",
-            "/quiensoy — tu identidad y rol",
-            "",
-            "*Herramientas conectadas*",
-            "/mcp — lista los servers MCP remotos (Linear, etc.) y si están prendidos",
-            "/mcp on <nombre> · /mcp off <nombre> — prender/apagar uno (sólo owner)",
-            "/mcp connect <nombre> — conectar uno nuevo por OAuth (sólo owner)",
-            "",
-            "*Modo agente*",
-            "/agente — ver si está prendido o apagado",
-            "/agente on — prende: cada mensaje que mandes desde ahora lo procesa Claude Code local, con acceso amplio a la máquina y a lo que tengas conectado ahí (Gmail, Linear, archivos, etc.) — sólo owner",
-            "/agente off — vuelve al chat normal (más rápido, sin ese acceso amplio) — sólo owner",
-            "",
-            "*Sesiones de herdr*",
-            "/sesiones — lista las sesiones de agentes abiertas en herdr y su estado (solo owner)",
-            "/leer <número> [líneas] — muestra lo último de la pantalla de una sesión, sin escribirle nada (solo owner)",
-            "/modo <número> [auto|manual] — ve o cambia el modo de permisos de una sesión writable: en auto el agente no te pide aprobaciones (solo owner)",
-            "",
-            "*Ayuda*",
-            "/ayuda o /help — este mensaje",
-            "",
-            "Cualquier otro mensaje va al asistente, que recuerda los turnos anteriores y también puede pedirte tareas de código sobre este repo si hace falta."
-        ]);
-    }
-
-    /// <summary>Texto después del token del comando (y del <c>@bot</c> si venía en un grupo).</summary>
-    private static string GetCommandArguments(string? text) {
-        if(string.IsNullOrWhiteSpace(text)) {
-            return string.Empty;
-        }
-
-        var trimmed = text.Trim();
-        var spaceIndex = trimmed.IndexOfAny([' ', '\n', '\r', '\t']);
-        return spaceIndex < 0 ? string.Empty : trimmed[(spaceIndex + 1)..].Trim();
-    }
-
-    /// <summary>
-    /// Normaliza el comando: Telegram manda <c>/nuevo@mi_bot</c> en los grupos,
-    /// y el sufijo tiene que salir antes de comparar.
-    /// </summary>
-    private static string? ParseCommand(string? text) {
-        if(string.IsNullOrWhiteSpace(text)) {
-            return null;
-        }
-
-        var trimmed = text.Trim();
-        if(!trimmed.StartsWith('/')) {
-            return null;
-        }
-
-        var token = trimmed.Split((char[])[' ', '\n', '\r', '\t'], 2)[0];
-        var atIndex = token.IndexOf('@');
-        if(atIndex > 0) {
-            token = token[..atIndex];
-        }
-
-        token = token.ToLowerInvariant();
-        return token switch {
-            CommandNueva or CommandEstado or CommandAyuda or CommandHelp or CommandQuienSoy or CommandStart or CommandMcp or CommandAgente or CommandSesiones or CommandLeer or CommandModo => token,
-            _ => null
-        };
     }
 }

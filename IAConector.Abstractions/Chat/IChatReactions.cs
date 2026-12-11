@@ -15,4 +15,7 @@ public interface IChatReactions {
 public static class ChatReactionEmojis {
     public const string Seen = "👀";
     public const string Done = "👍";
+
+    /// <summary>Recibido y en cola: el agente está ocupado o esperando un permiso, y se le entrega apenas se libere.</summary>
+    public const string Queued = "🫡";
 }
