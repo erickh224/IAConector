@@ -314,7 +314,7 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 3. Escribe una pregunta normal: responde Claude.
 4. Con herdr activo: `/sesiones`. En modo Forum, a los pocos segundos aparece un tema por sesión, con el estado del agente como ícono.
 5. Con `Herdr:AllowCreateSessions: true`: `/nuevo <carpeta>` en General abre una sesión nueva y responde con el enlace a su tema.
-6. Con `Herdr:Controller:Enabled: true`: a los dos minutos (dos revisiones) aparece la pestaña `controlador` con Claude Code y su tema. Ciérrala en herdr y vuelve a aparecer.
+6. Con `Herdr:Controller:Enabled: true`: más o menos un minuto después de arrancar el bot (la segunda revisión que no la encuentra) aparece la pestaña `controlador` con Claude Code y su tema. Ciérrala en herdr y en uno o dos minutos vuelve a aparecer.
 
 ## 9. Dar acceso a otras personas
 
