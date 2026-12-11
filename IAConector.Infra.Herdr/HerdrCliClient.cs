@@ -65,7 +65,8 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
     }
 
     public async Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default) {
-        var output = await RunAsync(["tab", "create", "--workspace", workspaceId, "--cwd", cwd, "--label", label, "--no-focus"], cancellationToken);
+        string[] workspace = string.IsNullOrWhiteSpace(workspaceId) ? [] : ["--workspace", workspaceId];
+        var output = await RunAsync(["tab", "create", .. workspace, "--cwd", cwd, "--label", label, "--no-focus"], cancellationToken);
         return HerdrAgentListParser.ParseCreatedRootPaneId(output);
     }
 

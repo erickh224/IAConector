@@ -241,6 +241,17 @@ public class HerdrCliClientTests {
         _runner.Calls.Single().Should().Equal("tab", "create", "--workspace", "w2", "--cwd", @"C:\repos\x", "--label", "Nueva", "--no-focus");
     }
 
+    [Theory]
+    [InlineData("")]
+    [InlineData("  ")]
+    public async Task CreateTab_WithoutWorkspace_LeavesTheChoiceToHerdr(string workspaceId) {
+        _runner.Result = new HerdrProcessResult(0, """{"result":{"root_pane":{"pane_id":"w1:p2"}}}""", string.Empty);
+
+        await CreateSut().CreateTabAsync(workspaceId, @"C:\repos\x", "Nueva");
+
+        _runner.Calls.Single().Should().Equal("tab", "create", "--cwd", @"C:\repos\x", "--label", "Nueva", "--no-focus");
+    }
+
     internal sealed class FakeHerdrProcessRunner : IHerdrProcessRunner {
         public HerdrProcessResult Result { get; set; } = new(0, """{"result":{}}""", string.Empty);
 
