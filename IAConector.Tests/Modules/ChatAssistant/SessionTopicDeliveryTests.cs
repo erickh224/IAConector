@@ -81,6 +81,29 @@ public class SessionTopicDeliveryTests {
         _replies.Should().Equal("✍️ Respondí «Excel» en Soportes.");
     }
 
+    [Fact]
+    public async Task Text_awaited_by_an_agent_question_answers_it_even_when_topic_messages_do_not_reach_the_agent() {
+        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("✍️ Respondí «Azul» en Soportes.");
+
+        await CreateSut(directTopicMessages: false).HandleInboundAsync(Message("Azul"));
+
+        _replies.Should().Equal("✍️ Respondí «Azul» en Soportes.");
+    }
+
+    [Fact]
+    public async Task Text_awaited_by_an_agent_question_answers_it_in_a_topic_without_a_session() {
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("✍️ Respondí «Azul» en Soportes.");
+
+        await CreateSut().HandleInboundAsync(Message("Azul"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+        _replies.Should().Equal("✍️ Respondí «Azul» en Soportes.");
+    }
+
     [Theory]
     [InlineData("//help", "/help")]
     [InlineData("/compact@mi_bot", "/compact")]
@@ -211,6 +234,7 @@ public class SessionTopicDeliveryTests {
 
         await CreateSut().HandleInboundAsync(Message("borra todo"));
 
+        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
         _coordinator.VerifyNoOtherCalls();
         _replies.Should().ContainSingle().Which.Should().Contain("está cerrada");
     }
@@ -222,6 +246,7 @@ public class SessionTopicDeliveryTests {
 
         await CreateSut().HandleInboundAsync(Message("borra todo"));
 
+        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
         _coordinator.VerifyNoOtherCalls();
         _replies.Should().ContainSingle().Which.Should().Contain("No encuentro abierta");
     }
@@ -291,7 +316,7 @@ public class SessionTopicDeliveryTests {
         };
     }
 
-    private ChatAssistantAppService CreateSut() {
+    private ChatAssistantAppService CreateSut(bool directTopicMessages = true) {
         var manager = new Mock<IChatAssistantManager>();
         manager.Setup(x => x.ShouldProcess(It.IsAny<InboundChatMessage>())).Returns(true);
         var access = new Mock<IChatAccessAppService>();
@@ -324,7 +349,7 @@ public class SessionTopicDeliveryTests {
             _sessions.Object,
             _coordinator.Object,
             resolver,
-            Microsoft.Extensions.Options.Options.Create(new HerdrSessionsOptions { Enabled = true, DirectTopicMessages = true }),
+            Microsoft.Extensions.Options.Options.Create(new HerdrSessionsOptions { Enabled = true, DirectTopicMessages = directTopicMessages }),
             user.Object,
             [],
             [_outbound.Object],

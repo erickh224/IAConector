@@ -28,7 +28,6 @@ internal sealed partial class HerdrDelegationCoordinator {
 
     private static readonly TimeSpan TypedAnswerWindow = TimeSpan.FromMinutes(5);
     private static readonly HerdrButtonOutcome CursorLostOutcome = new("No pude mover el cursor.", "⚠️ No pude llevar el cursor a esa opción en la terminal: no envié nada. Revísala con /leer.");
-    private const string StaleTypedAnswer = "⏱️ Esa pregunta ya se respondió o cambió: no escribí tu texto.";
     private const string TextFieldLost = "⚠️ No pude confirmar en la terminal el campo para escribir: no envié tu respuesta. Revísala con /leer.";
 
     private readonly ConcurrentDictionary<TypedAnswerKey, TypedAnswerWait> _typedAnswers = new();
@@ -200,14 +199,14 @@ internal sealed partial class HerdrDelegationCoordinator {
         }
 
         if(Find(wait.DelegationId) is not { } delegation) {
-            return StaleTypedAnswer;
+            return null;
         }
 
         if(!await CanAnswerAsync(delegation.Requester, userId, cancellationToken)) {
             return NotYoursFor(delegation.Requester).Ack;
         }
 
-        string reply;
+        string? reply;
         using(await EnterLaneAsync(delegation.Key, cancellationToken)) {
             reply = await TypeAnswerAsync(delegation, key, wait, text.Trim(), cancellationToken);
             _journal.Stage([delegation], IsTracked);
@@ -217,9 +216,13 @@ internal sealed partial class HerdrDelegationCoordinator {
         return reply;
     }
 
-    private async Task<string> TypeAnswerAsync(HerdrDelegation delegation, TypedAnswerKey key, TypedAnswerWait wait, string text, CancellationToken cancellationToken) {
+    /// <summary>
+    /// Null si la pregunta ya no espera ese texto (se respondió en la terminal, con /k o con otro botón, o llegó otra): el
+    /// mensaje sigue su camino normal en vez de perderse.
+    /// </summary>
+    private async Task<string?> TypeAnswerAsync(HerdrDelegation delegation, TypedAnswerKey key, TypedAnswerWait wait, string text, CancellationToken cancellationToken) {
         if(!IsTracked(delegation) || delegation.State != HerdrDelegationState.Blocked || delegation.PromptVersion != wait.Version) {
-            return StaleTypedAnswer;
+            return null;
         }
 
         if(!text.Any(c => !char.IsControl(c) && !char.IsWhiteSpace(c))) {
@@ -234,7 +237,7 @@ internal sealed partial class HerdrDelegationCoordinator {
 
         var session = FindTracked(sessions, delegation);
         if(session is not { Writable: true } || !IsBlocked(session.Agent.Status)) {
-            return StaleTypedAnswer;
+            return null;
         }
 
         Track(delegation, session);

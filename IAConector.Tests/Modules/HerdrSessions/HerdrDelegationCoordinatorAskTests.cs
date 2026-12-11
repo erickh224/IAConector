@@ -391,6 +391,30 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task Typed_text_after_the_question_was_answered_in_the_terminal_reaches_the_agent_as_usual() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.SingleQuestion);
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        SetPrueba("working", 12);
+        _screen = "● Va en PDF.";
+        await sut.TickAsync();
+
+        (await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "agrega tests también")).Should().BeNull();
+        VerifyNoKeysSent();
+    }
+
+    [Fact]
+    public async Task Typed_text_while_the_agent_left_the_question_before_the_next_check_reaches_the_agent_as_usual() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.SingleQuestion);
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        SetPrueba("working", 12);
+
+        (await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "agrega tests también")).Should().BeNull();
+        VerifyNoKeysSent();
+    }
+
+    [Fact]
     public async Task Other_in_a_checklist_marks_it_types_the_text_and_sends_the_marks_again() {
         AddTextRequest();
         var sut = await BlockedWithButtonsAsync(AgentAskScreens.SecondOfTwoMulti);
