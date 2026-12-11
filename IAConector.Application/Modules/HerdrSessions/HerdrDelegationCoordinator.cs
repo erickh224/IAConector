@@ -257,7 +257,17 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         var now = _timeProvider.GetUtcNow();
         lock(_sync) {
             return _delegations
-                .Select(d => new HerdrDelegationSnapshot(d.Id, d.Number, d.SessionName, d.PaneId, StateLabel(d.State), d.IsWatch ? WatchLabel : d.Instruction, now - d.CreatedAt, d.TerminalId))
+                .Select(d => new HerdrDelegationSnapshot(
+                    d.Id,
+                    d.Number,
+                    d.SessionName,
+                    d.PaneId,
+                    StateLabel(d.State),
+                    d.IsWatch ? WatchLabel : d.Instruction,
+                    now - d.CreatedAt,
+                    d.TerminalId,
+                    d.State is HerdrDelegationState.Sent or HerdrDelegationState.Blocked,
+                    d.IsWatch))
                 .ToList();
         }
     }

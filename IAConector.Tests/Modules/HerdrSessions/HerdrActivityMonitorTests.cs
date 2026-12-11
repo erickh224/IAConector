@@ -170,6 +170,43 @@ public partial class HerdrActivityMonitorTests {
         _delegationsMock.Verify(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Theory]
+    [InlineData("en cola")]
+    [InlineData("entregando el aviso final")]
+    public async Task TickAsync_BlockedSessionWhoseOnlyDelegationIsNotSentYetOrAlreadyDone_StillGetsItsDialog(string state) {
+        UseForum();
+        _agent = _agent with { Status = "blocked", StateSeq = 6, TerminalId = "term_1" };
+        _delegationsMock.Setup(x => x.ListActive()).Returns([new HerdrDelegationSnapshot("d1", 1, "Soportes", "w1:p1", state, "corre los tests", TimeSpan.Zero, "term_1", Following: false)]);
+
+        await TickAsync(CreateSut());
+
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.Is<HerdrSession>(s => s.Key == "term_1"), ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task TickAsync_TerminalTurnThatWentThroughAPermissionButton_StillAnnouncesItsEndFromTheScreen() {
+        UseForum();
+        _options.MirrorTerminalTurns = false;
+        _agent = _agent with { Status = "idle", StateSeq = 5, TerminalId = "term_1" };
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("● Listo: corrí los tests.");
+        var watch = new HerdrDelegationSnapshot("w1", 1, "Soportes", "w1:p1", "esperando tu permiso", "(permiso pedido en la terminal)", TimeSpan.Zero, "term_1", IsWatch: true);
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+        _delegationsMock.Setup(x => x.ListActive()).Returns([watch]);
+        await TickAsync(sut);
+        _agent = _agent with { Status = "working", StateSeq = 7 };
+        await TickAsync(sut);
+        _agent = _agent with { Status = "idle", StateSeq = 8 };
+        await TickAsync(sut);
+        _delegationsMock.Setup(x => x.ListActive()).Returns([]);
+        await TickAsync(sut);
+        await TickAsync(sut);
+
+        _sent.Should().ContainSingle().Which.Text.Should().StartWith("✅ Soportes (#1) terminó").And.Contain("corrí los tests");
+    }
+
     [Fact]
     public async Task TickAsync_ReadOnlySessionWithTopic_KeepsTheTextNotice() {
         UseForum();

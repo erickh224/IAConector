@@ -84,6 +84,15 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task The_active_list_tells_a_watch_from_an_instruction_still_in_the_queue() {
+        var sut = CreateSut();
+        await sut.PresentBlockedAsync(BlockedPrueba(), ChatChannel.Telegram, Topic);
+        await sut.DelegateAsync("2", "corre los tests", Requester);
+
+        sut.ListActive().Select(d => (d.Following, d.IsWatch)).Should().Equal((true, true), (false, false));
+    }
+
+    [Fact]
     public async Task A_read_only_session_gets_no_buttons() {
         var session = BlockedPrueba() with { Writable = false };
 

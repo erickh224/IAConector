@@ -96,14 +96,14 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             await _topicIcons.ApplyAsync(topics, cancellationToken);
 
             var active = _delegations.ListActive();
-            var delegatedKeys = active.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
+            var delegatedKeys = KeysOf(active);
             var topicOf = OpenTopics(topics);
             var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
-            await PresentBlockedAsync(watched, delegatedKeys, cancellationToken);
+            await PresentBlockedAsync(watched, KeysOf(active.Where(d => d.Following)), cancellationToken);
             await _mirror.MirrorAsync(watched, delegatedKeys, cancellationToken);
             await _progress.UpdateAsync(watched, cancellationToken);
 
-            var delegated = active.Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
+            var delegated = active.Where(d => !d.IsWatch).Select(d => d.PaneId).ToHashSet(StringComparer.Ordinal);
             var events = _tracker.Observe(sessions, delegated, Options.ActivityIgnoredSessionNames, _timeProvider.GetUtcNow());
             foreach(var activity in events) {
                 if(activity.Kind == HerdrActivityKind.WaitingInput && AnswersWithButtons(activity.Session, topicOf)) {
@@ -131,11 +131,12 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     /// Toda sesión bloqueada con tema y que se pueda escribir recibe su diálogo con botones, aunque nadie la haya
     /// delegado; también la que ya esperaba antes de reiniciar el bot. Se revisa en cada ciclo por estado, no por evento:
     /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. La que ya tiene una delegación
-    /// no se toca: esa delegación muestra y reintenta su propio diálogo.
+    /// enviada no se toca: esa delegación muestra y reintenta su propio diálogo. Una que solo tiene instrucciones en cola
+    /// sí recibe el suyo: la cola no avanza hasta que alguien responda.
     /// </summary>
-    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, IReadOnlySet<string> delegatedKeys, CancellationToken cancellationToken) {
+    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, IReadOnlySet<string> followedKeys, CancellationToken cancellationToken) {
         foreach(var (session, topic) in watched) {
-            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable || delegatedKeys.Contains(session.Key)) {
+            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable || followedKeys.Contains(session.Key)) {
                 continue;
             }
 
@@ -150,6 +151,10 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                 }
             }
         }
+    }
+
+    private static HashSet<string> KeysOf(IEnumerable<HerdrDelegationSnapshot> delegations) {
+        return delegations.Select(d => d.TerminalId.Length > 0 ? d.TerminalId : d.PaneId).ToHashSet(StringComparer.Ordinal);
     }
 
     private static bool AnswersWithButtons(HerdrSession session, IReadOnlyDictionary<string, ChatRecipient> topicOf) {
