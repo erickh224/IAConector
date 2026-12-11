@@ -23,8 +23,27 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
 | Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |
 
-Comandos del chat: `/ayuda` lista todos. Los principales son `/nuevo`, `/estado`, `/quiensoy`, `/mcp`, `/agente`,
-`/sesiones`, `/leer` y `/modo`.
+Comandos del chat: `/ayuda` lista todos y el bot publica su menú «/» en Telegram al arrancar. En General los comandos
+de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van sin número.
+
+| Comando | Qué hace |
+|---------|----------|
+| `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; solo owner y con `Herdr:AllowCreateSessions`. En un tema, igual que `/limpiar` |
+| `/agentes`, `/sesiones` | Las sesiones con su estado; `/agentes` pone primero las que esperan permiso y trae un botón a cada tema |
+| `/pantalla`, `/leer` | La pantalla actual de la sesión; `/monitor 10-200` fija cuántas líneas muestra en ese tema |
+| `/si`, `/no` | Responde el permiso que está en pantalla (relee la pantalla antes; si la sesión no espera nada, no hace nada) |
+| `/parar` | Manda Esc: corta lo que esté haciendo el agente |
+| `/k <teclas>` | Teclas sueltas: `enter`, `esc`, `tab`, `shift+tab`, flechas, `ctrl+c`, `space`, `1` a `9` |
+| `/ultimo` | Vuelve a mandar la última respuesta completa del agente |
+| `/skills [filtro]` | Las skills de Claude Code de la sesión, con un botón que le manda `/<skill>` |
+| `/limpiar`, `/resumir` | Mandan `/clear` (con confirmación) y `/compact` al agente |
+| `/modo [auto\|manual]` | Ve o cambia el modo de permisos de la sesión |
+| `/estado`, `/quiensoy`, `/mcp`, `/agente` | Del asistente: tokens de la conversación, tu rol, conectores MCP y modo agente |
+
+En el tema de una sesión, lo demás va al agente: un `/comando` que no es del bot (`/compact`, `/help`, una skill) va tal
+cual, y con `//` va al agente aunque el bot tenga uno igual (`//estado` llega como `/estado`). El mensaje entregado se
+marca con 👀; si respondes o citas otro mensaje, el agente recibe esa cita como contexto, y su respuesta final llega
+como respuesta a tu mensaje.
 
 ## Qué no hace (límites conocidos)
 
