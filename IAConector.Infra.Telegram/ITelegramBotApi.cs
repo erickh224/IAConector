@@ -19,6 +19,12 @@ public interface ITelegramBotApi {
 
     Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
 
+    /// <summary>Como <see cref="EditMessageTextAsync"/>, y deja estos botones, uno por fila, en vez de los que tenía.</summary>
+    Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
+
+    /// <summary>Mensaje que abre en el teléfono la respuesta citándolo (force_reply), con <paramref name="placeholder"/> en el campo.</summary>
+    Task SendForceReplyAsync(string chatId, long? messageThreadId, string text, string placeholder, CancellationToken cancellationToken = default);
+
     Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 
     Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);

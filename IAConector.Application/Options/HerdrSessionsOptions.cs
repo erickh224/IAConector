@@ -44,6 +44,9 @@ public sealed class HerdrSessionsOptions {
 
     public int PermissionModeStepMilliseconds { get; set; } = 700;
 
+    /// <summary>Pausa tras cada tecla al responder una pregunta del agente (AskUserQuestion), antes de releer la pantalla.</summary>
+    public int AskStepMilliseconds { get; set; } = 300;
+
     public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve y con viñetas; si usas una tabla, que tenga hasta 3 columnas y celdas concisas.";
 
     public bool ActivityNotificationsEnabled { get; set; } = true;

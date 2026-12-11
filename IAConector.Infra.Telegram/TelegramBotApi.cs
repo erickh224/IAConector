@@ -12,6 +12,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     };
 
     private const string HtmlParseMode = "HTML";
+    private const int MaxPlaceholderChars = 64;
 
     /// <summary>Lo más que la Bot API deja bajar con getFile.</summary>
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
@@ -88,6 +89,26 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     /// </summary>
     public async Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
+    }
+
+    /// <summary>Best-effort como <see cref="EditMessageTextAsync"/>: un mensaje que ya no existe no interrumpe a quien apretó.</summary>
+    public async Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
+        var payload = new {
+            chat_id = chatId,
+            message_id = messageId,
+            text,
+            reply_markup = new { inline_keyboard = buttons.Select(b => new[] { new { text = b.Text, callback_data = b.CallbackData } }).ToArray() }
+        };
+        using var response = await PostAsync("editMessageText", payload, cancellationToken);
+    }
+
+    public async Task SendForceReplyAsync(string chatId, long? messageThreadId, string text, string placeholder, CancellationToken cancellationToken = default) {
+        var field = placeholder.Length > MaxPlaceholderChars ? placeholder[..MaxPlaceholderChars] : placeholder;
+        var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new { force_reply = true, input_field_placeholder = field }));
+        using var response = await PostAsync("sendMessage", payload, cancellationToken);
+        if(!response.IsSuccessStatusCode) {
+            ThrowIfSendFailed("sendMessage (pide texto)", messageThreadId, response, await response.Content.ReadAsStringAsync(cancellationToken));
+        }
     }
 
     /// <summary>Mensaje con botones inline (ej. aprobación Permitir/Rechazar). callbackData viaja tal cual en el callback_query.</summary>

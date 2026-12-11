@@ -224,6 +224,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     }
 
     /// <summary>
+    /// Una pregunta de AskUserQuestion no es un permiso: /si y /no no eligen por la persona.
     /// Sí: la opción que dice Yes/Sí sin ampliar permisos (no «don't ask again», «auto-accept», «bypass»…) o, si no
     /// hay ninguna Yes, la primera si tampoco los amplía. Si solo quedan opciones que los amplían no responde: eso se
     /// elige a mano con /k. No: la que dice No o, si no hay, la última.
@@ -234,6 +235,10 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         }
 
         var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+        if(AgentAskReader.Read(screen) != null) {
+            return $"«{session.DisplayName}» te está haciendo una pregunta, no pidiendo un permiso: respóndela con sus botones o elige con /k.";
+        }
+
         var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
         if(prompt == null) {
             return $"No reconozco las opciones en la pantalla de «{session.DisplayName}». Mírala con /pantalla y responde con /k.";

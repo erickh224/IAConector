@@ -98,10 +98,15 @@ internal static partial class AgentTurnReader {
     }
 
     /// <summary>
-    /// Identifica lo que se le mostró al usuario: la pregunta y las opciones sin espacios de más o,
-    /// si no se reconoce un diálogo, las últimas líneas que se muestran en su lugar.
+    /// Identifica lo que se le mostró al usuario: una pregunta de AskUserQuestion (<see cref="AgentAskDialog.Signature"/>),
+    /// la pregunta y las opciones de un permiso sin espacios de más o, si no se reconoce un diálogo, las últimas líneas
+    /// que se muestran en su lugar.
     /// </summary>
     public static string PermissionSignature(string screen) {
+        if(AgentAskReader.Read(screen) is { } ask) {
+            return ask.Signature;
+        }
+
         var prompt = ReadPermissionPrompt(screen);
         if(prompt == null) {
             return CollapseWhitespace(PermissionFallbackText(screen));

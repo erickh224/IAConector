@@ -68,6 +68,19 @@ public class SessionTopicDeliveryTests {
         _replies.Should().Equal("📤 Enviado.");
     }
 
+    [Fact]
+    public async Task Text_awaited_by_an_agent_question_answers_it_instead_of_reaching_the_agent() {
+        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Excel", It.IsAny<CancellationToken>()))
+            .ReturnsAsync("✍️ Respondí «Excel» en Soportes.");
+
+        await CreateSut().HandleInboundAsync(Message("Excel"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+        _replies.Should().Equal("✍️ Respondí «Excel» en Soportes.");
+    }
+
     [Theory]
     [InlineData("//help", "/help")]
     [InlineData("/compact@mi_bot", "/compact")]

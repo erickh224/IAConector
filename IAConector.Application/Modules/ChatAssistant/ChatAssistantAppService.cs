@@ -153,6 +153,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return command.Reply == null ? null : await SendCommandReplyAsync(message, command, cancellationToken);
         }
 
+        if(message.ThreadId == null && await TryAnswerAgentQuestionAsync(message, cancellationToken) is { } answered) {
+            return await SendSimpleReplyAsync(message, answered, cancellationToken);
+        }
+
         var direct = await TryDeliverToSessionTopicAsync(message, cancellationToken);
         if(direct.Handled) {
             return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
@@ -652,6 +656,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return (true, await _sessionAttachments.AcceptAsync(message, topic.Selector, cancellationToken));
         }
 
+        if(await TryAnswerAgentQuestionAsync(message, cancellationToken) is { } answered) {
+            return (true, answered);
+        }
+
         await _sessionAttachments.FlushPendingAsync(message.Channel, message.ConversationId, cancellationToken);
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
@@ -672,6 +680,18 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         } catch(InvalidOperationException ex) {
             return (true, $"⚠️ {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// El texto de quien tocó «Otro…» en una pregunta de un agente va a esa pregunta, no al agente ni a Claude: en el
+    /// tema de la sesión, una vez revisado que el tema sigue con su sesión; fuera de los temas, antes de llamar a Claude.
+    /// </summary>
+    private async Task<string?> TryAnswerAgentQuestionAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        if(message.Attachments.Count > 0 || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
+            return null;
+        }
+
+        return await _herdrDelegationCoordinator.AnswerWithTextAsync(message.Channel, message.ConversationId, message.Sender.Id, message.Text, cancellationToken);
     }
 
     private async Task<bool> ReactAsync(InboundChatMessage message, string emoji, CancellationToken cancellationToken) {

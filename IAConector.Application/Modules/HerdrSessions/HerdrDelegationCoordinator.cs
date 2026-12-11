@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.SessionMedia;
+using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -503,7 +504,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    public async Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, CancellationToken cancellationToken = default) {
+    public async Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, ChatRecipient? pressedIn = null, CancellationToken cancellationToken = default) {
         if(ParseButton(callbackData) is not { } button) {
             return new HerdrButtonOutcome("Botón inválido.", null);
         }
@@ -522,7 +523,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         HerdrButtonOutcome outcome;
         using(await EnterLaneAsync(delegation.Key, cancellationToken)) {
-            outcome = await AnswerAsync(delegation, button, cancellationToken);
+            outcome = await AnswerAsync(delegation, button, new HerdrButtonPress(fromUserId, pressedIn), cancellationToken);
             _journal.Stage([delegation], IsTracked);
         }
 
@@ -530,7 +531,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return outcome;
     }
 
-    private async Task<HerdrButtonOutcome> AnswerAsync(HerdrDelegation delegation, DelegationButton button, CancellationToken cancellationToken) {
+    private async Task<HerdrButtonOutcome> AnswerAsync(HerdrDelegation delegation, DelegationButton button, HerdrButtonPress press, CancellationToken cancellationToken) {
         if(!IsTracked(delegation) || delegation.State is HerdrDelegationState.Finished or HerdrDelegationState.Queued) {
             return EndedOutcome;
         }
@@ -582,6 +583,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 : new HerdrButtonOutcome("No pude mandarte la pregunta nueva.", "⚠️ La pregunta cambió y no pude mandarte la nueva: la reintento en unos segundos.");
         }
 
+        if(AgentAskReader.Read(screen) is { } ask) {
+            return await AnswerAskAsync(delegation, session, ask, button.Key, label, press, cancellationToken);
+        }
+
         try {
             await _herdrClient.SendKeysAsync(delegation.PaneId, [button.Key], cancellationToken);
         } catch(InvalidOperationException ex) {
@@ -589,9 +594,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return HerdrUnavailableOutcome;
         }
 
-        delegation.State = HerdrDelegationState.Sent;
-        delegation.ResumedAt = _timeProvider.GetUtcNow();
-        delegation.PermissionChoices.Clear();
+        Resume(delegation);
         return new HerdrButtonOutcome("Enviado.", $"▶️ Respondí «{label}» en {delegation.SessionName}. Te aviso cuando termine.");
     }
 
@@ -949,6 +952,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private static (string Text, Dictionary<string, string> Choices) BuildDialog(HerdrSession session, string screen) {
+        if(AgentAskReader.Read(screen) is { } ask) {
+            return BuildAskDialog(session, ask);
+        }
+
         var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
         var choices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) está esperando tu respuesta.\n\n");
@@ -1487,6 +1494,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private static partial Regex LabelPattern();
 
     private readonly record struct DelegationButton(string DelegationId, int? Version, string Key);
+
+    /// <param name="PressedIn">Dónde se apretó; null si no se sabe.</param>
+    private readonly record struct HerdrButtonPress(string UserId, ChatRecipient? PressedIn);
 
     private sealed record EndedHerdrDelegation(string Id, string TerminalId, string PaneId, string Instruction, bool Direct, HerdrRequester Requester, DateTimeOffset EndedAt);
 

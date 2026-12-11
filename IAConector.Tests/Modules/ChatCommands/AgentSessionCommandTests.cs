@@ -76,6 +76,18 @@ public class AgentSessionCommandTests : IDisposable {
     }
 
     [Fact]
+    public async Task Yes_and_no_do_not_answer_a_question_from_the_agent() {
+        Live(Session(status: "blocked"));
+        Screen(HerdrSessions.AgentAskScreens.Review);
+
+        var yes = await Run(BotCommandCatalog.Si, "", Topic());
+        var no = await Run(BotCommandCatalog.No, "", Topic());
+
+        _sentKeys.Should().BeEmpty();
+        yes.Should().Contain("te está haciendo una pregunta").And.Be(no);
+    }
+
+    [Fact]
     public async Task Si_on_the_plan_dialog_approves_without_switching_to_auto_accept() {
         Live(Session(status: "blocked"));
         Screen("Would you like to proceed?\n❯ 1. Yes, and auto-accept edits\n  2. Yes, and manually approve edits\n  3. No, keep planning");

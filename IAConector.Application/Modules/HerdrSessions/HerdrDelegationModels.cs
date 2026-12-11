@@ -22,7 +22,8 @@ public sealed record HerdrDelegationSnapshot(
     bool Following = true,
     bool IsWatch = false);
 
-public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText);
+/// <param name="ReplacementButtons">Si está, el mensaje del botón queda con <paramref name="ReplacementText"/> y estos botones (una casilla marcada).</param>
+public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText, IReadOnlyList<ChatButton>? ReplacementButtons = null);
 
 public sealed record HerdrCreatedSession(string PaneId, string Label, string Cwd, string? QueuedDelegationId);
 

@@ -37,6 +37,7 @@ public partial class HerdrDelegationCoordinatorTests {
         DelegationStartGraceSeconds = 20,
         DelegationTimeoutMinutes = 120,
         PermissionModeStepMilliseconds = 0,
+        AskStepMilliseconds = 0,
         DelegationReplyHint = ""
     };
 

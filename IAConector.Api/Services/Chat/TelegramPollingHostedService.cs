@@ -2,6 +2,7 @@ using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
+using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Services.Approvals;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
@@ -160,14 +161,17 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private async Task HandleHerdrButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         HerdrButtonOutcome outcome;
         try {
-            outcome = await _herdrDelegationCoordinator.HandleButtonAsync(callback.Data, callback.FromId, cancellationToken);
+            var pressedIn = new ChatRecipient(ChatChannel.Telegram, callback.Address.ToString());
+            outcome = await _herdrDelegationCoordinator.HandleButtonAsync(callback.Data, callback.FromId, pressedIn, cancellationToken);
         } catch(InvalidOperationException ex) {
             _logger.LogWarning(ex, "No se pudo aplicar el botón de herdr {Data}.", callback.Data);
             outcome = new HerdrButtonOutcome("No pude enviarlo a la sesión.", $"⚠️ No pude enviarlo a la sesión: {ex.Message}");
         }
 
         await answer.AnswerAsync(outcome.Ack, cancellationToken);
-        if(outcome.ReplacementText != null) {
+        if(outcome is { ReplacementText: { } text, ReplacementButtons: { } buttons }) {
+            await _botApi.EditMessageTextWithButtonsAsync(callback.ChatId, callback.MessageId, text, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
+        } else if(outcome.ReplacementText != null) {
             await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
         }
     }

@@ -5,7 +5,7 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt, IChatKeyboardPrompt {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt, IChatKeyboardPrompt, IChatTextRequest {
 
     private const int MaxTelegramMessageLength = 4096;
     private const int FormattedChunkChars = 3800;
@@ -115,6 +115,16 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         } else {
             await _botApi.SendTextWithButtonRowsAsync(address.ChatId, address.ThreadId, safeText, rows, cancellationToken);
         }
+    }
+
+    public async Task RequestTextAsync(string conversationId, string text, string placeholder, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled) {
+            return;
+        }
+
+        var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
+        var address = ChatAddress.Parse(conversationId);
+        await _botApi.SendForceReplyAsync(address.ChatId, address.ThreadId, safeText, placeholder, cancellationToken);
     }
 
     public async Task SendKeyboardAsync(string conversationId, string text, IReadOnlyList<IReadOnlyList<ChatButton>> rows, string? replyToMessageId, CancellationToken cancellationToken = default) {

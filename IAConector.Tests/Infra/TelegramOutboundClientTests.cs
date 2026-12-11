@@ -11,11 +11,39 @@ namespace IAConector.Tests.Infra;
 public class TelegramOutboundClientTests {
 
     private readonly RecordingHandler _handler = new();
+    private readonly TelegramBotApi _api;
     private readonly TelegramOutboundClient _client;
 
     public TelegramOutboundClientTests() {
         var options = Microsoft.Extensions.Options.Options.Create(new TelegramOptions { Enabled = true, BotToken = "t" });
-        _client = new TelegramOutboundClient(new TelegramBotApi(new HttpClient(_handler), options), options);
+        _api = new TelegramBotApi(new HttpClient(_handler), options);
+        _client = new TelegramOutboundClient(_api, options);
+    }
+
+    [Fact]
+    public async Task A_text_request_opens_the_reply_in_its_topic_with_a_short_placeholder() {
+        await _client.RequestTextAsync("-100123:45", "✍️ Escribe tu respuesta", new string('x', 80));
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("message_thread_id").GetInt64().Should().Be(45);
+        body.GetProperty("text").GetString().Should().Be("✍️ Escribe tu respuesta");
+        var markup = body.GetProperty("reply_markup");
+        markup.GetProperty("force_reply").GetBoolean().Should().BeTrue();
+        markup.GetProperty("input_field_placeholder").GetString().Should().HaveLength(64);
+        markup.TryGetProperty("selective", out _).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Editing_a_message_with_buttons_replaces_its_keyboard_one_button_per_row() {
+        await _api.EditMessageTextWithButtonsAsync("-100123", 77, "¿Qué frutas?", [("☑ Manzana", "hd:ab.2:1"), ("✅ Enviar", "hd:ab.2:send")]);
+
+        var body = _handler.Bodies.Should().ContainSingle().Subject;
+        body.GetProperty("message_id").GetInt64().Should().Be(77);
+        body.GetProperty("text").GetString().Should().Be("¿Qué frutas?");
+        var rows = body.GetProperty("reply_markup").GetProperty("inline_keyboard");
+        rows.GetArrayLength().Should().Be(2);
+        rows[0][0].GetProperty("text").GetString().Should().Be("☑ Manzana");
+        rows[1][0].GetProperty("callback_data").GetString().Should().Be("hd:ab.2:send");
     }
 
     [Fact]
