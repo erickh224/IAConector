@@ -1,6 +1,7 @@
 # Pruebas unitarias
 
-Las pruebas verifican la lógica sin levantar la API ni conectarse a PostgreSQL, Telegram, Claude o herdr.
+Las pruebas verifican la lógica sin levantar la API ni conectarse a Telegram, Claude o herdr. Lo que toca la base
+corre contra SQLite en memoria (o en un archivo temporal), con las migraciones reales aplicadas.
 
 ```powershell
 dotnet test IAConector.sln
@@ -53,7 +54,8 @@ probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`). Los `Manager` so
 | Sí | No (o con otro tipo de test) |
 |----|------------------------------|
 | Reglas de acceso, sincronización de temas, parseo de herdr y Telegram, políticas de tools | Llamadas reales a Telegram, Claude o herdr |
-| Errores esperados de APIs externas (tema borrado, 429, 409) simulados | Migraciones de EF y SQL real |
+| Errores esperados de APIs externas (tema borrado, 429, 409) simulados | El arranque de la API contra un bot real |
+| Migraciones, cola de trabajos y retención contra SQLite (`Infra/Persistence`) | |
 | Formateo de mensajes con entradas reales | El arranque de `Program.cs` |
 
 Regla práctica: si hay un `if` de negocio, un cálculo o un error esperado, merece un test.

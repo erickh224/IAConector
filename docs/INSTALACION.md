@@ -1,14 +1,13 @@
 # Instalación y configuración
 
-Guía para dejar IAConector funcionando en un PC con Windows: base de datos, bot de Telegram, grupo con temas,
-permisos y appsettings. Ningún paso necesita subir credenciales al repo.
+Guía para dejar IAConector funcionando en un PC con Windows: bot de Telegram, grupo con temas, permisos y
+appsettings. La base de datos no se instala: es un archivo SQLite que la API crea sola. Ningún paso necesita subir credenciales al repo.
 
 ## 1. Requisitos
 
 | Herramienta | Para qué | ¿Obligatoria? |
 |-------------|----------|---------------|
 | .NET 10 SDK | Compilar y correr la API | Sí |
-| PostgreSQL 16 (Docker sirve) | Historial, accesos, cola de trabajos | Sí |
 | Cuenta de Telegram | Crear el bot y usarlo | Sí, si usas Telegram |
 | Llave de la API de Anthropic | Chat normal con Claude | Sí |
 | Claude Code CLI con sesión iniciada | Modo agente (`/agente on`) | Opcional |
@@ -18,15 +17,26 @@ permisos y appsettings. Ningún paso necesita subir credenciales al repo.
 
 ## 2. Base de datos
 
-Con Docker:
+No hay que instalar nada. Todo (accesos, temas, cola de trabajos, historial) vive en un archivo SQLite que la API
+crea al primer arranque y actualiza sola en cada versión nueva (migraciones automáticas). Por defecto está en la
+carpeta de datos del usuario:
 
-```powershell
-docker run -d --name iaconector-pg --restart unless-stopped `
-  -e POSTGRES_USER=iaconector -e POSTGRES_PASSWORD=<elige-una-clave> -e POSTGRES_DB=iaconector `
-  -p 5432:5432 postgres:16-alpine
-```
+| Sistema | Archivo |
+|---------|---------|
+| Windows | `%LOCALAPPDATA%\IAConector\iaconector.db` |
+| macOS | `~/Library/Application Support/IAConector/iaconector.db` |
+| Linux | `~/.local/share/IAConector/iaconector.db` |
 
-La API crea las tablas sola al arrancar (migraciones automáticas); solo hace falta que la base exista.
+Para guardarlo en otro lado, usa `Database:Path` (una ruta relativa se toma desde esa misma carpeta). Al arrancar,
+el log dice qué archivo abrió. Junto a él aparecen `iaconector.db-wal` e `iaconector.db-shm`: son parte de la base
+mientras la API corre, no los borres.
+
+**Respaldo:** con la API detenida, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
+
+**Retención:** cada hora se borran el historial de chat, las sesiones del asistente ya cerradas con sus mensajes, los
+trabajos terminados, la auditoría de tools y los logs de más de `Retention:Days` días (7 por defecto; `0` no borra
+nada). Nunca se borra lo que el bot necesita para funcionar: usuarios, accesos (personas, identidades, grupos), temas
+de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente.
 
 ## 3. Crear el bot de Telegram
 
@@ -86,7 +96,6 @@ Esos archivos están en `.gitignore`: quedan en tu máquina y **no se suben**.
 
 | Clave | Valor |
 |-------|-------|
-| `ConnectionStrings:DefaultConnection` | `Host=localhost;Port=5432;Database=iaconector;Username=iaconector;Password=<tu-clave>` |
 | `Anthropic:ApiKey` | Tu llave de Anthropic |
 | `Telegram:Enabled` | `true` |
 | `Telegram:BotToken` | El token de BotFather |
@@ -320,7 +329,7 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 
 - Quien le escribe al bot sin acceso queda **pendiente** (se le avisa si `ChatAccess:NotifyPending` es `true`).
 - Al arrancar, el log lista los pendientes con su canal e id.
-- Para autorizarlo: agrégalo a `ChatAccess:Owners`, asígnale un rol en la tabla `api.chat_principals` o, en el
+- Para autorizarlo: agrégalo a `ChatAccess:Owners`, asígnale un rol en la tabla `chat_principals` o, en el
   grupo Forum, suma su id a `Telegram:ForumAllowedUserIds`.
 - Grupos normales (no Forum): agrégalos a `ChatAccess:Conversations` con su chat_id.
 
@@ -332,11 +341,12 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 | La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
 | El bot se cae y no vuelve | La tarea `IAConector` no está instalada o está desactivada; revisa el log del supervisor |
 | `ALERTA: el bot no compila` en el log | El supervisor corre `dotnet run` y el código no compila: corrígelo, o publica una versión que compile con `scripts\publish.ps1` |
-| `ALERTA: el bot se cayó 3 veces en 2 min` | El bot falla al arrancar (por ejemplo, Postgres apagado o configuración inválida); la causa está en las líneas anteriores del log |
+| `ALERTA: el bot se cayó 3 veces en 2 min` | El bot falla al arrancar (por ejemplo, configuración inválida); la causa está en las líneas anteriores del log |
 | `quedo en reserva` en el log | Otra instancia tiene el candado; el supervisor arranca el bot cuando esa se cierre |
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
 | «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |
-| Error al arrancar por la base | Postgres apagado o `DefaultConnection` incorrecta |
+| Error al arrancar por la base | La carpeta de `Database:Path` no existe o no tiene permiso de escritura; el log dice qué archivo intentó abrir |
+| `database is locked` en el log | Otro programa tiene la base abierta con un candado (por ejemplo, un visor de SQLite con un cambio sin guardar); ciérralo |
 | `/sesiones` falla | herdr no está instalado o no está en el PATH (`Herdr:ExecutablePath`) |

@@ -14,7 +14,7 @@ locales y están en `.gitignore`. Para el paso a paso de la primera vez, ver [IN
 | `.env` / `.env.Development` | Variables para docker compose | No |
 
 Cualquier clave también se puede pasar como variable de entorno con `__` (por ejemplo
-`Telegram__BotToken`, `ConnectionStrings__DefaultConnection`).
+`Telegram__BotToken`, `Database__Path`).
 
 Al agregar una clave nueva al código, agrégala también al template con un valor vacío o de ejemplo.
 
@@ -22,7 +22,8 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 
 | Sección | Para qué | Claves que importan |
 |---------|----------|---------------------|
-| `ConnectionStrings` | PostgreSQL | `DefaultConnection` (obligatoria) |
+| `Database` | Base SQLite (un archivo, sin servidor) | `Path` (vacío: `iaconector.db` en la carpeta de datos del usuario: `%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux; una ruta relativa se toma desde esa carpeta; la carpeta se crea si falta). `ConnectionStrings:DefaultConnection` ya no se usa: si sigue en tu appsettings, el log lo avisa y puedes borrarla |
+| `Retention` | Limpieza del historial | `Days` (7 por defecto; `0` la apaga). Cada hora borra lo anterior a esa cantidad de días: historial de chat (`chat_interactions`), sesiones del asistente cerradas con sus mensajes, trabajos terminados o fallidos de la cola, auditoría de tools, `data_log` y delegaciones de herdr ya terminadas. Nunca borra usuarios, personas, identidades, grupos, temas de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente |
 | `Anthropic` | Chat con Claude | `ApiKey` (obligatoria), `Model`, `TimeoutSeconds` |
 | `ChatAssistant` | Comportamiento del chat | `TriggerKeywords` en grupos, `HistoryMaxMessages`, `SessionIdleTimeoutMinutes`, límites de adjuntos y respuesta, `Effort` |
 | `ChatAccess` | Quién puede usar el bot | `Owners`, `Conversations`, `DefaultRole`, `MinimumRole`, `AutoRegisterUnknown`, `NotifyPending` |

@@ -43,7 +43,7 @@ flowchart TB
         MCPGIT[(mcp-git)]
         WORKER[LocalAgentWorker<br/>claude -p --output-format stream-json]
         REPOS[(Tus repos<br/>workspace root)]
-        DB[(PostgreSQL<br/>sesiones + auditoría)]
+        DB[(SQLite<br/>sesiones + auditoría)]
     end
 
     subgraph Nube["☁️"]

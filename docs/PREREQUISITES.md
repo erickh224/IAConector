@@ -8,7 +8,6 @@ Lo necesario para compilar, probar y modificar IAConector. Para dejarlo funciona
 | Herramienta | Versión | Verificar |
 |-------------|---------|-----------|
 | .NET SDK | 10.0.x (fijado en `global.json`) | `dotnet --version` |
-| PostgreSQL | 16 (Docker sirve) | `docker ps` |
 | Git | 2.x | `git --version` |
 
 ```powershell
@@ -22,7 +21,6 @@ winget install Microsoft.DotNet.SDK.10
 | Claude Code CLI (`claude`) con sesión iniciada | Modo agente |
 | herdr | Sesiones de agentes, `/sesiones`, temas del foro |
 | Node.js (`npx`) | Servidores MCP locales como filesystem |
-| Docker Desktop | PostgreSQL local |
 
 ## Editor
 
@@ -40,6 +38,9 @@ dotnet ef migrations add <Nombre> --project . --startup-project .
 ```
 
 - La API aplica las migraciones sola al arrancar; no hace falta `database update`.
+- La base es SQLite: no hace falta ningún servidor para generar migraciones ni para correr las pruebas.
+- Antes de commitear, confirma que el modelo y las migraciones calzan:
+  `dotnet ef migrations has-pending-model-changes --project IAConector.Infra.EntityFramework` debe decir que no hay cambios.
 - Revisa la migración generada: si EF interpreta un cambio de columna como renombre, ajústala a mano.
 
 ## Verificar el entorno
@@ -66,4 +67,4 @@ dotnet build IAConector.Api -p:OutDir="$env:TEMP\iaconector-build\"
 | VS 2022: no encuentra `Microsoft.NET.Sdk.Web` | Usar VS 2026 o `dotnet build` |
 | `NETSDK1064` / falta `project.assets.json` | `dotnet restore IAConector.sln` por terminal |
 | Archivo bloqueado al compilar | La API está corriendo: detenla o compila con `OutDir` |
-| Error de conexión a PostgreSQL | Contenedor apagado o `DefaultConnection` incorrecta |
+| `database is locked` | Otro programa tiene `iaconector.db` abierto con un candado (por ejemplo, un visor de SQLite); ciérralo |

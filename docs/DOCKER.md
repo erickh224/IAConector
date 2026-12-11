@@ -1,26 +1,19 @@
-# Docker
+# Docker (opcional)
 
 IAConector está pensado para correr **directo en el PC** (`dotnet run`), porque el modo agente y herdr necesitan
-la máquina real. Docker sirve para la base de datos y, si quieres, para correr solo el chat.
-
-## Solo PostgreSQL (lo habitual)
-
-```powershell
-docker run -d --name iaconector-pg --restart unless-stopped `
-  -e POSTGRES_USER=iaconector -e POSTGRES_PASSWORD=<elige-una-clave> -e POSTGRES_DB=iaconector `
-  -p 5432:5432 postgres:16-alpine
-```
+la máquina real. No hace falta Docker para nada: la base es un archivo SQLite que la API crea sola. Un contenedor
+solo sirve si quieres correr el chat aislado.
 
 ## API en contenedor
 
 | Archivo | Propósito |
 |---------|-----------|
-| `Dockerfile` | Imagen multi-stage .NET 10 (`sdk:10.0` → `aspnet:10.0`), puerto 8080 |
-| `docker-compose.yml` | API + PostgreSQL |
+| `Dockerfile` | Imagen multi-stage .NET 10 (`sdk:10.0` → `aspnet:10.0`), puerto 8080, base en `/data/iaconector.db` |
+| `docker-compose.yml` | La API con un volumen `iaconector_data` montado en `/data`, para que la base sobreviva al contenedor |
 | `.env.example` | Variables para compose (copiar a `.env`, que está en `.gitignore`) |
 
 ```powershell
-Copy-Item .env.example .env   # ajustar credenciales
+Copy-Item .env.example .env
 docker compose up --build     # API en http://localhost:8080
 ```
 
@@ -33,7 +26,6 @@ Compose no inyecta credenciales del bot ni de Claude. Pásalas como variables de
 
 | Variable | Ejemplo |
 |----------|---------|
-| `ConnectionStrings__DefaultConnection` | `Host=postgres;Port=5432;Database=iaconector;Username=...;Password=...` |
 | `Anthropic__ApiKey` | Tu llave |
 | `Telegram__Enabled` / `Telegram__BotToken` / `Telegram__BotUsername` | Datos del bot |
 | `ChatAccess__Owners__0__Channel` / `ChatAccess__Owners__0__ExternalUserId` | `Telegram` / tu `from.id` |
@@ -45,6 +37,6 @@ Compose no inyecta credenciales del bot ni de Claude. Pásalas como variables de
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| El contenedor se cierra al arrancar | Falta `ConnectionStrings__DefaultConnection` |
-| Puerto ocupado | Cambia `API_PORT` / `POSTGRES_PORT` en `.env` |
+| La base se pierde al recrear el contenedor | Falta el volumen en `/data` (`docker run -v iaconector-data:/data ...`) |
+| Puerto ocupado | Cambia `API_PORT` en `.env` |
 | `409 Conflict` de Telegram | Otra instancia del bot está corriendo |

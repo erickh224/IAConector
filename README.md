@@ -23,7 +23,7 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje, antes que el texto que escribas después. El bot no toca ningún `.gitignore`: si no quieres que `.iaconector` termine en un commit, ignóralo tú. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `%LOCALAPPDATA%\IAConector\inbox\<terminal>` |
 | Archivos del agente | Si la respuesta final de un agente (de una tarea pedida desde el chat o de un turno escrito en la terminal que se reenvía a su tema) menciona imágenes (png, jpg, gif, webp) o PDF locales, por ruta absoluta o relativa a su carpeta, llegan después del texto y sin sonido: hasta 5, de hasta 10 MB cada una. Solo salen archivos dentro de `Herdr:AllowedRootPath` o de la carpeta de la sesión, ya resueltos los `..` y los enlaces, y cuyo contenido es de verdad una imagen o un PDF |
 | Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
-| Auditoría | Interacciones, tokens y uso de tools quedan en PostgreSQL |
+| Auditoría | Interacciones, tokens y uso de tools quedan en un archivo SQLite local; pasados `Retention:Days` (7 por defecto) se borran solos |
 | Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |
 
 Comandos del chat: `/ayuda` lista todos y el bot publica su menú «/» en Telegram al arrancar. En General los comandos
@@ -53,8 +53,8 @@ como respuesta a tu mensaje.
 - **No es un servicio en la nube.** Vive en tu PC: si el PC se apaga, el bot no responde. Si el proceso se cae,
   la tarea de arranque automático lo vuelve a levantar ([INSTALACION.md](docs/INSTALACION.md), sección 7).
 - **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409). En un mismo PC lo
-  impide un candado: la segunda sale con código 3. Entre PCs distintos o con Docker, el candado no alcanza.
-- **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en Docker.
+  impide un candado: la segunda sale con código 3. Entre PCs distintos o con un contenedor, el candado no alcanza.
+- **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en un contenedor.
 - **No es una base de conocimiento con búsqueda semántica.** Los documentos locales se buscan por texto; no hay
   embeddings ni citas a fuentes indexadas.
 - **No expone su propio servidor MCP**: consume conectores, no los publica.
@@ -71,11 +71,11 @@ como respuesta a tu mensaje.
 | Capa | Tecnología |
 |------|------------|
 | Runtime | .NET 10, ASP.NET Core (minimal APIs + hosted services) |
-| Persistencia | PostgreSQL 16, EF Core + Npgsql (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
+| Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
 | IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
 | Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
 | Pruebas | xUnit, FluentAssertions, Moq |
-| Opcional | Docker / docker compose, Elastic APM |
+| Opcional | Contenedor solo para el chat (Docker), Elastic APM |
 
 ## Estructura
 
@@ -85,7 +85,7 @@ IAConector.sln
 ├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
 ├── IAConector.Domain              → Entidades
 ├── IAConector.Abstractions      → Contratos (ports) compartidos
-├── IAConector.Infra.EntityFramework    → PostgreSQL + EF Core + migraciones
+├── IAConector.Infra.EntityFramework    → SQLite + EF Core + migraciones
 ├── IAConector.Infra.Anthropic          → Cliente de la API de Claude
 ├── IAConector.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
 ├── IAConector.Infra.Mcp                → Servidores MCP locales (stdio)
@@ -110,7 +110,8 @@ dotnet test IAConector.sln
 dotnet run --project IAConector.Api --launch-profile http          # http://localhost:5180
 ```
 
-En el log debe aparecer `Telegram polling started.`
+En el log debe aparecer `Telegram polling started.` No hay base que instalar: al arrancar, la API crea o actualiza
+`iaconector.db` en la carpeta de datos del usuario (ver [INSTALACION.md](docs/INSTALACION.md), sección 2).
 
 ## Configuración y secretos
 
@@ -118,7 +119,7 @@ En el log debe aparecer `Telegram polling started.`
   appsettings que va al repo.
 - `appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json`, `.env` y `.env.Development`
   están en `.gitignore`: se crean copiando el template y se quedan en tu máquina.
-- Nunca subas tokens del bot, llaves de Anthropic/OpenAI ni cadenas de conexión reales.
+- Nunca subas tokens del bot ni llaves de Anthropic/OpenAI.
 
 ## Documentación
 
@@ -131,5 +132,5 @@ En el log debe aparecer `Telegram polling started.`
 | [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | SDK y herramientas de desarrollo |
 | [docs/UNIT-TESTING.md](docs/UNIT-TESTING.md) | Pruebas unitarias |
 | [docs/CODE-STYLE.md](docs/CODE-STYLE.md) | Formato y convenciones |
-| [docs/DOCKER.md](docs/DOCKER.md) | PostgreSQL en Docker y qué funciona dentro de un contenedor |
+| [docs/DOCKER.md](docs/DOCKER.md) | Correr solo el chat en un contenedor y qué funciona ahí |
 | [docs/Todo](docs/Todo) | Planes, backlog y riesgos de seguridad |

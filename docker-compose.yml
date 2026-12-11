@@ -1,28 +1,8 @@
-# Stack local: API + PostgreSQL
+# API sola (chat sin Claude Code ni herdr), con la base SQLite en un volumen
 # Uso: docker compose up --build
 # Swagger: http://localhost:8080/swagger
-# Health:  http://localhost:8080/health
 
 services:
-  postgres:
-    image: postgres:16-alpine
-    container_name: iaconector-compose-pg
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:-sa}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-Admin123.}
-      POSTGRES_DB: ${POSTGRES_DB:-backend_template_example}
-    ports:
-      - "${POSTGRES_PORT:-5432}:5432"
-    volumes:
-      - iaconector_pg_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-sa} -d ${POSTGRES_DB:-backend_template_example}"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-
   api:
     build:
       context: .
@@ -35,12 +15,9 @@ services:
       - "${API_PORT:-8080}:8080"
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: "Server=postgres;Port=5432;Database=${POSTGRES_DB:-backend_template_example};User Id=${POSTGRES_USER:-sa};Password=${POSTGRES_PASSWORD:-Admin123.};"
-      HealthChecks__SelfUrlBase: "http://localhost:8080/"
       ElasticApm__Enabled: "false"
-    depends_on:
-      postgres:
-        condition: service_healthy
+    volumes:
+      - iaconector_data:/data
 
 volumes:
-  iaconector_pg_data:
+  iaconector_data:

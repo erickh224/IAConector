@@ -32,7 +32,7 @@ Reglas:
 
 | Port (IAConector.Abstractions) | Adaptador |
 |----------------------------|-----------|
-| `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola | `IAConector.Infra.EntityFramework` (PostgreSQL) |
+| `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola, retención | `IAConector.Infra.EntityFramework` (SQLite) |
 | `IClaudeClient` | `IAConector.Infra.Anthropic` (Messages API) |
 | `ILocalAgentRunner` | `IAConector.Infra.ClaudeCode` (ejecuta `claude -p`) |
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
@@ -48,7 +48,7 @@ sequenceDiagram
     participant Canal as Telegram / WhatsApp / Google Chat
     participant Api as IAConector.Api
     participant Acc as ChatAccess
-    participant Cola as agent_jobs (PostgreSQL)
+    participant Cola as agent_jobs (SQLite)
     participant Proc as AgentJobProcessorService
     participant App as ChatAssistant
     participant Claude as Claude (API o Claude Code)
@@ -99,8 +99,15 @@ sequenceDiagram
 
 ## Persistencia
 
-- PostgreSQL, esquema `api`, columnas en `snake_case` (`UseSnakeCaseNamingConvention()`).
-- **Migraciones automáticas al arrancar** (`MigrateAsync()`); la base debe existir.
+- SQLite en un solo archivo (`Database:Path`, por defecto en la carpeta de datos del usuario), tablas y columnas en
+  `snake_case` (`UseSnakeCaseNamingConvention()`), sin esquemas.
+- **Migraciones automáticas al arrancar** (`MigrateAsync()`): el archivo y su carpeta se crean si no existen.
+- Modo WAL y `busy_timeout`: SQLite admite un solo escritor a la vez; el que llega segundo espera su turno. La cola
+  toma cada trabajo dentro de una transacción de escritura (`BEGIN IMMEDIATE`), así que dos workers nunca se llevan el
+  mismo.
+- SQLite guarda las fechas como texto en un formato fijo: ordenar y comparar por fecha funciona, y al leerlas vuelven
+  marcadas como UTC.
+- `DataRetentionService` borra cada hora el historial y la auditoría anteriores a `Retention:Days`.
 - Consultas con Ardalis.Specification sobre `IRepositoryAsync<T>`.
 - Auditoría de fechas en UTC aplicada por el `DbContext` al guardar.
 

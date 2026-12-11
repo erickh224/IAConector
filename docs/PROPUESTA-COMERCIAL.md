@@ -109,7 +109,7 @@ Estos son los costos reales que hay detrás de cada instancia corriendo. Todo lo
 | **Telegram** | Bot API | **US$0** — gratis siempre | ✅ Verificado |
 | **Google Chat** | Requiere Google Workspace | Si el cliente ya tiene Workspace: **US$0** extra. Si no lo tiene: **US$7–18/usuario/mes** (costo de Workspace, no del bot) | ⚠️ Estimado, varía por plan Google vigente |
 | **Servidor / hosting** | VPS 2 vCPU / 4GB RAM (DigitalOcean, Vultr, Linode o similar) suficiente para 1–3 clientes chicos | **US$15–40/mes** | ⚠️ Estimado — rango de mercado típico, no cotización específica |
-| **Base de datos PostgreSQL** | Puede ser la misma VPS (sin costo extra) o administrada (RDS/Azure Database) | **US$0** (self-hosted en la misma VPS) a **US$25–60/mes** (administrada) | ⚠️ Estimado |
+| **Base de datos** | Un archivo SQLite junto a la app, sin servidor aparte | **US$0** | ✅ Verificado |
 | **Dominio + SSL** | Dominio anual + certificado (Let's Encrypt gratis) | **US$1–2/mes** prorrateado | ⚠️ Estimado |
 | **Soporte / mantenimiento humano** | Horas de alguien respondiendo incidentes, actualizando, agregando conectores | Variable — **no es un costo de infraestructura, es tiempo del proveedor** | — |
 
