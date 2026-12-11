@@ -106,7 +106,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
 
         string paneId;
         try {
-            var workspace = await ChooseWorkspaceAsync(options, cancellationToken);
+            var workspace = await HerdrWorkspaceChooser.ChooseAsync(_herdrClient, options.CreateSessionsWorkspaceId, cancellationToken);
             paneId = await _herdrClient.CreateTabAsync(workspace, directory, label, cancellationToken);
         } catch(InvalidOperationException ex) {
             return ChatCommandResult.Text($"⚠️ No pude crear la pestaña en herdr: {ex.Message}");
@@ -176,17 +176,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
     private static bool IsUnder(string path, string root) {
         return path.Equals(root, StringComparison.OrdinalIgnoreCase)
             || path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>El configurado; si no hay, el de la sesión enfocada o la de actividad más reciente; si no, el que elija herdr.</summary>
-    private async Task<string> ChooseWorkspaceAsync(HerdrSessionsOptions options, CancellationToken cancellationToken) {
-        if(!string.IsNullOrWhiteSpace(options.CreateSessionsWorkspaceId)) {
-            return options.CreateSessionsWorkspaceId.Trim();
-        }
-
-        var agents = await _herdrClient.ListAgentsAsync(cancellationToken);
-        var recent = agents.FirstOrDefault(a => a.Focused) ?? agents.MaxBy(a => a.StateSeq);
-        return recent?.WorkspaceId ?? string.Empty;
     }
 
     /// <summary>Arranca Claude y, mientras arranca, acepta el aviso de confianza de la carpeta. Null si quedó andando.</summary>

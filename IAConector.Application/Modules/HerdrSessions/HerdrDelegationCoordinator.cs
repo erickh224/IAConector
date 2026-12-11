@@ -774,14 +774,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     public string DescribeCreate(string label, string? cwd, string? instruction) {
         var (safeLabel, directory) = ValidateCreate(label, cwd);
         var instructionNote = string.IsNullOrWhiteSpace(instruction) ? string.Empty : $"\n\nY cuando el agente esté listo le envío:\n{NormalizeInstruction(instruction)}";
-        return $"Crear la pestaña «{safeLabel}» en el workspace {Options.CreateSessionsWorkspaceId}, con un agente Claude en {directory}.{instructionNote}";
+        return $"Crear la pestaña «{safeLabel}» en {HerdrWorkspaceChooser.Describe(Options.CreateSessionsWorkspaceId)}, con un agente Claude en {directory}.{instructionNote}";
     }
 
     public async Task<HerdrCreatedSession> CreateSessionAsync(string label, string? cwd, string? instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
         var (safeLabel, directory) = ValidateCreate(label, cwd);
         var text = string.IsNullOrWhiteSpace(instruction) ? null : NormalizeInstruction(instruction);
 
-        var paneId = await _herdrClient.CreateTabAsync(Options.CreateSessionsWorkspaceId, directory, safeLabel, cancellationToken);
+        var workspace = await HerdrWorkspaceChooser.ChooseAsync(_herdrClient, Options.CreateSessionsWorkspaceId, cancellationToken);
+        var paneId = await _herdrClient.CreateTabAsync(workspace, directory, safeLabel, cancellationToken);
         _createdSessions.Add(paneId);
         await _herdrClient.StartAgentAsync(paneId, $"{AgentNameSlug(safeLabel)}-{NewId()[..4]}", cancellationToken);
 
@@ -1205,9 +1206,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
+    /// <summary>Como /nuevo: la carpeta se compara con la raíz ya resueltos los <c>..</c> y los enlaces, así que un enlace dentro de la raíz que apunte afuera se rechaza.</summary>
     private (string Label, string Directory) ValidateCreate(string label, string? cwd) {
-        if(!Options.AllowCreateSessions || string.IsNullOrWhiteSpace(Options.CreateSessionsWorkspaceId)) {
-            throw new InvalidOperationException("Crear sesiones está desactivado (Herdr:AllowCreateSessions y Herdr:CreateSessionsWorkspaceId).");
+        if(!Options.AllowCreateSessions) {
+            throw new InvalidOperationException("Crear sesiones está desactivado (Herdr:AllowCreateSessions).");
         }
 
         var safeLabel = LabelPattern().Replace(label ?? string.Empty, string.Empty).Trim();
@@ -1216,14 +1218,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         safeLabel = safeLabel.Length > 30 ? safeLabel[..30].TrimEnd() : safeLabel;
-        var root = Path.GetFullPath(Options.AllowedRootPath);
-        var directory = string.IsNullOrWhiteSpace(cwd)
-            ? root
-            : Path.GetFullPath(Path.IsPathRooted(cwd) ? cwd : Path.Combine(root, cwd));
+        if(string.IsNullOrWhiteSpace(Options.AllowedRootPath) || SessionFilePaths.ResolveReal(Options.AllowedRootPath) is not { } root) {
+            throw new InvalidOperationException("Falta Herdr:AllowedRootPath o no se puede resolver: sin raíz permitida no abro sesiones.");
+        }
 
-        using var scope = _scopeFactory.CreateScope();
-        var manager = scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>();
-        if(!manager.IsAllowedDirectory(directory)) {
+        var requested = string.IsNullOrWhiteSpace(cwd) ? root : Path.IsPathRooted(cwd) ? cwd : Path.Combine(root, cwd);
+        var directory = SessionFilePaths.ResolveReal(requested) ?? throw new InvalidOperationException($"No pude resolver la carpeta '{requested}'.");
+        if(!SessionFilePaths.IsUnder(directory, root)) {
             throw new InvalidOperationException($"La carpeta '{directory}' está fuera de la permitida ({root}).");
         }
 
