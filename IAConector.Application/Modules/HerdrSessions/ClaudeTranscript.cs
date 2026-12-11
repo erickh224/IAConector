@@ -39,14 +39,23 @@ internal static partial class ClaudeTranscript {
 
     public static string DefaultProjectsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
 
-    public static string? FindPath(string projectsRoot, string sessionId) {
+    /// <summary>
+    /// Una carpeta de proyectos que no se puede recorrer (sin permisos, borrada a mitad) cuenta como transcript no
+    /// encontrado: la respuesta sale de la pantalla. El error se pasa a <paramref name="onUnreadable"/> para anotarlo.
+    /// </summary>
+    public static string? FindPath(string projectsRoot, string sessionId, Action<Exception>? onUnreadable = null, Func<string, IEnumerable<string>>? listProjects = null) {
         if(string.IsNullOrWhiteSpace(sessionId) || sessionId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !Directory.Exists(projectsRoot)) {
             return null;
         }
 
-        return Directory.EnumerateDirectories(projectsRoot)
-            .Select(project => Path.Combine(project, $"{sessionId}.jsonl"))
-            .FirstOrDefault(File.Exists);
+        try {
+            return (listProjects ?? Directory.EnumerateDirectories)(projectsRoot)
+                .Select(project => Path.Combine(project, $"{sessionId}.jsonl"))
+                .FirstOrDefault(File.Exists);
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            onUnreadable?.Invoke(ex);
+            return null;
+        }
     }
 
     public static long Size(string? file) {
