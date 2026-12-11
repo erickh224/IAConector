@@ -11,7 +11,8 @@ internal static partial class SessionFilePaths {
 
     /// <summary>
     /// La ruta real: sin <c>..</c> y con cada enlace simbólico o junction del camino reemplazado por su destino, para que
-    /// un enlace dentro de la carpeta permitida no sirva de salida. Null si un enlace no se puede resolver.
+    /// un enlace dentro de la carpeta permitida no sirva de salida. Null si un enlace no se puede resolver. Los enlaces se
+    /// siguen de a uno, sin abrir el destino: uno que apunte a una ruta de red se descarta antes de tocarla.
     /// </summary>
     public static string? ResolveReal(string path) {
         return ResolveReal(path, 0);
@@ -30,7 +31,7 @@ internal static partial class SessionFilePaths {
         }
 
         var root = Path.GetPathRoot(full);
-        if(string.IsNullOrEmpty(root)) {
+        if(string.IsNullOrEmpty(root) || IsNetworkPath(full)) {
             return null;
         }
 
@@ -42,7 +43,7 @@ internal static partial class SessionFilePaths {
                 continue;
             }
 
-            var target = info.ResolveLinkTarget(returnFinalTarget: true);
+            var target = info.ResolveLinkTarget(returnFinalTarget: false);
             var resolved = target == null ? null : ResolveReal(target.FullName, depth + 1);
             if(resolved == null) {
                 return null;
@@ -52,6 +53,15 @@ internal static partial class SessionFilePaths {
         }
 
         return current;
+    }
+
+    /// <summary>
+    /// Rutas UNC (<c>\\host\share</c>, <c>//host/share</c>, WebDAV <c>\\host@SSL\…</c>) y de dispositivo (<c>\\?\</c>, <c>\\.\</c>):
+    /// con solo mirarlas Windows puede conectarse a otro equipo y entregarle las credenciales del usuario.
+    /// </summary>
+    public static bool IsNetworkPath(string path) {
+        var trimmed = path.TrimStart();
+        return trimmed.Length >= 2 && trimmed[0] is '\\' or '/' && trimmed[1] is '\\' or '/';
     }
 
     public static bool IsUnder(string path, string root) {

@@ -24,14 +24,16 @@ internal static partial class ReferencedFileFinder {
             return [];
         }
 
-        var roots = new[] { allowedRoot, sessionFolder }
-            .Where(folder => !string.IsNullOrWhiteSpace(folder) && Directory.Exists(folder))
-            .Select(folder => SessionFilePaths.ResolveReal(folder!))
-            .OfType<string>()
+        var folders = new[] { allowedRoot, sessionFolder }
+            .Where(folder => !string.IsNullOrWhiteSpace(folder) && !SessionFilePaths.IsNetworkPath(folder) && Directory.Exists(folder))
+            .Select(folder => Path.GetFullPath(folder!))
             .ToList();
+        var roots = folders.Select(SessionFilePaths.ResolveReal).OfType<string>().ToList();
         if(roots.Count == 0) {
             return [];
         }
+
+        var lexicalRoots = folders.Concat(roots).ToList();
 
         var found = new List<ReferencedFile>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -41,7 +43,11 @@ internal static partial class ReferencedFileFinder {
             }
 
             var full = Resolve(candidate, sessionFolder);
-            var real = full == null ? null : SessionFilePaths.ResolveReal(full);
+            if(full == null || !lexicalRoots.Any(root => SessionFilePaths.IsUnder(full, root))) {
+                continue;
+            }
+
+            var real = SessionFilePaths.ResolveReal(full);
             if(real == null || !roots.Any(root => SessionFilePaths.IsUnder(real, root)) || !seen.Add(real)) {
                 continue;
             }
@@ -56,13 +62,30 @@ internal static partial class ReferencedFileFinder {
     }
 
     private static IEnumerable<string> Candidates(string answer) {
-        return new[] { MarkdownLink(), Quoted(), AbsoluteWindows(), Relative() }
+        var links = MarkdownLink().Matches(answer).Select(match => (match.Index, Paths: WithUnescaped(match.Groups["path"].Value.Trim())));
+        var others = new[] { Quoted(), AbsoluteWindows(), Relative() }
             .SelectMany(pattern => pattern.Matches(answer))
-            .OrderBy(match => match.Index)
-            .Select(match => match.Groups["path"].Value.Trim());
+            .Select(match => (match.Index, Paths: (IEnumerable<string>)[match.Groups["path"].Value.Trim()]));
+        return links.Concat(others).OrderBy(candidate => candidate.Index).SelectMany(candidate => candidate.Paths);
     }
 
-    private static string? Resolve(string raw, string? sessionFolder) {
+    /// <summary>Un enlace de Markdown suele traer la ruta codificada (<c>my%20shot.png</c>); se prueba también tal cual, por si el nombre lleva un «%».</summary>
+    private static IEnumerable<string> WithUnescaped(string path) {
+        if(path.Contains('%', StringComparison.Ordinal)) {
+            var unescaped = Uri.UnescapeDataString(path);
+            if(unescaped != path) {
+                yield return unescaped;
+            }
+        }
+
+        yield return path;
+    }
+
+    /// <summary>
+    /// La ruta completa que nombra el texto, sin tocar el disco. Null si es de red (<c>\\host\share</c>, <c>//host/share</c>,
+    /// <c>file://host/share</c>): mirarla abriría una conexión a ese equipo antes de saber si está dentro de lo permitido.
+    /// </summary>
+    internal static string? Resolve(string raw, string? sessionFolder) {
         var text = raw.Trim().TrimStart('<').TrimEnd('>');
         if(text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) {
             if(!Uri.TryCreate(text, UriKind.Absolute, out var uri) || !uri.IsFile) {
@@ -80,22 +103,22 @@ internal static partial class ReferencedFileFinder {
 
         try {
             if(Path.IsPathFullyQualified(text)) {
-                return WithoutStreams(Path.GetFullPath(text));
+                return Local(Path.GetFullPath(text));
             }
 
             if(Path.IsPathRooted(text) || string.IsNullOrWhiteSpace(sessionFolder)) {
                 return null;
             }
 
-            return WithoutStreams(Path.GetFullPath(Path.Combine(sessionFolder, text)));
+            return Local(Path.GetFullPath(Path.Combine(sessionFolder, text)));
         } catch(Exception ex) when(ex is ArgumentException or NotSupportedException or PathTooLongException) {
             return null;
         }
     }
 
     /// <summary>Un «:» más allá de la letra de unidad nombra un flujo alterno de NTFS, no un archivo.</summary>
-    private static string? WithoutStreams(string path) {
-        return path.IndexOf(':', 2) >= 0 ? null : path;
+    private static string? Local(string path) {
+        return SessionFilePaths.IsNetworkPath(path) || path.IndexOf(':', 2) >= 0 ? null : path;
     }
 
     private static ReferencedFile? Describe(string path) {
@@ -148,7 +171,7 @@ internal static partial class ReferencedFileFinder {
     [GeneratedRegex(@"[`""'](?<path>[^`""'\n<>|*?]+?\.(?:" + Extensions + @"))[`""']", RegexOptions.IgnoreCase)]
     private static partial Regex Quoted();
 
-    [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\s`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteWindows();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>(?:\.{1,2}[\\/])?[\p{L}\p{N}_.-]+(?:[\\/][\p{L}\p{N}_.-]+)*\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]

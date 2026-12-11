@@ -72,6 +72,42 @@ public sealed class ReferencedFileFinderTests : IDisposable {
     }
 
     [Fact]
+    public void Bare_absolute_path_with_spaces_is_found() {
+        var image = Create(_root, @"repos personal\app\docs\shot.png", Png);
+
+        Find($"Guardé la captura en {image}, revísala.").Should().ContainSingle().Which.Path.Should().Be(image);
+    }
+
+    [Fact]
+    public void Markdown_link_with_an_encoded_path_is_found() {
+        var image = Create(_session, @"docs\my shot.png", Png);
+
+        Find("![x](docs/my%20shot.png)").Should().ContainSingle().Which.Path.Should().Be(image);
+    }
+
+    [Theory]
+    [InlineData(@"\\attacker.example\s\d.png")]
+    [InlineData(@"\\attacker.example@SSL\s\d.png")]
+    [InlineData("//attacker.example/s/d.png")]
+    [InlineData("file://attacker.example/s/d.png")]
+    [InlineData(@"\\?\UNC\attacker.example\s\d.png")]
+    [InlineData(@"\\.\pipe\d.png")]
+    public void Network_and_device_paths_are_rejected_before_touching_the_disk(string path) {
+        ReferencedFileFinder.Resolve(path, _session).Should().BeNull();
+        Find($"![d]({path}) y `{path}`").Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(@"\\attacker.example\s\d.png")]
+    [InlineData(@"\\attacker.example@SSL\s\d.png")]
+    [InlineData("//attacker.example/s/d.png")]
+    [InlineData(@"\\?\UNC\attacker.example\s\d.png")]
+    [InlineData(@"\\.\pipe\d.png")]
+    public void Real_path_of_a_network_or_device_path_is_never_looked_up(string path) {
+        SessionFilePaths.ResolveReal(path).Should().BeNull();
+    }
+
+    [Fact]
     public void Files_outside_the_allowed_folder_and_the_session_are_never_sent() {
         var secret = Create(_outside, "llave.png", Png);
 
@@ -86,6 +122,29 @@ public sealed class ReferencedFileFinderTests : IDisposable {
         }
 
         Find("![x](atajo/llave.png)").Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Link_inside_the_session_that_points_inside_the_allowed_folder_is_followed() {
+        var image = Create(_root, @"compartido\grafico.png", Png);
+        if(!DirectoryLinks.TryCreate(Path.Combine(_session, "atajo"), Path.GetDirectoryName(image)!)) {
+            return;
+        }
+
+        Find("![x](atajo/grafico.png)").Should().ContainSingle().Which.Path.Should().Be(image);
+    }
+
+    [Fact]
+    public void Link_that_points_to_a_network_share_is_not_followed() {
+        var link = Path.Combine(_session, "red");
+        try {
+            Directory.CreateSymbolicLink(link, @"\\attacker.invalid\s");
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            return;
+        }
+
+        SessionFilePaths.ResolveReal(Path.Combine(link, "d.png")).Should().BeNull();
+        Find("![d](red/d.png)").Should().BeEmpty();
     }
 
     [Fact]
