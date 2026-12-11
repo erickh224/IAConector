@@ -29,6 +29,7 @@ internal sealed partial class HerdrDelegationCoordinator {
     private static readonly TimeSpan TypedAnswerWindow = TimeSpan.FromMinutes(5);
     private static readonly HerdrButtonOutcome CursorLostOutcome = new("No pude mover el cursor.", "⚠️ No pude llevar el cursor a esa opción en la terminal: no envié nada. Revísala con /leer.");
     private const string TextFieldLost = "⚠️ No pude confirmar en la terminal el campo para escribir: no envié tu respuesta. Revísala con /leer.";
+    private const string TextFieldNotEmpty = "⚠️ El campo para escribir ya tiene texto en la terminal: no escribí el tuyo para no mezclarlos. Revísalo con /leer.";
 
     private readonly ConcurrentDictionary<TypedAnswerKey, TypedAnswerWait> _typedAnswers = new();
 
@@ -64,12 +65,16 @@ internal sealed partial class HerdrDelegationCoordinator {
         }
 
         if(ask.MultiSelect) {
-            text.Append("\n\nMarca una o varias y toca «Enviar».");
-            choices[AskSendChoice] = "✅ Enviar";
+            text.Append($"\n\nMarca una o varias y toca «{ConfirmName(ask)}».");
+            choices[AskSendChoice] = ask.ConfirmGoesNext ? "➡️ Siguiente" : "✅ Enviar";
         }
 
         choices[EscapeChoice] = "Esc (cancelar)";
         return (text.ToString(), choices);
+    }
+
+    private static string ConfirmName(AgentAskDialog ask) {
+        return ask.ConfirmGoesNext ? "Siguiente" : "Enviar";
     }
 
     private static string CheckMark(AgentAskOption option) {
@@ -95,7 +100,9 @@ internal sealed partial class HerdrDelegationCoordinator {
                 }
 
                 await _herdrClient.SendKeysAsync(delegation.PaneId, [EnterChoice], cancellationToken);
-                var done = ask.Review ? $"▶️ Envié tus respuestas a {delegation.SessionName}." : $"▶️ Envié lo que marcaste en {delegation.SessionName}.";
+                var done = ask.Review ? $"▶️ Envié tus respuestas a {delegation.SessionName}."
+                    : ask.ConfirmGoesNext ? $"▶️ Pasé a la siguiente pregunta en {delegation.SessionName} con lo que marcaste."
+                    : $"▶️ Envié lo que marcaste en {delegation.SessionName}.";
                 return new HerdrButtonOutcome("Enviado.", await AfterAskAnswerAsync(delegation, session, done, cancellationToken));
             }
 
@@ -260,6 +267,10 @@ internal sealed partial class HerdrDelegationCoordinator {
             return "Esa pregunta no acepta texto libre: elige una de sus opciones.";
         }
 
+        if(free.HasTypedText) {
+            return TextFieldNotEmpty;
+        }
+
         try {
             return ask.MultiSelect
                 ? await TypeOtherInChecklistAsync(delegation, session, ask, free, text, cancellationToken)
@@ -270,7 +281,10 @@ internal sealed partial class HerdrDelegationCoordinator {
         }
     }
 
-    /// <summary>El número de «Otro» abre su campo; se escribe ahí y se envía con Enter solo si el cursor sigue en él.</summary>
+    /// <summary>
+    /// El número de «Otro» lleva el cursor a su campo vacío (con texto ya escrito, lo enviaría tal cual: por eso antes se
+    /// comprueba que esté vacío); se escribe ahí y se envía con Enter solo si el cursor sigue en él.
+    /// </summary>
     private async Task<string> TypeOtherAnswerAsync(HerdrDelegation delegation, HerdrSession session, AgentAskDialog ask, AgentAskOption free, string text, CancellationToken cancellationToken) {
         if(ask.CursorOption != free.Number) {
             await _herdrClient.SendKeysAsync(delegation.PaneId, [free.Number.ToString(CultureInfo.InvariantCulture)], cancellationToken);
@@ -304,7 +318,7 @@ internal sealed partial class HerdrDelegationCoordinator {
         await _herdrClient.SendTextAsync(delegation.PaneId, text, cancellationToken);
         await AskStepAsync(cancellationToken);
         await PresentPermissionAsync(delegation, session, await ReadPermissionScreenAsync(delegation.PaneId, cancellationToken), cancellationToken);
-        return $"✍️ Escribí «{Shorten(text, TypedPreviewChars)}» en «Otro». Revisa lo marcado y toca «Enviar».";
+        return $"✍️ Escribí «{Shorten(text, TypedPreviewChars)}» en «Otro». Revisa lo marcado y toca «{ConfirmName(ask)}».";
     }
 
     /// <summary>

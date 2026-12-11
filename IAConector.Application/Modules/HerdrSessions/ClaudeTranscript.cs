@@ -152,8 +152,10 @@ internal static partial class ClaudeTranscript {
     }
 
     /// <summary>
-    /// El texto de un prompt humano, o null. No cuentan los envoltorios (&lt;command-name&gt;, &lt;task-notification&gt;…),
-    /// los mensajes de sistema (isMeta), el resumen de /compact, los resultados de herramientas ni "[Request interrupted…".
+    /// El texto de un prompt humano, o null. No cuentan los envoltorios que arma Claude Code (&lt;command-name&gt;,
+    /// &lt;local-command-stdout&gt;, &lt;system-reminder&gt;, &lt;task-notification&gt;, &lt;artifact-content-authored-by-others/&gt;…),
+    /// los mensajes de sistema (isMeta), el resumen de una sesión continuada, los resultados de herramientas ni
+    /// "[Request interrupted…". El texto pegado sí es del humano: sale sin su &lt;pasted_content&gt;.
     /// </summary>
     internal static string? PromptText(JsonElement json) {
         if(!IsMain(json, "user") || IsTrue(json, "isMeta") || IsTrue(json, "isCompactSummary")) {
@@ -161,28 +163,36 @@ internal static partial class ClaudeTranscript {
         }
 
         var content = Content(json);
+        string raw;
+        var images = 0;
         if(content is { ValueKind: JsonValueKind.String }) {
-            var text = content.Value.GetString()!.Trim();
-            return text.Length > 0 && !WrapperTag().IsMatch(text) ? text : null;
-        }
+            raw = content.Value.GetString()!.Trim();
+        } else if(content is { ValueKind: JsonValueKind.Array } blocks && blocks.GetArrayLength() > 0) {
+            var items = blocks.EnumerateArray().ToList();
+            if(items.Any(b => GetString(b, "type") == "tool_result")) {
+                return null;
+            }
 
-        if(content is not { ValueKind: JsonValueKind.Array } blocks || blocks.GetArrayLength() == 0) {
+            raw = string.Join("\n", items.Where(b => GetString(b, "type") == "text").Select(b => GetString(b, "text"))).Trim();
+            images = items.Count(b => GetString(b, "type") == "image");
+        } else {
             return null;
         }
 
-        var items = blocks.EnumerateArray().ToList();
-        if(items.Any(b => GetString(b, "type") == "tool_result")) {
+        if((raw.Length == 0 && images == 0) || IsHarnessText(raw)) {
             return null;
         }
 
-        var joined = string.Join("\n", items.Where(b => GetString(b, "type") == "text").Select(b => GetString(b, "text"))).Trim();
-        var images = items.Count(b => GetString(b, "type") == "image");
-        if((joined.Length == 0 && images == 0) || joined.StartsWith("[Request interrupted", StringComparison.OrdinalIgnoreCase) || WrapperTag().IsMatch(joined)) {
-            return null;
-        }
-
+        var text = PastedContent().Replace(raw, "$1").Trim();
         var imageNote = images == 0 ? string.Empty : images == 1 ? "[1 imagen]" : $"[{images} imágenes]";
-        return string.Join(" ", new[] { joined, imageNote }.Where(s => s.Length > 0));
+        var prompt = string.Join(" ", new[] { text, imageNote }.Where(s => s.Length > 0));
+        return prompt.Length > 0 ? prompt : null;
+    }
+
+    private static bool IsHarnessText(string text) {
+        return WrapperTag().IsMatch(text)
+            || text.StartsWith("[Request interrupted", StringComparison.OrdinalIgnoreCase)
+            || text.StartsWith("This session is being continued from a previous conversation", StringComparison.OrdinalIgnoreCase);
     }
 
     private static (List<(string Line, long At)> Lines, long End) CompleteLines(string file, long offset, long? limit) {
@@ -304,8 +314,11 @@ internal static partial class ClaudeTranscript {
             : string.Empty;
     }
 
-    [GeneratedRegex(@"^<[a-z-]+>", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"^<[a-z-]+\s*/?>", RegexOptions.IgnoreCase)]
     private static partial Regex WrapperTag();
+
+    [GeneratedRegex(@"<pasted_content\b[^>]*>\r?\n?(.*?)\r?\n?</pasted_content\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.Singleline)]
+    private static partial Regex PastedContent();
 
     private sealed record TurnEvent(string? Text, JsonElement? Tool);
 
