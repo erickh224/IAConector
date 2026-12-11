@@ -1,5 +1,7 @@
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -14,7 +16,9 @@ namespace IAConector.Application.Modules.SessionTopics;
 /// <item>Solo se llama a Telegram si el ícono cambia. Lo aplicado se recuerda en memoria por tema: tras reiniciar,
 /// el primer ciclo lo pone una vez, sin esperar.</item>
 /// <item>Solo temas abiertos. Un fallo en un tema se registra, se reintenta al minuto y no frena a los demás.</item>
-/// <item>El tema de una sesión que desaparece trabajando o esperando vuelve al ícono de quieto.</item>
+/// <item>El tema de una sesión que desaparece trabajando o esperando vuelve al ícono de quieto, aunque fuera la última.</item>
+/// <item>Tras reiniciar, el tema abierto de una sesión que ya no está (pudo morir trabajando con el bot apagado) pasa a
+/// quieto una vez: nada más lo corregiría antes de que se cierre.</item>
 /// </list>
 /// </summary>
 internal sealed class HerdrTopicIcons {
@@ -24,6 +28,7 @@ internal sealed class HerdrTopicIcons {
     private static readonly string VariationSelector = char.ConvertFromUtf32(0xFE0F);
 
     private readonly IEnumerable<IChatTopicGateway> _gateways;
+    private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<TelegramForumOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrTopicIcons> _logger;
@@ -31,12 +36,20 @@ internal sealed class HerdrTopicIcons {
     private readonly Dictionary<long, (string IconId, DateTimeOffset Since)> _pending = [];
     private readonly Dictionary<long, DateTimeOffset> _failedAt = [];
     private readonly HashSet<long> _gone = [];
+    private readonly HashSet<long> _orphans = [];
+    private bool _orphansListed;
     private readonly HashSet<string> _reportedUnavailable = new(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, string>? _chatIcons;
     private DateTimeOffset _nextIconListAttempt = DateTimeOffset.MinValue;
 
-    public HerdrTopicIcons(IEnumerable<IChatTopicGateway> gateways, IOptionsMonitor<TelegramForumOptions> options, TimeProvider timeProvider, ILogger<HerdrTopicIcons> logger) {
+    public HerdrTopicIcons(
+        IEnumerable<IChatTopicGateway> gateways,
+        IServiceScopeFactory scopeFactory,
+        IOptionsMonitor<TelegramForumOptions> options,
+        TimeProvider timeProvider,
+        ILogger<HerdrTopicIcons> logger) {
         _gateways = gateways;
+        _scopeFactory = scopeFactory;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -45,13 +58,20 @@ internal sealed class HerdrTopicIcons {
     public async Task ApplyAsync(IReadOnlyList<HerdrSessionTopic> topics, CancellationToken cancellationToken = default) {
         var options = _options.CurrentValue;
         var gateway = _gateways.FirstOrDefault(g => g.Channel == ChatChannel.Telegram);
-        if(!options.IsForumEnabled || !options.TopicStatusIcons.Enabled || gateway == null || topics.Count == 0) {
+        if(!options.IsForumEnabled || !options.TopicStatusIcons.Enabled || gateway == null) {
             return;
         }
 
         var now = _timeProvider.GetUtcNow();
-        var icons = await ResolveIconsAsync(gateway, options.TopicStatusIcons, now, cancellationToken);
         var chatId = options.ForumChatId.Trim();
+        var present = topics.Select(t => t.Topic.ThreadId).ToHashSet();
+        await ListOrphansOnceAsync(chatId, present, cancellationToken);
+        _orphans.RemoveWhere(t => present.Contains(t) || _gone.Contains(t) || _applied.ContainsKey(t));
+        if(topics.Count == 0 && _orphans.Count == 0 && _applied.Keys.All(_gone.Contains)) {
+            return;
+        }
+
+        var icons = await ResolveIconsAsync(gateway, options.TopicStatusIcons, now, cancellationToken);
         foreach(var (session, topic) in topics) {
             var threadId = topic.ThreadId;
             var status = HerdrAgentStatus.Normalize(session.Agent.Status);
@@ -65,7 +85,6 @@ internal sealed class HerdrTopicIcons {
             }
         }
 
-        var present = topics.Select(t => t.Topic.ThreadId).ToHashSet();
         foreach(var threadId in _pending.Keys.Where(t => !present.Contains(t)).ToList()) {
             _pending.Remove(threadId);
         }
@@ -75,7 +94,7 @@ internal sealed class HerdrTopicIcons {
 
     /// <summary>
     /// Una sesión que desaparece trabajando o esperando no deja su tema con ⚡ o ❗ para siempre: se le pone el ícono de
-    /// quieto una vez. Tras un reinicio del bot no hace falta: el primer ciclo pone el ícono real de cada sesión viva.
+    /// quieto una vez. Lo mismo con los temas sin sesión que había al reiniciar, cuyo ícono no se conoce.
     /// </summary>
     private async Task QuietVanishedAsync(IChatTopicGateway gateway, string chatId, IReadOnlySet<long> present, IReadOnlyDictionary<string, string> icons, DateTimeOffset now, CancellationToken cancellationToken) {
         if(!icons.TryGetValue(HerdrAgentStatus.Idle, out var idleIcon)) {
@@ -83,9 +102,30 @@ internal sealed class HerdrTopicIcons {
         }
 
         var busyIcons = new[] { HerdrAgentStatus.Working, HerdrAgentStatus.Blocked }.Where(icons.ContainsKey).Select(status => icons[status]).ToHashSet(StringComparer.Ordinal);
-        var vanished = _applied.Where(a => !present.Contains(a.Key) && busyIcons.Contains(a.Value) && !_gone.Contains(a.Key)).Select(a => a.Key).ToList();
+        var vanished = _applied
+            .Where(a => !present.Contains(a.Key) && busyIcons.Contains(a.Value) && !_gone.Contains(a.Key))
+            .Select(a => a.Key)
+            .Concat(_orphans)
+            .ToList();
         foreach(var threadId in vanished.Where(t => !FailedRecently(t, now))) {
             await SetAsync(gateway, new ChatAddress(chatId, threadId), idleIcon, now, cancellationToken);
+        }
+    }
+
+    /// <summary>Al primer ciclo, los temas abiertos sin sesión viva; si la base falla, se reintenta en el siguiente.</summary>
+    private async Task ListOrphansOnceAsync(string chatId, IReadOnlySet<long> present, CancellationToken cancellationToken) {
+        if(_orphansListed) {
+            return;
+        }
+
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetService<ISessionTopicMap>();
+            var links = map == null ? [] : await map.ListAsync(ChatChannel.Telegram.ToString(), chatId, cancellationToken);
+            _orphans.UnionWith(links.Where(l => l.IsOpen && !present.Contains(l.ThreadId)).Select(l => l.ThreadId));
+            _orphansListed = true;
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            _logger.LogDebug("No pude leer los temas para dejar quietos los de sesiones que ya no están: {Error}", ex.Message);
         }
     }
 

@@ -4,6 +4,7 @@ using IAConector.Application.Modules.SessionTopics;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace IAConector.Tests.Modules.Forum;
@@ -16,10 +17,18 @@ public class HerdrTopicIconsTests {
     private readonly FakeTopicGateway _gateway = new();
     private readonly ManualTimeProvider _time = new();
     private readonly TelegramForumOptions _options = new() { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+    private readonly InMemorySessionTopicMap _topicMap = new();
     private readonly HerdrTopicIcons _sut;
 
     public HerdrTopicIconsTests() {
-        _sut = new HerdrTopicIcons([_gateway], new StaticOptions<TelegramForumOptions>(_options), _time, NullLogger<HerdrTopicIcons>.Instance);
+        _sut = CreateSut();
+    }
+
+    private HerdrTopicIcons CreateSut() {
+        var services = new ServiceCollection();
+        services.AddSingleton<ISessionTopicMap>(_topicMap);
+        var scopes = services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        return new HerdrTopicIcons([_gateway], scopes, new StaticOptions<TelegramForumOptions>(_options), _time, NullLogger<HerdrTopicIcons>.Instance);
     }
 
     [Fact]
@@ -37,7 +46,7 @@ public class HerdrTopicIconsTests {
     public async Task After_a_restart_a_working_icon_left_by_the_dead_bot_is_reset_on_the_first_tick() {
         await ApplyAsync(Topic(100, "working"));
 
-        var restarted = new HerdrTopicIcons([_gateway], new StaticOptions<TelegramForumOptions>(_options), _time, NullLogger<HerdrTopicIcons>.Instance);
+        var restarted = CreateSut();
         await restarted.ApplyAsync([Topic(100, "idle")]);
 
         _gateway.Calls.Should().Equal(
@@ -53,6 +62,39 @@ public class HerdrTopicIconsTests {
         await ApplyAsync(Topic(101, "working"));
 
         _gateway.Calls.Skip(3).Should().Equal($"icon 100 {FakeTopicGateway.IdleIconId}");
+    }
+
+    [Fact]
+    public async Task When_the_last_session_vanishes_while_working_its_topic_goes_quiet_too() {
+        await ApplyAsync(Topic(100, "working"));
+
+        await ApplyAsync();
+        await ApplyAsync();
+
+        _gateway.Calls.Should().Equal(
+            $"icon 100 {FakeTopicGateway.WorkingIconId}",
+            $"icon 100 {FakeTopicGateway.IdleIconId}");
+    }
+
+    [Fact]
+    public async Task After_a_restart_an_open_topic_whose_session_vanished_meanwhile_goes_quiet_once() {
+        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p1", 100, "Soportes", SessionTopicState.Open, TerminalId: "term_1"));
+        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p2", 101, "Prueba", SessionTopicState.Open, TerminalId: "term_2"));
+        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p3", 102, "Vieja", SessionTopicState.Closed, TerminalId: "term_3"));
+
+        await ApplyAsync(Topic(101, "working"));
+        await ApplyAsync(Topic(101, "working"));
+
+        _gateway.Calls.Should().Equal(
+            $"icon 101 {FakeTopicGateway.WorkingIconId}",
+            $"icon 100 {FakeTopicGateway.IdleIconId}");
+    }
+
+    [Fact]
+    public async Task Without_topics_nor_icons_to_fix_telegram_is_not_asked() {
+        await ApplyAsync();
+
+        _gateway.IconListRequests.Should().Be(0);
     }
 
     [Fact]

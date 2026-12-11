@@ -76,7 +76,7 @@ public partial class HerdrActivityMonitorTests {
             outbound,
             [_buttonsMock.Object],
             topics,
-            new HerdrTopicIcons([_gateway], forum, _time, NullLogger<HerdrTopicIcons>.Instance),
+            new HerdrTopicIcons([_gateway], scopes, forum, _time, NullLogger<HerdrTopicIcons>.Instance),
             router,
             new HerdrTurnMirror(locator, Marks, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
             new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, options, _time, NullLogger<HerdrTurnProgress>.Instance),
