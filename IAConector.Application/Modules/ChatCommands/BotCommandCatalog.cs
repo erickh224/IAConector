@@ -58,7 +58,7 @@ public static class BotCommandCatalog {
         new(Skills, "[filtro]", "Las skills de Claude Code, con un botón para mandar cada una", BotCommandPlace.Both),
         new(Limpiar, "", "Manda /clear al agente (te pide confirmación)", BotCommandPlace.Both),
         new(Resumir, "", "Manda /compact al agente para resumir su contexto", BotCommandPlace.Both),
-        new(Monitor, "[10-200]", "Cuántas líneas muestra /pantalla en este tema", BotCommandPlace.Topic),
+        new(Monitor, "[10-200]", "Cuántas líneas muestran /pantalla y /leer en este tema", BotCommandPlace.Topic),
         new(Modo, "[auto|manual]", "Ve o cambia el modo de permisos de la sesión", BotCommandPlace.Both),
         new(Estado, "", "Mensajes y tokens de la conversación con el asistente", BotCommandPlace.General),
         new(QuienSoy, "", "Tu identidad y rol", BotCommandPlace.Both),
@@ -82,8 +82,13 @@ public static class BotCommandCatalog {
 
     /// <summary>
     /// Para el menú «/» de Telegram (setMyCommands): nombre y descripción de hasta 256 caracteres. El grupo de temas
-    /// tiene un solo menú para General y los temas, así que lleva los de ambos lugares.
+    /// tiene un solo menú para General y los temas, así que lleva solo los que el bot atiende en un tema: uno de
+    /// General elegido desde el menú en un tema le llegaría al agente (el /mcp de Claude Code, por ejemplo).
     /// </summary>
+    public static IReadOnlyList<(string Command, string Description)> ForumMenu() {
+        return Menu(BotCommandPlace.Topic);
+    }
+
     public static IReadOnlyList<(string Command, string Description)> Menu(BotCommandPlace place) {
         return All.Where(c => (c.Place & place) != 0)
             .Select(c => (c.Name, c.Description.Length <= 256 ? c.Description : c.Description[..255] + "…"))

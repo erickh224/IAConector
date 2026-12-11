@@ -36,7 +36,8 @@ La API crea las tablas sola al arrancar (migraciones automáticas); solo hace fa
 4. Opcional, en BotFather:
    - `/setjoingroups` → **Enable**, si vas a usar el modo Forum.
    - No hace falta `/setcommands`: el bot publica su menú de comandos al arrancar (en todos los chats y en el
-     grupo de temas).
+     grupo de temas; ahí solo los que responde dentro de un tema, para no tapar los de Claude Code como `/mcp`.
+     `/estado`, `/mcp` y `/agente` se escriben igual en General y salen en `/ayuda`).
 
 ### Tu id de usuario
 

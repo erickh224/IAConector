@@ -14,12 +14,12 @@ public sealed class TelegramCommandMenuService : BackgroundService {
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {
         try {
-            await _publisher.PublishAsync(Menu(BotCommandPlace.General), Menu(BotCommandPlace.Both), stoppingToken);
+            await _publisher.PublishAsync(ToTelegram(BotCommandCatalog.Menu(BotCommandPlace.General)), ToTelegram(BotCommandCatalog.ForumMenu()), stoppingToken);
         } catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {
         }
     }
 
-    private static IReadOnlyList<TelegramBotCommand> Menu(BotCommandPlace place) {
-        return BotCommandCatalog.Menu(place).Select(c => new TelegramBotCommand(c.Command, c.Description)).ToList();
+    private static IReadOnlyList<TelegramBotCommand> ToTelegram(IReadOnlyList<(string Command, string Description)> menu) {
+        return menu.Select(c => new TelegramBotCommand(c.Command, c.Description)).ToList();
     }
 }

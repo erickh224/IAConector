@@ -58,9 +58,11 @@ public class ChatCommandTextTests {
     }
 
     [Fact]
-    public void The_private_menu_has_no_topic_only_commands_and_the_forum_menu_has_all() {
+    public void The_private_menu_has_no_topic_only_commands_and_the_forum_menu_only_what_the_bot_answers_in_a_topic() {
         BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().Contain(BotCommandCatalog.Mcp).And.NotContain(BotCommandCatalog.Monitor);
-        BotCommandCatalog.Menu(BotCommandPlace.Both).Should().HaveCount(BotCommandCatalog.All.Count);
+        var forum = BotCommandCatalog.ForumMenu().Select(c => c.Command).ToList();
+        forum.Should().Contain([BotCommandCatalog.Monitor, BotCommandCatalog.Pantalla, BotCommandCatalog.Nuevo]).And.NotContain([BotCommandCatalog.Mcp, BotCommandCatalog.Estado, BotCommandCatalog.Agente]);
+        forum.Should().OnlyContain(name => BotCommandCatalog.Find(name, true) != null);
     }
 
     [Fact]
