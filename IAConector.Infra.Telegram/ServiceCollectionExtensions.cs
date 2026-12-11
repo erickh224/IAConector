@@ -11,7 +11,8 @@ namespace IAConector.Infra.Telegram;
 public static class ServiceCollectionExtensions {
 
     public static IServiceCollection AddTelegram(this IServiceCollection services, IConfiguration configuration) {
-        services.Configure<TelegramOptions>(configuration.GetSection(TelegramOptions.SectionName));
+        services.AddOptions<TelegramOptions>().Bind(configuration.GetSection(TelegramOptions.SectionName)).ValidateOnStart();
+        services.AddSingleton<IValidateOptions<TelegramOptions>, TelegramOptionsValidator>();
         services.Configure<TelegramForumOptions>(configuration.GetSection(TelegramForumOptions.SectionName));
         services.AddHttpClient<TelegramBotApi>(client => {
             client.Timeout = TimeSpan.FromSeconds(100);
