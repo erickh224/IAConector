@@ -14,8 +14,8 @@ namespace IAConector.Infra.EntityFramework.Migrations
                 name: "reply_to_message_id",
                 schema: "api",
                 table: "herdr_delegations",
-                type: "character varying(32)",
-                maxLength: 32,
+                type: "character varying(256)",
+                maxLength: 256,
                 nullable: true);
         }
 

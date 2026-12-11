@@ -712,8 +712,8 @@ namespace IAConector.Infra.EntityFramework.Migrations
                         .HasColumnName("prompt_version");
 
                     b.Property<string>("ReplyToMessageId")
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)")
+                        .HasMaxLength(256)
+                        .HasColumnType("character varying(256)")
                         .HasColumnName("reply_to_message_id");
 
                     b.Property<DateTime?>("ResumedAt")
