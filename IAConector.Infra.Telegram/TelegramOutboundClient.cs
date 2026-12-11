@@ -38,7 +38,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
             var silent = message.Silent || index > 0;
             try {
                 await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(parts[index]), parts[index], replyTo, silent, cancellationToken);
-            } catch(Exception ex) when(index > first && ex is not OperationCanceledException and not ChatTopicNotFoundException) {
+            } catch(Exception ex) when(index > first && !cancellationToken.IsCancellationRequested && ex is not ChatTopicNotFoundException) {
                 throw new ChatPartialDeliveryException(index, parts.Count, ex);
             }
 

@@ -111,6 +111,27 @@ public class TelegramOutboundClientTests {
     }
 
     [Fact]
+    public async Task Later_part_timing_out_is_reported_as_a_partial_delivery() {
+        _handler.TimeOutRequest = 2;
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = LongText(3) });
+
+        var failure = (await act.Should().ThrowAsync<ChatPartialDeliveryException>()).Which;
+        failure.DeliveredParts.Should().Be(1);
+        failure.InnerException.Should().BeOfType<TaskCanceledException>();
+    }
+
+    [Fact]
+    public async Task Caller_cancelling_mid_way_is_not_reported_as_a_partial_delivery() {
+        using var cancellation = new CancellationTokenSource();
+        _handler.CancelOnRequest = (2, cancellation);
+
+        var act = () => _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = LongText(3) }, cancellation.Token);
+
+        (await act.Should().ThrowAsync<OperationCanceledException>()).Which.Should().NotBeOfType<ChatPartialDeliveryException>();
+    }
+
+    [Fact]
     public async Task First_part_failing_is_reported_as_the_original_error() {
         _handler.FailRequest = 1;
 
@@ -131,8 +152,23 @@ public class TelegramOutboundClientTests {
         /// <summary>Número de pedido (desde 1) que Telegram rechaza; 0: ninguno.</summary>
         public int FailRequest { get; set; }
 
+        /// <summary>Número de pedido que no responde y vence como el timeout de HttpClient, sin que nadie lo cancele.</summary>
+        public int TimeOutRequest { get; set; }
+
+        public (int Request, CancellationTokenSource Source)? CancelOnRequest { get; set; }
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
-            if(++_requests == FailRequest) {
+            ++_requests;
+            if(_requests == TimeOutRequest) {
+                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.", new TimeoutException());
+            }
+
+            if(CancelOnRequest is { } cancel && _requests == cancel.Request) {
+                await cancel.Source.CancelAsync();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if(_requests == FailRequest) {
                 return new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("""{"ok":false,"error_code":502,"description":"Bad Gateway"}""") };
             }
 
