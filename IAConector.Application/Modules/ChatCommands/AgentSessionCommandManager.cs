@@ -328,7 +328,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             var label = $"{TopicIcon(forum, session.Agent.Status)} #{session.Number} {session.DisplayName}";
             var topic = TopicOf(topics, session);
             if(topic != null) {
-                rows.Add([ChatButton.Link(Shorten(label, 60), TopicUrl(forum.ForumChatId, topic.ThreadId))]);
+                rows.Add([ChatButton.Link(Shorten(label, 60), ForumTopicUrl.For(forum.ForumChatId, topic.ThreadId))]);
             }
 
             var notes = (session.Writable ? string.Empty : " · solo lectura") + (topic == null && forum.IsForumEnabled ? " · sin tema" : string.Empty);
@@ -343,12 +343,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         var terminal = session.Agent.TerminalId;
         return topics.FirstOrDefault(t => t.State == SessionTopicState.Open
             && (terminal is { Length: > 0 } && t.TerminalId.Length > 0 ? t.TerminalId == terminal : t.PaneId == session.Agent.PaneId));
-    }
-
-    /// <summary>Enlace a un tema de un supergrupo: t.me/c/&lt;id del chat sin el -100&gt;/&lt;tema&gt;.</summary>
-    internal static string TopicUrl(string forumChatId, long threadId) {
-        var chat = forumChatId.StartsWith("-100", StringComparison.Ordinal) ? forumChatId[4..] : forumChatId.TrimStart('-');
-        return $"https://t.me/c/{chat}/{threadId}";
     }
 
     private static int StatusOrder(string status) {

@@ -27,6 +27,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IHerdrDelegationCoordinator _herdrCoordinator;
     private readonly IConversationScopeResolver _scopeResolver;
     private readonly IAgentSessionCommandManager _agentCommands;
+    private readonly IAgentSessionCreationManager _sessionCreator;
     private readonly McpOptions _mcpOptions;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
@@ -41,6 +42,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IHerdrDelegationCoordinator herdrCoordinator,
         IConversationScopeResolver scopeResolver,
         IAgentSessionCommandManager agentCommands,
+        IAgentSessionCreationManager sessionCreator,
         IOptions<McpOptions> mcpOptions,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
@@ -53,6 +55,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _herdrCoordinator = herdrCoordinator;
         _scopeResolver = scopeResolver;
         _agentCommands = agentCommands;
+        _sessionCreator = sessionCreator;
         _mcpOptions = mcpOptions.Value;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
@@ -74,6 +77,7 @@ internal class ChatCommandManager : IChatCommandManager {
         var channel = message.Channel.ToString();
         return command.Name switch {
             BotCommandCatalog.Nuevo when inSessionTopic => await _agentCommands.ExecuteAsync(BotCommandCatalog.Limpiar, arguments, message, topic, cancellationToken),
+            BotCommandCatalog.Nuevo when arguments.Length > 0 => await _sessionCreator.CreateAsync(arguments, message, cancellationToken),
             BotCommandCatalog.Nuevo => ChatCommandResult.Text(await StartNewSessionAsync(channel, message.ConversationId, cancellationToken)),
             BotCommandCatalog.Estado => ChatCommandResult.Text(await BuildStatusAsync(channel, message.ConversationId, cancellationToken)),
             BotCommandCatalog.QuienSoy => ChatCommandResult.Text(BuildWhoAmI()),
