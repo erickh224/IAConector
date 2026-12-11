@@ -87,6 +87,21 @@ public class AgentAskReaderTests {
     }
 
     [Fact]
+    public void An_option_named_other_is_a_real_option_when_the_free_text_field_comes_after_it() {
+        var ask = AgentAskReader.Read(AgentAskScreens.WithRealOther)!;
+
+        ask.Options.Select(o => (o.Label, o.IsFreeText)).Should().Equal(("Rojo", false), ("Verde", false), ("Otro", false), ("Type something.", true));
+        ask.FreeText!.Number.Should().Be(4);
+    }
+
+    [Fact]
+    public void Only_the_last_option_can_be_the_free_text_field() {
+        var screen = AgentAskScreens.WithRealOther.Replace("  3. Otro\n     Uno que no esté en la lista\n  4. Type something.", "  3. Other\n  4. Other", StringComparison.Ordinal);
+
+        AgentAskReader.Read(screen)!.Options.Where(o => o.IsFreeText).Select(o => o.Number).Should().Equal(4);
+    }
+
+    [Fact]
     public void A_permission_prompt_is_not_a_question() {
         AgentAskReader.Read("Do you want to proceed?\n❯ 1. Yes\n  2. No").Should().BeNull();
     }

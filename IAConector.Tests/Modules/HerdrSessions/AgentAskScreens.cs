@@ -55,6 +55,21 @@ internal static class AgentAskScreens {
         + "\n"
         + "Enter to select · Tab/Arrow keys to navigate · Esc to cancel";
 
+    public const string WithRealOther = Rule + "\n"
+        + " ☐ Color\n"
+        + "\n"
+        + "¿Qué color?\n"
+        + "\n"
+        + "❯ 1. Rojo\n"
+        + "  2. Verde\n"
+        + "  3. Otro\n"
+        + "     Uno que no esté en la lista\n"
+        + "  4. Type something.\n"
+        + Rule + "\n"
+        + "  5. Chat about this\n"
+        + "\n"
+        + "Enter to select · ↑/↓ to navigate · Esc to cancel";
+
     public const string Review = Rule + "\n"
         + "←  ☒ Color  ☒ Frutas  ✔ Submit  →\n"
         + "\n"

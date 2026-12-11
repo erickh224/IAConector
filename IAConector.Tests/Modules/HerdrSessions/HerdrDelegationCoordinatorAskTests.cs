@@ -86,13 +86,98 @@ public partial class HerdrDelegationCoordinatorTests {
     [Fact]
     public async Task A_moved_cursor_does_not_make_the_buttons_stale() {
         var sut = await BlockedWithButtonsAsync(AgentAskScreens.FirstOfTwo);
-        OnKeys((_, _) => "● Sigo.");
-        _screen = AgentAskScreens.WithCursorOnOption(AgentAskScreens.FirstOfTwo, 3);
+        OnKeys((key, _) => key == "1" ? "● Sigo." : null);
+        _screen = AgentAskScreens.WithCursorOnOption(AgentAskScreens.FirstOfTwo, 2);
 
         var outcome = await sut.HandleButtonAsync(Button("1. Rojo"), Owner);
 
         outcome.Ack.Should().Be("Enviado.");
         _keys.Should().Equal("1");
+    }
+
+    [Fact]
+    public async Task With_the_cursor_in_the_text_field_the_option_number_is_pressed_after_leaving_it() {
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.FirstOfTwo);
+        OnKeys((key, screen) => key switch {
+            "up" => AgentAskScreens.WithCursorOnOption(screen, 2),
+            "1" => "● Sigo.",
+            _ => null
+        });
+        _screen = AgentAskScreens.WithCursorOnOption(AgentAskScreens.FirstOfTwo, 3);
+
+        var outcome = await sut.HandleButtonAsync(Button("1. Rojo"), Owner);
+
+        outcome.Ack.Should().Be("Enviado.");
+        _keys.Should().Equal("up", "1");
+    }
+
+    [Fact]
+    public async Task No_option_number_is_pressed_while_the_cursor_stays_in_the_text_field() {
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.FirstOfTwo);
+        OnKeys((_, _) => null);
+        _screen = AgentAskScreens.WithCursorOnOption(AgentAskScreens.FirstOfTwo, 3);
+
+        var outcome = await sut.HandleButtonAsync(Button("1. Rojo"), Owner);
+
+        outcome.Ack.Should().Be("No pude mover el cursor.");
+        _keys.Should().Equal("up", "up");
+    }
+
+    [Fact]
+    public async Task A_checkbox_is_not_toggled_by_typing_its_number_in_the_text_field() {
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.MultiWithCursorOn(4));
+        OnKeys((key, screen) => key == "up" ? AgentAskScreens.MultiWithCursorOn(3) : Toggle(key, screen));
+
+        var outcome = await sut.HandleButtonAsync(Button("☐ Pera"), Owner);
+
+        outcome.Ack.Should().Be("Marcada.");
+        _keys.Should().Equal("up", "2");
+    }
+
+    [Fact]
+    public async Task A_real_option_named_other_gets_its_own_button_and_other_types_in_the_text_field() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.WithRealOther);
+        _sentButtons.Single().Buttons.Select(b => b.Text).Should().Equal("1. Rojo", "2. Verde", "3. Otro", "✍️ Otro…", "Esc (cancelar)");
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        OnKeys((key, screen) => key switch {
+            "4" => AgentAskScreens.WithCursorOnOption(screen, 4),
+            "enter" => "● Uso azul.",
+            _ => null
+        });
+        OnText((text, screen) => screen.Replace("4. Type something.", $"4. {text}", StringComparison.Ordinal));
+
+        var reply = await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "Azul");
+
+        reply.Should().Be("✍️ Respondí «Azul» en prueba. Te aviso cuando termine.");
+        _keys.Should().Equal("4", "enter");
+        _typed.Should().Equal("Azul");
+    }
+
+    [Fact]
+    public async Task The_real_option_named_other_is_answered_with_its_number() {
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.WithRealOther);
+        OnKeys((key, _) => key == "3" ? "● Dime cuál." : null);
+
+        var outcome = await sut.HandleButtonAsync(Button("3. Otro"), Owner);
+
+        outcome.ReplacementText.Should().Be("▶️ Respondí «3. Otro» en prueba. Te aviso cuando termine.");
+        _keys.Should().Equal("3");
+    }
+
+    [Fact]
+    public async Task Other_does_not_press_its_number_when_the_cursor_is_already_in_the_text_field() {
+        AddTextRequest();
+        var sut = await BlockedWithButtonsAsync(AgentAskScreens.WithCursorOnOption(AgentAskScreens.SingleQuestion, 3));
+        await sut.HandleButtonAsync(Button("✍️ Otro…"), Owner, TopicRecipient);
+        OnKeys((key, _) => key == "enter" ? "● Lo armo en Excel." : null);
+        OnText((text, screen) => screen.Replace("3. Type something.", $"3. {text}", StringComparison.Ordinal));
+
+        var reply = await sut.AnswerWithTextAsync(ChatChannel.Telegram, Topic, Owner, "Excel");
+
+        reply.Should().Be("✍️ Respondí «Excel» en prueba. Te aviso cuando termine.");
+        _keys.Should().Equal("enter");
+        _typed.Should().Equal("Excel");
     }
 
     [Fact]

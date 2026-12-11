@@ -23,13 +23,15 @@ internal sealed record AgentAskDialog(
     int? CursorOption,
     bool CursorOnSubmit) {
 
-    public AgentAskOption? FreeText => Options.FirstOrDefault(o => o.IsFreeText);
+    public const string SignaturePrefix = "ask ";
+
+    public AgentAskOption? FreeText => Options.LastOrDefault(o => o.IsFreeText);
 
     /// <summary>Lo que identifica la pregunta: no cambia al mover el cursor ni al marcar casillas.</summary>
     public string Signature {
         get {
             var kind = Review ? "review" : MultiSelect ? "multi" : "single";
-            var parts = new List<string> { $"ask {QuestionIndex}/{QuestionCount} {kind}", AgentAskReader.Collapse(Question) };
+            var parts = new List<string> { $"{SignaturePrefix}{QuestionIndex}/{QuestionCount} {kind}", AgentAskReader.Collapse(Question) };
             if(Review) {
                 parts.Add(AgentAskReader.Collapse(ReviewSummary));
             }
@@ -119,7 +121,7 @@ internal static partial class AgentAskReader {
 
                 bool? isChecked = option.Groups["check"].Success ? option.Groups["check"].Value != " " : null;
                 var label = option.Groups["label"].Value.Trim();
-                options.Add(new AgentAskOption(number, label, string.Empty, isChecked, FreeTextPattern().IsMatch(label)));
+                options.Add(new AgentAskOption(number, label, string.Empty, isChecked, false));
                 if(option.Groups["cursor"].Success) {
                     cursor = number;
                 }
@@ -141,7 +143,7 @@ internal static partial class AgentAskReader {
         }
 
         var multiSelect = !review && (hasSubmit || options.Any(o => o.Checked != null));
-        if(multiSelect && !options.Any(o => o.IsFreeText) && options.Count > 1 && options[^1].Checked == true) {
+        if(!review && options.Count > 0 && (FreeTextPattern().IsMatch(options[^1].Label) || (multiSelect && options.Count > 1 && options[^1].Checked == true))) {
             options[^1] = options[^1] with { IsFreeText = true };
         }
 
