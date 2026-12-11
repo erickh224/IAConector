@@ -190,6 +190,19 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
+    public async Task A_terminal_turn_is_mirrored_while_a_chat_instruction_waits_in_the_queue_behind_it() {
+        MirroredSession();
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _delegationsMock.Setup(x => x.ListActive()).Returns([new HerdrDelegationSnapshot("d1", 1, "Soportes", "w1:p1", "en cola", "¿y los tests?", TimeSpan.Zero, "term_1", Following: false, Queued: true)]);
+
+        TypedInTheTerminal("arregla el build", "Build arreglado.");
+        await WorkThenSettleAsync(sut, 6);
+
+        _texts.Should().ContainSingle().Which.Text.Should().Contain("Build arreglado.");
+    }
+
+    [Fact]
     public async Task Many_pending_turns_send_only_the_last_three_with_a_note() {
         MirroredSession();
         var sut = CreateSut();

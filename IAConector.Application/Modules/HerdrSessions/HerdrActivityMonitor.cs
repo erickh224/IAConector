@@ -96,7 +96,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             await _topicIcons.ApplyAsync(topics, cancellationToken);
 
             var active = _delegations.ListActive();
-            var delegatedKeys = KeysOf(active);
+            var delegatedKeys = KeysOf(active.Where(d => !d.Queued));
             var topicOf = OpenTopics(topics);
             var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
             await PresentBlockedAsync(watched, KeysOf(active.Where(d => d.Following)), cancellationToken);

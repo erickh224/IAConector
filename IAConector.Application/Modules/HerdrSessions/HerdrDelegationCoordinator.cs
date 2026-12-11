@@ -304,7 +304,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     now - d.CreatedAt,
                     d.TerminalId,
                     d.State is HerdrDelegationState.Sent or HerdrDelegationState.Blocked,
-                    d.IsWatch))
+                    d.IsWatch,
+                    d.State == HerdrDelegationState.Queued))
                 .ToList();
         }
     }

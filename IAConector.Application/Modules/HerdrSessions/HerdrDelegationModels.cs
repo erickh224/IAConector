@@ -10,6 +10,7 @@ public sealed record HerdrDelegationTicket(string Id, HerdrSession Session, bool
 
 /// <param name="Following">Su instrucción ya se envió (trabajando o esperando un permiso): la delegación muestra los diálogos de su sesión.</param>
 /// <param name="IsWatch">Solo atiende un permiso de un turno escrito en la terminal: no avisa el fin de ese turno.</param>
+/// <param name="Queued">Su instrucción espera en cola: aún no reclamó el transcript de su sesión.</param>
 public sealed record HerdrDelegationSnapshot(
     string Id,
     int Number,
@@ -20,7 +21,8 @@ public sealed record HerdrDelegationSnapshot(
     TimeSpan Age,
     string TerminalId = "",
     bool Following = true,
-    bool IsWatch = false);
+    bool IsWatch = false,
+    bool Queued = false);
 
 /// <param name="ReplacementButtons">Si está, el mensaje del botón queda con <paramref name="ReplacementText"/> y estos botones (una casilla marcada).</param>
 public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText, IReadOnlyList<ChatButton>? ReplacementButtons = null);
