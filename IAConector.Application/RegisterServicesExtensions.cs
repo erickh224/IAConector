@@ -41,6 +41,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IApprovalGate, ApprovalGate>();
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
+        services.AddSingleton<ClaudeSessionLauncher>();
         services.AddSingleton<ClaudeTranscriptLocator>();
         services.AddSingleton<HerdrTranscriptMarks>();
         services.AddSingleton<HerdrReplyFilesQueue>();

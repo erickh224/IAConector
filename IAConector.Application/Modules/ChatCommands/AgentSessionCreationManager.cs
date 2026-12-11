@@ -28,14 +28,11 @@ internal interface IAgentSessionCreationManager {
 /// </summary>
 internal sealed partial class AgentSessionCreationManager : IAgentSessionCreationManager {
 
-    private const int TrustScreenLines = 40;
     private const int MaxLabelChars = 30;
     private const int SessionWaitAttempts = 20;
 
-    private static readonly TimeSpan TrustWait = TimeSpan.FromSeconds(75);
-    private static readonly TimeSpan CursorSettle = TimeSpan.FromMilliseconds(400);
-
     private readonly IHerdrClient _herdrClient;
+    private readonly ClaudeSessionLauncher _launcher;
     private readonly IHerdrSessionManager _sessions;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
     private readonly IHerdrTopicSynchronizer _topics;
@@ -48,6 +45,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
 
     public AgentSessionCreationManager(
         IHerdrClient herdrClient,
+        ClaudeSessionLauncher launcher,
         IHerdrSessionManager sessions,
         HerdrCreatedSessionRegistry createdSessions,
         IHerdrTopicSynchronizer topics,
@@ -58,6 +56,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         TimeProvider timeProvider,
         ILogger<AgentSessionCreationManager> logger) {
         _herdrClient = herdrClient;
+        _launcher = launcher;
         _sessions = sessions;
         _createdSessions = createdSessions;
         _topics = topics;
@@ -68,9 +67,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         _timeProvider = timeProvider;
         _logger = logger;
     }
-
-    /// <summary>Cada cuánto se mira la pantalla buscando el aviso de confianza mientras Claude arranca.</summary>
-    internal TimeSpan PollInterval { get; init; } = TimeSpan.FromSeconds(1);
 
     /// <summary>Cada cuánto se busca la sesión nueva en herdr después de arrancarla.</summary>
     internal TimeSpan SessionWaitInterval { get; init; } = TimeSpan.FromMilliseconds(500);
@@ -113,7 +109,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         }
 
         _createdSessions.Add(paneId);
-        var startError = await StartClaudeAsync(paneId, label, cancellationToken);
+        var startError = await _launcher.StartAsync(paneId, $"{Slug(label)}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(2)).ToLowerInvariant()}", cancellationToken);
         if(startError != null) {
             return ChatCommandResult.Text($"⚠️ Creé la pestaña «{label}», pero Claude Code no arrancó: {startError}. Revísala en herdr.");
         }
@@ -176,70 +172,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
     private static bool IsUnder(string path, string root) {
         return path.Equals(root, StringComparison.OrdinalIgnoreCase)
             || path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
-
-    /// <summary>Arranca Claude y, mientras arranca, acepta el aviso de confianza de la carpeta. Null si quedó andando.</summary>
-    private async Task<string?> StartClaudeAsync(string paneId, string label, CancellationToken cancellationToken) {
-        var started = 0;
-        var trust = Task.Run(() => AcceptTrustAsync(paneId, () => Volatile.Read(ref started) == 1, cancellationToken), cancellationToken);
-        string? startError = null;
-        try {
-            await _herdrClient.StartAgentAsync(paneId, $"{Slug(label)}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(2)).ToLowerInvariant()}", cancellationToken);
-        } catch(InvalidOperationException ex) {
-            startError = ex.Message;
-        }
-
-        Volatile.Write(ref started, 1);
-        var trusted = await trust;
-        if(trusted) {
-            _logger.LogInformation("/nuevo: acepté el aviso de confianza de la carpeta en {PaneId}.", paneId);
-        }
-
-        return startError != null && !trusted ? startError : null;
-    }
-
-    /// <summary>
-    /// Mira la pantalla mientras Claude arranca y una vez más cuando herdr avisa que terminó. Antes del Enter confirma
-    /// que el cursor quedó en «sí»: un Enter sobre «No, exit» cerraría Claude.
-    /// </summary>
-    private async Task<bool> AcceptTrustAsync(string paneId, Func<bool> started, CancellationToken cancellationToken) {
-        var deadline = _timeProvider.GetUtcNow() + TrustWait;
-        var last = false;
-        while(!last && _timeProvider.GetUtcNow() < deadline) {
-            last = started();
-            var dialog = TrustDialog.Read(await ReadScreenAsync(paneId, cancellationToken));
-            if(dialog != null) {
-                try {
-                    if(!dialog.OnYes) {
-                        await _herdrClient.SendKeysAsync(paneId, dialog.Keys, cancellationToken);
-                        await Task.Delay(CursorSettle, _timeProvider, cancellationToken);
-                        if(TrustDialog.Read(await ReadScreenAsync(paneId, cancellationToken)) is not { OnYes: true }) {
-                            return false;
-                        }
-                    }
-
-                    await _herdrClient.SendKeysAsync(paneId, ["enter"], cancellationToken);
-                    return true;
-                } catch(InvalidOperationException ex) {
-                    _logger.LogWarning(ex, "/nuevo: no pude contestar el aviso de confianza en {PaneId}.", paneId);
-                    return false;
-                }
-            }
-
-            if(!last) {
-                await Task.Delay(PollInterval, _timeProvider, cancellationToken);
-            }
-        }
-
-        return false;
-    }
-
-    private async Task<string> ReadScreenAsync(string paneId, CancellationToken cancellationToken) {
-        try {
-            return await _herdrClient.ReadAsync(paneId, TrustScreenLines, HerdrReadSource.Visible, cancellationToken);
-        } catch(InvalidOperationException) {
-            return string.Empty;
-        }
     }
 
     private async Task<ChatCommandResult> ReplyWithTopicAsync(string paneId, string label, string directory, CancellationToken cancellationToken) {

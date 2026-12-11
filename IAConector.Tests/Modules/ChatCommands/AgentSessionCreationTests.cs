@@ -205,6 +205,7 @@ public class AgentSessionCreationTests : IDisposable {
         var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
         return new AgentSessionCreationManager(
             _herdr.Object,
+            new ClaudeSessionLauncher(_herdr.Object, TimeProvider.System, NullLogger<ClaudeSessionLauncher>.Instance) { PollInterval = TimeSpan.FromMilliseconds(5) },
             _sessions.Object,
             _created,
             _topics.Object,
@@ -213,7 +214,7 @@ public class AgentSessionCreationTests : IDisposable {
             new StaticOptions<TelegramForumOptions>(forum),
             _user.Object,
             TimeProvider.System,
-            NullLogger<AgentSessionCreationManager>.Instance) { PollInterval = TimeSpan.FromMilliseconds(5), SessionWaitInterval = TimeSpan.Zero };
+            NullLogger<AgentSessionCreationManager>.Instance) { SessionWaitInterval = TimeSpan.Zero };
     }
 
     private HerdrSession NewSession() {
