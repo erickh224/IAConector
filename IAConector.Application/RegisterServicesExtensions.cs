@@ -43,6 +43,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<ClaudeTranscriptLocator>();
         services.AddSingleton<HerdrTranscriptMarks>();
+        services.AddSingleton<HerdrReplyFilesQueue>();
         services.AddSingleton<IHerdrDelegationCoordinator, HerdrDelegationCoordinator>();
         services.AddScoped<IConversationScopeResolver, ConversationScopeResolver>();
         services.AddSingleton<IHerdrTopicSynchronizer, HerdrTopicSynchronizer>();

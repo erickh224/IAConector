@@ -1,5 +1,6 @@
 using FluentAssertions;
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -14,10 +15,13 @@ public partial class HerdrActivityMonitorTests {
     private readonly Mock<IChatOutboundClient> _outboundMock = CreateOutboundMock();
     private readonly List<(string ConversationId, string Text)> _texts = [];
     private readonly InMemoryHerdrTranscriptMarkStore _markStore = new();
+    private readonly Mock<ISessionMediaSender> _mediaSenderMock = new();
     private string? _transcriptFile;
     private int _failNextTexts;
 
     private HerdrTranscriptMarks Marks { get; set; } = null!;
+
+    private HerdrReplyFilesQueue ReplyFiles { get; set; } = null!;
 
     private static Mock<IChatOutboundClient> CreateOutboundMock() {
         var mock = new Mock<IChatOutboundClient>();
@@ -200,6 +204,65 @@ public partial class HerdrActivityMonitorTests {
             first => first.Should().StartWith("(omití 2 turnos anteriores)\n\n> 💬 p3"),
             second => second.Should().Contain("R4."),
             third => third.Should().Contain("R5."));
+    }
+
+    [Fact]
+    public async Task Files_referenced_in_a_mirrored_turn_are_sent_to_its_topic_after_the_text() {
+        MirroredSession();
+        var events = new List<string>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback(() => events.Add("text"))
+            .Returns(Task.CompletedTask);
+        _mediaSenderMock.Setup(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => events.Add("files"))
+            .ReturnsAsync(1);
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        TypedInTheTerminal("grafica", "Quedó en docs/g.png");
+        await WorkThenSettleAsync(sut, 6);
+        await ReplyFiles.Sent;
+
+        events.Should().Equal("text", "files");
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", Root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Files_of_a_turn_that_failed_to_send_wait_for_its_retry() {
+        MirroredSession();
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _failNextTexts = 1;
+
+        TypedInTheTerminal("grafica", "Quedó en docs/g.png");
+        await WorkThenSettleAsync(sut, 6);
+        await ReplyFiles.Sent;
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        await TickAsync(sut);
+        await TickAsync(sut);
+        await ReplyFiles.Sent;
+
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", Root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_slow_file_upload_does_not_hold_the_next_tick() {
+        MirroredSession();
+        var upload = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mediaSenderMock.Setup(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(upload.Task);
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        TypedInTheTerminal("uno", "Ver docs/g.png");
+        await WorkThenSettleAsync(sut, 6).WaitAsync(TimeSpan.FromSeconds(10));
+        TypedInTheTerminal("dos", "Segundo.");
+        await WorkThenSettleAsync(sut, 8).WaitAsync(TimeSpan.FromSeconds(10));
+
+        _texts.Select(t => t.Text).Should().HaveCount(2);
+        upload.SetResult(1);
+        await ReplyFiles.Sent;
     }
 
     [Fact]

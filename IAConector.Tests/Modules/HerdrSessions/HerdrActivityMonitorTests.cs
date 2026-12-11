@@ -59,6 +59,7 @@ public partial class HerdrActivityMonitorTests {
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<ISessionTopicMap>(_topicMap);
         services.AddSingleton<IHerdrTranscriptMarkStore>(_markStore);
+        services.AddSingleton(_mediaSenderMock.Object);
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         var forum = new StaticOptionsMonitor<TelegramForumOptions>(_forum);
@@ -67,6 +68,7 @@ public partial class HerdrActivityMonitorTests {
         var router = new HerdrNotificationRouter(scopes, topics, forum, new StaticOptionsMonitor<ChatAccessOptions>(_accessOptions), NullLogger<HerdrNotificationRouter>.Instance);
         var locator = new FixedTranscriptLocator(() => _transcriptFile);
         Marks = new HerdrTranscriptMarks(scopes, _time, NullLogger<HerdrTranscriptMarks>.Instance);
+        ReplyFiles = new HerdrReplyFilesQueue(scopes, NullLogger<HerdrReplyFilesQueue>.Instance);
         var outbound = new[] { _outboundMock.Object };
 
         return new HerdrActivityMonitor(
@@ -78,7 +80,7 @@ public partial class HerdrActivityMonitorTests {
             topics,
             new HerdrTopicIcons([_gateway], scopes, forum, _time, NullLogger<HerdrTopicIcons>.Instance),
             router,
-            new HerdrTurnMirror(locator, Marks, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
+            new HerdrTurnMirror(locator, Marks, ReplyFiles, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
             new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, options, _time, NullLogger<HerdrTurnProgress>.Instance),
             options,
             _time,

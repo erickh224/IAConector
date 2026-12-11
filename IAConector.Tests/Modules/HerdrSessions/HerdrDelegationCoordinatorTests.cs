@@ -65,6 +65,8 @@ public partial class HerdrDelegationCoordinatorTests {
 
     private HerdrTranscriptMarks Marks { get; set; } = null!;
 
+    private HerdrReplyFilesQueue ReplyFiles { get; set; } = null!;
+
     private IHerdrDelegationCoordinator CreateSut(ILogger<HerdrDelegationCoordinator>? logger = null) {
         var registry = new HerdrCreatedSessionRegistry();
         var services = new ServiceCollection();
@@ -79,6 +81,7 @@ public partial class HerdrDelegationCoordinatorTests {
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();
         Marks = new HerdrTranscriptMarks(scopes, _time, NullLogger<HerdrTranscriptMarks>.Instance);
+        ReplyFiles = new HerdrReplyFilesQueue(scopes, NullLogger<HerdrReplyFilesQueue>.Instance);
 
         return new HerdrDelegationCoordinator(
             scopes,
@@ -87,6 +90,7 @@ public partial class HerdrDelegationCoordinatorTests {
             new FixedTranscriptLocator(() => _transcriptFile),
             Marks,
             _screenSettings,
+            ReplyFiles,
             [_outboundMock.Object, .. _otherOutbound],
             [_buttonsMock.Object],
             new StaticOptionsMonitor(_options),
@@ -434,7 +438,7 @@ public partial class HerdrDelegationCoordinatorTests {
 
         await FinishTurnAsync(sut);
         await sut.TickAsync();
-        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
+        await ReplyFiles.Sent;
 
         events.Should().Equal("text", "files");
         _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó así: ![g](docs/g.png)", Root, ChatChannel.Telegram, "chat-1", It.IsAny<CancellationToken>()), Times.Once);
@@ -447,7 +451,7 @@ public partial class HerdrDelegationCoordinatorTests {
         var sut = await WorkingDirectDelegationAsync("Mira g.png");
 
         await FinishTurnAsync(sut);
-        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
+        await ReplyFiles.Sent;
 
         _sentTexts.Should().ContainSingle().Which.Should().StartWith("Mira g.png");
         sut.ListActive().Should().BeEmpty();
@@ -467,7 +471,7 @@ public partial class HerdrDelegationCoordinatorTests {
         next.Queued.Should().BeFalse();
         _store.Rows.Values.Should().ContainSingle(row => row.Instruction == "explica").Which.EndedAt.Should().NotBeNull();
         upload.SetResult(1);
-        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
+        await ReplyFiles.Sent;
         _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

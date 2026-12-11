@@ -18,6 +18,7 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// y se descarta tras <see cref="MaxSendAttempts"/> intentos.</item>
 /// <item>Una sesión que se ve por primera vez trabajando reenvía su turno en curso cuando termine; el historial anterior, no.</item>
 /// <item>Si se juntaron muchos (tras un corte largo), van los últimos <see cref="MaxTurnsPerPass"/> con una nota.</item>
+/// <item>Las imágenes y PDF que menciona un turno reenviado van después, por <see cref="HerdrReplyFilesQueue"/>.</item>
 /// </list>
 /// </summary>
 internal sealed class HerdrTurnMirror {
@@ -36,6 +37,7 @@ internal sealed class HerdrTurnMirror {
 
     private readonly ClaudeTranscriptLocator _transcripts;
     private readonly HerdrTranscriptMarks _marks;
+    private readonly HerdrReplyFilesQueue _replyFiles;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IHerdrNotificationRouter _router;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
@@ -48,6 +50,7 @@ internal sealed class HerdrTurnMirror {
     public HerdrTurnMirror(
         ClaudeTranscriptLocator transcripts,
         HerdrTranscriptMarks marks,
+        HerdrReplyFilesQueue replyFiles,
         IEnumerable<IChatOutboundClient> outboundClients,
         IHerdrNotificationRouter router,
         IOptionsMonitor<HerdrSessionsOptions> options,
@@ -55,6 +58,7 @@ internal sealed class HerdrTurnMirror {
         ILogger<HerdrTurnMirror> logger) {
         _transcripts = transcripts;
         _marks = marks;
+        _replyFiles = replyFiles;
         _outboundClients = outboundClients;
         _router = router;
         _options = options;
@@ -92,6 +96,7 @@ internal sealed class HerdrTurnMirror {
         }
 
         await _marks.FlushAsync(StoreBudget, cancellationToken);
+        _replyFiles.StartSending(cancellationToken);
     }
 
     private async Task MirrorSessionAsync(HerdrSession session, ChatRecipient topic, DateTimeOffset now, CancellationToken cancellationToken) {
@@ -137,9 +142,14 @@ internal sealed class HerdrTurnMirror {
         answered = answered.Skip(skipped).ToList();
         for(var i = 0; i < answered.Count; i++) {
             var text = Format(answered[i], i == 0 ? skipped : 0);
-            if(!await SendAsync(session, topic, text, cancellationToken) && !GiveUp(key, session, now)) {
+            var (sent, sentTo) = await SendAsync(session, topic, text, cancellationToken);
+            if(!sent && !GiveUp(key, session, now)) {
                 _marks.Advance(key, file, answered[i].Start);
                 return;
+            }
+
+            if(sentTo != null) {
+                _replyFiles.Enqueue(new QueuedReplyFiles($"el turno de la sesión {session.Agent.PaneId}", sentTo.Channel, sentTo.ConversationId, new HerdrReplyFiles(answered[i].Answer, session.Agent.Cwd)));
             }
 
             _failures.Remove(key);
@@ -162,17 +172,19 @@ internal sealed class HerdrTurnMirror {
         return false;
     }
 
-    private async Task<bool> SendAsync(HerdrSession session, ChatRecipient topic, string text, CancellationToken cancellationToken) {
+    /// <summary>Si el turno quedó resuelto y adónde salió: su tema o, si lo borraron, el que lo reemplaza (null si no hay).</summary>
+    private async Task<(bool Sent, ChatRecipient? To)> SendAsync(HerdrSession session, ChatRecipient topic, string text, CancellationToken cancellationToken) {
         try {
             await SendToAsync(topic, text, cancellationToken);
-            return true;
+            return (true, topic);
         } catch(ChatTopicNotFoundException) {
             try {
                 if(await _router.ReplaceMissingTopicAsync(session, cancellationToken) is { } replacement) {
                     await SendToAsync(replacement, text, cancellationToken);
+                    return (true, replacement);
                 }
 
-                return true;
+                return (true, null);
             } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
                 _logger.LogWarning("No pude reenviar el turno de la sesión {PaneId} a su tema recreado: {Error}", session.Agent.PaneId, ex.Message);
             }
@@ -180,7 +192,7 @@ internal sealed class HerdrTurnMirror {
             _logger.LogWarning("No pude reenviar el turno de la sesión {PaneId}: {Error}", session.Agent.PaneId, ex.Message);
         }
 
-        return false;
+        return (false, null);
     }
 
     private async Task SendToAsync(ChatRecipient topic, string text, CancellationToken cancellationToken) {
