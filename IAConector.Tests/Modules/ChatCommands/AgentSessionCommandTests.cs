@@ -76,6 +76,30 @@ public class AgentSessionCommandTests : IDisposable {
     }
 
     [Fact]
+    public async Task Si_on_the_plan_dialog_approves_without_switching_to_auto_accept() {
+        Live(Session(status: "blocked"));
+        Screen("Would you like to proceed?\n❯ 1. Yes, and auto-accept edits\n  2. Yes, and manually approve edits\n  3. No, keep planning");
+
+        var reply = await Run(BotCommandCatalog.Si, "", Topic());
+
+        _sentKeys.Should().ContainSingle().Which.Should().Equal("2");
+        reply.Should().Contain("manually approve");
+    }
+
+    [Theory]
+    [InlineData("Do you want to proceed?\n❯ 1. Yes, and bypass permissions\n  2. Yes, and don't ask again\n  3. No")]
+    [InlineData("Allow edits?\n❯ 1. Yes, allow all edits during this session\n  2. Cancelar")]
+    public async Task Si_sends_nothing_when_every_yes_widens_the_permissions(string screen) {
+        Live(Session(status: "blocked"));
+        Screen(screen);
+
+        var reply = await Run(BotCommandCatalog.Si, "", Topic());
+
+        _sentKeys.Should().BeEmpty();
+        reply.Should().Contain("amplía los permisos").And.Contain("/k");
+    }
+
+    [Fact]
     public async Task Si_is_refused_when_the_session_is_not_waiting_for_an_answer() {
         Live(Session(status: "working"));
 
@@ -352,6 +376,21 @@ public class AgentSessionCommandTests : IDisposable {
         var listed = await CreateSut().ExecuteAsync(BotCommandCatalog.Skills, "", Message("/skills"), Topic());
 
         listed.Keyboard!.SelectMany(r => r).Select(b => b.Text).Should().Equal("/deploy");
+    }
+
+    [Fact]
+    public async Task Many_skills_fit_in_one_short_message_with_a_page_of_buttons_and_the_filter_hint() {
+        for(var i = 0; i < 60; i++) {
+            SkillFile(Path.Combine(_claudeHome, "skills", $"skill-{i:00}"), $"---\nname: skill-{i:00}\ndescription: {new string('x', 300)}\n---\n");
+        }
+
+        Live(Session());
+
+        var listed = await CreateSut().ExecuteAsync(BotCommandCatalog.Skills, "", Message("/skills"), Topic());
+
+        listed.Keyboard!.SelectMany(r => r).Should().HaveCount(20);
+        listed.Reply!.Length.Should().BeLessThan(3000);
+        listed.Reply.Should().Contain("(60)").And.Contain("/skills <texto>");
     }
 
     [Fact]

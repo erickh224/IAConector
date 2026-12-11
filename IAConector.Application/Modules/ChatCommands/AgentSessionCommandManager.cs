@@ -26,7 +26,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     private const int PermissionScreenLines = 40;
     private const long TranscriptTailBytes = 8 * 1024 * 1024;
     private const int MaxLastAnswerChars = 44_000;
-    private const int MaxSkillButtons = 90;
+    private const int MaxSkillButtons = 20;
     private const int SkillButtonsPerRow = 2;
     private const int MaxSkillButtonChars = 32;
 
@@ -223,7 +223,11 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         return new SessionTarget(session, rest, null);
     }
 
-    /// <summary>Sí: la opción que dice Yes/Sí o, si no hay, la primera. No: la que dice No o, si no hay, la última.</summary>
+    /// <summary>
+    /// Sí: la opción que dice Yes/Sí sin ampliar permisos (no «don't ask again», «auto-accept», «bypass»…) o, si no
+    /// hay ninguna Yes, la primera si tampoco los amplía. Si solo quedan opciones que los amplían no responde: eso se
+    /// elige a mano con /k. No: la que dice No o, si no hay, la última.
+    /// </summary>
     private async Task<string> AnswerPermissionAsync(HerdrSession session, bool yes, CancellationToken cancellationToken) {
         if(!string.Equals(session.Agent.Status, HerdrAgentStatus.Blocked, StringComparison.OrdinalIgnoreCase)) {
             return $"«{session.DisplayName}» no está esperando una respuesta.";
@@ -235,11 +239,20 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             return $"No reconozco las opciones en la pantalla de «{session.DisplayName}». Mírala con /pantalla y responde con /k.";
         }
 
-        var option = yes
-            ? prompt.Options.FirstOrDefault(o => YesPattern().IsMatch(o.Label)) ?? prompt.Options[0]
-            : prompt.Options.FirstOrDefault(o => NoPattern().IsMatch(o.Label)) ?? prompt.Options[^1];
+        var option = yes ? SafeYes(prompt.Options) : prompt.Options.FirstOrDefault(o => NoPattern().IsMatch(o.Label)) ?? prompt.Options[^1];
+        if(option == null) {
+            var listed = string.Join("\n", prompt.Options.Select(o => $"{o.Key}. {o.Label}"));
+            return $"⚠️ No respondo /si en «{session.DisplayName}»: cada opción amplía los permisos.\n{listed}\nElige con /k <número>.";
+        }
+
         await _herdrClient.SendKeysAsync(session.Agent.PaneId, [option.Key], cancellationToken);
         return $"▶️ Respondí «{option.Key}. {option.Label}» en «{session.DisplayName}».";
+    }
+
+    private static AgentPermissionOption? SafeYes(IReadOnlyList<AgentPermissionOption> options) {
+        var yes = options.Where(o => YesPattern().IsMatch(o.Label)).ToList();
+        var candidates = yes.Count > 0 ? yes : [options[0]];
+        return candidates.FirstOrDefault(o => !WidensPermissions().IsMatch(o.Label));
     }
 
     private async Task<string> StopAsync(HerdrSession session, CancellationToken cancellationToken) {
@@ -379,8 +392,8 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             .Chunk(SkillButtonsPerRow)
             .Select(row => (IReadOnlyList<ChatButton>)row)
             .ToList();
-        var more = skills.Count > shown.Count ? $" Muestro {shown.Count}: filtra con /skills <texto>." : string.Empty;
-        var list = string.Join("\n", shown.Select(s => s.Description.Length > 0 ? $"/{s.Name} — {Shorten(s.Description, 80)}" : $"/{s.Name}"));
+        var more = skills.Count > shown.Count ? $" Muestro {shown.Count}; filtra con /skills <texto>." : string.Empty;
+        var list = string.Join("\n", shown.Select(s => s.Description.Length > 0 ? $"/{s.Name} — {Shorten(s.Description, 60)}" : $"/{s.Name}"));
         return ChatCommandResult.WithButtons($"🧩 Skills para «{session.DisplayName}» ({skills.Count}). Toca una para mandarla.{more}\n\n{list}", rows);
     }
 
@@ -447,7 +460,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     private string SetScreenLines(string conversationId, string arguments) {
         if(arguments.Length == 0) {
             var current = _screenSettings.LinesFor(conversationId) ?? _options.DefaultReadLines;
-            return $"En este tema /pantalla muestra {current} líneas. Cámbialo con /monitor <{TopicScreenSettings.MinLines}-{TopicScreenSettings.MaxLines}>.";
+            return $"En este tema /pantalla y /leer muestran {current} líneas. Cámbialo con /monitor <{TopicScreenSettings.MinLines}-{TopicScreenSettings.MaxLines}>.";
         }
 
         if(!int.TryParse(arguments, NumberStyles.None, CultureInfo.InvariantCulture, out var lines)
@@ -456,7 +469,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         }
 
         _screenSettings.Set(conversationId, lines);
-        return $"Listo: en este tema /pantalla muestra {lines} líneas.";
+        return $"Listo: en este tema /pantalla y /leer muestran {lines} líneas.";
     }
 
     private static string StatusIcon(string status) {
@@ -469,6 +482,9 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
 
     [GeneratedRegex(@"^(yes|s[ií])\b", RegexOptions.IgnoreCase)]
     private static partial Regex YesPattern();
+
+    [GeneratedRegex(@"don'?t ask|auto-?accept|bypass|always|allow all|during this session|for this session|no (vuelvas a )?preguntar|siempre|acepta(r)? todo", RegexOptions.IgnoreCase)]
+    private static partial Regex WidensPermissions();
 
     [GeneratedRegex(@"^no\b", RegexOptions.IgnoreCase)]
     private static partial Regex NoPattern();

@@ -30,12 +30,12 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 |---------|----------|
 | `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; solo owner y con `Herdr:AllowCreateSessions`. En un tema, igual que `/limpiar` |
 | `/agentes`, `/sesiones` | Las sesiones con su estado; `/agentes` pone primero las que esperan permiso y trae un botón a cada tema |
-| `/pantalla`, `/leer` | La pantalla actual de la sesión; `/monitor 10-200` fija cuántas líneas muestra en ese tema |
-| `/si`, `/no` | Responde el permiso que está en pantalla (relee la pantalla antes; si la sesión no espera nada, no hace nada) |
+| `/pantalla`, `/leer` | La pantalla actual de la sesión; `/monitor 10-200` fija cuántas líneas leen en ese tema `/pantalla`, `/leer` y la respuesta final cuando sale de la pantalla (sin transcript). Se pierde al reiniciar |
+| `/si`, `/no` | Responde el permiso que está en pantalla (relee la pantalla antes; si la sesión no espera nada, no hace nada). `/si` elige el sí que no amplía permisos (nunca «don't ask again», «auto-accept» ni «bypass»); si solo hay de esos, no responde y te muestra las opciones para `/k` |
 | `/parar` | Manda Esc: corta lo que esté haciendo el agente |
 | `/k <teclas>` | Teclas sueltas: `enter`, `esc`, `tab`, `shift+tab`, flechas, `ctrl+c`, `space`, `1` a `9` |
 | `/ultimo` | Vuelve a mandar la última respuesta completa del agente |
-| `/skills [filtro]` | Las skills de Claude Code de la sesión, con un botón que le manda `/<skill>` |
+| `/skills [filtro]` | Las skills de Claude Code de la sesión, con un botón que le manda `/<skill>` (hasta 20; filtra para ver otras) |
 | `/limpiar`, `/resumir` | Mandan `/clear` (con confirmación) y `/compact` al agente |
 | `/modo [auto\|manual]` | Ve o cambia el modo de permisos de la sesión |
 | `/estado`, `/quiensoy`, `/mcp`, `/agente` | Del asistente: tokens de la conversación, tu rol, conectores MCP y modo agente |
