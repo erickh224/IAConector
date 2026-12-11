@@ -184,7 +184,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     /// <summary>
     /// Texto escrito en el tema de una sesión que espera un permiso: queda en cola y se vuelve a mostrar el diálogo con
-    /// botones nuevos en esa conversación. Si la delegación activa es de otra conversación, no se toca: la responde quien la pidió.
+    /// botones nuevos en esa conversación. Si la delegación activa es de otra conversación, el diálogo también llega al
+    /// tema, con los botones de esa delegación: los responde quien la pidió.
     /// </summary>
     private async Task<HerdrDelegation?> ReshowBlockedAsync(HerdrSession session, HerdrRequester requester, CancellationToken cancellationToken) {
         var active = PendingFor(session.Key).FirstOrDefault(d => d.State != HerdrDelegationState.Queued);
@@ -194,13 +195,40 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return watch;
         }
 
-        var sameConversation = active.Requester.Channel == requester.Channel && string.Equals(active.Requester.ConversationId, requester.ConversationId, StringComparison.Ordinal);
-        if(sameConversation && active.State != HerdrDelegationState.Finished && !ResumedRecently(active, _timeProvider.GetUtcNow())) {
-            await NotifyPermissionAsync(active, session, cancellationToken);
-            return active;
+        if(ResumedRecently(active, _timeProvider.GetUtcNow())) {
+            return null;
         }
 
-        return null;
+        var sameConversation = active.Requester.Channel == requester.Channel && string.Equals(active.Requester.ConversationId, requester.ConversationId, StringComparison.Ordinal);
+        if(sameConversation) {
+            await NotifyPermissionAsync(active, session, cancellationToken);
+        } else {
+            await ShareDialogAsync(active, session, requester, cancellationToken);
+        }
+
+        return active;
+    }
+
+    /// <summary>
+    /// Copia en <paramref name="to"/> el diálogo que la delegación ya mostró a quien la pidió, con los mismos botones.
+    /// Si aún no lo mostró o la pregunta cambió, lo presenta de nuevo a quien la pidió y también a <paramref name="to"/>.
+    /// </summary>
+    private async Task ShareDialogAsync(HerdrDelegation active, HerdrSession session, HerdrRequester to, CancellationToken cancellationToken) {
+        string screen;
+        try {
+            screen = await ReadPermissionScreenAsync(session.Agent.PaneId, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogWarning("No pude leer la pantalla de {PaneId} para mostrar su permiso en el tema: {Error}", session.Agent.PaneId, ex.Message);
+            return;
+        }
+
+        if(active.State != HerdrDelegationState.Blocked || !string.Equals(AgentTurnReader.PermissionSignature(screen), active.PermissionSignature, StringComparison.Ordinal)) {
+            await PresentPermissionAsync(active, session, screen, cancellationToken, alsoTo: to);
+            return;
+        }
+
+        var (text, _) = BuildDialog(session, screen);
+        await NotifyWithButtonsAsync(active, to, text, Buttons(active, active.PermissionChoices), cancellationToken);
     }
 
     public async Task<bool> PresentBlockedAsync(HerdrSession session, ChatChannel channel, string conversationId, CancellationToken cancellationToken = default) {
@@ -863,10 +891,37 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     /// <summary>
-    /// Manda la pregunta con botones nuevos (los anteriores vencen). Si el envío falla, la delegación no queda
-    /// esperando una respuesta que nadie puede dar: vuelve a trabajando y un ciclo posterior la reintenta, cada vez más espaciado.
+    /// Manda la pregunta con botones nuevos (los anteriores vencen) a quien pidió la delegación y, si se indica, también
+    /// a <paramref name="alsoTo"/>. Si el envío falla, la delegación no queda esperando una respuesta que nadie puede dar:
+    /// vuelve a trabajando y un ciclo posterior la reintenta, cada vez más espaciado.
     /// </summary>
-    private async Task<bool> PresentPermissionAsync(HerdrDelegation delegation, HerdrSession session, string screen, CancellationToken cancellationToken) {
+    private async Task<bool> PresentPermissionAsync(HerdrDelegation delegation, HerdrSession session, string screen, CancellationToken cancellationToken, HerdrRequester? alsoTo = null) {
+        var (text, choices) = BuildDialog(session, screen);
+        delegation.PromptVersion++;
+        var buttons = Buttons(delegation, choices);
+
+        if(!await NotifyWithButtonsAsync(delegation, delegation.Requester, text, buttons, cancellationToken)) {
+            delegation.State = HerdrDelegationState.Sent;
+            delegation.PermissionChoices.Clear();
+            delegation.PresentAttempts++;
+            delegation.NextPresentAt = _timeProvider.GetUtcNow() + Backoff(PresentRetryBase, delegation.PresentAttempts, MaxPresentRetryDelay);
+            _logger.LogWarning("No pude mandar la pregunta de permiso de la delegación {Id} ({Session}); la reintento en {Delay}.", delegation.Id, delegation.SessionName, delegation.NextPresentAt - _timeProvider.GetUtcNow());
+            return false;
+        }
+
+        delegation.State = HerdrDelegationState.Blocked;
+        delegation.PermissionChoices = choices;
+        delegation.PermissionSignature = AgentTurnReader.PermissionSignature(screen);
+        delegation.PresentAttempts = 0;
+        delegation.NextPresentAt = null;
+        if(alsoTo != null) {
+            await NotifyWithButtonsAsync(delegation, alsoTo, text, buttons, cancellationToken);
+        }
+
+        return true;
+    }
+
+    private static (string Text, Dictionary<string, string> Choices) BuildDialog(HerdrSession session, string screen) {
         var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
         var choices = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) está esperando tu respuesta.\n\n");
@@ -881,26 +936,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         choices[EscapeChoice] = "Esc (cancelar)";
-        delegation.PromptVersion++;
-        var buttons = choices
+        return (text.ToString(), choices);
+    }
+
+    private static List<ChatButton> Buttons(HerdrDelegation delegation, IReadOnlyDictionary<string, string> choices) {
+        return choices
             .Select(choice => new ChatButton(Shorten(choice.Value, MaxButtonLabelChars), $"{ButtonPrefix}{delegation.Id}.{delegation.PromptVersion}:{choice.Key}"))
             .ToList();
-
-        if(!await NotifyWithButtonsAsync(delegation, text.ToString(), buttons, cancellationToken)) {
-            delegation.State = HerdrDelegationState.Sent;
-            delegation.PermissionChoices.Clear();
-            delegation.PresentAttempts++;
-            delegation.NextPresentAt = _timeProvider.GetUtcNow() + Backoff(PresentRetryBase, delegation.PresentAttempts, MaxPresentRetryDelay);
-            _logger.LogWarning("No pude mandar la pregunta de permiso de la delegación {Id} ({Session}); la reintento en {Delay}.", delegation.Id, delegation.SessionName, delegation.NextPresentAt - _timeProvider.GetUtcNow());
-            return false;
-        }
-
-        delegation.State = HerdrDelegationState.Blocked;
-        delegation.PermissionChoices = choices;
-        delegation.PermissionSignature = AgentTurnReader.PermissionSignature(screen);
-        delegation.PresentAttempts = 0;
-        delegation.NextPresentAt = null;
-        return true;
     }
 
     private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn? fromTranscript, TimeSpan elapsed, CancellationToken cancellationToken) {
@@ -965,17 +1007,21 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     /// <summary>True si el aviso salió (o si el canal no tiene cliente de salida y no hay nada que reintentar).</summary>
-    private async Task<bool> NotifyAsync(HerdrDelegation delegation, string text, CancellationToken cancellationToken) {
-        var client = _outboundClients.FirstOrDefault(c => c.Channel == delegation.Requester.Channel);
+    private Task<bool> NotifyAsync(HerdrDelegation delegation, string text, CancellationToken cancellationToken) {
+        return NotifyAsync(delegation, delegation.Requester, text, cancellationToken);
+    }
+
+    private async Task<bool> NotifyAsync(HerdrDelegation delegation, HerdrRequester to, string text, CancellationToken cancellationToken) {
+        var client = _outboundClients.FirstOrDefault(c => c.Channel == to.Channel);
         if(client == null) {
-            _logger.LogWarning("No hay cliente de salida para {Channel}; no se pudo avisar de la delegación {Id}.", delegation.Requester.Channel, delegation.Id);
+            _logger.LogWarning("No hay cliente de salida para {Channel}; no se pudo avisar de la delegación {Id}.", to.Channel, delegation.Id);
             return true;
         }
 
         try {
             await client.SendTextAsync(new OutboundChatMessage {
-                Channel = delegation.Requester.Channel,
-                ConversationId = delegation.Requester.ConversationId,
+                Channel = to.Channel,
+                ConversationId = to.ConversationId,
                 Text = text
             }, cancellationToken);
             return true;
@@ -985,14 +1031,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    private async Task<bool> NotifyWithButtonsAsync(HerdrDelegation delegation, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
-        var prompt = _buttonPrompts.FirstOrDefault(p => p.Channel == delegation.Requester.Channel);
+    private async Task<bool> NotifyWithButtonsAsync(HerdrDelegation delegation, HerdrRequester to, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
+        var prompt = _buttonPrompts.FirstOrDefault(p => p.Channel == to.Channel);
         if(prompt == null) {
-            return await NotifyAsync(delegation, text + "\n\nEste canal no tiene botones: responde en la terminal.", cancellationToken);
+            return await NotifyAsync(delegation, to, text + "\n\nEste canal no tiene botones: responde en la terminal.", cancellationToken);
         }
 
         try {
-            await prompt.SendWithButtonsAsync(delegation.Requester.ConversationId, text, buttons, cancellationToken);
+            await prompt.SendWithButtonsAsync(to.ConversationId, text, buttons, cancellationToken);
             return true;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogWarning("No se pudieron mandar los botones de la delegación {Id}: {Error}", delegation.Id, ex.Message);

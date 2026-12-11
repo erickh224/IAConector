@@ -209,8 +209,20 @@ public partial class HerdrDelegationCoordinatorTests {
         stale.Ack.Should().Be("Ese botón venció.");
     }
 
+    private List<string> CaptureButtonConversations() {
+        var conversations = new List<string>();
+        _buttonsMock.Setup(x => x.SendWithButtonsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<ChatButton>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, IReadOnlyList<ChatButton>, CancellationToken>((to, text, buttons, _) => {
+                conversations.Add(to);
+                _sentButtons.Add((text, buttons));
+            })
+            .Returns(Task.CompletedTask);
+        return conversations;
+    }
+
     [Fact]
-    public async Task A_delegation_asked_from_another_chat_is_not_reshown_in_the_topic() {
+    public async Task Text_in_the_topic_while_a_delegation_from_another_chat_waits_copies_its_dialog_with_the_same_buttons() {
+        var conversations = CaptureButtonConversations();
         var sut = CreateSut();
         await sut.DelegateAsync("2", "borra hola.txt", Requester);
         BlockedPrueba();
@@ -218,7 +230,39 @@ public partial class HerdrDelegationCoordinatorTests {
 
         await sut.DelegateDirectAsync("2", "¿sigues?", Requester with { ConversationId = Topic });
 
-        _sentButtons.Should().ContainSingle();
+        conversations.Should().Equal(Requester.ConversationId, Topic);
+        _sentButtons[1].Buttons.Select(b => b.CallbackData).Should().Equal(_sentButtons[0].Buttons.Select(b => b.CallbackData));
+        (await sut.HandleButtonAsync(_sentButtons[1].Buttons[0].CallbackData, Owner)).Ack.Should().Be("Enviado.");
+    }
+
+    [Fact]
+    public async Task Only_whoever_asked_the_other_chat_delegation_answers_its_dialog_from_the_topic() {
+        CaptureButtonConversations();
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        BlockedPrueba();
+        await sut.TickAsync();
+        await sut.DelegateDirectAsync("2", "¿sigues?", Requester with { ConversationId = Topic, UserId = Operator });
+
+        var outcome = await sut.HandleButtonAsync(_sentButtons[1].Buttons[0].CallbackData, Operator);
+
+        outcome.Ack.Should().Be("Solo quien pidió la tarea puede responder.");
+        _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_changed_dialog_of_an_other_chat_delegation_is_presented_again_to_both_chats() {
+        var conversations = CaptureButtonConversations();
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "borra hola.txt", Requester);
+        BlockedPrueba();
+        await sut.TickAsync();
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(OverwriteScreen);
+
+        await sut.DelegateDirectAsync("2", "¿sigues?", Requester with { ConversationId = Topic });
+
+        conversations.Should().Equal(Requester.ConversationId, Requester.ConversationId, Topic);
+        _sentButtons[2].Buttons.Should().OnlyContain(b => b.CallbackData.Contains(".2:"));
     }
 
     [Fact]
