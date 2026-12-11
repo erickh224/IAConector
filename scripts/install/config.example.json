@@ -1,0 +1,27 @@
+{
+  "Telegram": {
+    "Enabled": true,
+    "BotToken": "<token de @BotFather>",
+    "BotUsername": "MiConectorBot",
+    "Mode": "Forum",
+    "ForumChatId": "-1001234567890"
+  },
+  "ChatAccess": {
+    "Owners": [
+      { "Channel": "Telegram", "ExternalUserId": "<tu id de Telegram>", "DisplayName": "Tu nombre" }
+    ]
+  },
+  "Herdr": {
+    "Enabled": true,
+    "AllowedRootPath": "<carpeta donde están tus repos>",
+    "ExecutablePath": "<ruta completa de herdr>",
+    "WritableMode": "Names",
+    "WritableSessionNames": []
+  },
+  "ClaudeCode": {
+    "ExecutablePath": "<ruta completa de claude>"
+  },
+  "Anthropic": {
+    "ApiKey": "<opcional>"
+  }
+}
