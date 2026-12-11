@@ -242,6 +242,15 @@ public class AgentAskReaderTests {
     }
 
     [Fact]
+    public void An_answer_ending_in_a_question_mark_stays_in_the_real_review_summary() {
+        var screen = AgentAskRealScreens.Review.Replace("Toppings:  Cheese, Corn", "Toppings:  Cheese, why not?", StringComparison.Ordinal);
+
+        var ask = AgentAskReader.Read(screen)!;
+
+        ask.ReviewSummary.Should().Be("Size: Large\nToppings: Cheese, why not?");
+    }
+
+    [Fact]
     public void An_ask_header_that_is_not_under_the_dialog_frame_is_not_a_question() {
         var screen = AgentAskRealScreens.SingleQuestion.Replace("  Ask · Color", "● Listo.\n  Ask · Color", StringComparison.Ordinal);
 

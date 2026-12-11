@@ -185,10 +185,14 @@ internal static partial class AgentAskReader {
         return WhitespacePattern().Replace(text, " ").Trim();
     }
 
-    /// <summary>La pestaña de revisión: lo que hay entre su título y la pregunta final («Ready to submit…?») es el resumen.</summary>
+    /// <summary>
+    /// La pestaña de revisión: lo que hay entre su título y la pregunta final («Ready to submit…?») es el resumen. Sin
+    /// título (la versión actual) no hay pregunta final: todo es resumen, aunque una respuesta termine en «?».
+    /// </summary>
     private static (string Question, string Summary) SplitReview(List<string> heading) {
         var body = heading.Where(l => !l.Contains(ReviewTitle, StringComparison.OrdinalIgnoreCase)).ToList();
-        var question = body.Count > 0 && body[^1].EndsWith('?') ? body[^1] : ReviewTitle;
+        var titled = body.Count < heading.Count;
+        var question = titled && body.Count > 0 && body[^1].EndsWith('?') ? body[^1] : ReviewTitle;
         var summary = question == ReviewTitle ? body : body.Take(body.Count - 1).ToList();
         return (question, string.Join('\n', summary.TakeLast(MaxQuestionLines * 2).Select(Collapse)));
     }
