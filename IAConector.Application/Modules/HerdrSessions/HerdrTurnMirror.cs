@@ -149,7 +149,7 @@ internal sealed class HerdrTurnMirror {
             }
 
             if(sentTo != null) {
-                _replyFiles.Enqueue(new QueuedReplyFiles($"el turno de la sesión {session.Agent.PaneId}", sentTo.Channel, sentTo.ConversationId, new HerdrReplyFiles(answered[i].Answer, session.Agent.Cwd)));
+                _replyFiles.Enqueue(new QueuedReplyFiles($"el turno de la sesión {session.Agent.PaneId}", sentTo.Channel, sentTo.ConversationId, new HerdrReplyFiles(answered[i].Answer, session.Writable ? session.Agent.Cwd : null)));
             }
 
             _failures.Remove(key);

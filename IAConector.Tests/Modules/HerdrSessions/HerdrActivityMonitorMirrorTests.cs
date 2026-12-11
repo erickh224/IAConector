@@ -241,6 +241,20 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
+    public async Task Files_of_a_read_only_session_are_looked_up_only_under_the_allowed_root() {
+        MirroredSession();
+        _options.WritableMode = HerdrWritableMode.Names;
+        var sut = CreateSut();
+        await TickAsync(sut);
+
+        TypedInTheTerminal("grafica", "Quedó en docs/g.png");
+        await WorkThenSettleAsync(sut, 6);
+        await ReplyFiles.Sent;
+
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", null, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Files_of_a_turn_that_failed_to_send_wait_for_its_retry() {
         MirroredSession();
         var sut = CreateSut();

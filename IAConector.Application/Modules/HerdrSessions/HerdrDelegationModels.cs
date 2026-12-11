@@ -38,7 +38,7 @@ internal enum HerdrDelegationState {
     Finished
 }
 
-internal sealed record HerdrReplyFiles(string Answer, string SessionFolder);
+internal sealed record HerdrReplyFiles(string Answer, string? SessionFolder);
 
 /// <param name="Origin">De quién es la respuesta, para el log: «la delegación abc» o «el turno de la sesión w1:p2».</param>
 internal sealed record QueuedReplyFiles(string Origin, ChatChannel Channel, string ConversationId, HerdrReplyFiles Files);
