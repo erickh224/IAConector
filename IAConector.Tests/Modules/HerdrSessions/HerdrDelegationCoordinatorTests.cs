@@ -74,6 +74,7 @@ public partial class HerdrDelegationCoordinatorTests {
         var services = new ServiceCollection();
         services.AddSingleton(_herdrClientMock.Object);
         services.AddSingleton(registry);
+        services.AddSingleton(new HerdrControllerIdentity());
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<IHerdrDelegationStore>(_store);

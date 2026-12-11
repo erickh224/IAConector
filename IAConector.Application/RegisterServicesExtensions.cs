@@ -42,6 +42,8 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<ClaudeSessionLauncher>();
+        services.AddSingleton<HerdrControllerIdentity>();
+        services.AddSingleton<IHerdrControllerKeeper, HerdrControllerKeeper>();
         services.AddSingleton<ClaudeTranscriptLocator>();
         services.AddSingleton<HerdrTranscriptMarks>();
         services.AddSingleton<HerdrReplyFilesQueue>();

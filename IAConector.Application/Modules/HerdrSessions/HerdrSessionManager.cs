@@ -14,11 +14,13 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrSessionsOptions _options;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
+    private readonly HerdrControllerIdentity _controller;
 
-    public HerdrSessionManager(IHerdrClient herdrClient, IOptions<HerdrSessionsOptions> options, HerdrCreatedSessionRegistry createdSessions) {
+    public HerdrSessionManager(IHerdrClient herdrClient, IOptions<HerdrSessionsOptions> options, HerdrCreatedSessionRegistry createdSessions, HerdrControllerIdentity controller) {
         _herdrClient = herdrClient;
         _options = options.Value;
         _createdSessions = createdSessions;
+        _controller = controller;
     }
 
     public async Task<IReadOnlyList<HerdrSession>> ListAsync(CancellationToken cancellationToken = default) {
@@ -56,7 +58,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
     }
 
     private bool IsWritable(HerdrAgent agent, string tabLabel) {
-        if(_createdSessions.Contains(agent.PaneId)) {
+        if(_createdSessions.Contains(agent.PaneId) || _controller.Matches(agent, tabLabel, _options.Controller)) {
             return true;
         }
 

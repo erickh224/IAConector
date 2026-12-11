@@ -98,6 +98,7 @@ builder.Services.Configure<AgentJobProcessorOptions>(builder.Configuration.GetSe
 builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddHostedService<HerdrDelegationWatcherService>();
 builder.Services.AddHostedService<HerdrActivityWatcherService>();
+builder.Services.AddHostedService<HerdrControllerWatcherService>();
 builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
 builder.Services.AddPersistencePostgreSql(cnn);
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));

@@ -82,6 +82,8 @@ public sealed class HerdrSessionsOptions {
     public string ClaudeProjectsPath { get; set; } = string.Empty;
 
     public string CreateSessionsWorkspaceId { get; set; } = string.Empty;
+
+    public HerdrControllerOptions Controller { get; set; } = new();
 }
 
 public enum HerdrWritableMode {

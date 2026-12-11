@@ -57,6 +57,7 @@ public partial class HerdrActivityMonitorTests {
         var services = new ServiceCollection();
         services.AddSingleton(_herdrClientMock.Object);
         services.AddSingleton(new HerdrCreatedSessionRegistry());
+        services.AddSingleton(new HerdrControllerIdentity());
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<ISessionTopicMap>(_topicMap);

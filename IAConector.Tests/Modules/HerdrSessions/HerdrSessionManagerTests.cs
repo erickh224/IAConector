@@ -13,11 +13,12 @@ public class HerdrSessionManagerTests {
 
     private readonly Mock<IHerdrClient> _herdrClientMock = new();
     private readonly HerdrCreatedSessionRegistry _createdSessions = new();
+    private readonly HerdrControllerIdentity _controller = new();
 
     private HerdrSessionManager CreateSut(Action<HerdrSessionsOptions>? configure = null) {
         var options = new HerdrSessionsOptions { Enabled = true, AllowedRootPath = Root, DefaultReadLines = 40, MaxReadLines = 200, MaxReadChars = 3500 };
         configure?.Invoke(options);
-        return new HerdrSessionManager(_herdrClientMock.Object, Microsoft.Extensions.Options.Options.Create(options), _createdSessions);
+        return new HerdrSessionManager(_herdrClientMock.Object, Microsoft.Extensions.Options.Options.Create(options), _createdSessions, _controller);
     }
 
     private static HerdrAgent Agent(string paneId, string cwd, string workspaceId = "w1", string tabId = "w1:t1", string status = "idle") {
@@ -103,6 +104,36 @@ public class HerdrSessionManagerTests {
             ("w1:p2", "Trabajo", true),
             ("w1:p3", "Soportes", false),
             ("w1:p4", "Nueva", true));
+    }
+
+    [Fact]
+    public async Task ListAsync_InNamesModeWithNoNames_OnlyTheControllerIsWritable_ByNameOrByItsTerminal() {
+        SetupAgents(
+            Agent("w1:p1", Root, tabId: "w1:t1"),
+            Agent("w1:p2", Root, tabId: "w1:t2") with { TerminalId = "term_c" },
+            Agent("w1:p3", Root, tabId: "w1:t3"),
+            Agent("w1:p4", Root, tabId: "w1:t4") with { Name = "controlador" });
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            new HerdrTab("w1:t1", "w1", " Controlador "),
+            new HerdrTab("w1:t2", "w1", "renombrada"),
+            new HerdrTab("w1:t3", "w1", "otra"),
+            new HerdrTab("w1:t4", "w1", "4")
+        ]);
+        _controller.TerminalId = "term_c";
+
+        var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.Controller = new HerdrControllerOptions { Enabled = true }; }).ListAsync();
+
+        sessions.Select(s => (s.Agent.PaneId, s.Writable)).Should().Equal(("w1:p1", true), ("w1:p2", true), ("w1:p3", false), ("w1:p4", true));
+    }
+
+    [Fact]
+    public async Task ListAsync_WithTheControllerOff_ATabWithItsNameIsNotWritableInNamesMode() {
+        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1"));
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "controlador")]);
+
+        var sessions = await CreateSut(o => o.WritableMode = HerdrWritableMode.Names).ListAsync();
+
+        sessions.Single().Writable.Should().BeFalse();
     }
 
     [Fact]
