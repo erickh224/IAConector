@@ -69,6 +69,7 @@ public partial class HerdrDelegationCoordinatorTests {
         services.AddSingleton(Microsoft.Extensions.Options.Options.Create(_options));
         services.AddScoped<IHerdrSessionManager, HerdrSessionManager>();
         services.AddSingleton<IHerdrDelegationStore>(_store);
+        services.AddSingleton<IHerdrTranscriptMarkStore>(_markStore);
         services.AddSingleton(_accessMock.Object);
         var provider = services.BuildServiceProvider();
         var scopes = provider.GetRequiredService<IServiceScopeFactory>();

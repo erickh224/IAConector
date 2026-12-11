@@ -14,6 +14,9 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// salta ese tramo cuando lo alcanza.</item>
 /// <item>La marca avanza solo cuando el envío salió (<see cref="Advance"/>). Una sesión que se ve por primera vez
 /// empieza en el final del archivo; una que cambia de transcript (/clear), en su comienzo.</item>
+/// <item>Un reclamo guardado que ninguna delegación retomó tras reiniciar (<see cref="ReleaseStoredClaims"/>), o que
+/// lleva demasiado abierto, se libera al final del primer turno que reclamó: es el que avisó su delegación, y los
+/// turnos escritos después en la terminal se siguen reenviando.</item>
 /// </list>
 /// Se guarda en la base fuera de los ciclos y con tiempo acotado. Si la base no carga tras unos intentos, sigue sin lo
 /// guardado: puede perder los turnos del corte, pero no repetirlos.
@@ -60,6 +63,7 @@ internal sealed class HerdrTranscriptMarks {
             entry.ClaimFrom = entry.ClaimFrom is { } earlier ? Math.Min(earlier, from) : from;
             entry.ClaimTo = null;
             entry.ClaimedAt = _timeProvider.GetUtcNow();
+            entry.StoredClaim = false;
             Touch(key, entry);
         }
     }
@@ -75,13 +79,7 @@ internal sealed class HerdrTranscriptMarks {
                 return;
             }
 
-            if(entry.Mark >= from) {
-                entry.Mark = Math.Max(entry.Mark, to);
-                ClearClaim(entry);
-            } else {
-                entry.ClaimTo = Math.Max(from, to);
-            }
-
+            ResolveClaim(entry, from, to);
             Touch(key, entry);
         }
     }
@@ -109,8 +107,8 @@ internal sealed class HerdrTranscriptMarks {
                 Touch(key, entry);
             }
 
-            if(entry is { ClaimFrom: not null, ClaimTo: null, ClaimedAt: { } claimedAt } && now - claimedAt > staleClaimAfter) {
-                entry.ClaimTo = ClaudeTranscript.Size(file);
+            if(entry is { ClaimFrom: { } claimFrom, ClaimTo: null, ClaimedAt: { } claimedAt } && now - claimedAt > staleClaimAfter) {
+                entry.ClaimTo = ClaudeTranscript.FirstTurnEnd(file, claimFrom);
                 Touch(key, entry);
             }
 
@@ -138,6 +136,22 @@ internal sealed class HerdrTranscriptMarks {
             }
 
             Touch(key, entry);
+        }
+    }
+
+    /// <summary>
+    /// Las delegaciones guardadas ya se retomaron y volvieron a reclamar lo suyo: un reclamo guardado que nadie retomó
+    /// es de una delegación que terminó sin que su liberación llegara a la base.
+    /// </summary>
+    public void ReleaseStoredClaims() {
+        lock(_lock) {
+            foreach(var (key, entry) in _entries.Where(e => e.Value.StoredClaim).ToList()) {
+                entry.StoredClaim = false;
+                if(entry is { ClaimFrom: { } from, ClaimTo: null }) {
+                    ResolveClaim(entry, from, ClaudeTranscript.FirstTurnEnd(entry.File, from));
+                    Touch(key, entry);
+                }
+            }
         }
     }
 
@@ -240,7 +254,8 @@ internal sealed class HerdrTranscriptMarks {
                         MarkKnown = true,
                         ClaimFrom = row.ClaimFrom,
                         ClaimTo = row.ClaimTo,
-                        ClaimedAt = row.ClaimedAt
+                        ClaimedAt = row.ClaimedAt,
+                        StoredClaim = row is { ClaimFrom: not null, ClaimTo: null }
                     };
                 } else if(entry.File == row.TranscriptFile && !entry.MarkKnown) {
                     entry.Mark = Math.Min(entry.Mark, row.Mark);
@@ -271,6 +286,16 @@ internal sealed class HerdrTranscriptMarks {
         _dirty.Add(key);
     }
 
+    /// <summary>Lo reclamado desde <paramref name="from"/> ya se avisó hasta <paramref name="to"/>: el espejo lo salta al llegar ahí.</summary>
+    private static void ResolveClaim(Entry entry, long from, long to) {
+        if(entry.Mark >= from) {
+            entry.Mark = Math.Max(entry.Mark, to);
+            ClearClaim(entry);
+        } else {
+            entry.ClaimTo = Math.Max(from, to);
+        }
+    }
+
     private static void ClearClaim(Entry entry) {
         entry.ClaimFrom = null;
         entry.ClaimTo = null;
@@ -299,6 +324,10 @@ internal sealed class HerdrTranscriptMarks {
         public long? ClaimFrom { get; set; }
         public long? ClaimTo { get; set; }
         public DateTimeOffset? ClaimedAt { get; set; }
+
+        /// <summary>El reclamo abierto vino de la base y ninguna delegación de este proceso lo volvió a hacer.</summary>
+        public bool StoredClaim { get; set; }
+
         public DateTimeOffset UpdatedAt { get; set; }
     }
 }

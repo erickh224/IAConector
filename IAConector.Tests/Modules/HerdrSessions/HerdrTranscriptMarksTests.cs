@@ -85,6 +85,55 @@ public class HerdrTranscriptMarksTests {
         sut.Window(Key, file, () => 0, TimeSpan.FromHours(2)).Should().Be(new HerdrMirrorWindow(300, null, false));
     }
 
+    private static async Task<(string File, long SecondTurnStart)> TwoTurnTranscriptAsync() {
+        var file = Path.Combine(Path.GetTempPath(), $"iac-marks-{Guid.NewGuid():N}.jsonl");
+        var first = """{"type":"user","message":{"content":"delegada"}}""" + "\n" + """{"type":"assistant","message":{"content":[{"type":"text","text":"Listo."}]}}""" + "\n";
+        var second = """{"type":"user","message":{"content":"en la terminal"}}""" + "\n" + """{"type":"assistant","message":{"content":[{"type":"text","text":"Hecho."}]}}""" + "\n";
+        await System.IO.File.WriteAllTextAsync(file, first + second);
+        return (file, System.Text.Encoding.UTF8.GetByteCount(first));
+    }
+
+    [Fact]
+    public async Task A_stale_claim_is_released_after_its_first_turn_so_later_terminal_turns_are_still_mirrored() {
+        var sut = await LoadedAsync(CreateSut());
+        var (file, secondTurn) = await TwoTurnTranscriptAsync();
+        sut.Window(Key, file, () => 0, NeverStale);
+        sut.Claim(Key, file, 0);
+
+        _time.Advance(TimeSpan.FromHours(3));
+
+        sut.Window(Key, file, () => 0, TimeSpan.FromHours(2)).Should().Be(new HerdrMirrorWindow(secondTurn, null, false));
+    }
+
+    [Fact]
+    public async Task A_saved_claim_nobody_resumed_is_released_after_its_first_turn() {
+        var (file, secondTurn) = await TwoTurnTranscriptAsync();
+        var before = await LoadedAsync(CreateSut());
+        before.Window(Key, file, () => 0, NeverStale);
+        before.Claim(Key, file, 0);
+        await before.FlushAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        var sut = await LoadedAsync(CreateSut());
+        sut.ReleaseStoredClaims();
+
+        sut.Window(Key, file, () => 999, NeverStale).Should().Be(new HerdrMirrorWindow(secondTurn, null, false));
+    }
+
+    [Fact]
+    public async Task A_saved_claim_its_delegation_made_again_stays_open() {
+        var (file, _) = await TwoTurnTranscriptAsync();
+        var before = await LoadedAsync(CreateSut());
+        before.Window(Key, file, () => 0, NeverStale);
+        before.Claim(Key, file, 0);
+        await before.FlushAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
+
+        var sut = await LoadedAsync(CreateSut());
+        sut.Claim(Key, file, 0);
+        sut.ReleaseStoredClaims();
+
+        sut.Window(Key, file, () => 999, NeverStale).Should().Be(new HerdrMirrorWindow(0, 0, false));
+    }
+
     [Fact]
     public async Task Marks_and_claims_survive_a_restart() {
         var sut = await LoadedAsync(CreateSut());

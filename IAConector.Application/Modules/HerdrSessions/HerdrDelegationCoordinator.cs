@@ -84,6 +84,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly HerdrDelegationJournal _journal;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private volatile bool _loaded;
+    private bool _storedClaimsSettled;
     private DateTimeOffset _nextLoadAttemptAt = DateTimeOffset.MinValue;
     private bool _herdrDown;
 
@@ -247,8 +248,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return watch;
     }
 
-    public Task PersistPendingAsync(CancellationToken cancellationToken = default) {
-        return _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+    public async Task PersistPendingAsync(CancellationToken cancellationToken = default) {
+        await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+        await _marks.FlushAsync(BackgroundStoreBudget, cancellationToken);
     }
 
     public IReadOnlyList<HerdrDelegationSnapshot> ListActive() {
@@ -262,9 +264,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     public async Task TickAsync(CancellationToken cancellationToken = default) {
         await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        await SettleStoredClaimsAsync(cancellationToken);
         await _journal.PurgeIfDueAsync(BackgroundStoreBudget, cancellationToken);
         await DeliverDueNoticesAsync(cancellationToken);
-        await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+        await PersistPendingAsync(cancellationToken);
 
         List<string> keys;
         lock(_sync) {
@@ -288,7 +291,22 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         }
 
-        await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+        await PersistPendingAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Hasta dónde reenvió el espejo cada sesión se guarda aparte de las delegaciones. Una vez cargadas ambas cosas, el
+    /// reclamo guardado de una delegación que no se retomó (terminó antes de reiniciar) se libera: si no, retendría el
+    /// espejo de su sesión hasta vencer.
+    /// </summary>
+    private async Task SettleStoredClaimsAsync(CancellationToken cancellationToken) {
+        await _marks.EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        if(_storedClaimsSettled || !_loaded || !_marks.IsLoaded) {
+            return;
+        }
+
+        _marks.ReleaseStoredClaims();
+        _storedClaimsSettled = true;
     }
 
     private async Task AdvanceSessionAsync(List<HerdrDelegation> pending, IReadOnlyList<HerdrSession> sessions, CancellationToken cancellationToken) {
@@ -801,6 +819,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         _journal.Stage([delegation], IsTracked);
         await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
 
         await NotifyAsync(delegation, $"📤 {session.DisplayName} (#{session.Number}) quedó libre: le envié tu instrucción en cola.\n📝 {Preview(delegation.Instruction)}", cancellationToken);
     }
@@ -1102,6 +1121,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     .ToList();
                 _delegations.InsertRange(0, older);
                 resumed = older.Count;
+                foreach(var delegation in older.Where(d => !d.IsWatch && d.State is HerdrDelegationState.Sent or HerdrDelegationState.Blocked)) {
+                    _marks.Claim(delegation.Key, delegation.TranscriptFile, delegation.TranscriptMark);
+                }
 
                 foreach(var row in stored.Where(r => r.EndedAt != null && !_ended.ContainsKey(r.Id))) {
                     Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId), row.EndedAt!.Value));
@@ -1122,8 +1144,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     /// <summary>Guarda los cambios hechos desde el chat sin hacerlo esperar a la base: lo que no alcance, lo guarda el próximo ciclo.</summary>
-    private Task SaveFromChatAsync(CancellationToken cancellationToken) {
-        return _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+    private async Task SaveFromChatAsync(CancellationToken cancellationToken) {
+        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
     }
 
     private bool HasPendingFor(string key) {

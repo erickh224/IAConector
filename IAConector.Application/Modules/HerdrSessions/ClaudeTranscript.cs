@@ -64,6 +64,12 @@ internal static partial class ClaudeTranscript {
         return turns.Count > 0 ? turns[^1].Start : size;
     }
 
+    /// <summary>Dónde termina el primer turno escrito desde <paramref name="offset"/>: donde empieza el segundo, o el largo del archivo si no hay otro.</summary>
+    public static long FirstTurnEnd(string file, long offset) {
+        var turns = ReadTurnsAfter(file, offset).Turns;
+        return turns.Count > 1 ? turns[1].Start : Size(file);
+    }
+
     /// <summary>Los turnos escritos desde <paramref name="offset"/>; con <paramref name="limit"/>, solo hasta ese byte.</summary>
     public static ClaudeTranscriptRead ReadTurnsAfter(string file, long offset, long? limit = null) {
         var (lines, end) = CompleteLines(file, offset, limit);
