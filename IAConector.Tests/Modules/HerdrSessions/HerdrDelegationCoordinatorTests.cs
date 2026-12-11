@@ -1159,6 +1159,31 @@ public partial class HerdrDelegationCoordinatorTests {
         return sut;
     }
 
+    [Fact]
+    public async Task A_new_dialog_after_an_answer_given_outside_the_buttons_is_sent_even_without_a_working_tick_between() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        _screen = OverwriteScreen;
+        SetPrueba("blocked", 13);
+
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        _sentButtons.Should().HaveCount(2);
+        _sentButtons[1].Text.Should().Contain("Overwrite config.json?");
+    }
+
+    [Fact]
+    public async Task A_state_change_that_leaves_the_same_dialog_on_screen_does_not_send_it_again() {
+        var sut = await BlockedWithButtonsAsync(ProceedScreen);
+        SetPrueba("blocked", 13);
+
+        await sut.TickAsync();
+        await sut.TickAsync();
+
+        _sentButtons.Should().ContainSingle();
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
     private void VerifyNoKeysSent() {
         _herdrClientMock.Verify(x => x.SendKeysAsync(It.IsAny<string>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()), Times.Never);
     }

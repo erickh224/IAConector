@@ -105,6 +105,12 @@ internal sealed class HerdrDelegation {
 
     public DateTimeOffset? NextPresentAt { get; set; }
 
+    /// <summary>
+    /// El StateSeq de la sesión cuando se mostró el diálogo. Si cambia y la sesión sigue bloqueada, la pregunta pudo
+    /// responderse por fuera de los botones (/si, /k, la terminal) y llegar otra: se relee la pantalla. Vive en memoria.
+    /// </summary>
+    public long? PresentedSeq { get; set; }
+
     /// <summary>Desde cuándo el agente se ve quieto (idle o done) en este turno.</summary>
     public DateTimeOffset? IdleSince { get; set; }
 

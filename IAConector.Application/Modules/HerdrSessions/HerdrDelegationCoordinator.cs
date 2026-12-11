@@ -823,6 +823,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 var retryDue = delegation.NextPresentAt is not { } nextPresent || now >= nextPresent;
                 if(delegation.State != HerdrDelegationState.Blocked && !resumedRecently && retryDue) {
                     await NotifyPermissionAsync(delegation, session, cancellationToken);
+                } else if(delegation.State == HerdrDelegationState.Blocked && !resumedRecently && delegation.PresentedSeq != session.Agent.StateSeq) {
+                    await RecheckDialogAsync(delegation, session, cancellationToken);
                 }
 
                 break;
@@ -905,6 +907,27 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.SawActivity = false;
     }
 
+    /// <summary>
+    /// La sesión cambió de estado sin salir de bloqueada desde que se mostró el diálogo: se respondió por fuera de los
+    /// botones (/si, /no, /k, la terminal) y pudo llegar otra pregunta. Si la pantalla muestra otra, se manda.
+    /// </summary>
+    private async Task RecheckDialogAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        string screen;
+        try {
+            screen = await ReadPermissionScreenAsync(session.Agent.PaneId, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            _logger.LogDebug("No pude releer la pantalla de {PaneId} para ver si cambió su diálogo: {Error}", session.Agent.PaneId, ex.Message);
+            return;
+        }
+
+        if(string.Equals(AgentTurnReader.PermissionSignature(screen), delegation.PermissionSignature, StringComparison.Ordinal)) {
+            delegation.PresentedSeq = session.Agent.StateSeq;
+            return;
+        }
+
+        await PresentPermissionAsync(delegation, session, screen, cancellationToken);
+    }
+
     private async Task<bool> NotifyPermissionAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         string screen;
         try {
@@ -942,6 +965,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.State = HerdrDelegationState.Blocked;
         delegation.PermissionChoices = choices;
         delegation.PermissionSignature = AgentTurnReader.PermissionSignature(screen);
+        delegation.PresentedSeq = session.Agent.StateSeq;
         delegation.PresentAttempts = 0;
         delegation.NextPresentAt = null;
         if(alsoTo != null) {
