@@ -824,8 +824,10 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         return SendSimpleReplyAsync(message, access.ReplyText, cancellationToken)!;
     }
 
-    /// <summary>Responde algo que no vino del modelo (comandos, rechazos) por el canal correspondiente.</summary>
-    /// <summary>Con botones si el comando los trae y el canal los tiene; si no, o si fallan, solo el texto.</summary>
+    /// <summary>
+    /// Con botones si el comando los trae y el canal los tiene; si no, o si fallan, solo el texto.
+    /// Nunca propaga un error de entrega: el comando ya hizo su efecto y reintentarlo lo repetiría.
+    /// </summary>
     private async Task<OutboundChatMessage?> SendCommandReplyAsync(InboundChatMessage message, ChatCommandResult command, CancellationToken cancellationToken) {
         var keyboard = command.Keyboard != null && ShouldSendViaOutboundClient(message.Channel)
             ? _keyboards.FirstOrDefault(k => k.Channel == message.Channel)
@@ -837,12 +839,13 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         try {
             await keyboard.SendKeyboardAsync(message.ConversationId, command.Reply!, command.Keyboard!, message.MessageId, cancellationToken);
             return new OutboundChatMessage { Channel = message.Channel, ConversationId = message.ConversationId, ReplyToMessageId = message.MessageId, Text = command.Reply! };
-        } catch(Exception ex) when(ex is HttpRequestException or InvalidOperationException) {
+        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogWarning(ex, "No se pudieron mandar los botones del comando; va solo el texto.");
             return await SendSimpleReplyAsync(message, command.Reply!, cancellationToken);
         }
     }
 
+    /// <summary>Responde algo que no vino del modelo (comandos, rechazos) por el canal correspondiente.</summary>
     private async Task<OutboundChatMessage?> SendSimpleReplyAsync(InboundChatMessage message, string text, CancellationToken cancellationToken) {
         var outbound = new OutboundChatMessage {
             Channel = message.Channel,

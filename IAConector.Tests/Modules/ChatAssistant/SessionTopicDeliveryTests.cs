@@ -112,6 +112,22 @@ public class SessionTopicDeliveryTests {
     }
 
     [Fact]
+    public async Task A_keyboard_that_times_out_falls_back_to_text_so_the_command_is_not_retried() {
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ChatCommandResult.WithButtons("✅ Sesión creada", [[new ChatButton("Abrir", "u:1")]]));
+        var keyboard = new Mock<IChatKeyboardPrompt>();
+        keyboard.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        keyboard.Setup(x => x.SendKeyboardAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<IReadOnlyList<ChatButton>>>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new TaskCanceledException("timeout"));
+        _keyboards.Add(keyboard.Object);
+
+        var act = () => CreateSut().HandleInboundAsync(Message("/nuevo repo"));
+
+        await act.Should().NotThrowAsync();
+        _replies.Should().Equal("✅ Sesión creada");
+    }
+
+    [Fact]
     public async Task Queued_text_is_acknowledged_with_its_own_reaction() {
         var reactions = Reactions(accepts: true);
         Delivers(OpenTopic("working"), queued: true);
