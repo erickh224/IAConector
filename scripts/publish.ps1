@@ -18,18 +18,31 @@ la misma carpeta: install-autostart.ps1 -PublishedAppPath <OutputPath>.
 
 La publicación copia los appsettings de IAConector.Api: si cambias la configuración, vuelve a publicar.
 
+Con -Package arma los paquetes para instalar en otro equipo y no toca la versión del supervisor: por cada runtime de
+-Runtime (por defecto win-x64, osx-arm64, osx-x64, linux-x64 y linux-arm64) publica un ejecutable autocontenido de un
+solo archivo (no hace falta .NET en el equipo de destino) y lo deja en -DistPath (por defecto <repo>\dist) como
+iaconector-<runtime>.zip (Windows) o .tar.gz (macOS y Linux), junto con appsettings.json (la plantilla, sin
+credenciales), el instalador, el desinstalador, un README y config.example.json. En macOS y Linux, scripts/publish.sh
+hace lo mismo.
+
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Restart
+
+.EXAMPLE
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Package -Runtime win-x64,linux-x64
 #>
 [CmdletBinding()]
 param(
     [string]$RepoPath = '',
     [string]$OutputPath = (Join-Path $env:LOCALAPPDATA 'IAConector\app'),
     [string]$Configuration = 'Release',
-    [switch]$Restart
+    [switch]$Restart,
+    [switch]$Package,
+    [string[]]$Runtime = @('win-x64', 'osx-arm64', 'osx-x64', 'linux-x64', 'linux-arm64'),
+    [string]$DistPath = ''
 )
 
 Set-StrictMode -Version 2.0
@@ -46,6 +59,131 @@ if(-not (Test-Path -LiteralPath $project)) {
 }
 if(-not (Get-Command dotnet -ErrorAction SilentlyContinue)) {
     throw 'No encontré dotnet en el PATH. Instala el SDK de .NET 10.'
+}
+
+function Get-SourceDescription {
+    $commit = 'sin commit'
+    $previousPreference = $ErrorActionPreference
+    try {
+        $ErrorActionPreference = 'Continue'
+        $head = & git -C $RepoPath rev-parse --short HEAD 2>$null
+        if($LASTEXITCODE -eq 0 -and $head) {
+            $commit = "commit $head"
+        }
+    } catch {
+        $commit = 'sin commit'
+    } finally {
+        $ErrorActionPreference = $previousPreference
+    }
+    return '{0}, publicado el {1:yyyy-MM-dd HH:mm:ss}' -f $commit, (Get-Date)
+}
+
+function Write-Utf8File([string]$Path, [string]$Text) {
+    [System.IO.File]::WriteAllText($Path, $Text, (New-Object System.Text.UTF8Encoding($false)))
+}
+
+<#
+.SYNOPSIS
+Arma el .zip con "/" como separador: Compress-Archive de Windows PowerShell usa "\" y otras herramientas no lo
+entienden.
+#>
+function Save-Zip([string]$Folder, [string]$RootName, [string]$Archive) {
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = [System.IO.Compression.ZipFile]::Open($Archive, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach($file in Get-ChildItem -LiteralPath $Folder -File -Recurse) {
+            $entryName = $RootName + '/' + $file.FullName.Substring($Folder.Length).TrimStart('\').Replace('\', '/')
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip, $file.FullName, $entryName, [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally {
+        $zip.Dispose()
+    }
+}
+
+<#
+.SYNOPSIS
+Publica un runtime como ejecutable autocontenido de un solo archivo y lo empaqueta con lo que necesita el instalador.
+Solo copia lo que va en el paquete: nunca los appsettings de la carpeta del proyecto, que pueden tener credenciales.
+#>
+function New-ReleasePackage([string]$Rid, [string]$Dist, [string]$Description) {
+    $name = "iaconector-$Rid"
+    $staging = Join-Path $Dist "$name.building"
+    $publishDir = Join-Path $staging 'publish'
+    $packageDir = Join-Path $staging $name
+    $installSource = Join-Path $RepoPath 'scripts\install'
+    $forWindows = $Rid.StartsWith('win-', [System.StringComparison]::OrdinalIgnoreCase)
+    $exeName = if($forWindows) { 'IAConector.Api.exe' } else { 'IAConector.Api' }
+    $archive = if($forWindows) { Join-Path $Dist "$name.zip" } else { Join-Path $Dist "$name.tar.gz" }
+
+    if(Test-Path -LiteralPath $staging) {
+        Remove-Item -LiteralPath $staging -Recurse -Force
+    }
+    Write-Host "Publico $Rid..."
+    & dotnet publish $project --configuration $Configuration --runtime $Rid --self-contained true --output $publishDir --nologo `
+        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:EnableCompressionInSingleFile=true `
+        -p:DebugType=None -p:DebugSymbols=false | Out-Host
+    if($LASTEXITCODE -ne 0) {
+        throw "dotnet publish falló para $Rid (código $LASTEXITCODE)."
+    }
+    $exe = Join-Path $publishDir $exeName
+    if(-not (Test-Path -LiteralPath $exe)) {
+        throw "La publicación de $Rid no dejó $exeName en $publishDir."
+    }
+
+    New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
+    Copy-Item -LiteralPath $exe -Destination $packageDir
+    Copy-Item -LiteralPath (Join-Path $RepoPath 'IAConector.Api\appsettings.template.json') -Destination (Join-Path $packageDir 'appsettings.json')
+    Copy-Item -LiteralPath (Join-Path $installSource 'README.md') -Destination $packageDir
+    Copy-Item -LiteralPath (Join-Path $installSource 'config.example.json') -Destination $packageDir
+    $scripts = if($forWindows) { @('install.ps1', 'uninstall.ps1') } else { @('install.sh', 'uninstall.sh') }
+    foreach($script in $scripts) {
+        $text = [System.IO.File]::ReadAllText((Join-Path $installSource $script))
+        if(-not $forWindows) {
+            $text = $text.Replace("`r`n", "`n")
+            Write-Utf8File (Join-Path $packageDir $script) $text
+        } else {
+            Copy-Item -LiteralPath (Join-Path $installSource $script) -Destination $packageDir
+        }
+    }
+    Write-Utf8File (Join-Path $packageDir 'VERSION') "$Description, $Rid`n"
+
+    if(Test-Path -LiteralPath $archive) {
+        Remove-Item -LiteralPath $archive -Force
+    }
+    if($forWindows) {
+        Save-Zip $packageDir $name $archive
+    } else {
+        $tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+        if(-not (Test-Path -LiteralPath $tar)) {
+            throw "No encontré $tar para armar el .tar.gz."
+        }
+        & $tar -czf $archive -C $staging $name | Out-Host
+        if($LASTEXITCODE -ne 0) {
+            throw "tar falló para $Rid (código $LASTEXITCODE)."
+        }
+    }
+    Remove-Item -LiteralPath $staging -Recurse -Force
+    return Get-Item -LiteralPath $archive
+}
+
+if($Package) {
+    if(-not $DistPath) {
+        $DistPath = Join-Path $RepoPath 'dist'
+    }
+    $DistPath = [System.IO.Path]::GetFullPath($DistPath)
+    New-Item -ItemType Directory -Path $DistPath -Force | Out-Null
+    $description = Get-SourceDescription
+    $runtimes = @($Runtime | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $built = @()
+    foreach($rid in $runtimes) {
+        $built += New-ReleasePackage $rid $DistPath $description
+    }
+    Write-Host ''
+    Write-Host "Paquetes en ${DistPath} ($description):"
+    foreach($file in $built) {
+        Write-Host ('  {0,-32} {1,8:N1} MB' -f $file.Name, ($file.Length / 1MB))
+    }
+    exit 0
 }
 
 $OutputPath = [System.IO.Path]::GetFullPath($OutputPath).TrimEnd('\')
@@ -82,21 +220,8 @@ if(-not (Test-Path -LiteralPath (Join-Path $building 'IAConector.Api.exe'))) {
     throw "La publicación no dejó IAConector.Api.exe en $building. $(Get-UnchangedText)"
 }
 
-$commit = 'sin commit'
-$previousPreference = $ErrorActionPreference
-try {
-    $ErrorActionPreference = 'Continue'
-    $head = & git -C $RepoPath rev-parse --short HEAD 2>$null
-    if($LASTEXITCODE -eq 0 -and $head) {
-        $commit = "commit $head"
-    }
-} catch {
-    $commit = 'sin commit'
-} finally {
-    $ErrorActionPreference = $previousPreference
-}
-$description = '{0}, publicado el {1:yyyy-MM-dd HH:mm:ss}' -f $commit, (Get-Date)
-[System.IO.File]::WriteAllText((Get-ReadyMarkerPath $building), $description, (New-Object System.Text.UTF8Encoding($false)))
+$description = Get-SourceDescription
+Write-Utf8File (Get-ReadyMarkerPath $building) $description
 if(Test-Path -LiteralPath $staged) {
     Remove-Item -LiteralPath $staged -Recurse -Force
 }
