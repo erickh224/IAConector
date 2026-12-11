@@ -8,9 +8,9 @@ namespace IAConector.Infra.EntityFramework.Repositories;
 
 public class RepositoryAsync<T> : RepositoryBase<T>, IRepositoryAsync<T> where T : class {
 
-    private readonly PosgreSqlDbContext _dbContext;
+    private readonly IAConectorDbContext _dbContext;
 
-    public RepositoryAsync(PosgreSqlDbContext valDbContext) : base(valDbContext) {
+    public RepositoryAsync(IAConectorDbContext valDbContext) : base(valDbContext) {
         _dbContext = valDbContext;
     }
 

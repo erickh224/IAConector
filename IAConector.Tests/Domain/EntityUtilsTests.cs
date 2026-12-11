@@ -7,16 +7,13 @@ namespace IAConector.Tests.Domain;
 public class EntityUtilsTests {
 
     [Fact]
-    public void GetTableInfo_User_ReturnsTableAndSchemaFromAttribute() {
-        var (tableName, schema) = EntityUtils.GetTableInfo<User>();
-
-        tableName.Should().Be("users");
-        schema.Should().Be("api");
+    public void GetTableName_User_ReturnsTableFromAttribute() {
+        EntityUtils.GetTableName<User>().Should().Be("users");
     }
 
     [Fact]
-    public void GetTableInfo_WithoutTableAttribute_ThrowsInvalidOperationException() {
-        var act = () => EntityUtils.GetTableInfo<EntityWithoutTable>();
+    public void GetTableName_WithoutTableAttribute_ThrowsInvalidOperationException() {
+        var act = () => EntityUtils.GetTableName<EntityWithoutTable>();
 
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*EntityWithoutTable*Table attribute*");

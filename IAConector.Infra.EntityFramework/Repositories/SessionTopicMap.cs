@@ -6,9 +6,9 @@ namespace IAConector.Infra.EntityFramework.Repositories;
 
 public sealed class SessionTopicMap : ISessionTopicMap {
 
-    private readonly PosgreSqlDbContext _dbContext;
+    private readonly IAConectorDbContext _dbContext;
 
-    public SessionTopicMap(PosgreSqlDbContext dbContext) {
+    public SessionTopicMap(IAConectorDbContext dbContext) {
         _dbContext = dbContext;
     }
 

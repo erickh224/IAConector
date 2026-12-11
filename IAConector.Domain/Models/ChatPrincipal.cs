@@ -10,7 +10,7 @@ namespace IAConector.Domain.Models;
 /// Acá vive el rol y el estado: una misma persona puede tener identidades en Telegram,
 /// WhatsApp y correo, y todas heredan estos permisos.
 /// </summary>
-[Table("chat_principals", Schema = "api")]
+[Table("chat_principals")]
 public class ChatPrincipal : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

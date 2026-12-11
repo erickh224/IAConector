@@ -4,7 +4,7 @@ using IAConector.Domain.Models.Auditing;
 
 namespace IAConector.Domain.Models;
 
-[Table("chat_interactions", Schema = "api")]
+[Table("chat_interactions")]
 public class ChatInteraction : IHasCreationTime {
     [Key]
     public Guid Id { get; set; }

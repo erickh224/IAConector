@@ -6,8 +6,7 @@
 		<AspNetCoreVersion>10.0.1</AspNetCoreVersion>
 		<EfCoreVersion>10.0.1</EfCoreVersion>
 		<ExtensionsVersion>10.0.1</ExtensionsVersion>
-		<NpgsqlEfVersion>10.0.0</NpgsqlEfVersion>
-		<NpgsqlVersion>10.0.0</NpgsqlVersion>
+		<SqlitePclRawVersion>2.1.14</SqlitePclRawVersion>
 		<CryptographyXmlVersion>10.0.11</CryptographyXmlVersion>
 	</PropertyGroup>
 </Project>

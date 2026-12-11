@@ -4,7 +4,7 @@ using IAConector.Domain.Models.Auditing;
 
 namespace IAConector.Domain.Models;
 
-[Table("users", Schema = "api")]
+[Table("users")]
 public class User : ICreationAudited, IModificationAudited {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]

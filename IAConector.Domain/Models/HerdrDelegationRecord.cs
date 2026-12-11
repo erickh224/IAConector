@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// para retomarla tras un reinicio. La sesión se identifica por TerminalId; PaneId es dónde estaba la última vez.
 /// EndedAt marca las terminadas, que se guardan un tiempo para reconocer sus botones viejos.
 /// </summary>
-[Table("herdr_delegations", Schema = "api")]
+[Table("herdr_delegations")]
 public class HerdrDelegationRecord : IHasCreationTime, IHasModificationTime {
     [Key]
     [MaxLength(16)]

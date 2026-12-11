@@ -4,17 +4,14 @@ using System.Reflection;
 
 namespace IAConector.Domain.Tools;
 public static class EntityUtils {
-    public static (string TableName, string Schema) GetTableInfo<T>() {
+    public static string GetTableName<T>() {
         var type = typeof(T);
         var tableAttribute = type.GetCustomAttribute<TableAttribute>();
         if(tableAttribute == null) {
             throw new InvalidOperationException($"The entity {type.Name} requires the Table attribute.");
         }
 
-        var tableName = tableAttribute.Name;
-        var schema = tableAttribute.Schema ?? "api";
-
-        return (tableName, schema);
+        return tableAttribute.Name;
     }
 
     public static void AssignNewGuidIfEmpty<T>(T entity) where T : class {

@@ -52,11 +52,6 @@ public class AgentSessionConfiguration : IEntityTypeConfiguration<AgentSession> 
 public class McpServerConfigConfiguration : IEntityTypeConfiguration<McpServerConfig> {
     public void Configure(EntityTypeBuilder<McpServerConfig> builder) {
         builder.HasIndex(x => x.Name).IsUnique();
-        // Sin MaxLength: un token cifrado con DataProtection puede crecer bastante más que el
-        // original — un varchar(N) corto revienta al guardar, igual que nos pasó con closed_reason.
-        builder.Property(x => x.ProtectedAuthorizationToken).HasColumnType("text");
-        builder.Property(x => x.ProtectedRefreshToken).HasColumnType("text");
-        builder.Property(x => x.ProtectedOAuthClientSecret).HasColumnType("text");
     }
 }
 
@@ -83,8 +78,6 @@ public class ToolExecutionAuditConfiguration : IEntityTypeConfiguration<ToolExec
     public void Configure(EntityTypeBuilder<ToolExecutionAudit> builder) {
         builder.HasIndex(x => x.CreatedAt);
         builder.HasIndex(x => new { x.Channel, x.ConversationId, x.CreatedAt });
-        builder.Property(x => x.ArgumentsSummary).HasColumnType("text");
-        builder.Property(x => x.ResultSummary).HasColumnType("text");
     }
 }
 

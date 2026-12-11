@@ -8,10 +8,10 @@ namespace IAConector.Infra.EntityFramework.UnitOfWorks;
 public class UnitOfWork : IUnitOfWork {
 
     private readonly Hashtable _repositories = new();
-    private readonly PosgreSqlDbContext _context;
+    private readonly IAConectorDbContext _context;
     private IDbContextTransaction? _currentTransaction;
 
-    public UnitOfWork(PosgreSqlDbContext valContext) {
+    public UnitOfWork(IAConectorDbContext valContext) {
         _context = valContext;
     }
 

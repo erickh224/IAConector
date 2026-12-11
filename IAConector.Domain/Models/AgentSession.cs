@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// Una conversación con memoria. Agrupa los turnos de un chat para poder reenviar
 /// el historial en cada request: la API de Claude es stateless.
 /// </summary>
-[Table("agent_sessions", Schema = "api")]
+[Table("agent_sessions")]
 public class AgentSession : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

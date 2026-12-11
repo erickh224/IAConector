@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// que pidieron aprobación. Sin esto, preguntar por botón no tenía mucho sentido: nadie podía
 /// revisar después qué se pidió, quién decidió, o qué pasó.
 /// </summary>
-[Table("tool_execution_audits", Schema = "api")]
+[Table("tool_execution_audits")]
 public class ToolExecutionAudit : IHasCreationTime {
     [Key]
     public Guid Id { get; set; }

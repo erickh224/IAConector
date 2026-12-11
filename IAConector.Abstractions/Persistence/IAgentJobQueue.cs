@@ -11,8 +11,8 @@ public sealed class ClaimedAgentJob {
 }
 
 /// <summary>
-/// Cola durable de mensajes entrantes. El claim es atómico a nivel de fila (transacción +
-/// <c>FOR UPDATE SKIP LOCKED</c>), así que sirve aunque corra más de un worker a la vez.
+/// Cola durable de mensajes entrantes. El claim es atómico (transacción que toma el candado de escritura
+/// antes de leer), así que sirve aunque corra más de un worker a la vez.
 /// </summary>
 public interface IAgentJobQueue {
     Task<Guid> EnqueueAsync(InboundChatMessage message, int maxAttempts = 3, CancellationToken cancellationToken = default);

@@ -4,7 +4,7 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Domain.Models;
 
-[Table("data_log", Schema = "api")]
+[Table("data_log")]
 public class DataLog {
     [Key]
     [DatabaseGenerated(DatabaseGeneratedOption.Identity)]

@@ -10,7 +10,7 @@ namespace IAConector.Domain.Models;
 /// una casilla de correo). Es la credencial: el canal ya la autenticó por nosotros.
 /// Agregar un canal nuevo es agregar filas acá, no cambiar el modelo.
 /// </summary>
-[Table("chat_identities", Schema = "api")]
+[Table("chat_identities")]
 public class ChatIdentity : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

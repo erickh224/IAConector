@@ -1,15 +1,15 @@
 using IAConector.Infra.EntityFramework.Repositories;
 using IAConector.Infra.EntityFramework.UnitOfWorks;
 using IAConector.Abstractions.Persistence;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IAConector.Infra.EntityFramework;
 
 public static class ServiceRegistration {
 
-    public static IServiceCollection AddPersistencePostgreSql(this IServiceCollection valServices, string connectionStringBdd) {
-        valServices.AddDbContext<PosgreSqlDbContext>(p => PostgreSqlOptionsConfigurator.UseIAConectorPostgreSql(p, connectionStringBdd));
+    public static IServiceCollection AddPersistenceSqlite(this IServiceCollection valServices, string databasePath) {
+        var connectionString = SqliteOptionsConfigurator.BuildConnectionString(databasePath);
+        valServices.AddDbContext<IAConectorDbContext>(p => SqliteOptionsConfigurator.UseIAConectorSqlite(p, connectionString));
 
         valServices.AddScoped<IUnitOfWork, UnitOfWork>();
         valServices.AddTransient(typeof(IRepositoryAsync<>), typeof(RepositoryAsync<>));

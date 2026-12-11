@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// (herdr recicla los pane_id); PaneId es dónde está la sesión ahora. Nunca su número del radar, que cambia al
 /// abrir o cerrar otras. State es el nombre de SessionTopicState: Open, Closed, DeletedByUser o Silenced.
 /// </summary>
-[Table("session_topics", Schema = "api")]
+[Table("session_topics")]
 public class SessionTopic : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

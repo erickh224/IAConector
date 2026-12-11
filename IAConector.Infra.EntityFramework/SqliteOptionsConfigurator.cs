@@ -1,0 +1,63 @@
+using System.Reflection;
+using IAConector.Domain.Tools;
+using IAConector.Infra.EntityFramework.Sqlite;
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+
+namespace IAConector.Infra.EntityFramework;
+
+public static class SqliteOptionsConfigurator {
+    public const string DefaultFileName = "iaconector.db";
+    public const string MigrationsHistoryTableName = "efmigrationshistory";
+
+    public static string DefaultDirectory() {
+        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;
+        return Path.Combine(root, ServiceInfo.ServiceName);
+    }
+
+    public static string ResolvePath(string? configuredPath) {
+        var directory = DefaultDirectory();
+        if(string.IsNullOrWhiteSpace(configuredPath)) {
+            return Path.Combine(directory, DefaultFileName);
+        }
+
+        var expanded = Environment.ExpandEnvironmentVariables(configuredPath.Trim());
+        if(expanded.StartsWith("~/", StringComparison.Ordinal)) {
+            expanded = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), expanded.TrimStart('~', '/'));
+        }
+        return Path.GetFullPath(expanded, directory);
+    }
+
+    public static string BuildConnectionString(string databasePath) {
+        var fullPath = Path.GetFullPath(databasePath);
+        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+        return new SqliteConnectionStringBuilder {
+            DataSource = fullPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            DefaultTimeout = SqlitePragmaInterceptor.BusyTimeoutSeconds
+        }.ToString();
+    }
+
+    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, string connectionString) {
+        return Configure(optionsBuilder.UseSqlite(connectionString, ConfigureSqlite));
+    }
+
+    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, SqliteConnection connection) {
+        return Configure(optionsBuilder.UseSqlite(connection, ConfigureSqlite));
+    }
+
+    private static void ConfigureSqlite(SqliteDbContextOptionsBuilder options) {
+        options.MigrationsHistoryTable(MigrationsHistoryTableName);
+        options.MigrationsAssembly(Assembly.GetExecutingAssembly().FullName);
+    }
+
+    private static DbContextOptionsBuilder Configure(DbContextOptionsBuilder optionsBuilder) {
+        return optionsBuilder
+            .AddInterceptors(SqlitePragmaInterceptor.Instance)
+            .EnableDetailedErrors()
+            .EnableSensitiveDataLogging()
+            .UseSnakeCaseNamingConvention();
+    }
+}

@@ -10,7 +10,7 @@ namespace IAConector.Domain.Models;
 /// fire-and-forget: si el proceso muere a mitad de un turno, el trabajo queda acá y se retoma
 /// al reiniciar, en vez de desaparecer sin dejar rastro.
 /// </summary>
-[Table("agent_jobs", Schema = "api")]
+[Table("agent_jobs")]
 public class AgentJob : IHasCreationTime {
     [Key]
     public Guid Id { get; set; }
@@ -34,7 +34,7 @@ public class AgentJob : IHasCreationTime {
     public int Attempts { get; set; }
     public int MaxAttempts { get; set; } = 3;
 
-    /// <summary>Identificador del worker que tiene el lease (para diagnóstico, no para exclusión mutua: eso lo da <c>LockedUntil</c> + <c>FOR UPDATE SKIP LOCKED</c>).</summary>
+    /// <summary>Identificador del worker que tiene el lease (para diagnóstico, no para exclusión mutua: eso lo da <c>LockedUntil</c> + el claim en una transacción de escritura).</summary>
     [MaxLength(100)]
     public string? LockedBy { get; set; }
 

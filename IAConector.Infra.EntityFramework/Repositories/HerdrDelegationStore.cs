@@ -8,9 +8,9 @@ namespace IAConector.Infra.EntityFramework.Repositories;
 
 public sealed class HerdrDelegationStore : IHerdrDelegationStore {
 
-    private readonly PosgreSqlDbContext _dbContext;
+    private readonly IAConectorDbContext _dbContext;
 
-    public HerdrDelegationStore(PosgreSqlDbContext dbContext) {
+    public HerdrDelegationStore(IAConectorDbContext dbContext) {
         _dbContext = dbContext;
     }
 

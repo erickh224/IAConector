@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// Un servidor MCP remoto habilitado para el bot (Linear, Google, etc.). Anthropic se conecta
 /// a él directamente — nuestro código nunca lo toca, sólo lo declara en cada request.
 /// </summary>
-[Table("mcp_server_configs", Schema = "api")]
+[Table("mcp_server_configs")]
 public class McpServerConfig : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

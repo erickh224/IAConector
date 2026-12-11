@@ -34,16 +34,13 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.OpenApi;
 
-using Npgsql;
-
 using Serilog;
 using Serilog.Events;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var cnn = PostgreSqlOptionsConfigurator.NormalizeConnectionString(
-    builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is required (appsettings.json or env ConnectionStrings__DefaultConnection)."));
+var databaseOptions = builder.Configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
+var databasePath = SqliteOptionsConfigurator.ResolvePath(databaseOptions.Path);
 
 var configLog = new LoggerConfiguration()
     .MinimumLevel.Warning()
@@ -100,7 +97,7 @@ builder.Services.AddHostedService<HerdrDelegationWatcherService>();
 builder.Services.AddHostedService<HerdrActivityWatcherService>();
 builder.Services.AddHostedService<HerdrControllerWatcherService>();
 builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
-builder.Services.AddPersistencePostgreSql(cnn);
+builder.Services.AddPersistenceSqlite(databasePath);
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
 builder.Services.Configure<ToolPolicyOptions>(builder.Configuration.GetSection(ToolPolicyOptions.SectionName));
 builder.Services.Configure<WorkspaceOptions>(builder.Configuration.GetSection(WorkspaceOptions.SectionName));
@@ -194,22 +191,21 @@ if(!app.Environment.IsDevelopment()) {
 }
 app.UseWebSockets();
 
+app.Logger.LogInformation("Base de datos SQLite: {DatabasePath}", databasePath);
+if(!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection"))) {
+    app.Logger.LogWarning("ConnectionStrings:DefaultConnection ya no se usa: IAConector guarda sus datos en SQLite ({DatabasePath}). Puedes borrar esa clave.", databasePath);
+}
+
 using(var scope = app.Services.CreateScope()) {
     var services = scope.ServiceProvider;
     try {
-        var context = services.GetService<PosgreSqlDbContext>()!;
+        var context = services.GetService<IAConectorDbContext>()!;
         await context.ApplyMigrationsAsync();
         await SeedDb.SeedAsync(services);
         await services.GetRequiredService<IChatAccessAppService>().BootstrapAsync();
         await services.GetRequiredService<IMcpServerManager>().BootstrapAsync();
         await services.GetRequiredService<IMcpLocalToolProvider>().WarmUpAsync();
 
-    } catch(PostgresException pgEx) when(pgEx.SqlState == PostgresErrorCodes.InvalidCatalogName) {
-        var db = new NpgsqlConnectionStringBuilder(cnn).Database;
-        throw new InvalidOperationException(
-            $"La base de datos '{db}' no existe en el servidor PostgreSQL. " +
-            "Crea la BD antes de arrancar (p. ej. CREATE DATABASE testnet10;) o corrige Database= en ConnectionStrings:DefaultConnection.",
-            pgEx);
     } catch(Exception vEx) {
         Console.WriteLine($"An error occurred while migrating or initializing the database: {vEx.Message}");
         throw;

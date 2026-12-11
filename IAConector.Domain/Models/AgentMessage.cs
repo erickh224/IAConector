@@ -5,7 +5,7 @@ using IAConector.Domain.Models.Auditing;
 namespace IAConector.Domain.Models;
 
 /// <summary>Un turno de una <see cref="AgentSession"/>.</summary>
-[Table("agent_messages", Schema = "api")]
+[Table("agent_messages")]
 public class AgentMessage : IHasCreationTime {
     [Key]
     public Guid Id { get; set; }

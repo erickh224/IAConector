@@ -9,7 +9,7 @@ namespace IAConector.Domain.Models;
 /// directo a Claude Code local en vez de a la API rápida — con lo que esa instancia tenga
 /// configurado (MCP de Gmail, Linear, lo que sea), no lo que declara IAConector.
 /// </summary>
-[Table("agent_mode_states", Schema = "api")]
+[Table("agent_mode_states")]
 public class AgentModeState : IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

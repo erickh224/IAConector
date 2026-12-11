@@ -6,9 +6,9 @@ namespace IAConector.Infra.EntityFramework.Repositories;
 
 public sealed class HerdrTranscriptMarkStore : IHerdrTranscriptMarkStore {
 
-    private readonly PosgreSqlDbContext _dbContext;
+    private readonly IAConectorDbContext _dbContext;
 
-    public HerdrTranscriptMarkStore(PosgreSqlDbContext dbContext) {
+    public HerdrTranscriptMarkStore(IAConectorDbContext dbContext) {
         _dbContext = dbContext;
     }
 

@@ -10,7 +10,7 @@ namespace IAConector.Domain.Models;
 /// Existe porque autorizar un grupo NO autoriza a las N personas que están adentro:
 /// en grupos se exige conversación permitida <b>y</b> remitente autorizado.
 /// </summary>
-[Table("chat_conversations", Schema = "api")]
+[Table("chat_conversations")]
 public class ChatConversation : IHasCreationTime, IHasModificationTime {
     [Key]
     public Guid Id { get; set; }

@@ -8,9 +8,9 @@ using Microsoft.EntityFrameworkCore;
 namespace IAConector.Infra.EntityFramework.Repositories;
 
 /// <summary>
-/// Cola durable sobre <c>api.agent_jobs</c>. El claim usa <c>UPDATE ... RETURNING</c> con
-/// <c>FOR UPDATE SKIP LOCKED</c> en una sola sentencia: dos workers que compiten nunca se
-/// llevan el mismo job, y el que está bloqueado por otra transacción se salta en vez de esperar.
+/// Cola durable sobre <c>agent_jobs</c>. SQLite admite un solo escritor: el claim corre en una transacción
+/// <c>BEGIN IMMEDIATE</c>, que toma el candado de escritura antes de leer, así que dos workers que compiten nunca se
+/// llevan el mismo job (el segundo espera su turno y ya no lo ve en cola).
 /// Solo se toma el job más viejo de una conversación (un chat o un tema) que no tenga otro corriendo:
 /// conversaciones distintas avanzan en paralelo y dentro de una misma se respeta el orden.
 /// </summary>
@@ -20,9 +20,9 @@ public sealed class AgentJobQueue : IAgentJobQueue {
         DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull
     };
 
-    private readonly PosgreSqlDbContext _dbContext;
+    private readonly IAConectorDbContext _dbContext;
 
-    public AgentJobQueue(PosgreSqlDbContext dbContext) {
+    public AgentJobQueue(IAConectorDbContext dbContext) {
         _dbContext = dbContext;
     }
 
@@ -44,41 +44,7 @@ public sealed class AgentJobQueue : IAgentJobQueue {
     }
 
     public async Task<ClaimedAgentJob?> ClaimNextAsync(string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default) {
-        var now = DateTime.UtcNow;
-        var lockedUntil = now + leaseDuration;
-
-        // FromSqlRaw sobre un UPDATE ... RETURNING: EF mapea las columnas devueltas al tipo
-        // igual que si fuera un SELECT. No se puede componer más LINQ sobre esto (ToListAsync
-        // como operador terminal).
-        var claimed = await _dbContext.Set<AgentJob>()
-            .FromSqlInterpolated($@"
-                UPDATE api.agent_jobs
-                SET status = {AgentJobStatus.Running},
-                    locked_by = {workerId},
-                    locked_until = {lockedUntil},
-                    started_at = COALESCE(started_at, {now}),
-                    attempts = attempts + 1
-                WHERE id = (
-                    SELECT j.id FROM api.agent_jobs j
-                    WHERE j.status = {AgentJobStatus.Queued}
-                      AND NOT EXISTS (
-                          SELECT 1 FROM api.agent_jobs r
-                          WHERE r.status = {AgentJobStatus.Running}
-                            AND r.channel = j.channel AND r.conversation_id = j.conversation_id)
-                      AND NOT EXISTS (
-                          SELECT 1 FROM api.agent_jobs o
-                          WHERE o.status = {AgentJobStatus.Queued}
-                            AND o.channel = j.channel AND o.conversation_id = j.conversation_id
-                            AND o.created_at < j.created_at)
-                    ORDER BY j.created_at ASC
-                    LIMIT 1
-                    FOR UPDATE SKIP LOCKED
-                )
-                RETURNING *;
-            ")
-            .ToListAsync(cancellationToken);
-
-        var job = claimed.FirstOrDefault();
+        var job = await ClaimOldestAvailableAsync(workerId, leaseDuration, cancellationToken);
         if(job == null) {
             return null;
         }
@@ -103,28 +69,17 @@ public sealed class AgentJobQueue : IAgentJobQueue {
 
     public async Task<bool> RenewLeaseAsync(Guid jobId, string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken = default) {
         var lockedUntil = DateTime.UtcNow + leaseDuration;
-        var renewed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET locked_until = {lockedUntil}
-            WHERE id = {jobId}
-              AND status = {AgentJobStatus.Running}
-              AND locked_by = {workerId};
-        ", cancellationToken);
+        var renewed = await OwnedBy(jobId, workerId).ExecuteUpdateAsync(set => set.SetProperty(j => j.LockedUntil, lockedUntil), cancellationToken);
         return renewed > 0;
     }
 
     public async Task<bool> CompleteAsync(Guid jobId, string workerId, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
-        var updated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET status = {AgentJobStatus.Completed},
-                locked_by = NULL,
-                locked_until = NULL,
-                completed_at = {now}
-            WHERE id = {jobId}
-              AND status = {AgentJobStatus.Running}
-              AND locked_by = {workerId};
-        ", cancellationToken);
+        var updated = await OwnedBy(jobId, workerId).ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, AgentJobStatus.Completed)
+            .SetProperty(j => j.LockedBy, (string?)null)
+            .SetProperty(j => j.LockedUntil, (DateTime?)null)
+            .SetProperty(j => j.CompletedAt, now), cancellationToken);
         return updated > 0;
     }
 
@@ -133,65 +88,82 @@ public sealed class AgentJobQueue : IAgentJobQueue {
 
         // Un solo UPDATE decide requeue vs. failed final según attempts/max_attempts ya persistidos,
         // sin round-trip previo de lectura.
-        var updated = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET status = CASE WHEN attempts < max_attempts THEN {AgentJobStatus.Queued} ELSE {AgentJobStatus.Failed} END,
-                locked_by = NULL,
-                locked_until = NULL,
-                error = {error},
-                completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE {now} END
-            WHERE id = {jobId}
-              AND status = {AgentJobStatus.Running}
-              AND locked_by = {workerId};
-        ", cancellationToken);
+        var updated = await OwnedBy(jobId, workerId).ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, j => j.Attempts < j.MaxAttempts ? AgentJobStatus.Queued : AgentJobStatus.Failed)
+            .SetProperty(j => j.LockedBy, (string?)null)
+            .SetProperty(j => j.LockedUntil, (DateTime?)null)
+            .SetProperty(j => j.Error, error)
+            .SetProperty(j => j.CompletedAt, j => j.Attempts < j.MaxAttempts ? null : now), cancellationToken);
         return updated > 0;
     }
 
     public async Task<int> ReapExpiredLeasesAsync(string exceptLockedByPrefix, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
-        var exceptPattern = exceptLockedByPrefix + "%";
 
         // Worker caído a mitad de proceso: el job queda "running" con un lease vencido.
         // Con reintentos disponibles vuelve a la cola; si no, se cierra como fallido.
-        var requeued = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET status = {AgentJobStatus.Queued}, locked_by = NULL, locked_until = NULL
-            WHERE status = {AgentJobStatus.Running}
-              AND locked_until IS NOT NULL AND locked_until < {now}
-              AND (locked_by IS NULL OR locked_by NOT LIKE {exceptPattern})
-              AND attempts < max_attempts;
-        ", cancellationToken);
+        var expired = _dbContext.Set<AgentJob>().Where(j => j.Status == AgentJobStatus.Running
+            && j.LockedUntil != null && j.LockedUntil < now
+            && (j.LockedBy == null || !j.LockedBy.StartsWith(exceptLockedByPrefix)));
 
-        var failed = await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET status = {AgentJobStatus.Failed}, locked_by = NULL, locked_until = NULL,
-                error = COALESCE(error, 'Se agotaron los reintentos tras un lease vencido (worker caído).'),
-                completed_at = {now}
-            WHERE status = {AgentJobStatus.Running}
-              AND locked_until IS NOT NULL AND locked_until < {now}
-              AND (locked_by IS NULL OR locked_by NOT LIKE {exceptPattern})
-              AND attempts >= max_attempts;
-        ", cancellationToken);
+        var requeued = await expired.Where(j => j.Attempts < j.MaxAttempts).ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, AgentJobStatus.Queued)
+            .SetProperty(j => j.LockedBy, (string?)null)
+            .SetProperty(j => j.LockedUntil, (DateTime?)null), cancellationToken);
+
+        var failed = await expired.Where(j => j.Attempts >= j.MaxAttempts).ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, AgentJobStatus.Failed)
+            .SetProperty(j => j.LockedBy, (string?)null)
+            .SetProperty(j => j.LockedUntil, (DateTime?)null)
+            .SetProperty(j => j.Error, j => j.Error ?? "Se agotaron los reintentos tras un lease vencido (worker caído).")
+            .SetProperty(j => j.CompletedAt, now), cancellationToken);
 
         return requeued + failed;
     }
 
     public async Task<int> RecoverOrphansAsync(string machinePrefix, string currentProcessPrefix, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
-        var machinePattern = machinePrefix + "%";
-        var currentPattern = currentProcessPrefix + "%";
 
-        return await _dbContext.Database.ExecuteSqlInterpolatedAsync($@"
-            UPDATE api.agent_jobs
-            SET status = CASE WHEN attempts < max_attempts THEN {AgentJobStatus.Queued} ELSE {AgentJobStatus.Failed} END,
-                locked_by = NULL,
-                locked_until = NULL,
-                error = CASE WHEN attempts < max_attempts THEN error
-                             ELSE COALESCE(error, 'Se agotaron los reintentos tras un reinicio a mitad de proceso.') END,
-                completed_at = CASE WHEN attempts < max_attempts THEN NULL ELSE {now} END
-            WHERE status = {AgentJobStatus.Running}
-              AND locked_by LIKE {machinePattern}
-              AND locked_by NOT LIKE {currentPattern};
-        ", cancellationToken);
+        return await _dbContext.Set<AgentJob>()
+            .Where(j => j.Status == AgentJobStatus.Running
+                && j.LockedBy != null && j.LockedBy.StartsWith(machinePrefix) && !j.LockedBy.StartsWith(currentProcessPrefix))
+            .ExecuteUpdateAsync(set => set
+                .SetProperty(j => j.Status, j => j.Attempts < j.MaxAttempts ? AgentJobStatus.Queued : AgentJobStatus.Failed)
+                .SetProperty(j => j.LockedBy, (string?)null)
+                .SetProperty(j => j.LockedUntil, (DateTime?)null)
+                .SetProperty(j => j.Error, j => j.Attempts < j.MaxAttempts ? j.Error : j.Error ?? "Se agotaron los reintentos tras un reinicio a mitad de proceso.")
+                .SetProperty(j => j.CompletedAt, j => j.Attempts < j.MaxAttempts ? null : now), cancellationToken);
+    }
+
+    private async Task<AgentJob?> ClaimOldestAvailableAsync(string workerId, TimeSpan leaseDuration, CancellationToken cancellationToken) {
+        var now = DateTime.UtcNow;
+        var lockedUntil = now + leaseDuration;
+        var jobs = _dbContext.Set<AgentJob>();
+
+        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
+        var candidateId = await jobs
+            .Where(j => j.Status == AgentJobStatus.Queued
+                && !jobs.Any(r => r.Status == AgentJobStatus.Running && r.Channel == j.Channel && r.ConversationId == j.ConversationId)
+                && !jobs.Any(o => o.Status == AgentJobStatus.Queued && o.Channel == j.Channel && o.ConversationId == j.ConversationId && o.CreatedAt < j.CreatedAt))
+            .OrderBy(j => j.CreatedAt)
+            .Select(j => (Guid?)j.Id)
+            .FirstOrDefaultAsync(cancellationToken);
+        if(candidateId is not { } id) {
+            return null;
+        }
+
+        await jobs.Where(j => j.Id == id).ExecuteUpdateAsync(set => set
+            .SetProperty(j => j.Status, AgentJobStatus.Running)
+            .SetProperty(j => j.LockedBy, workerId)
+            .SetProperty(j => j.LockedUntil, lockedUntil)
+            .SetProperty(j => j.StartedAt, j => j.StartedAt ?? now)
+            .SetProperty(j => j.Attempts, j => j.Attempts + 1), cancellationToken);
+        var job = await jobs.AsNoTracking().FirstAsync(j => j.Id == id, cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return job;
+    }
+
+    private IQueryable<AgentJob> OwnedBy(Guid jobId, string workerId) {
+        return _dbContext.Set<AgentJob>().Where(j => j.Id == jobId && j.Status == AgentJobStatus.Running && j.LockedBy == workerId);
     }
 }
