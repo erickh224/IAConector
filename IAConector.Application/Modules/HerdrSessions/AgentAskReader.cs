@@ -45,8 +45,12 @@ internal sealed record AgentAskDialog(
         }
     }
 
+    /// <summary>
+    /// Mientras se mueve el cursor la pregunta se reconoce por su texto, no por <see cref="QuestionIndex"/>: la pestaña
+    /// actual se deduce de las ✔ y una casilla marcada puede cambiarlas. Claude Code no repite el texto de una pregunta.
+    /// </summary>
     public bool IsSameQuestion(AgentAskDialog other) {
-        return Review == other.Review && QuestionIndex == other.QuestionIndex && string.Equals(AgentAskReader.Collapse(Question), AgentAskReader.Collapse(other.Question), StringComparison.Ordinal);
+        return Review == other.Review && QuestionCount == other.QuestionCount && string.Equals(AgentAskReader.Collapse(Question), AgentAskReader.Collapse(other.Question), StringComparison.Ordinal);
     }
 }
 
@@ -63,7 +67,8 @@ internal sealed record AgentAskDialog(
 /// </para>
 /// <para>
 /// Con el encabezado «Ask» la última opción siempre es el campo para escribir, aunque ya muestre lo escrito en vez de
-/// «Type something else». La pestaña actual solo se distingue por el color: se toma la primera sin ✔.
+/// «Type something else». La pestaña actual solo se distingue por el color: se toma la primera sin ✔, salvo en una
+/// selección múltiple con algo marcado, cuya pestaña ya lleva ✔: entonces es la última con ✔ antes de la primera sin él.
 /// </para>
 /// </summary>
 internal static partial class AgentAskReader {
@@ -169,7 +174,10 @@ internal static partial class AgentAskReader {
         }
 
         var (question, summary) = review ? SplitReview(heading) : (string.Join('\n', heading.TakeLast(MaxQuestionLines)), string.Empty);
-        var questionIndex = review ? questionCount : firstOpen >= 0 ? firstOpen + 1 : 1;
+        var answeredRun = firstOpen >= 0 ? firstOpen : tabs.Count;
+        var questionIndex = review ? questionCount
+            : askHeader.Success && multiSelect && answeredRun > 0 && options.Any(o => o.Checked == true) ? answeredRun
+            : firstOpen >= 0 ? firstOpen + 1 : 1;
         return new AgentAskDialog(question, options, multiSelect, questionIndex, questionCount, review, summary, cursor, cursorOnSubmit, multiSelect && goesNext);
     }
 

@@ -552,16 +552,20 @@ public partial class HerdrDelegationCoordinatorTests {
             "2" when screen == AgentAskRealScreens.FirstOfTwo => AgentAskRealScreens.SecondOfTwoMulti,
             "down" => AgentAskRealScreens.WithCursorOn(screen, rows[++cursor]),
             "enter" when rows[cursor] == "Next" => AgentAskRealScreens.Review,
-            _ => Toggle(key, screen)
+            _ => Toggle(key, screen).Replace("Toppings   Submit", "Toppings ✔   Submit", StringComparison.Ordinal)
         });
 
         var first = await sut.HandleButtonAsync(Button("2. Large"), Owner);
         var (text, buttons) = _sentButtons[^1];
-        await sut.HandleButtonAsync(Button("☐ Cheese"), Owner);
+        var sentBeforeMarking = _sentButtons.Count;
+        var marked = await sut.HandleButtonAsync(Button("☐ Cheese"), Owner);
         var next = await sut.HandleButtonAsync(Button("➡️ Siguiente"), Owner);
 
         first.ReplacementText.Should().Be("▶️ Respondí «2. Large» en prueba. Te mandé la siguiente.");
         text.Should().Contain("te pregunta (2 de 2)").And.EndWith("Marca una o varias y toca «Siguiente».");
+        marked.Ack.Should().Be("Marcada.");
+        marked.ReplacementText.Should().Contain("te pregunta (2 de 2)");
+        _sentButtons.Should().HaveCount(sentBeforeMarking + 1);
         buttons.Select(b => b.Text).Should().Equal("☐ Cheese", "☐ Ham", "☐ Corn", "☐ ✍️ Otro…", "➡️ Siguiente", "Esc (cancelar)");
         _keys.Should().Equal("2", "1", "down", "down", "down", "down", "enter");
         next.ReplacementText.Should().Be("▶️ Pasé a la siguiente pregunta en prueba con lo que marcaste. Te mandé la siguiente.");

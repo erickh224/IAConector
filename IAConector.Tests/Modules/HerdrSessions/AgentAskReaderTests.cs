@@ -208,6 +208,27 @@ public class AgentAskReaderTests {
     }
 
     [Fact]
+    public void A_real_checklist_stays_the_same_question_when_its_tab_gets_a_check_after_marking_a_box() {
+        var before = AgentAskReader.Read(AgentAskRealScreens.SecondOfTwoMulti)!;
+        var marked = AgentAskReader.Read(AgentAskRealScreens.SecondOfTwoOnNext)!;
+
+        marked.QuestionIndex.Should().Be(2);
+        marked.Signature.Should().Be(before.Signature);
+        marked.IsSameQuestion(before).Should().BeTrue();
+    }
+
+    [Fact]
+    public void A_marked_checklist_before_an_open_tab_is_the_answered_tab_not_the_open_one() {
+        var screen = AgentAskRealScreens.SecondOfTwoMulti
+            .Replace("Ask  Size ✔   Toppings   Submit", "Ask  Toppings ✔   Size   Submit", StringComparison.Ordinal)
+            .Replace("1. [ ] Cheese", "1. [✔] Cheese", StringComparison.Ordinal);
+
+        var ask = AgentAskReader.Read(screen)!;
+
+        (ask.QuestionIndex, ask.QuestionCount).Should().Be((1, 2));
+    }
+
+    [Fact]
     public void The_real_review_tab_has_no_title_but_its_answers_and_submit_option() {
         var ask = AgentAskReader.Read(AgentAskRealScreens.Review)!;
 
