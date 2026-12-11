@@ -208,8 +208,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return null;
         }
 
-        var sameConversation = active.Requester.Channel == requester.Channel && string.Equals(active.Requester.ConversationId, requester.ConversationId, StringComparison.Ordinal);
-        if(sameConversation) {
+        if(SameConversation(active.Requester, requester)) {
             await NotifyPermissionAsync(active, session, cancellationToken);
         } else {
             await ShareDialogAsync(active, session, requester, cancellationToken);
@@ -233,13 +232,18 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         if(active.State != HerdrDelegationState.Blocked || !string.Equals(AgentTurnReader.PermissionSignature(screen), active.PermissionSignature, StringComparison.Ordinal)) {
             await PresentPermissionAsync(active, session, screen, cancellationToken, alsoTo: to);
-            return;
+        } else {
+            var (text, _) = BuildDialog(session, screen);
+            await NotifyWithButtonsAsync(active, to, text, Buttons(active, active.PermissionChoices), cancellationToken);
         }
 
-        var (text, _) = BuildDialog(session, screen);
-        await NotifyWithButtonsAsync(active, to, text, Buttons(active, active.PermissionChoices), cancellationToken);
+        active.SharedVersion = active.PromptVersion;
     }
 
+    /// <summary>
+    /// Sin delegación enviada, la sesión queda vigilada y su diálogo llega al tema. Con una, el diálogo lo muestra ella;
+    /// si es una pregunta de AskUserQuestion pedida desde otra conversación, también se copia al tema, una vez por pregunta.
+    /// </summary>
     public async Task<bool> PresentBlockedAsync(HerdrSession session, ChatChannel channel, string conversationId, CancellationToken cancellationToken = default) {
         await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
         if(!_loaded || !session.Writable || !IsBlocked(session.Agent.Status)) {
@@ -247,18 +251,34 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         bool shown;
+        var topic = new HerdrRequester(channel, conversationId, string.Empty);
         using(await EnterLaneAsync(session.Key, cancellationToken)) {
-            if(PendingFor(session.Key).Any(d => d.State != HerdrDelegationState.Queued)) {
-                return false;
+            if(PendingFor(session.Key).FirstOrDefault(d => d.State != HerdrDelegationState.Queued) is { } active) {
+                shown = await ShareQuestionWithTopicAsync(active, session, topic, cancellationToken);
+                _journal.Stage([active], IsTracked);
+            } else {
+                var watch = Watch(session, topic);
+                shown = await NotifyPermissionAsync(watch, session, cancellationToken);
+                _journal.Stage([watch], IsTracked);
             }
-
-            var watch = Watch(session, new HerdrRequester(channel, conversationId, string.Empty));
-            shown = await NotifyPermissionAsync(watch, session, cancellationToken);
-            _journal.Stage([watch], IsTracked);
         }
 
         await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
         return shown;
+    }
+
+    private async Task<bool> ShareQuestionWithTopicAsync(HerdrDelegation active, HerdrSession session, HerdrRequester topic, CancellationToken cancellationToken) {
+        if(active.State != HerdrDelegationState.Blocked || !active.PermissionSignature.StartsWith(AgentAskDialog.SignaturePrefix, StringComparison.Ordinal)
+            || active.SharedVersion == active.PromptVersion || SameConversation(active.Requester, topic) || ResumedRecently(active, _timeProvider.GetUtcNow())) {
+            return false;
+        }
+
+        await ShareDialogAsync(active, session, topic, cancellationToken);
+        return true;
+    }
+
+    private static bool SameConversation(HerdrRequester a, HerdrRequester b) {
+        return a.Channel == b.Channel && string.Equals(a.ConversationId, b.ConversationId, StringComparison.Ordinal);
     }
 
     private HerdrDelegation Watch(HerdrSession session, HerdrRequester requester) {

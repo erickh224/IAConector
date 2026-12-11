@@ -99,7 +99,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             var delegatedKeys = KeysOf(active.Where(d => !d.Queued));
             var topicOf = OpenTopics(topics);
             var watched = sessions.Where(s => topicOf.ContainsKey(s.Key) && !IsIgnored(s)).Select(s => (s, topicOf[s.Key])).ToList();
-            await PresentBlockedAsync(watched, KeysOf(active.Where(d => d.Following)), cancellationToken);
+            await PresentBlockedAsync(watched, cancellationToken);
             await _mirror.MirrorAsync(watched, delegatedKeys, cancellationToken);
             await _progress.UpdateAsync(watched, cancellationToken);
 
@@ -130,13 +130,14 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     /// <summary>
     /// Toda sesión bloqueada con tema y que se pueda escribir recibe su diálogo con botones, aunque nadie la haya
     /// delegado; también la que ya esperaba antes de reiniciar el bot. Se revisa en cada ciclo por estado, no por evento:
-    /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. La que ya tiene una delegación
-    /// enviada no se toca: esa delegación muestra y reintenta su propio diálogo. Una que solo tiene instrucciones en cola
-    /// sí recibe el suyo: la cola no avanza hasta que alguien responda.
+    /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. Si ya tiene una delegación
+    /// enviada, el coordinador decide: esa delegación muestra su propio diálogo y solo una pregunta pedida desde otra
+    /// conversación se copia al tema. Una que solo tiene instrucciones en cola recibe el suyo: la cola no avanza hasta
+    /// que alguien responda.
     /// </summary>
-    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, IReadOnlySet<string> followedKeys, CancellationToken cancellationToken) {
+    private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, CancellationToken cancellationToken) {
         foreach(var (session, topic) in watched) {
-            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable || followedKeys.Contains(session.Key)) {
+            if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable) {
                 continue;
             }
 

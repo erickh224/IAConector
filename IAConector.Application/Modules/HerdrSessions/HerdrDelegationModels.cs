@@ -113,6 +113,9 @@ internal sealed class HerdrDelegation {
     /// </summary>
     public long? PresentedSeq { get; set; }
 
+    /// <summary>La versión de la pregunta que ya se copió al tema de la sesión, si la delegación se pidió en otra conversación. Vive en memoria.</summary>
+    public int SharedVersion { get; set; }
+
     /// <summary>Desde cuándo el agente se ve quieto (idle o done) en este turno.</summary>
     public DateTimeOffset? IdleSince { get; set; }
 

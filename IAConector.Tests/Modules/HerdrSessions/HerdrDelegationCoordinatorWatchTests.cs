@@ -84,6 +84,32 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task A_question_of_a_delegation_asked_elsewhere_is_copied_once_to_the_session_topic() {
+        _screen = AgentAskScreens.SingleQuestion;
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(() => _screen);
+        var conversations = new List<string>();
+        _buttonsMock.Setup(x => x.SendWithButtonsAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<IReadOnlyList<ChatButton>>(), It.IsAny<CancellationToken>()))
+            .Callback<string, string, IReadOnlyList<ChatButton>, CancellationToken>((to, text, buttons, _) => {
+                conversations.Add(to);
+                _sentButtons.Add((text, buttons));
+            })
+            .Returns(Task.CompletedTask);
+        var sut = CreateSut();
+        await sut.DelegateAsync("2", "prepara el informe", Requester);
+        SetPrueba("blocked", 11);
+        await sut.TickAsync();
+        var session = new HerdrSession(2, _pruebaAgent, "prueba", Writable: true);
+
+        var shown = await sut.PresentBlockedAsync(session, ChatChannel.Telegram, Topic);
+        var again = await sut.PresentBlockedAsync(session, ChatChannel.Telegram, Topic);
+
+        shown.Should().BeTrue();
+        again.Should().BeFalse();
+        conversations.Should().Equal(Requester.ConversationId, Topic);
+        _sentButtons[1].Buttons.Select(b => b.CallbackData).Should().Equal(_sentButtons[0].Buttons.Select(b => b.CallbackData));
+    }
+
+    [Fact]
     public async Task The_active_list_tells_a_watch_from_an_instruction_still_in_the_queue() {
         var sut = CreateSut();
         await sut.PresentBlockedAsync(BlockedPrueba(), ChatChannel.Telegram, Topic);

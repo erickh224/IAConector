@@ -162,14 +162,15 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
-    public async Task TickAsync_BlockedSessionAlreadyFollowedByADelegation_IsLeftToIt() {
+    public async Task TickAsync_BlockedSessionAlreadyFollowedByADelegation_LetsTheCoordinatorDecideWhatTheTopicGets() {
         UseForum();
         _agent = _agent with { Status = "blocked", StateSeq = 6, TerminalId = "term_1" };
         _delegationsMock.Setup(x => x.ListActive()).Returns([new HerdrDelegationSnapshot("d1", 1, "Soportes", "w1:p1", "esperando tu permiso", "borra", TimeSpan.Zero, "term_1")]);
 
         await TickAsync(CreateSut());
 
-        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _delegationsMock.Verify(x => x.PresentBlockedAsync(It.Is<HerdrSession>(s => s.Key == "term_1"), ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+        _sent.Should().BeEmpty();
     }
 
     [Theory]
