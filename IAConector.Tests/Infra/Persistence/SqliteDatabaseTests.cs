@@ -57,6 +57,20 @@ public class SqliteDatabaseTests {
         Directory.Exists(Path.GetDirectoryName(database.DatabasePath)).Should().BeTrue();
     }
 
+    // En Windows la carpeta del usuario ya es privada por ACL; en macOS y Linux el umask dejaría la base legible por otros.
+    [Fact]
+    public async Task On_unix_a_new_database_and_its_folder_are_private_to_the_owner() {
+        if(OperatingSystem.IsWindows()) {
+            return;
+        }
+        using var database = new SqliteTestFile();
+        await using var context = database.CreateContext();
+        await context.ApplyMigrationsAsync();
+
+        File.GetUnixFileMode(database.DatabasePath).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite);
+        File.GetUnixFileMode(Path.GetDirectoryName(database.DatabasePath)!).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     [Fact]
     public async Task Dates_come_back_as_utc_and_still_filter_and_order_chronologically() {
         using var database = new SqliteTestDatabase();

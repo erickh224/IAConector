@@ -29,7 +29,8 @@ carpeta de datos del usuario:
 
 Para guardarlo en otro lado, usa `Database:Path` (una ruta relativa se toma desde esa misma carpeta). Al arrancar,
 el log dice qué archivo abrió. Junto a él aparecen `iaconector.db-wal` e `iaconector.db-shm`: son parte de la base
-mientras la API corre, no los borres.
+mientras la API corre, no los borres. En macOS y Linux, la base nueva queda legible solo
+para tu usuario.
 
 **Respaldo:** con la API detenida, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
 
