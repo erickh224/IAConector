@@ -175,7 +175,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
         _logger.LogWarning(
             "Identidades pendientes de aprobación ({Count}): {Identities}. " +
-            "Para autorizar a alguna, agregala a ChatAccess:Owners o asignale un principal en api.chat_principals.",
+            "Para autorizar a alguna, agregala a ChatAccess:Owners o asignale un principal en la tabla chat_principals.",
             pending.Count, detail);
     }
 
@@ -211,7 +211,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
         _logger.LogWarning(
             "Acceso denegado ({Outcome}): canal={Channel} usuario={UserId} nombre={DisplayName} conversacion={ConversationId}. " +
             "Para autorizarlo agrega a ChatAccess:Owners → {{ \"channel\": \"{Channel}\", \"externalUserId\": \"{UserId}\" }} " +
-            "o aprueba la identidad en la tabla api.chat_identities.",
+            "o aprueba la identidad en la tabla chat_identities.",
             outcome, channel, externalUserId, displayName ?? "(sin nombre)", message.ConversationId, channel, externalUserId);
     }
 
