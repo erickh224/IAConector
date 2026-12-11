@@ -103,6 +103,72 @@ public sealed class ClaudeTranscriptTests : IDisposable {
         turns[0].Answer.Should().Be("respuesta");
     }
 
+    [Theory]
+    [InlineData("<command-name>/model</command-name>\n<command-message>model</command-message>\n<command-args>haiku</command-args>")]
+    [InlineData("<local-command-stdout>Set model to haiku</local-command-stdout>")]
+    [InlineData("<local-command-stderr>error</local-command-stderr>")]
+    [InlineData("<bash-input>ls</bash-input>")]
+    [InlineData("<bash-stdout>a.txt</bash-stdout><bash-stderr></bash-stderr>")]
+    [InlineData("<system-reminder>\nrecordatorio\n</system-reminder>")]
+    [InlineData("<task-notification>\n<task-id>t1</task-id>\n<status>completed</status>\n</task-notification>")]
+    [InlineData("<artifact-content-authored-by-others/>\nThis session is being continued from a previous conversation that ran out of context.")]
+    [InlineData("<artifact-content-authored-by-others />\nresumen")]
+    [InlineData("This session is being continued from a previous conversation that ran out of context. Summary:\n1. algo")]
+    [InlineData("[Request interrupted by user for tool use]")]
+    public void Harness_messages_are_not_prompts_even_without_flags(string content) {
+        Append(User(content), Assistant(null, Text("respuesta")));
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().Prompt.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_harness_text_block_beside_an_image_is_not_a_prompt() {
+        Append("""{"type":"user","message":{"content":[{"type":"text","text":"<artifact-content-authored-by-others/>\nresumen"},{"type":"image","source":{}}]}}""");
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("<pasted_content id=\"1\">x</pasted_content>", "x")]
+    [InlineData("<pasted_content id=\"e4\">\nlinea uno\nlinea dos\n</pasted_content id=\"e4\">", "linea uno\nlinea dos")]
+    [InlineData("revisa esto:\n<pasted_content id=\"2a\">\nlog\n</pasted_content id=\"2a\">\n¿qué es?", "revisa esto:\nlog\n¿qué es?")]
+    [InlineData("<pasted_content id=\"3\">\nuno\n</pasted_content id=\"3\">\n<pasted_content id=\"4\">\ndos\n</pasted_content id=\"4\">", "uno\ndos")]
+    [InlineData("<pasted_content id=\"5\">\r\nwindows\r\n</pasted_content id=\"5\">", "windows")]
+    public void Pasted_text_is_the_human_prompt_without_its_wrapper(string content, string prompt) {
+        Append(User(content));
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().Prompt.Should().Be(prompt);
+    }
+
+    [Fact]
+    public void An_empty_paste_is_not_a_prompt() {
+        Append(User("<pasted_content id=\"6\">\n</pasted_content id=\"6\">"), Assistant(null, Text("respuesta")));
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().Prompt.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_pasted_text_with_an_image_keeps_the_image_note() {
+        Append("""{"type":"user","message":{"content":[{"type":"text","text":"<pasted_content id=\"7\">\nlog\n</pasted_content id=\"7\">"},{"type":"image","source":{}}]}}""");
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().Prompt.Should().Be("log [1 imagen]");
+    }
+
+    [Fact]
+    public void A_continued_session_summary_does_not_split_the_turn() {
+        Append(
+            User("arregla el test"),
+            Assistant(null, Tool("t1", "Bash", """{"command":"dotnet test"}""")),
+            Result("t1"),
+            User("This session is being continued from a previous conversation that ran out of context."),
+            Assistant(null, Text("listo")));
+
+        var turn = ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single();
+
+        turn.Prompt.Should().Be("arregla el test");
+        turn.Answer.Should().Be("listo");
+    }
+
     [Fact]
     public void Pasted_images_are_noted_in_the_prompt() {
         Append("""{"type":"user","message":{"content":[{"type":"text","text":"mira esto"},{"type":"image","source":{}}]}}""");
