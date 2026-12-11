@@ -29,6 +29,7 @@
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
 		<ProjectReference Include="..\IAConector.Domain\IAConector.Domain.csproj" />
 		<ProjectReference Include="..\IAConector.Abstractions\IAConector.Abstractions.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.EntityFramework\IAConector.Infra.EntityFramework.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
 	</ItemGroup>

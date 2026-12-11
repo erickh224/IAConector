@@ -36,6 +36,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+		<InternalsVisibleTo Include="IAConector.Tests" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<Folder Include="Configurations\" />
 		<Folder Include="Migrations\" />
 	</ItemGroup>
