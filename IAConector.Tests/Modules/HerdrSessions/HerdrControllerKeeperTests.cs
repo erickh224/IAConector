@@ -228,6 +228,24 @@ public class HerdrControllerKeeperTests : IDisposable {
     }
 
     [Fact]
+    public async Task A_failed_check_between_two_misses_does_not_count_as_two_misses_in_a_row() {
+        var fail = false;
+        _herdr.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => fail ? throw new HerdrException(HerdrErrorKind.NotRunning, "herdr no responde") : _agents.ToList());
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        fail = true;
+        await sut.CheckAsync();
+        fail = false;
+        await sut.CheckAsync();
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        await sut.CheckAsync();
+
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), "controlador", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task When_claude_does_not_start_it_answers_no_other_prompt_closes_the_tab_it_opened_and_backs_off() {
         _screen = "Do you want to proceed?\n❯ 1. Yes\n  2. No";
         _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HerdrException(HerdrErrorKind.Timeout, "no quedó listo"));

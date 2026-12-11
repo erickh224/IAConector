@@ -11,10 +11,10 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 /// <summary>
 /// Mantiene abierta la sesión controlador (Herdr:Controller). Si falta en <see cref="MissingChecksBeforeCreate"/>
-/// revisiones seguidas (al prender el PC herdr tarda en restaurar sus pestañas), abre una pestaña con ese nombre en la
-/// carpeta configurada, arranca Claude Code y acepta solo su aviso de confianza, como /nuevo. Una pestaña con ese nombre
-/// pero sin agente no se toca ni se duplica. Si Claude no arranca, cierra la pestaña que abrió. Ante fallos espera el
-/// doble cada vez y avisa en el log una vez por racha y una vez al recuperarse.
+/// revisiones seguidas, sin un fallo entre ellas (al prender el PC herdr tarda en restaurar sus pestañas), abre una
+/// pestaña con ese nombre en la carpeta configurada, arranca Claude Code y acepta solo su aviso de confianza, como
+/// /nuevo. Una pestaña con ese nombre pero sin agente no se toca ni se duplica. Si Claude no arranca, cierra la pestaña
+/// que abrió. Ante fallos espera el doble cada vez y avisa en el log una vez por racha y una vez al recuperarse.
 /// </summary>
 internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
 
@@ -84,6 +84,7 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
         try {
             await EnsureAsync(controller.Name.Trim(), folder, controller, cancellationToken);
         } catch(InvalidOperationException ex) {
+            _missingChecks = 0;
             _failures++;
             if(_failures == 1) {
                 _logger.LogError("No pude mantener abierta la sesión controlador «{Name}»: {Error}. Reintento cada vez más espaciado y no repito este aviso.", controller.Name.Trim(), ex.Message);
