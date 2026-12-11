@@ -32,7 +32,7 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 |---------|----------|
 | `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; solo owner y con `Herdr:AllowCreateSessions`. En un tema, igual que `/limpiar` |
 | `/agentes`, `/sesiones` | Las sesiones con su estado; `/agentes` pone primero las que esperan permiso y trae un botón a cada tema |
-| `/pantalla`, `/leer` | La pantalla actual de la sesión; `/monitor 10-200` fija cuántas líneas leen en ese tema `/pantalla`, `/leer` y la respuesta final cuando sale de la pantalla (sin transcript). Se pierde al reiniciar |
+| `/pantalla`, `/leer` | La pantalla actual de la sesión; `/monitor 10-200` fija cuántas líneas leen en ese tema `/pantalla`, `/leer`, el botón «👀 Ver» y la respuesta final o el aviso de fin cuando salen de la pantalla (sin transcript). Se pierde al reiniciar |
 | `/si`, `/no` | Responde el permiso que está en pantalla (relee la pantalla antes; si la sesión no espera nada o te está haciendo una pregunta, no hace nada). `/si` elige el sí que no amplía permisos (nunca «don't ask again», «auto-accept» ni «bypass»); si solo hay de esos, no responde y te muestra las opciones para `/k` |
 | `/parar` | Manda Esc: corta lo que esté haciendo el agente |
 | `/k <teclas>` | Teclas sueltas: `enter`, `esc`, `tab`, `shift+tab`, flechas, `ctrl+c`, `space`, `1` a `9` |

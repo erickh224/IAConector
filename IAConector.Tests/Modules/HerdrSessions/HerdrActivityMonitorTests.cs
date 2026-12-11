@@ -1,4 +1,5 @@
 using FluentAssertions;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
@@ -24,6 +25,7 @@ public partial class HerdrActivityMonitorTests {
     private readonly Mock<IHerdrDelegationCoordinator> _delegationsMock = new();
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
     private readonly HerdrSessionsOptions _options = new() { Enabled = true, AllowedRootPath = Root };
+    private readonly TopicScreenSettings _screenSettings = new();
     private readonly ChatAccessOptions _accessOptions = new() {
         Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = Owner }]
     };
@@ -82,6 +84,7 @@ public partial class HerdrActivityMonitorTests {
             router,
             new HerdrTurnMirror(locator, Marks, ReplyFiles, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
             new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, options, _time, NullLogger<HerdrTurnProgress>.Instance),
+            _screenSettings,
             options,
             _time,
             logger ?? NullLogger<HerdrActivityMonitor>.Instance);
@@ -245,6 +248,28 @@ public partial class HerdrActivityMonitorTests {
         var outcome = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, Owner);
 
         outcome.Reply.Should().StartWith("👀 Soportes (#1)").And.Contain("el ticket quedó en Diagnóstico");
+    }
+
+    [Fact]
+    public async Task The_screen_notices_of_a_topic_follow_the_lines_set_with_monitor_there() {
+        UseForum();
+        _options.MirrorTerminalTurns = false;
+        _agent = _agent with { Status = "idle", StateSeq = 5, TerminalId = "term_1" };
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _screenSettings.Set(TopicOf("term_1"), 150);
+
+        _agent = _agent with { Status = "working", StateSeq = 6 };
+        await TickAsync(sut);
+        _agent = _agent with { Status = "idle", StateSeq = 7 };
+        await TickAsync(sut);
+        await TickAsync(sut);
+        await sut.HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, Owner, TopicOf("term_1"));
+
+        _sent.Should().ContainSingle().Which.Text.Should().StartWith("✅ Soportes (#1) terminó");
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p1", 150, It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _herdrClientMock.Verify(x => x.ReadAsync("w1:p1", It.Is<int>(n => n != 150), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]

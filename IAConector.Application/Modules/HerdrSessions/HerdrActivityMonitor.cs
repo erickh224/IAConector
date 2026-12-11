@@ -1,4 +1,5 @@
 using System.Text;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
@@ -26,6 +27,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private readonly IHerdrNotificationRouter _router;
     private readonly HerdrTurnMirror _mirror;
     private readonly HerdrTurnProgress _progress;
+    private readonly TopicScreenSettings _screenSettings;
     private readonly HashSet<string> _presentFailing = new(StringComparer.Ordinal);
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
@@ -45,6 +47,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         IHerdrNotificationRouter router,
         HerdrTurnMirror mirror,
         HerdrTurnProgress progress,
+        TopicScreenSettings screenSettings,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrActivityMonitor> logger) {
@@ -58,6 +61,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         _router = router;
         _mirror = mirror;
         _progress = progress;
+        _screenSettings = screenSettings;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -114,11 +118,21 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                     continue;
                 }
 
-                var text = activity.Kind == HerdrActivityKind.Finished
-                    ? await DescribeFinishedAsync(activity.Session, cancellationToken)
-                    : await DescribeWaitingAsync(activity.Session, cancellationToken);
                 var buttons = new[] { new ChatButton("👀 Ver", $"{HerdrActivityButtons.Prefix}{HerdrActivityButtons.ViewAction}:{activity.Session.Agent.PaneId}") };
+                var finished = new Dictionary<int, string>();
+                string? waiting = null;
                 foreach(var recipient in await _router.ResolveAsync(activity.Session, cancellationToken)) {
+                    string? text;
+                    if(activity.Kind == HerdrActivityKind.Finished) {
+                        var lines = ReadLinesFor(recipient.ConversationId);
+                        if(!finished.TryGetValue(lines, out text)) {
+                            text = await DescribeFinishedAsync(activity.Session, lines, cancellationToken);
+                            finished[lines] = text;
+                        }
+                    } else {
+                        text = waiting ??= await DescribeWaitingAsync(activity.Session, cancellationToken);
+                    }
+
                     await NotifyAsync(activity.Session, recipient, text, buttons, cancellationToken);
                 }
             }
@@ -179,7 +193,12 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         return open;
     }
 
-    public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, ChatChannel channel, string fromUserId, CancellationToken cancellationToken = default) {
+    /// <summary>Lo fijado con /monitor en esa conversación; si no, DelegationReadLines, como el aviso final de una delegación.</summary>
+    private int ReadLinesFor(string conversationId) {
+        return _screenSettings.LinesFor(conversationId) ?? Math.Max(1, Options.DelegationReadLines);
+    }
+
+    public async Task<HerdrActivityButtonOutcome> HandleButtonAsync(string callbackData, ChatChannel channel, string fromUserId, string? conversationId = null, CancellationToken cancellationToken = default) {
         var parts = callbackData.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)
             ? callbackData[HerdrActivityButtons.Prefix.Length..].Split(':', 2)
             : [];
@@ -193,7 +212,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         }
 
         using var scope = _scopeFactory.CreateScope();
-        var reading = await scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>().ReadAsync(parts[1], null, cancellationToken);
+        var lines = conversationId == null ? null : _screenSettings.LinesFor(conversationId);
+        var reading = await scope.ServiceProvider.GetRequiredService<IHerdrSessionManager>().ReadAsync(parts[1], lines, cancellationToken);
         if(reading == null) {
             return new HerdrActivityButtonOutcome("Esa sesión ya no está abierta.", "⚠️ Esa sesión ya no está abierta.");
         }
@@ -207,10 +227,10 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         return new HerdrActivityButtonOutcome("Listo.", $"{header}\n\n{body}");
     }
 
-    private async Task<string> DescribeFinishedAsync(HerdrSession session, CancellationToken cancellationToken) {
+    private async Task<string> DescribeFinishedAsync(HerdrSession session, int lines, CancellationToken cancellationToken) {
         var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó\n");
         try {
-            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, Math.Max(1, Options.DelegationReadLines), HerdrReadSource.History, cancellationToken);
+            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, lines, HerdrReadSource.History, cancellationToken);
             var turn = AgentTurnReader.ReadLastTurn(AgentScreenTrimmer.StripChrome(raw), Math.Max(100, Options.ActivityReplyChars));
             if(turn.Actions.Count > 0) {
                 var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
