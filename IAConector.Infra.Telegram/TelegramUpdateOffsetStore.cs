@@ -28,7 +28,7 @@ public sealed class TelegramUpdateOffsetStore {
 
     public string FilePath => _path;
 
-    /// <summary>Vacío: %LOCALAPPDATA%\IAConector\telegram-offset. Una ruta relativa se toma desde %LOCALAPPDATA%\IAConector.</summary>
+    /// <summary>Vacío: telegram-offset en la carpeta local de IAConector (%LOCALAPPDATA%\IAConector en Windows, ~/Library/Application Support/IAConector en macOS, ~/.local/share/IAConector en Linux). Una ruta relativa se toma desde esa carpeta.</summary>
     public static string ResolvePath(string? configuredPath) {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var directory = Path.Combine(string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData, "IAConector");

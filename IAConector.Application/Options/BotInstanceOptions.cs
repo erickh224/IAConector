@@ -9,6 +9,6 @@ public sealed class BotInstanceOptions {
     /// </summary>
     public bool SingleInstance { get; set; } = true;
 
-    /// <summary>Archivo del candado; vacío: %LOCALAPPDATA%\IAConector\iaconector.lock. Una ruta relativa se toma desde %LOCALAPPDATA%\IAConector.</summary>
+    /// <summary>Archivo del candado; vacío: iaconector.lock en la carpeta local de IAConector (%LOCALAPPDATA%\IAConector en Windows, ~/Library/Application Support/IAConector en macOS, ~/.local/share/IAConector en Linux). Una ruta relativa se toma desde esa carpeta.</summary>
     public string InstanceLockPath { get; set; } = string.Empty;
 }

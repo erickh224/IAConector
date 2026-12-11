@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using IAConector.Abstractions.Sandbox;
 
 namespace IAConector.Application.Modules.SessionMedia;
 
@@ -65,10 +66,7 @@ internal static partial class SessionFilePaths {
     }
 
     public static bool IsUnder(string path, string root) {
-        var normalizedRoot = Path.TrimEndingDirectorySeparator(root);
-        var normalizedPath = Path.TrimEndingDirectorySeparator(path);
-        return normalizedPath.Equals(normalizedRoot, StringComparison.OrdinalIgnoreCase)
-            || normalizedPath.StartsWith(normalizedRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return PathComparison.IsSameOrUnder(path, root);
     }
 
     /// <summary>Un nombre que no arma carpetas ni rutas: sin separadores ni caracteres reservados, sin puntos al borde y de largo acotado.</summary>

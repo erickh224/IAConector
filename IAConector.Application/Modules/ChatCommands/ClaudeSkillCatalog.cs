@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IAConector.Abstractions.Sandbox;
 using IAConector.Application.Options;
 using Microsoft.Extensions.Options;
 
@@ -167,7 +168,7 @@ internal sealed partial class ClaudeSkillCatalog {
     }
 
     private static bool SamePath(string a, string b) {
-        return string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar), Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
+        return PathComparison.AreSame(Path.GetFullPath(a), Path.GetFullPath(b));
     }
 
     private static IEnumerable<string> Subdirectories(string dir) {
