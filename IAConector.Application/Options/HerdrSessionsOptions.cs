@@ -21,10 +21,10 @@ public sealed class HerdrSessionsOptions {
 
     /// <summary>
     /// Qué sesiones puede escribir el bot (delegar, cerrar, cambiar modo); la aprobación con botones se pide siempre.
-    /// All (por defecto): toda sesión con un agente Claude Code. Names: solo las de <see cref="WritableSessionNames"/>.
-    /// Las sesiones que crea el bot son writable en ambos modos.
+    /// Names (por defecto): solo las de <see cref="WritableSessionNames"/>; con la lista vacía, ninguna. All: toda sesión
+    /// con un agente Claude Code. Las sesiones que crea el bot y la sesión controlador son writable en ambos modos.
     /// </summary>
-    public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.All;
+    public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.Names;
 
     /// <summary>Nombres de pestaña o de agente writable cuando <see cref="WritableMode"/> es Names.</summary>
     public List<string> WritableSessionNames { get; set; } = [];

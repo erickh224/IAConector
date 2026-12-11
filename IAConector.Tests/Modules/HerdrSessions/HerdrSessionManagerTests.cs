@@ -147,7 +147,7 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
-    public async Task ListAsync_ByDefault_MarksEveryClaudeSessionWritableRegardlessOfTabName() {
+    public async Task ListAsync_InAllMode_MarksEveryClaudeSessionWritableRegardlessOfTabName() {
         SetupAgents(
             Agent("w1:p1", Root, tabId: "w1:t1"),
             Agent("w6:p1", Root, "w6", "w6:t1"),
@@ -158,7 +158,7 @@ public class HerdrSessionManagerTests {
             new HerdrTab("w1:t3", "w1", "Otro agente")
         ]);
 
-        var sessions = await CreateSut(o => o.WritableSessionNames = ["prueba"]).ListAsync();
+        var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.All; o.WritableSessionNames = ["prueba"]; }).ListAsync();
 
         sessions.Select(s => (s.Agent.PaneId, s.Writable)).Should().Equal(
             ("w1:p1", true),
@@ -167,13 +167,26 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
-    public async Task ListAsync_ByDefault_WhenTabsCannotBeRead_ClaudeSessionsStayWritable() {
+    public async Task ListAsync_InAllMode_WhenTabsCannotBeRead_ClaudeSessionsStayWritable() {
         SetupAgents(Agent("w1:p1", Root));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("sin tabs"));
 
-        var sessions = await CreateSut().ListAsync();
+        var sessions = await CreateSut(o => o.WritableMode = HerdrWritableMode.All).ListAsync();
 
         sessions.Should().ContainSingle().Which.Writable.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task ListAsync_ByDefault_NoSessionIsWritableUntilItIsNamed() {
+        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1"), Agent("w1:p2", Root, tabId: "w1:t2"));
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
+            new HerdrTab("w1:t1", "w1", "Soportes"),
+            new HerdrTab("w1:t2", "w1", "controlador")
+        ]);
+
+        var sessions = await CreateSut().ListAsync();
+
+        sessions.Should().HaveCount(2).And.OnlyContain(s => !s.Writable);
     }
 
     [Fact]

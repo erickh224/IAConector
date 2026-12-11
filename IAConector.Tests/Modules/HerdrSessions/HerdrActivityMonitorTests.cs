@@ -24,7 +24,7 @@ public partial class HerdrActivityMonitorTests {
     private readonly Mock<IHerdrClient> _herdrClientMock = new();
     private readonly Mock<IHerdrDelegationCoordinator> _delegationsMock = new();
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
-    private readonly HerdrSessionsOptions _options = new() { Enabled = true, AllowedRootPath = Root };
+    private readonly HerdrSessionsOptions _options = new() { Enabled = true, AllowedRootPath = Root, WritableMode = HerdrWritableMode.All };
     private readonly TopicScreenSettings _screenSettings = new();
     private readonly ChatAccessOptions _accessOptions = new() {
         Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = Owner }]

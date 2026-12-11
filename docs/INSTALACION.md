@@ -135,7 +135,7 @@ Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias no
 | Sección | Para qué |
 |---------|----------|
 | `OpenAiSpeech:ApiKey` | Transcribir notas de voz |
-| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, delegar tareas y avisos de actividad. `AllowedRootPath` limita las carpetas |
+| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, delegar tareas y avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All` |
 | `AgentMode` / `ClaudeCode` | Modo agente: carpeta de trabajo, modo de permisos (`auto`), timeout y ruta del ejecutable `claude` |
 | `Mcp:Servers` | Conectores remotos. Sin `AuthorizationToken` se conectan por OAuth con `/mcp connect <nombre>`, que necesita `Mcp:PublicBaseUrl` alcanzable desde el navegador |
 | `Mcp:Local` | Servidores locales por stdio: `Name`, `Command`, `Args`, `Enabled` |
