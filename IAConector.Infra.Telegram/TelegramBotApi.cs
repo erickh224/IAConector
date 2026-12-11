@@ -144,7 +144,14 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return SendFormattedTextAsync(chatId, messageThreadId, html, plainFallback, replyToMessageId, false, cancellationToken);
     }
 
-    public async Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, bool disableNotification, CancellationToken cancellationToken = default) {
+    public async Task SendFormattedTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string html,
+        string plainFallback,
+        string? replyToMessageId,
+        bool disableNotification,
+        CancellationToken cancellationToken = default) {
         try {
             await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, disableNotification, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
@@ -156,7 +163,14 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, false, cancellationToken);
     }
 
-    private async Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode, bool disableNotification, CancellationToken cancellationToken) {
+    private async Task SendTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string text,
+        string? replyToMessageId,
+        string? parseMode,
+        bool disableNotification,
+        CancellationToken cancellationToken) {
         var payload = Payload(chatId, messageThreadId, ("text", text));
 
         if(parseMode != null) {
@@ -229,7 +243,13 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return fields;
     }
 
-    private async Task UploadAsync(string method, string chatId, long? messageThreadId, IReadOnlyList<(string Key, string Value)> fields, IReadOnlyList<(string Field, TelegramUpload File)> files, CancellationToken cancellationToken) {
+    private async Task UploadAsync(
+        string method,
+        string chatId,
+        long? messageThreadId,
+        IReadOnlyList<(string Key, string Value)> fields,
+        IReadOnlyList<(string Field, TelegramUpload File)> files,
+        CancellationToken cancellationToken) {
         EnsureConfigured();
         if(files.Any(f => f.File.Content.Length == 0)) {
             throw new InvalidOperationException($"Cannot send an empty file to Telegram ({method}).");
