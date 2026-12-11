@@ -71,6 +71,14 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "editMessageText", () => _inner.EditMessageTextAsync(chatId, messageId, text, cancellationToken), cancellationToken);
     }
 
+    public async Task<long?> TrySendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
+        return await SpareAsync<long?>(chatId, "sendMessage", async () => await _inner.SendEditableTextAsync(chatId, messageThreadId, text, cancellationToken), null);
+    }
+
+    public Task<bool> TryEditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
+        return SpareAsync(chatId, "editMessageText", () => _inner.TryEditMessageTextAsync(chatId, messageId, text, cancellationToken), false);
+    }
+
     public Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
         return InTurnAsync(chatId, "editMessageText", () => _inner.EditMessageTextWithButtonsAsync(chatId, messageId, text, buttons, cancellationToken), cancellationToken);
     }
@@ -163,18 +171,22 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return _inner.GetForumTopicIconStickersAsync(cancellationToken);
     }
 
+    public Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default) {
+        return SpareAsync(chatId, "editForumTopic", () => _inner.EditForumTopicIconAsync(chatId, messageThreadId, customEmojiId, cancellationToken), false);
+    }
+
     /// <summary>Cosmético: sale solo si hay un turno de sobra en el momento y, ante un 429, se deja para después sin esperar.</summary>
-    public async Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default) {
+    private async Task<T> SpareAsync<T>(string chatId, string method, Func<Task<T>> call, T skipped) {
         if(!_limiter.TryReserveSpare(chatId, _timeProvider.GetUtcNow())) {
-            return false;
+            return skipped;
         }
 
         try {
-            return await _inner.EditForumTopicIconAsync(chatId, messageThreadId, customEmojiId, cancellationToken);
+            return await call();
         } catch(TelegramRateLimitedException ex) {
             _limiter.HoldSpare(chatId, _timeProvider.GetUtcNow() + ex.RetryAfter);
-            _logger.LogDebug(ex, "Telegram con 429 al cambiar el ícono de un tema; se deja para después.");
-            return false;
+            _logger.LogDebug(ex, "Telegram {Method} con 429 en una llamada cosmética; se deja para después.", method);
+            return skipped;
         }
     }
 

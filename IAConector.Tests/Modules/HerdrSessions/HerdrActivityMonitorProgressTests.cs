@@ -70,6 +70,22 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
+    public async Task Without_a_spare_turn_the_progress_is_tried_again_on_the_next_tick_instead_of_waiting() {
+        UseForum();
+        ScreenSaysDone();
+        _progressReporter.NoSpareTurn = true;
+        var sut = CreateSut();
+
+        await TicksAsync(sut, 12);
+        _progressReporter.Calls.Should().NotBeEmpty().And.OnlyContain(c => c == "skip");
+
+        _progressReporter.NoSpareTurn = false;
+        await TickAsync(sut);
+
+        _progressReporter.Calls[^1].Should().StartWith($"start {TopicOf("w1:p1")} ⏳ Trabajando");
+    }
+
+    [Fact]
     public async Task Progress_can_be_turned_off() {
         UseForum();
         _options.ProgressAfterSeconds = 0;
@@ -144,6 +160,27 @@ public partial class HerdrActivityMonitorTests {
         public Task UpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
             Calls.Add($"edit {conversationId} {messageHandle} {text}");
             return Task.CompletedTask;
+        }
+
+        public bool NoSpareTurn { get; set; }
+
+        public Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+            if(NoSpareTurn) {
+                Calls.Add("skip");
+                return Task.FromResult<string?>(null);
+            }
+
+            return StartAsync(conversationId, text, cancellationToken);
+        }
+
+        public async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+            if(NoSpareTurn) {
+                Calls.Add("skip");
+                return false;
+            }
+
+            await UpdateAsync(conversationId, messageHandle, text, cancellationToken);
+            return true;
         }
     }
 

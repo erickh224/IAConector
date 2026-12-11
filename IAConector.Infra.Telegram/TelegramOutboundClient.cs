@@ -77,6 +77,24 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         return messageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
+    public async Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled) {
+            return null;
+        }
+
+        var address = ChatAddress.Parse(conversationId);
+        var messageId = await _botApi.TrySendEditableTextAsync(address.ChatId, address.ThreadId, text, cancellationToken);
+        return messageId?.ToString(System.Globalization.CultureInfo.InvariantCulture);
+    }
+
+    public async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+        if(!_options.Enabled || !long.TryParse(messageHandle, out var messageId)) {
+            return false;
+        }
+
+        return await _botApi.TryEditMessageTextAsync(ChatAddress.Parse(conversationId).ChatId, messageId, text, cancellationToken);
+    }
+
     public async Task UpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
         if(!_options.Enabled || !long.TryParse(messageHandle, out var messageId)) {
             return;

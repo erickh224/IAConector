@@ -19,6 +19,12 @@ public interface ITelegramBotApi {
 
     Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
 
+    /// <summary>Cosmético como <see cref="EditForumTopicIconAsync"/>: manda el mensaje solo si hay un turno de sobra en el momento. Null si se dejó para después.</summary>
+    Task<long?> TrySendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>Cosmético como <see cref="EditForumTopicIconAsync"/>: edita solo si hay un turno de sobra en el momento. False si se dejó para después.</summary>
+    Task<bool> TryEditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
+
     /// <summary>Como <see cref="EditMessageTextAsync"/>, y deja estos botones, uno por fila, en vez de los que tenía.</summary>
     Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 

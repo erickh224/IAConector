@@ -13,4 +13,15 @@ public interface IChatProgressReporter {
 
     /// <summary>Reemplaza el texto de un mensaje ya enviado con <see cref="StartAsync"/>.</summary>
     Task UpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default);
+
+    /// <summary>Como <see cref="StartAsync"/>, pero cosmético: si el canal no tiene turno libre ya, no espera y devuelve null.</summary>
+    Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+        return StartAsync(conversationId, text, cancellationToken);
+    }
+
+    /// <summary>Como <see cref="UpdateAsync"/>, pero cosmético: si el canal no tiene turno libre ya, no espera y devuelve false.</summary>
+    async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+        await UpdateAsync(conversationId, messageHandle, text, cancellationToken);
+        return true;
+    }
 }

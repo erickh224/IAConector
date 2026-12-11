@@ -19,7 +19,9 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <item>El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> quieto: el idle de un instante
 /// entre herramientas no lo corta.</item>
 /// </list>
-/// Todo es cosmético: un fallo se registra en debug y se reintenta en el ciclo siguiente.
+/// Todo es cosmético: el mensaje y sus ediciones salen solo con un turno de sobra del cupo del grupo, sin esperar (el
+/// ciclo del monitor no se frena por ellos); sin turno se reintenta en el ciclo siguiente y un fallo se registra en debug
+/// y se reintenta al minuto. Solo el resumen final espera su turno, para no dejar el avance a medias.
 /// </summary>
 internal sealed class HerdrTurnProgress {
 
@@ -120,17 +122,22 @@ internal sealed class HerdrTurnProgress {
             return;
         }
 
-        turn.NextReportAt = now + EditInterval;
         var text = Describe(turn, status, now);
         try {
+            var shown = false;
             if(turn.Handle == null) {
-                turn.Handle = await reporter.StartAsync(turn.Topic.ConversationId, text, cancellationToken);
+                turn.Handle = await reporter.TryStartAsync(turn.Topic.ConversationId, text, cancellationToken);
+                shown = turn.Handle != null;
             } else {
-                await reporter.UpdateAsync(turn.Topic.ConversationId, turn.Handle, text, cancellationToken);
+                shown = await reporter.TryUpdateAsync(turn.Topic.ConversationId, turn.Handle, text, cancellationToken);
             }
 
-            turn.ShowsWaiting = blocked && turn.Handle != null;
+            if(shown) {
+                turn.NextReportAt = now + EditInterval;
+                turn.ShowsWaiting = blocked;
+            }
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
+            turn.NextReportAt = now + EditInterval;
             _logger.LogDebug("No pude dejar el avance de la sesión {PaneId} en su tema: {Error}", session.Agent.PaneId, ex.Message);
         }
     }

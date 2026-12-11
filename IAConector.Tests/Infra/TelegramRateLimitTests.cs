@@ -147,6 +147,24 @@ public class TelegramRateLimitTests {
         inner.Verify(x => x.EditForumTopicIconAsync(Group, 45, "5001", It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Decorator_skips_a_progress_edit_without_waiting_when_the_group_has_no_spare_turn() {
+        var inner = new Mock<ITelegramBotApi>();
+        inner.Setup(x => x.TryEditMessageTextAsync(Group, 9, "⏳ Trabajando", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var limiter = Limiter();
+        var now = DateTimeOffset.UtcNow;
+        for(var i = 0; i < 10; i++) {
+            limiter.Reserve(Group, now);
+        }
+
+        var edited = await Decorator(inner.Object, limiter).TryEditMessageTextAsync(Group, 9, "⏳ Trabajando").WaitAsync(TimeSpan.FromSeconds(5));
+        var sent = await Decorator(inner.Object, limiter).TrySendEditableTextAsync(Group, 45, "⏳ Trabajando").WaitAsync(TimeSpan.FromSeconds(5));
+
+        edited.Should().BeFalse();
+        sent.Should().BeNull();
+        inner.VerifyNoOtherCalls();
+    }
+
     private TelegramRateLimiter Limiter() {
         return new TelegramRateLimiter(new StaticOptions<TelegramOptions>(_options), TimeProvider.System);
     }

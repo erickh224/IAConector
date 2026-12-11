@@ -87,6 +87,15 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     /// Best-effort: si el mensaje ya no existe o el texto es idéntico al actual, Telegram
     /// devuelve error — no debe interrumpir el turno por eso.
     /// </summary>
+    public async Task<long?> TrySendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
+        return await SendEditableTextAsync(chatId, messageThreadId, text, cancellationToken);
+    }
+
+    public async Task<bool> TryEditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
+        await EditMessageTextAsync(chatId, messageId, text, cancellationToken);
+        return true;
+    }
+
     public async Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
     }
