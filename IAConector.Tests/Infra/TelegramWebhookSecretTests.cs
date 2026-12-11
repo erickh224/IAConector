@@ -76,6 +76,9 @@ public class TelegramWebhookSecretTests {
     [InlineData("")]
     [InlineData("[1,2]")]
     [InlineData("""{"update_id":3,"callback_query":5}""")]
+    [InlineData("""{"update_id":4,"message":{"message_id":1,"chat":{"id":1.5,"type":"private"},"text":"x"}}""")]
+    [InlineData("""{"update_id":5,"message":{"message_id":1,"chat":{"id":1e30,"type":"private"},"text":"x"}}""")]
+    [InlineData("""{"update_id":6,"message":{"message_id":1,"chat":{"id":1,"type":"private"},"from":{"id":99999999999999999999},"text":"x"}}""")]
     public async Task A_malformed_body_is_a_bad_request_and_reaches_no_one(string body) {
         var sink = new RecordingSink();
 
@@ -96,9 +99,11 @@ public class TelegramWebhookSecretTests {
         sink.Messages.Should().BeEmpty();
     }
 
-    [Fact]
-    public async Task The_generic_parse_does_not_throw_on_a_malformed_body() {
-        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: "s3cr3t", "{no es json"));
+    [Theory]
+    [InlineData("{no es json")]
+    [InlineData("""{"update_id":4,"message":{"message_id":1,"chat":{"id":1.5,"type":"private"},"text":"x"}}""")]
+    public async Task The_generic_parse_does_not_throw_on_a_malformed_body(string body) {
+        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: "s3cr3t", body));
 
         result.IsValid.Should().BeFalse();
     }

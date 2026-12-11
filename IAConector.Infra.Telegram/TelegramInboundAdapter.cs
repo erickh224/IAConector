@@ -40,7 +40,7 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
         IReadOnlyList<InboundChatMessage> messages;
         try {
             messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
-        } catch(Exception ex) when(ex is JsonException or InvalidOperationException) {
+        } catch(Exception ex) when(IsMalformed(ex)) {
             return Task.FromResult(new InboundWebhookResult {
                 IsValid = false,
                 ErrorMessage = "Malformed Telegram update."
@@ -72,7 +72,7 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
 
             callback = TelegramUpdateParser.TryParseCallbackQuery(update);
             message = callback == null ? TelegramUpdateParser.TryParseUpdate(update, _options, _forumOptions) : null;
-        } catch(Exception ex) when(ex is JsonException or InvalidOperationException or ArgumentException) {
+        } catch(Exception ex) when(IsMalformed(ex)) {
             return TelegramWebhookOutcome.Malformed;
         }
 
@@ -83,6 +83,10 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
         }
 
         return TelegramWebhookOutcome.Accepted;
+    }
+
+    private static bool IsMalformed(Exception ex) {
+        return ex is JsonException or InvalidOperationException or ArgumentException or FormatException;
     }
 
     private string? Reject(InboundWebhookRequest request) {
