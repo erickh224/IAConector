@@ -24,6 +24,8 @@ internal enum HerdrDelegationState {
 
 internal sealed record HerdrReplyFiles(string Answer, string SessionFolder);
 
+internal sealed record QueuedReplyFiles(string DelegationId, HerdrRequester Requester, HerdrReplyFiles Files);
+
 internal sealed class HerdrDelegation {
     private int _delivering;
 

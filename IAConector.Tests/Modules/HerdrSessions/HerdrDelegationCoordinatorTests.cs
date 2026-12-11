@@ -399,6 +399,7 @@ public class HerdrDelegationCoordinatorTests {
 
         await FinishTurnAsync(sut);
         await sut.TickAsync();
+        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
 
         events.Should().Equal("text", "files");
         _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó así: ![g](docs/g.png)", Root, ChatChannel.Telegram, "chat-1", It.IsAny<CancellationToken>()), Times.Once);
@@ -411,9 +412,28 @@ public class HerdrDelegationCoordinatorTests {
         var sut = await WorkingDirectDelegationAsync("Mira g.png");
 
         await FinishTurnAsync(sut);
+        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
 
         _sentTexts.Should().ContainSingle().Which.Should().StartWith("Mira g.png");
         sut.ListActive().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Slow_file_upload_holds_neither_the_session_lane_nor_the_next_tick() {
+        var upload = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mediaSenderMock.Setup(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(upload.Task);
+        var sut = await WorkingDirectDelegationAsync("Quedó así: ![g](docs/g.png)");
+
+        await FinishTurnAsync(sut).WaitAsync(TimeSpan.FromSeconds(10));
+        var next = await sut.DelegateDirectAsync("2", "sigue", Requester).WaitAsync(TimeSpan.FromSeconds(10));
+        await sut.TickAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        next.Queued.Should().BeFalse();
+        _store.Rows.Values.Should().ContainSingle(row => row.Instruction == "explica").Which.EndedAt.Should().NotBeNull();
+        upload.SetResult(1);
+        await ((HerdrDelegationCoordinator)sut).ReplyFilesSent;
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync(It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

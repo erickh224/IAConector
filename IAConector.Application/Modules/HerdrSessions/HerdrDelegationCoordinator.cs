@@ -78,6 +78,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _lanes = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, EndedHerdrDelegation> _ended = new(StringComparer.Ordinal);
     private readonly HerdrDelegationJournal _journal;
+    private readonly ConcurrentQueue<QueuedReplyFiles> _replyFiles = new();
+    private readonly object _replyFilesSync = new();
+    private Task _replyFilesSending = Task.CompletedTask;
     private readonly SemaphoreSlim _loadGate = new(1, 1);
     private volatile bool _loaded;
     private DateTimeOffset _nextLoadAttemptAt = DateTimeOffset.MinValue;
@@ -185,6 +188,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     public async Task TickAsync(CancellationToken cancellationToken = default) {
+        try {
+            await AdvanceAllAsync(cancellationToken);
+        } finally {
+            StartSendingReplyFiles(cancellationToken);
+        }
+    }
+
+    private async Task AdvanceAllAsync(CancellationToken cancellationToken) {
         await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
         await _journal.PurgeIfDueAsync(BackgroundStoreBudget, cancellationToken);
         await DeliverDueNoticesAsync(cancellationToken);
@@ -286,7 +297,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task TryDeliverAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
         if(await NotifyFinalAsync(delegation, cancellationToken)) {
-            await SendReplyFilesAsync(delegation, cancellationToken);
+            QueueReplyFiles(delegation);
             Forget(delegation);
             return;
         }
@@ -302,19 +313,53 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     /// <summary>Las imágenes y PDF que menciona la respuesta van después del texto, una sola vez: si fallan, la respuesta igual quedó entregada.</summary>
-    private async Task SendReplyFilesAsync(HerdrDelegation delegation, CancellationToken cancellationToken) {
+    private void QueueReplyFiles(HerdrDelegation delegation) {
         if(delegation.ReplyFiles is not { } reply) {
             return;
         }
 
         delegation.ReplyFiles = null;
-        try {
-            using var scope = _scopeFactory.CreateScope();
-            if(scope.ServiceProvider.GetService<ISessionMediaSender>() is { } sender) {
-                await sender.SendReferencedFilesAsync(reply.Answer, reply.SessionFolder, delegation.Requester.Channel, delegation.Requester.ConversationId, cancellationToken);
+        _replyFiles.Enqueue(new QueuedReplyFiles(delegation.Id, delegation.Requester, reply));
+    }
+
+    /// <summary>
+    /// Leer y subir hasta 5 archivos puede tardar decenas de segundos con el límite del grupo: se hace aparte, fuera del
+    /// carril de la sesión y del tick, para que un mensaje nuevo o un permiso de otra sesión no esperen a Telegram.
+    /// </summary>
+    private void StartSendingReplyFiles(CancellationToken cancellationToken) {
+        lock(_replyFilesSync) {
+            if(_replyFiles.IsEmpty) {
+                return;
             }
-        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
-            _logger.LogWarning("No pude mandar los archivos que menciona la respuesta de la delegación {Id}: {Error}", delegation.Id, ex.Message);
+
+            var previous = _replyFilesSending;
+            _replyFilesSending = Task.Run(async () => {
+                await previous;
+                await SendQueuedReplyFilesAsync(cancellationToken);
+            }, CancellationToken.None);
+        }
+    }
+
+    internal Task ReplyFilesSent {
+        get {
+            lock(_replyFilesSync) {
+                return _replyFilesSending;
+            }
+        }
+    }
+
+    private async Task SendQueuedReplyFilesAsync(CancellationToken cancellationToken) {
+        while(!cancellationToken.IsCancellationRequested && _replyFiles.TryDequeue(out var queued)) {
+            try {
+                using var scope = _scopeFactory.CreateScope();
+                if(scope.ServiceProvider.GetService<ISessionMediaSender>() is { } sender) {
+                    await sender.SendReferencedFilesAsync(queued.Files.Answer, queued.Files.SessionFolder, queued.Requester.Channel, queued.Requester.ConversationId, cancellationToken);
+                }
+            } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
+                return;
+            } catch(Exception ex) {
+                _logger.LogWarning("No pude mandar los archivos que menciona la respuesta de la delegación {Id}: {Error}", queued.DelegationId, ex.Message);
+            }
         }
     }
 
@@ -808,7 +853,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             delegation.ReplyFiles = new HerdrReplyFiles(turn.Reply, session.Agent.Cwd);
         }
 
-        text.Append('\n').Append(turn.Reply ??$"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
+        text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
         return text.ToString();
     }
 
