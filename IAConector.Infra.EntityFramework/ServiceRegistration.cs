@@ -17,6 +17,7 @@ public static class ServiceRegistration {
         valServices.AddScoped<ISessionTopicMap, SessionTopicMap>();
         valServices.AddScoped<IHerdrDelegationStore, HerdrDelegationStore>();
         valServices.AddScoped<IHerdrTranscriptMarkStore, HerdrTranscriptMarkStore>();
+        valServices.AddScoped<IDataRetentionStore, DataRetentionStore>();
         return valServices;
     }
 }
