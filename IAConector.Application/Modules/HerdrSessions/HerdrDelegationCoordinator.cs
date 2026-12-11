@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
@@ -66,6 +67,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrCreatedSessionRegistry _createdSessions;
     private readonly ClaudeTranscriptLocator _transcripts;
+    private readonly TopicScreenSettings _screenSettings;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatButtonPrompt> _buttonPrompts;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
@@ -87,6 +89,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         IHerdrClient herdrClient,
         HerdrCreatedSessionRegistry createdSessions,
         ClaudeTranscriptLocator transcripts,
+        TopicScreenSettings screenSettings,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatButtonPrompt> buttonPrompts,
         IOptionsMonitor<HerdrSessionsOptions> options,
@@ -96,6 +99,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _herdrClient = herdrClient;
         _createdSessions = createdSessions;
         _transcripts = transcripts;
+        _screenSettings = screenSettings;
         _outboundClients = outboundClients;
         _buttonPrompts = buttonPrompts;
         _options = options;
@@ -769,7 +773,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         AgentTurn turn;
         try {
-            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, Math.Max(1, Options.DelegationReadLines), HerdrReadSource.History, cancellationToken);
+            var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, FallbackLines(delegation), HerdrReadSource.History, cancellationToken);
             turn = AgentTurnReader.ReadLastTurn(AgentScreenTrimmer.StripChrome(raw), Math.Max(100, Options.DelegationReplyChars));
         } catch(InvalidOperationException ex) {
             turn = new AgentTurn([], $"(no pude leer la respuesta: {ex.Message})");
@@ -785,6 +789,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         text.Append('\n').Append(turn.Reply ?? $"(no encontré la respuesta en pantalla; revísala con /leer {session.Number})");
         return text.ToString();
+    }
+
+    /// <summary>Lo fijado con /monitor en la conversación que pidió; si no, DelegationReadLines.</summary>
+    private int FallbackLines(HerdrDelegation delegation) {
+        return _screenSettings.LinesFor(delegation.Requester.ConversationId) ?? Math.Max(1, Options.DelegationReadLines);
     }
 
     private ClaudeTranscriptTurn? ReadTranscriptTurn(HerdrDelegation delegation) {
@@ -991,7 +1000,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 resumed = older.Count;
 
                 foreach(var row in stored.Where(r => r.EndedAt != null && !_ended.ContainsKey(r.Id))) {
-                    Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId), row.EndedAt!.Value));
+                    Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId, row.ReplyToMessageId), row.EndedAt!.Value));
                 }
 
                 _loaded = true;

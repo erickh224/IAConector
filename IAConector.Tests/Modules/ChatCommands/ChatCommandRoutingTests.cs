@@ -30,6 +30,7 @@ public class ChatCommandRoutingTests {
     private readonly Mock<ICurrentChatUser> _user = new();
     private readonly RecordingAgentCommands _agentCommands = new();
     private readonly RecordingCreator _creator = new();
+    private readonly TopicScreenSettings _screenSettings = new();
 
     public ChatCommandRoutingTests() {
         _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
@@ -107,6 +108,19 @@ public class ChatCommandRoutingTests {
     }
 
     [Fact]
+    public async Task Leer_in_a_topic_shows_the_lines_set_with_monitor() {
+        var conversation = new ChatAddress(ForumChatId, 45).ToString();
+        _screenSettings.Set(conversation, 80);
+        _sessions.Setup(x => x.ReadAsync("term_a", It.IsAny<int?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string _, int? lines, CancellationToken _) => new HerdrSessionReading(Session(), lines ?? 0, "pantalla", false));
+
+        var result = await CreateSut().TryExecuteAsync(Message("/leer", threadId: 45));
+
+        _sessions.Verify(x => x.ReadAsync("term_a", 80, It.IsAny<CancellationToken>()), Times.Once);
+        result.Reply.Should().Contain("últimas 80 líneas");
+    }
+
+    [Fact]
     public async Task Text_that_is_not_a_command_is_left_alone() {
         var result = await CreateSut().TryExecuteAsync(Message("corre los tests", threadId: 45));
 
@@ -126,6 +140,7 @@ public class ChatCommandRoutingTests {
             resolver,
             _agentCommands,
             _creator,
+            _screenSettings,
             MsOptions.Create(new McpOptions()),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true, DirectTopicMessages = true }),
             _user.Object,

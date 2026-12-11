@@ -28,6 +28,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IConversationScopeResolver _scopeResolver;
     private readonly IAgentSessionCommandManager _agentCommands;
     private readonly IAgentSessionCreationManager _sessionCreator;
+    private readonly TopicScreenSettings _screenSettings;
     private readonly McpOptions _mcpOptions;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
@@ -43,6 +44,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IConversationScopeResolver scopeResolver,
         IAgentSessionCommandManager agentCommands,
         IAgentSessionCreationManager sessionCreator,
+        TopicScreenSettings screenSettings,
         IOptions<McpOptions> mcpOptions,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
@@ -56,6 +58,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _scopeResolver = scopeResolver;
         _agentCommands = agentCommands;
         _sessionCreator = sessionCreator;
+        _screenSettings = screenSettings;
         _mcpOptions = mcpOptions.Value;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
@@ -84,7 +87,7 @@ internal class ChatCommandManager : IChatCommandManager {
             BotCommandCatalog.Mcp => ChatCommandResult.Text(await ExecuteMcpAsync(arguments, cancellationToken)),
             BotCommandCatalog.Agente => ChatCommandResult.Text(await ExecuteAgentModeAsync(channel, message.ConversationId, arguments, cancellationToken)),
             BotCommandCatalog.Sesiones => ChatCommandResult.Text(await ListHerdrSessionsAsync(cancellationToken)),
-            BotCommandCatalog.Leer => ChatCommandResult.Text(await ReadHerdrSessionAsync(WithTopicSession(arguments, topic), cancellationToken)),
+            BotCommandCatalog.Leer => ChatCommandResult.Text(await ReadHerdrSessionAsync(WithTopicScreen(arguments, topic, message.ConversationId), cancellationToken)),
             BotCommandCatalog.Modo => ChatCommandResult.Text(await ExecutePermissionModeAsync(WithTopicSessionForMode(arguments, topic), cancellationToken)),
             BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic)),
             _ => await _agentCommands.ExecuteAsync(command.Name, arguments, message, topic, cancellationToken)
@@ -104,8 +107,13 @@ internal class ChatCommandManager : IChatCommandManager {
         return await _scopeResolver.ResolveAsync(message, cancellationToken) as SessionConversationScope;
     }
 
-    private static string WithTopicSession(string arguments, SessionConversationScope? topic) {
-        return topic != null && arguments.Length == 0 ? topic.Selector : arguments;
+    /// <summary>/leer sin nada en un tema: su sesión, con las líneas fijadas en ese tema con /monitor si las hay.</summary>
+    private string WithTopicScreen(string arguments, SessionConversationScope? topic, string conversationId) {
+        if(topic == null || arguments.Length > 0) {
+            return arguments;
+        }
+
+        return _screenSettings.LinesFor(conversationId) is { } lines ? $"{topic.Selector} {lines}" : topic.Selector;
     }
 
     private static string WithTopicSessionForMode(string arguments, SessionConversationScope? topic) {
