@@ -80,6 +80,24 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
+    public async Task While_waiting_for_a_permission_the_progress_message_is_edited_once_and_resumes_with_the_work() {
+        UseForum();
+        _delegationsMock.Setup(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var sut = CreateSut();
+        await TicksAsync(sut, 10);
+
+        _agent = _agent with { Status = "blocked", StateSeq = 6 };
+        await TicksAsync(sut, 60);
+        _agent = _agent with { Status = "working", StateSeq = 7 };
+        await TickAsync(sut);
+
+        _progressReporter.Calls.Should().Equal(
+            $"start {TopicOf("w1:p1")} ⏳ Trabajando · 1 min",
+            $"edit {TopicOf("w1:p1")} 1 ⏸️ Esperando tu respuesta · 1 min",
+            $"edit {TopicOf("w1:p1")} 1 ⏳ Trabajando · 11 min");
+    }
+
+    [Fact]
     public async Task Typing_is_kept_while_working_and_stops_when_blocked_or_quiet() {
         UseForum();
         _delegationsMock.Setup(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);

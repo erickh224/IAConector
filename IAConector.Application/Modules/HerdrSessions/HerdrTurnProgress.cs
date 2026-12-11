@@ -14,6 +14,8 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <item>Si el turno pasa de <see cref="HerdrSessionsOptions.ProgressAfterSeconds"/>, un solo mensaje de avance con el
 /// tiempo, los pasos y el último paso del transcript, que se edita cada <see cref="EditInterval"/> sin mandar otros.
 /// Al terminar el turno queda con el resumen final.</item>
+/// <item>Mientras espera un permiso se edita una sola vez ("Esperando tu respuesta") y se retoma al volver a trabajar:
+/// una sesión que espera horas no gasta el cupo de mensajes del grupo.</item>
 /// <item>El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> quieto: el idle de un instante
 /// entre herramientas no lo corta.</item>
 /// </list>
@@ -98,6 +100,7 @@ internal sealed class HerdrTurnProgress {
         turn.QuietSince = null;
         if(status == HerdrAgentStatus.Working) {
             turn.Typing ??= _typingKeepers.FirstOrDefault(k => k.Channel == topic.Channel)?.Start(topic.ConversationId);
+            turn.ShowsWaiting = false;
         } else {
             turn.StopTyping();
         }
@@ -107,7 +110,8 @@ internal sealed class HerdrTurnProgress {
 
     private async Task ReportAsync(HerdrSession session, Turn turn, string status, DateTimeOffset now, CancellationToken cancellationToken) {
         var after = _options.CurrentValue.ProgressAfterSeconds;
-        if(after <= 0 || now - turn.StartedAt < TimeSpan.FromSeconds(after) || now < turn.NextReportAt) {
+        var blocked = status == HerdrAgentStatus.Blocked;
+        if(after <= 0 || now - turn.StartedAt < TimeSpan.FromSeconds(after) || (blocked ? turn.ShowsWaiting : now < turn.NextReportAt)) {
             return;
         }
 
@@ -124,6 +128,8 @@ internal sealed class HerdrTurnProgress {
             } else {
                 await reporter.UpdateAsync(turn.Topic.ConversationId, turn.Handle, text, cancellationToken);
             }
+
+            turn.ShowsWaiting = blocked && turn.Handle != null;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
             _logger.LogDebug("No pude dejar el avance de la sesión {PaneId} en su tema: {Error}", session.Agent.PaneId, ex.Message);
         }
@@ -190,6 +196,7 @@ internal sealed class HerdrTurnProgress {
         public DateTimeOffset? QuietSince { get; set; }
         public DateTimeOffset NextReportAt { get; set; } = DateTimeOffset.MinValue;
         public string? Handle { get; set; }
+        public bool ShowsWaiting { get; set; }
         public IDisposable? Typing { get; set; }
 
         public void StopTyping() {
