@@ -182,6 +182,29 @@ public class HerdrControllerKeeperTests : IDisposable {
     }
 
     [Fact]
+    public async Task Only_a_valid_enabled_controller_makes_a_tab_with_its_name_count_as_the_controller() {
+        var named = new HerdrAgent("w1:p1", "w1", "w1:t1", "claude", "idle", "", _root, false, "controlador", TerminalId: "term_viejo");
+        var sessionManagerOptions = new HerdrControllerOptions { Enabled = true };
+        _options.Controller.Folder = "..";
+        var sut = CreateSut();
+        _identity.Active = true;
+        _identity.TerminalId = "term_viejo";
+
+        await sut.CheckAsync();
+        var whileMisconfigured = _identity.Matches(named, "controlador", sessionManagerOptions);
+        _options.Controller.Folder = "control";
+        await sut.CheckAsync();
+        var whileValid = _identity.Matches(named, "controlador", sessionManagerOptions);
+        _options.Controller.Enabled = false;
+        await sut.CheckAsync();
+        var whileDisabled = _identity.Matches(named, "controlador", sessionManagerOptions);
+
+        whileMisconfigured.Should().BeFalse();
+        whileValid.Should().BeTrue();
+        whileDisabled.Should().BeFalse();
+    }
+
+    [Fact]
     public async Task A_link_inside_the_root_that_points_outside_is_refused() {
         var outside = Directory.CreateDirectory(Path.Combine(Path.GetTempPath(), $"iac-fuera-{Guid.NewGuid():N}"));
         try {

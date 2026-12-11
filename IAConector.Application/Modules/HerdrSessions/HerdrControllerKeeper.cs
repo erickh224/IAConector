@@ -72,6 +72,8 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
 
         var folder = Validate(options, controller, out var problem);
         if(folder == null) {
+            _identity.Active = false;
+            _identity.TerminalId = string.Empty;
             if(!string.Equals(problem, _reportedProblem, StringComparison.Ordinal)) {
                 _reportedProblem = problem;
                 _logger.LogError("Sesión controlador desactivada: {Problem}", problem);
@@ -81,6 +83,7 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
         }
 
         _reportedProblem = null;
+        _identity.Active = true;
         try {
             await EnsureAsync(controller.Name.Trim(), folder, controller, cancellationToken);
         } catch(InvalidOperationException ex) {
@@ -229,6 +232,7 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
         _failures = 0;
         _reportedProblem = null;
         _idleTabReported = false;
+        _identity.Active = false;
         _identity.TerminalId = string.Empty;
     }
 

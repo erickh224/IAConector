@@ -120,10 +120,21 @@ public class HerdrSessionManagerTests {
             new HerdrTab("w1:t4", "w1", "4")
         ]);
         _controller.TerminalId = "term_c";
+        _controller.Active = true;
 
         var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.Controller = new HerdrControllerOptions { Enabled = true }; }).ListAsync();
 
         sessions.Select(s => (s.Agent.PaneId, s.Writable)).Should().Equal(("w1:p1", true), ("w1:p2", true), ("w1:p3", false), ("w1:p4", true));
+    }
+
+    [Fact]
+    public async Task ListAsync_WhileTheControllerIsNotActive_ATabWithItsNameIsNotWritableInNamesMode() {
+        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1") with { Name = "controlador" });
+        _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "controlador")]);
+
+        var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.Controller = new HerdrControllerOptions { Enabled = true }; }).ListAsync();
+
+        sessions.Single().Writable.Should().BeFalse();
     }
 
     [Fact]
