@@ -8,10 +8,17 @@ namespace IAConector.Infra.Telegram;
 
 /// <summary>
 /// Long polling de Telegram que no se cae: un getUpdates fallido (red, JSON inválido, timeout, 409) se reintenta con
-/// espera creciente, cada update se atiende aislado (si uno falla se registra y se sigue con el próximo) y el offset
-/// avanza y se guarda después de cada uno, así que nunca se vuelve a pedir el lote entero.
+/// espera creciente y el offset avanza y se guarda después de cada update, así que nunca se vuelve a pedir el lote
+/// entero. Un mensaje que no se pudo encolar (la base no respondió) no se confirma: el lote se corta ahí y se vuelve a
+/// pedir desde él tras una espera, en orden; si falla <see cref="MaxHandOffAttempts"/> veces seguidas, se le avisa a
+/// quien lo escribió que no se procesó y se sigue con el siguiente. Un botón o un update que no se entiende se registra
+/// y se salta.
 /// </summary>
 public sealed class TelegramUpdatePoller {
+
+    public const int MaxHandOffAttempts = 5;
+
+    public const string NotProcessedNotice = "⚠️ No pude procesar tu mensaje: el bot no logró guardarlo después de varios intentos. Envíalo de nuevo en un momento.";
 
     private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
 
@@ -24,6 +31,8 @@ public sealed class TelegramUpdatePoller {
     private readonly ILogger _logger;
     private readonly string _botId;
     private bool _offsetSaveFailureLogged;
+    private long? _failingUpdateId;
+    private int _handOffFailures;
 
     public TelegramUpdatePoller(
         ITelegramBotApi botApi,
@@ -82,11 +91,14 @@ public sealed class TelegramUpdatePoller {
                 continue;
             }
 
-            await DispatchAsync(updates, cancellationToken);
+            if(!await DispatchAsync(updates, cancellationToken)) {
+                await Task.Delay(Backoff(_handOffFailures), _timeProvider, cancellationToken);
+            }
         }
     }
 
-    public async Task DispatchAsync(IReadOnlyList<JsonElement> updates, CancellationToken cancellationToken) {
+    /// <summary>False si un mensaje no se pudo encolar: el lote se cortó ahí, sin confirmarlo, para pedirlo de nuevo.</summary>
+    public async Task<bool> DispatchAsync(IReadOnlyList<JsonElement> updates, CancellationToken cancellationToken) {
         foreach(var update in updates) {
             cancellationToken.ThrowIfCancellationRequested();
             var updateId = ReadUpdateId(update);
@@ -96,14 +108,21 @@ public sealed class TelegramUpdatePoller {
                 throw;
             } catch(Exception ex) when(cancellationToken.IsCancellationRequested) {
                 throw new OperationCanceledException("Se canceló mientras se atendía el update; no se confirma.", ex, cancellationToken);
+            } catch(MessageHandOffException ex) when(updateId is { } failed) {
+                if(!await GiveUpAfterRepeatedFailuresAsync(failed, update, ex.InnerException!, cancellationToken)) {
+                    return false;
+                }
             } catch(Exception ex) {
                 _logger.LogError(ex, "El update {UpdateId} de Telegram falló; se sigue con el siguiente.", updateId);
             }
 
             if(updateId is { } id) {
+                ForgetFailures(id);
                 Advance(id + 1);
             }
         }
+
+        return true;
     }
 
     private async Task HandleAsync(JsonElement update, CancellationToken cancellationToken) {
@@ -114,9 +133,79 @@ public sealed class TelegramUpdatePoller {
         }
 
         var message = TelegramUpdateParser.TryParseUpdate(update, _options.CurrentValue, _forumOptions.CurrentValue);
-        if(message != null) {
-            await _sink.OnMessageAsync(message, cancellationToken);
+        if(message == null) {
+            return;
         }
+
+        try {
+            await _sink.OnMessageAsync(message, cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+            throw new MessageHandOffException(ex);
+        }
+    }
+
+    /// <summary>True si ya se rindió con ese update (se avisó a quien lo escribió) y hay que confirmarlo; false para reintentarlo.</summary>
+    private async Task<bool> GiveUpAfterRepeatedFailuresAsync(long updateId, JsonElement update, Exception error, CancellationToken cancellationToken) {
+        if(_failingUpdateId != updateId) {
+            _failingUpdateId = updateId;
+            _handOffFailures = 0;
+        }
+
+        _handOffFailures++;
+        if(_handOffFailures < MaxHandOffAttempts) {
+            _logger.LogWarning(error, "No pude encolar el update {UpdateId} de Telegram (intento {Attempt} de {Max}); no lo confirmo y lo vuelvo a pedir.",
+                updateId, _handOffFailures, MaxHandOffAttempts);
+            return false;
+        }
+
+        _logger.LogError(error, "No pude encolar el update {UpdateId} de Telegram tras {Max} intentos: se lo aviso a quien lo escribió y sigo con el siguiente.",
+            updateId, MaxHandOffAttempts);
+        await NotifyNotProcessedAsync(update, cancellationToken);
+        return true;
+    }
+
+    private async Task NotifyNotProcessedAsync(JsonElement update, CancellationToken cancellationToken) {
+        if(!TryReadOrigin(update, out var chatId, out var threadId, out var messageId)) {
+            return;
+        }
+
+        try {
+            await _botApi.SendTextAsync(chatId, threadId, NotProcessedNotice, messageId, cancellationToken: cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning(ex, "Tampoco pude avisarle al chat {ChatId} que su mensaje no se procesó.", chatId);
+        }
+    }
+
+    private void ForgetFailures(long updateId) {
+        if(_failingUpdateId == updateId) {
+            _failingUpdateId = null;
+            _handOffFailures = 0;
+        }
+    }
+
+    private static bool TryReadOrigin(JsonElement update, out string chatId, out long? threadId, out string? messageId) {
+        chatId = string.Empty;
+        threadId = null;
+        messageId = null;
+        if(!update.TryGetProperty("message", out var message) && !update.TryGetProperty("edited_message", out message)) {
+            return false;
+        }
+
+        if(!message.TryGetProperty("chat", out var chat) || !chat.TryGetProperty("id", out var id) || !id.TryGetInt64(out var chatNumber)) {
+            return false;
+        }
+
+        chatId = chatNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        if(message.TryGetProperty("is_topic_message", out var isTopic) && isTopic.ValueKind == JsonValueKind.True
+            && message.TryGetProperty("message_thread_id", out var thread) && thread.TryGetInt64(out var threadNumber)) {
+            threadId = threadNumber;
+        }
+
+        if(message.TryGetProperty("message_id", out var messageIdElement) && messageIdElement.TryGetInt64(out var messageNumber)) {
+            messageId = messageNumber.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        return true;
     }
 
     private void Advance(long offset) {
@@ -174,4 +263,6 @@ public sealed class TelegramUpdatePoller {
     private static long? ReadUpdateId(JsonElement update) {
         return update.TryGetProperty("update_id", out var prop) && prop.TryGetInt64(out var id) ? id : null;
     }
+
+    private sealed class MessageHandOffException(Exception inner) : Exception("No se pudo encolar el mensaje.", inner);
 }

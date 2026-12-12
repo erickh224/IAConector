@@ -9,7 +9,9 @@ namespace IAConector.Api.Services.Chat;
 /// el trabajo real lo hace <see cref="AgentJobProcessorService"/> leyendo de <c>agent_jobs</c>.
 /// Antes esto era un <c>Task.Run</c> fire-and-forget — si el proceso moría a mitad de un turno,
 /// el mensaje desaparecía sin dejar rastro. Ahora queda en la base hasta que se procese.
-/// Un mensaje que el canal reentrega (mismo chat y message_id) se encola una sola vez.
+/// Un mensaje que el canal reentrega (mismo chat y message_id) se encola una sola vez. Si no se pudo encolar, el error
+/// sube a quien lo entregó para que lo reintente: el polling de Telegram no confirma ese update y un webhook responde
+/// con error, así que el canal lo vuelve a mandar.
 /// </summary>
 public sealed class ChatWebhookBackgroundProcessor {
 
@@ -39,6 +41,7 @@ public sealed class ChatWebhookBackgroundProcessor {
         } catch(Exception ex) {
             _deduplicator.Forget(message);
             _logger.LogError(ex, "No se pudo encolar el mensaje {MessageId} del canal {Channel}", message.MessageId, message.Channel);
+            throw;
         }
     }
 }
