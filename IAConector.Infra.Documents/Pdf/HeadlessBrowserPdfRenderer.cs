@@ -36,16 +36,28 @@ public sealed class HeadlessBrowserPdfRenderer : IMarkdownPdfRenderer {
         var maxBytes = Math.Max(1024 * 1024, options.MaxPdfBytes);
 
         await _oneAtATime.WaitAsync(cancellationToken);
-        var workDir = Directory.CreateTempSubdirectory("iaconector-pdf-").FullName;
+        string? workDir = null;
         try {
+            workDir = CreateWorkDirectory();
             var htmlPath = Path.Combine(workDir, "page.html");
             var pdfPath = Path.Combine(workDir, "page.pdf");
             await File.WriteAllTextAsync(htmlPath, html, new UTF8Encoding(false), cancellationToken);
             await RunBrowserAsync(browser, BrowserArguments(workDir, htmlPath, pdfPath), workDir, timeout, cancellationToken);
             return await ReadPdfAsync(pdfPath, maxBytes, cancellationToken);
         } finally {
-            await DeleteAsync(workDir);
+            if(workDir != null) {
+                await DeleteAsync(workDir);
+            }
+
             _oneAtATime.Release();
+        }
+    }
+
+    private static string CreateWorkDirectory() {
+        try {
+            return Directory.CreateTempSubdirectory("iaconector-pdf-").FullName;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            throw new PdfRenderingException("no pude crear la carpeta temporal para armarlo.", ex);
         }
     }
 

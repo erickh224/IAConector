@@ -57,7 +57,6 @@ public interface ITelegramBotApi {
         bool disableNotification,
         CancellationToken cancellationToken = default);
 
-    /// <summary>Como el anterior, con un teclado inline debajo; sin filas, sin teclado.</summary>
     Task SendFormattedTextAsync(
         string chatId,
         long? messageThreadId,
