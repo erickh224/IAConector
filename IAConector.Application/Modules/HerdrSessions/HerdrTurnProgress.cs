@@ -113,10 +113,10 @@ internal sealed class HerdrTurnProgress {
         try {
             var shown = false;
             if(turn.Handle == null) {
-                turn.Handle = await reporter.TryStartAsync(turn.Topic.ConversationId, text, cancellationToken);
+                turn.Handle = await reporter.StartUnlessThrottledAsync(turn.Topic.ConversationId, text, cancellationToken);
                 shown = turn.Handle != null;
             } else {
-                shown = await reporter.TryUpdateAsync(turn.Topic.ConversationId, turn.Handle, text, cancellationToken);
+                shown = await reporter.UpdateUnlessThrottledAsync(turn.Topic.ConversationId, turn.Handle, text, cancellationToken);
             }
 
             if(shown) {

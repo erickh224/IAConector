@@ -118,7 +118,7 @@ public class CachingHerdrClientTests {
         var writes = new Func<Task>[] {
             () => sut.PromptAsync("w1:p1", "hola"),
             () => sut.SendKeysAsync("w1:p1", ["Enter"]),
-            () => sut.SendTextAsync("w1:p1", "texto"),
+            () => sut.TypeWithoutSubmittingAsync("w1:p1", "texto"),
             () => sut.CreateTabAsync("w1", @"C:\repos", "Nueva"),
             () => sut.StartAgentAsync("w1:p9", "nueva"),
             () => sut.CloseTabAsync("w1:t1")

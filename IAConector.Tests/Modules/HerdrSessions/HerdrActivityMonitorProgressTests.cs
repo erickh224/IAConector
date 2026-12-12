@@ -194,7 +194,7 @@ public partial class HerdrActivityMonitorTests {
 
         public bool NoSpareTurn { get; set; }
 
-        public Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+        public Task<string?> StartUnlessThrottledAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
             if(NoSpareTurn) {
                 Calls.Add("skip");
                 return Task.FromResult<string?>(null);
@@ -203,7 +203,7 @@ public partial class HerdrActivityMonitorTests {
             return StartAsync(conversationId, text, cancellationToken);
         }
 
-        public async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+        public async Task<bool> UpdateUnlessThrottledAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
             if(NoSpareTurn) {
                 Calls.Add("skip");
                 return false;

@@ -13,7 +13,7 @@ public interface IHerdrClient {
 
     Task SendKeysAsync(string paneId, IReadOnlyList<string> keys, CancellationToken cancellationToken = default);
 
-    Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default);
+    Task TypeWithoutSubmittingAsync(string paneId, string text, CancellationToken cancellationToken = default);
 
     Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default);
 

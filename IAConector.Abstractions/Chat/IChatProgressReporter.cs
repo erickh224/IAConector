@@ -14,11 +14,11 @@ public interface IChatProgressReporter {
     /// <summary>Reemplaza el texto de un mensaje ya enviado con <see cref="StartAsync"/>.</summary>
     Task UpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default);
 
-    Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+    Task<string?> StartUnlessThrottledAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
         return StartAsync(conversationId, text, cancellationToken);
     }
 
-    async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+    async Task<bool> UpdateUnlessThrottledAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
         await UpdateAsync(conversationId, messageHandle, text, cancellationToken);
         return true;
     }

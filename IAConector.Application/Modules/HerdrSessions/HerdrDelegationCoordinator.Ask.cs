@@ -274,7 +274,7 @@ internal sealed partial class HerdrDelegationCoordinator {
             return TextFieldLost;
         }
 
-        await _herdrClient.SendTextAsync(delegation.PaneId, text, cancellationToken);
+        await _herdrClient.TypeWithoutSubmittingAsync(delegation.PaneId, text, cancellationToken);
         await AskStepAsync(cancellationToken);
         if(!await MoveAskCursorAsync(delegation.PaneId, ask, a => a.CursorOption == free.Number, 0, CursorDownKey, cancellationToken)) {
             return TextFieldLost;
@@ -294,7 +294,7 @@ internal sealed partial class HerdrDelegationCoordinator {
             return TextFieldLost;
         }
 
-        await _herdrClient.SendTextAsync(delegation.PaneId, text, cancellationToken);
+        await _herdrClient.TypeWithoutSubmittingAsync(delegation.PaneId, text, cancellationToken);
         await AskStepAsync(cancellationToken);
         await PresentPermissionAsync(delegation, session, await ReadPermissionScreenAsync(delegation.PaneId, cancellationToken), cancellationToken);
         return $"✍️ Escribí «{Shorten(text, TypedPreviewChars)}» en «Otro». Revisa lo marcado y toca «{ConfirmName(ask)}».";

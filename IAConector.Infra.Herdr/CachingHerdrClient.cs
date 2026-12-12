@@ -46,8 +46,8 @@ internal sealed class CachingHerdrClient : IHerdrClient {
         return WriteAsync(() => _inner.SendKeysAsync(paneId, keys, cancellationToken));
     }
 
-    public Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default) {
-        return WriteAsync(() => _inner.SendTextAsync(paneId, text, cancellationToken));
+    public Task TypeWithoutSubmittingAsync(string paneId, string text, CancellationToken cancellationToken = default) {
+        return WriteAsync(() => _inner.TypeWithoutSubmittingAsync(paneId, text, cancellationToken));
     }
 
     public Task<string> CreateTabAsync(string workspaceId, string cwd, string label, CancellationToken cancellationToken = default) {

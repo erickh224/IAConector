@@ -210,21 +210,21 @@ public class HerdrCliClientTests {
 
     [Fact]
     public async Task SendText_WritesLiteralTextToThePane() {
-        await CreateSut().SendTextAsync("w1:p1", "usa la rama develop");
+        await CreateSut().TypeWithoutSubmittingAsync("w1:p1", "usa la rama develop");
 
         _runner.Calls.Single().Should().Equal("pane", "send-text", "w1:p1", "usa la rama develop");
     }
 
     [Fact]
     public async Task SendText_KeepsTextThatLooksLikeAFlagAsIs() {
-        await CreateSut().SendTextAsync("w1:p1", "--help");
+        await CreateSut().TypeWithoutSubmittingAsync("w1:p1", "--help");
 
         _runner.Calls.Single().Should().Equal("pane", "send-text", "w1:p1", "--help");
     }
 
     [Fact]
     public async Task SendText_TurnsLineBreaksIntoSpacesSoNothingIsSubmitted() {
-        await CreateSut().SendTextAsync("w1:p1", "primera línea  \r\n   segunda\nfinal\r");
+        await CreateSut().TypeWithoutSubmittingAsync("w1:p1", "primera línea  \r\n   segunda\nfinal\r");
 
         _runner.Calls.Single()[3].Should().Be("primera línea segunda final ");
     }
@@ -238,7 +238,7 @@ public class HerdrCliClientTests {
     [InlineData("columna\tsiguiente", "columna siguiente")]
     [InlineData("párrafo\u2028otro\u2029fin", "párrafo otro fin")]
     public async Task SendText_RemovesControlCharactersSoTheTerminalDoesNotTakeThemAsKeys(string text, string expected) {
-        await CreateSut().SendTextAsync("w1:p1", text);
+        await CreateSut().TypeWithoutSubmittingAsync("w1:p1", text);
 
         _runner.Calls.Single()[3].Should().Be(expected);
     }
@@ -248,7 +248,7 @@ public class HerdrCliClientTests {
     [InlineData("   ")]
     [InlineData("\u001b\u0003\t")]
     public async Task SendText_WithoutVisibleText_DoesNotCallHerdr(string text) {
-        var act = () => CreateSut().SendTextAsync("w1:p1", text);
+        var act = () => CreateSut().TypeWithoutSubmittingAsync("w1:p1", text);
 
         await act.Should().ThrowAsync<ArgumentException>();
         _runner.Calls.Should().BeEmpty();

@@ -81,7 +81,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         return messageId.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    public async Task<string?> TryStartAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
+    public async Task<string?> StartUnlessThrottledAsync(string conversationId, string text, CancellationToken cancellationToken = default) {
         if(!_options.Enabled) {
             return null;
         }
@@ -91,7 +91,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         return messageId?.ToString(System.Globalization.CultureInfo.InvariantCulture);
     }
 
-    public async Task<bool> TryUpdateAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
+    public async Task<bool> UpdateUnlessThrottledAsync(string conversationId, string messageHandle, string text, CancellationToken cancellationToken = default) {
         if(!_options.Enabled || !long.TryParse(messageHandle, out var messageId)) {
             return false;
         }

@@ -60,7 +60,7 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
         await RunAsync(["agent", "send-keys", paneId, .. keys], cancellationToken);
     }
 
-    public async Task SendTextAsync(string paneId, string text, CancellationToken cancellationToken = default) {
+    public async Task TypeWithoutSubmittingAsync(string paneId, string text, CancellationToken cancellationToken = default) {
         var singleLine = LineBreak().Replace(text, " ").Replace('\t', ' ');
         var printable = TerminalControl().Replace(singleLine, string.Empty);
         if(string.IsNullOrWhiteSpace(printable)) {

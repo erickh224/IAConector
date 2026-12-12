@@ -27,7 +27,7 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     private void OnText(Func<string, string, string?> next) {
-        _herdrClientMock.Setup(x => x.SendTextAsync("w1:p2", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+        _herdrClientMock.Setup(x => x.TypeWithoutSubmittingAsync("w1:p2", It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Callback<string, string, CancellationToken>((_, text, _) => {
                 _typed.Add(text);
                 _screen = next(text, _screen) ?? _screen;
