@@ -8,5 +8,7 @@
 		<ExtensionsVersion>10.0.1</ExtensionsVersion>
 		<SqlitePclRawVersion>2.1.14</SqlitePclRawVersion>
 		<CryptographyXmlVersion>10.0.16</CryptographyXmlVersion>
+		<AvaloniaVersion>12.1.2</AvaloniaVersion>
+		<CommunityToolkitMvvmVersion>8.4.2</CommunityToolkitMvvmVersion>
 	</PropertyGroup>
 </Project>
