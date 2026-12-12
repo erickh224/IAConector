@@ -156,6 +156,7 @@ Environment=$(systemd_quote "PATH=$PATH")
 Restart=always
 RestartSec=30
 StandardOutput=null
+StandardError=journal
 
 [Install]
 WantedBy=default.target"

@@ -443,7 +443,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
 | La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
 | El bot se cae y no vuelve | No tiene arranque automático o quedó detenido con `iaconector stop`: `iaconector status` lo dice y `iaconector restart` lo levanta |
-| El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`) |
+| El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`). Si el log no dice nada (falta `libicu`, por ejemplo), en Linux el error queda en `journalctl --user -u iaconector` |
 | «No pude procesar tu mensaje» en Telegram | La base no respondió varias veces seguidas al recibirlo; envíalo de nuevo y revisa el log |
 | «No sé si tu instrucción llegó» | El bot se cortó mientras le escribía a la sesión y la instrucción quedó a la vista sin saber si se envió: revísala con `/leer` antes de repetirla |
 | `iaconector notify` dice que ningún tema se llama así | El tema no está abierto o se llama distinto: el mensaje lista los abiertos; `general` siempre funciona |
