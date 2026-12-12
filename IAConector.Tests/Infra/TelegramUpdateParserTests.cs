@@ -150,6 +150,14 @@ public class TelegramUpdateParserTests {
 
         message!.ReplyToMessageId.Should().BeNull();
         message.QuotedText.Should().BeNull();
+        message.TopicName.Should().Be("w3 · api");
+    }
+
+    [Fact]
+    public void Explicit_reply_inside_a_topic_does_not_know_the_topic_name() {
+        var json = $$$$"""{"message":{"message_id":61,"message_thread_id":45,"is_topic_message":true,"chat":{"id":{{{{_forumChatId}}}},"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"esto no","reply_to_message":{"message_id":58,"message_thread_id":45,"text":"Listo."}}}""";
+
+        Parse(json, _forum)!.TopicName.Should().BeNull();
     }
 
     [Fact]

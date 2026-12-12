@@ -19,4 +19,6 @@ public sealed class InboundChatMessage {
     public string? QuotedText { get; init; }
 
     public string? MediaGroupId { get; init; }
+
+    public string? TopicName { get; init; }
 }

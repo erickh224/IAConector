@@ -175,8 +175,16 @@ public static class TelegramUpdateParser {
             ReceivedAtUtc = receivedAt,
             ReplyToMessageId = replyToMessageId,
             QuotedText = quotedText,
-            MediaGroupId = ReadString(messageElement, "media_group_id")
+            MediaGroupId = ReadString(messageElement, "media_group_id"),
+            TopicName = threadId == null ? null : ReadTopicName(messageElement)
         };
+    }
+
+    private static string? ReadTopicName(JsonElement messageElement) {
+        var created = messageElement.TryGetProperty("reply_to_message", out var reply) && reply.TryGetProperty("forum_topic_created", out var topic)
+            ? ReadString(topic, "name")
+            : null;
+        return string.IsNullOrWhiteSpace(created) ? null : created.Trim();
     }
 
     private static (string? MessageId, string? QuotedText) ReadReply(JsonElement messageElement) {
