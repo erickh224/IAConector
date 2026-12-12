@@ -18,7 +18,11 @@ namespace IAConector.Application.Modules.ChatCommands;
 
 internal interface IAgentSessionCreationManager {
     Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default);
+
+    Task<ChatCommandResult> CreateInTopicAsync(string arguments, ForumTopicTarget topic, CancellationToken cancellationToken = default);
 }
+
+internal sealed record ForumTopicTarget(long ThreadId, string? Name);
 
 internal sealed partial class AgentSessionCreationManager : IAgentSessionCreationManager {
 
@@ -64,7 +68,15 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
 
     internal TimeSpan SessionWaitInterval { get; init; } = TimeSpan.FromMilliseconds(500);
 
-    public async Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
+    public Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
+        return CreateCoreAsync(arguments, null, cancellationToken);
+    }
+
+    public Task<ChatCommandResult> CreateInTopicAsync(string arguments, ForumTopicTarget topic, CancellationToken cancellationToken = default) {
+        return CreateCoreAsync(arguments, topic, cancellationToken);
+    }
+
+    private async Task<ChatCommandResult> CreateCoreAsync(string arguments, ForumTopicTarget? topic, CancellationToken cancellationToken) {
         var options = _options.CurrentValue;
         if(!_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
             return ChatCommandResult.Text("Solo el owner puede abrir sesiones de Claude Code.");
@@ -88,7 +100,11 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
             return ChatCommandResult.Text(problem!);
         }
 
-        var label = SafeLabel(name.Length > 0 ? name : DefaultName(folder, directory));
+        var label = SafeLabel(name.Length > 0 ? name : topic?.Name ?? string.Empty);
+        if(label.Length == 0 && name.Length == 0) {
+            label = SafeLabel(DefaultName(folder, directory));
+        }
+
         if(label.Length == 0) {
             return ChatCommandResult.Text("El nombre de la sesión necesita letras o números.");
         }
@@ -102,12 +118,26 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         }
 
         _createdSessions.Add(paneId);
+        var reserved = topic != null && await ReserveTopicAsync(paneId, topic, label, cancellationToken);
         var startError = await _launcher.StartAsync(paneId, $"{Slug(label)}-{Convert.ToHexString(RandomNumberGenerator.GetBytes(2)).ToLowerInvariant()}", cancellationToken);
         if(startError != null) {
+            if(reserved) {
+                await ReleaseTopicAsync(topic!.ThreadId, cancellationToken);
+            }
+
             return ChatCommandResult.Text($"⚠️ Creé la pestaña «{label}», pero Claude Code no arrancó: {startError}. Revísala en herdr.");
         }
 
-        return await ReplyWithTopicAsync(paneId, label, directory, cancellationToken);
+        return await ReplyWithTopicAsync(paneId, label, directory, reserved ? topic!.ThreadId : null, cancellationToken);
+    }
+
+    private async Task<bool> ReserveTopicAsync(string paneId, ForumTopicTarget topic, string label, CancellationToken cancellationToken) {
+        try {
+            return await _topics.ReserveForNewTabAsync(paneId, topic.ThreadId, topic.Name ?? label, cancellationToken);
+        } catch(Exception ex) when(ex is InvalidOperationException or HttpRequestException) {
+            _logger.LogWarning(ex, "No pude reservar el tema {ThreadId} para {PaneId}; la sesión tendrá un tema propio.", topic.ThreadId, paneId);
+            return false;
+        }
     }
 
     internal string? ResolveDirectory(string folder, string allowedRoot, out string? problem) {
@@ -161,16 +191,30 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         return PathComparison.IsSameOrUnder(path, root);
     }
 
-    private async Task<ChatCommandResult> ReplyWithTopicAsync(string paneId, string label, string directory, CancellationToken cancellationToken) {
+    private async Task ReleaseTopicAsync(long threadId, CancellationToken cancellationToken) {
+        try {
+            await _topics.ReleaseReservationAsync(threadId, cancellationToken);
+        } catch(Exception ex) when(ex is InvalidOperationException or HttpRequestException) {
+            _logger.LogWarning(ex, "No pude liberar el tema {ThreadId} reservado para una pestaña donde Claude Code no arrancó.", threadId);
+        }
+    }
+
+    private async Task<ChatCommandResult> ReplyWithTopicAsync(string paneId, string label, string directory, long? boundThreadId, CancellationToken cancellationToken) {
         var (session, sessions) = await WaitForSessionAsync(paneId, cancellationToken);
         if(session == null) {
-            return ChatCommandResult.Text($"✅ Abrí «{label}» en {directory}. Todavía no aparece en herdr: búscala en un momento con /agentes.");
+            return ChatCommandResult.Text(boundThreadId == null
+                ? $"✅ Abrí «{label}» en {directory}. Todavía no aparece en herdr: búscala en un momento con /agentes."
+                : $"✅ Abrí «{label}» en {directory}. Todavía no aparece en herdr: cuando aparezca, este tema queda como el suyo.");
         }
 
         var forum = _forumOptions.CurrentValue;
         if(forum.IsForumEnabled) {
             try {
                 var topic = (await _topics.SyncAsync(sessions, cancellationToken)).FirstOrDefault(t => t.Session.Agent.PaneId == paneId);
+                if(topic != null && topic.Topic.ThreadId == boundThreadId) {
+                    return ChatCommandResult.Text($"✅ Abrí «{label}» (#{session.Number}) en {directory}. Este tema ya es el de esa sesión: lo que escribas aquí le llega a Claude Code.");
+                }
+
                 if(topic != null) {
                     var url = ForumTopicUrl.For(forum.ForumChatId, topic.Topic.ThreadId);
                     return ChatCommandResult.WithButtons(

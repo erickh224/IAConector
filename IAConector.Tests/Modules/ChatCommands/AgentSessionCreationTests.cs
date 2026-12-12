@@ -195,6 +195,56 @@ public class AgentSessionCreationTests : IDisposable {
         (dialog?.Keys.Count ?? 0).Should().Be(moves);
     }
 
+    [Fact]
+    public async Task Opening_in_a_topic_reserves_it_before_claude_starts_and_names_the_tab_after_the_topic() {
+        _agentReady.SetResult();
+        var order = new List<string>();
+        _topics.Setup(x => x.ReserveForNewTabAsync(_pane, 45, "Mi tema", It.IsAny<CancellationToken>())).Callback(() => order.Add("reserve")).ReturnsAsync(true);
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Callback(() => order.Add("start")).Returns(Task.CompletedTask);
+        _topics.Setup(x => x.SyncAsync(It.IsAny<IReadOnlyList<HerdrSession>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((IReadOnlyList<HerdrSession> sessions, CancellationToken _) => [new HerdrSessionTopic(sessions[0], new SessionTopicLink(_pane, 45, "w2 · Mi tema", SessionTopicState.Open))]);
+
+        var result = await CreateSut().CreateInTopicAsync("repo", new ForumTopicTarget(45, "Mi tema"));
+
+        order.Should().Equal("reserve", "start");
+        _herdr.Verify(x => x.CreateTabAsync("w2", Path.Combine(_root, "repo"), "Mi tema", It.IsAny<CancellationToken>()), Times.Once);
+        result.Reply.Should().Contain("Este tema ya es el de esa sesión");
+        result.Keyboard.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Opening_in_a_topic_without_a_known_name_uses_the_folder_name() {
+        _agentReady.SetResult();
+        _topics.Setup(x => x.ReserveForNewTabAsync(_pane, 45, "repo", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        await CreateSut().CreateInTopicAsync("repo", new ForumTopicTarget(45, null));
+
+        _herdr.Verify(x => x.CreateTabAsync("w2", Path.Combine(_root, "repo"), "repo", It.IsAny<CancellationToken>()), Times.Once);
+        _topics.Verify(x => x.ReserveForNewTabAsync(_pane, 45, "repo", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task When_claude_does_not_start_the_topic_is_given_back() {
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no quedó listo"));
+        _topics.Setup(x => x.ReserveForNewTabAsync(_pane, 45, "Mi tema", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+
+        var result = await CreateSut().CreateInTopicAsync("repo", new ForumTopicTarget(45, "Mi tema"));
+
+        result.Reply.Should().Contain("Claude Code no arrancó");
+        _topics.Verify(x => x.ReleaseReservationAsync(45, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Opening_in_a_topic_follows_the_same_rules_as_nuevo() {
+        _options.AllowCreateSessions = false;
+
+        var result = await CreateSut().CreateInTopicAsync("repo", new ForumTopicTarget(45, "Mi tema"));
+
+        result.Reply.Should().Contain("\"AllowCreateSessions\": true");
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _topics.Verify(x => x.ReserveForNewTabAsync(It.IsAny<string>(), It.IsAny<long>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     public void Dispose() {
         if(Directory.Exists(_root)) {
             Directory.Delete(_root, recursive: true);
