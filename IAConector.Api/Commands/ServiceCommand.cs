@@ -20,6 +20,7 @@ internal static class ServiceCommand {
 
     private const int LogLines = 15;
     private const string BotProcessName = "IAConector.Api";
+    private const string CommandName = "iaconector";
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(15);
 
@@ -29,11 +30,11 @@ internal static class ServiceCommand {
         var configuration = CliConfiguration.Load(userConfigPath);
         var instance = configuration.GetSection(BotInstanceOptions.SectionName).Get<BotInstanceOptions>() ?? new BotInstanceOptions();
         var host = CurrentHost();
-        var running = FindRunningBot(SingleInstanceLock.ResolvePath(instance.InstanceLockPath));
+        var held = FindRunningBot(SingleInstanceLock.ResolvePath(instance.InstanceLockPath), out var running);
         var autostart = await IsAutostartInstalledAsync(host);
 
         if(string.Equals(args[0], Status, StringComparison.OrdinalIgnoreCase)) {
-            PrintStatus(userConfigPath, running, autostart);
+            PrintStatus(userConfigPath, held, running, autostart);
             return 0;
         }
 
@@ -41,8 +42,10 @@ internal static class ServiceCommand {
         var steps = ServiceControlPlanner.Plan(action, host, autostart, running);
         var dryRun = args.Skip(1).Any(a => string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase));
         if(steps.Count == 0) {
-            Console.WriteLine("El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
-            return 0;
+            Console.WriteLine(held
+                ? "El bot está corriendo, pero no pude ver su PID: detenlo desde la terminal en que lo abriste."
+                : "El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
+            return held ? 1 : 0;
         }
 
         foreach(var step in steps) {
@@ -95,18 +98,33 @@ internal static class ServiceCommand {
         return !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config");
     }
 
-    /// <summary>El PID del bot que tiene el candado. En macOS y Linux el candado no deja leerlo: se busca el proceso por su nombre.</summary>
-    private static int? FindRunningBot(string lockPath) {
+    /// <summary>
+    /// Si un bot tiene el candado y, si se puede saber, su PID. En macOS y Linux el candado no deja leerlo: se busca el
+    /// proceso por su nombre, que es el del enlace «iaconector» si se lanzó con el comando.
+    /// </summary>
+    private static bool FindRunningBot(string lockPath, out int? processId) {
+        processId = null;
         if(!SingleInstanceLock.IsHeld(lockPath, out var owner)) {
-            return null;
+            return false;
         }
 
         if(owner != null) {
-            return owner;
+            processId = owner;
+            return true;
         }
 
-        var candidates = Process.GetProcessesByName(BotProcessName).Where(p => p.Id != Environment.ProcessId).Select(p => p.Id).ToList();
-        return candidates.Count == 1 ? candidates[0] : null;
+        var candidates = new[] { BotProcessName, CommandName }
+            .SelectMany(Process.GetProcessesByName)
+            .Select(p => {
+                using(p) {
+                    return p.Id;
+                }
+            })
+            .Where(id => id != Environment.ProcessId)
+            .Distinct()
+            .ToList();
+        processId = candidates.Count == 1 ? candidates[0] : null;
+        return true;
     }
 
     private static async Task<bool> IsAutostartInstalledAsync(ServiceHost host) {
@@ -118,9 +136,9 @@ internal static class ServiceCommand {
         return result.ExitCode == 0;
     }
 
-    private static void PrintStatus(string userConfigPath, int? running, bool autostart) {
+    private static void PrintStatus(string userConfigPath, bool held, int? running, bool autostart) {
         Console.WriteLine(AppVersion.Banner);
-        Console.WriteLine($"Bot: {(running is { } pid ? $"corriendo (PID {pid})" : "no está corriendo")}");
+        Console.WriteLine($"Bot: {(running is { } pid ? $"corriendo (PID {pid})" : held ? "corriendo (no pude ver su PID)" : "no está corriendo")}");
         Console.WriteLine($"Arranque automático: {(autostart ? "instalado" : "no instalado (instálalo con el instalador y -Autostart / --autostart)")}");
         Console.WriteLine($"Configuración: {userConfigPath}{(File.Exists(userConfigPath) ? string.Empty : " (no existe: corre «iaconector setup»)")}");
         var log = AppLogFile.Latest(AppLogFile.DefaultPath());
