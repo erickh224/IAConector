@@ -18,13 +18,19 @@ automática vienen en la fase siguiente.
 
 | Pantalla | Qué hace |
 |----------|----------|
-| **Estado** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos: versión, PID y tiempo corriendo, Telegram, herdr, asistente central, solicitudes pendientes y el último error. Si el bot no responde, dice «El bot no está corriendo» con **Iniciar** (o «El bot no responde» si su proceso sigue vivo). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación. **Abrir log** abre el log más reciente, y abajo están las rutas de la configuración, el log y los datos |
+| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y ofrece continuar el asistente. «Detalles técnicos» guarda PID, rutas de configuración, log y datos |
 | **Vincular con Telegram** | La configuración sin escribir ids, en 4 pasos: (1) el bot, con un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto, validado con Telegram (`getMe`), guardado y con el bot iniciado o reiniciado; (2) tú como dueño, con un QR y «Copiar enlace», que muestra «Vinculado: tu nombre» en cuanto tocas Iniciar; (3) el grupo con temas, con un QR que agrega el bot como administrador y dice en vivo si faltan los temas o el permiso «Gestionar temas»; (4) carpeta de trabajo y asistente central, y reinicio del bot. Pide el PIN si existe; si no existe y ya hay un dueño (en la configuración o recién vinculado), te pide crearlo antes de seguir. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
 | **Configuración manual** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
-| **Personas** | Protegida con el PIN de administración. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Lista a todas las personas, o solo las pendientes, activas o bloqueadas, y permite aprobar como lector u operador, cambiar el rol, bloquear y desbloquear. Los owners de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los owners reciben el aviso en Telegram |
+| **Personas** | Protegida con el PIN de administración, en una tarjeta centrada. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Busca por nombre o @usuario (sin importar mayúsculas ni tildes) y filtra por Todas, Pendientes, Activas o Bloqueadas, con el conteo de cada una. Cada fila muestra iniciales, nombre, rol, estado y última actividad; las pendientes tienen **Aprobar como lector** (con operador en el desplegable) y **Bloquear**, las activas cambian de rol o se bloquean desde **⋯**, y las bloqueadas se desbloquean. Bloquear pide confirmación. En ventanas angostas todas las acciones pasan al menú **⋯**. Los dueños de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los dueños reciben el aviso en Telegram |
+| **Configuración** | Cada parte de la configuración con su valor actual: bot, dueños, grupo, carpeta de trabajo, sesiones a las que el bot puede escribir, asistente central y llave de Anthropic. **Cambiar…** abre solo ese tramo del asistente y, al volver, avisa que hay que reiniciar el bot (con **Reiniciar ahora**). También el tema de la app (Sistema, Claro u Oscuro), los comandos para cambiar o borrar el PIN, versión y rutas, **Repetir la configuración guiada** y la **Configuración manual** |
 
-La barra lateral cambia de pantalla; el título lleva el nombre de tu asistente central y el pie, la versión de la app.
-Se abre una sola ventana: si la lanzas otra vez, la segunda trae al frente la que ya estaba y sale.
+Mientras falte el bot, el dueño o el grupo, la ventana muestra solo el asistente de configuración, sin barra lateral; al
+salir de él («Salir y terminar después») vuelve al panel. La barra lateral (Inicio, Personas con el número de
+solicitudes pendientes, Configuración) se adapta al ancho: con texto desde 1008 px, íconos con el nombre debajo entre
+720 y 1007 px, y solo íconos por debajo. `Ctrl+1`, `Ctrl+2` y `Ctrl+3` cambian de pantalla. El título lleva el nombre de
+tu asistente central y el pie, la versión de la app. La ventana abre con 1040x720 o con el 90 % del área de trabajo si
+la pantalla es más chica (mínimo 640x480). Se abre una sola ventana: si la lanzas otra vez, la segunda trae al frente la
+que ya estaba y sale.
 
 ### Secretos y PIN
 
@@ -103,12 +109,12 @@ Organización:
 | Carpeta | Qué contiene |
 |---------|--------------|
 | `Program.cs`, `App.axaml` | Entrada: instancia única, arranque de Avalonia, tema y qué vista corresponde a cada ViewModel |
-| `Features/Shell` | Ventana principal, riel de navegación (`NavRail`), título, versión y las capas de diálogos y avisos |
+| `Features/Shell` | Ventana principal, riel de navegación (`NavRail`) con sus tres anchos, título, versión, las capas de diálogos y avisos, y el cambio entre asistente y panel. El asistente entra por `IOnboardingFlow` (`Open(OnboardingRequest)` y el evento `Closed`): `OnboardingRequest.Resume` retoma, `Again` empieza de cero y una `OnboardingSection` abre solo ese tramo |
 | `Theme` | La capa visual: tokens de color, espacio y forma (`Tokens.axaml`), íconos (`Icons.axaml`), tipografía, botones, campos, tarjetas y el `ControlTheme` de cada control propio (`Theme/Controls`) |
 | `Controls` | Controles reutilizables sin lógica de negocio (ver [Tema y controles](#tema-y-controles)) |
 | `Assets` | Marca de la app: SVG maestro (`iaconector.svg` y su versión de 16 px), `.ico` de 16 a 256 px y PNG de 512 y 1024 |
-| `Features/Status`, `Pairing`, `Setup`, `People`, `Pin` | Una carpeta por pantalla: vista y ViewModel juntos |
-| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), dibujar códigos QR como PNG (`IQrCodeRenderer`), abrir y copiar enlaces (`ILinkLauncher`), abrir archivos, temporizadores, la sesión de PIN en memoria, confirmaciones (`IDialogService`), avisos breves (`IToastService`) y el tema elegido (`IThemeService`). `DesktopServices.AddDesktop` es la raíz de composición |
+| `Features/Status`, `People`, `Pin`, `Settings`, `Pairing`, `Setup` | Una carpeta por pantalla: vista y ViewModel juntos |
+| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), qué parte de la configuración existe (`IBotSettingsReader`), dibujar códigos QR como PNG (`IQrCodeRenderer`), abrir y copiar enlaces (`ILinkLauncher`), abrir archivos, temporizadores, la sesión de PIN en memoria, confirmaciones (`IDialogService`), avisos breves (`IToastService`) y el tema elegido (`IThemeService`). `DesktopServices.AddDesktop` es la raíz de composición |
 
 ### Tema y controles
 
@@ -151,7 +157,9 @@ Controles de `Controls/` (espacio de nombres `IAConector.Desktop.Controls`, pref
 | `ChecklistItem` | Ítem de verificación (`State`: Pending, Active, Done, Optional, Error) |
 | `QrCode` y `QrCard` | QR vectorial con módulos alineados al píxel; la tarjeta suma enlace, copiar, abrir, cuenta regresiva y estados vencido y listo |
 | `Stepper` | Pasos (`StepperStep`) en vertical o como «Paso n de N» con barra |
-| `NavRail` | Navegación lateral con íconos; se compacta a solo íconos bajo 1008 px |
+| `NavRail` | Navegación lateral con íconos y contador (`Badge`); `IsCompact` la deja en íconos y `ShowsCompactLabels` suma el nombre debajo |
+| `PersonRow` | Fila de persona con iniciales, nombre, píldoras (`Pills`), detalle (`Meta`) y acciones (`Actions`) |
+| `SettingRow` | Fila de configuración con `Label`, `Value`, `Hint` y una acción (`ActionText`/`ActionCommand`) o un control propio como contenido |
 | `SegmentedFilter` | Filtro de opciones con contador (`SegmentedFilterItem`) |
 | `WizardFrame` | Marco del asistente: barra superior, panel de pasos, cuerpo y pie con Atrás y la acción principal |
 | `AppMark` y `AppLogo` | La marca: burbuja índigo con `›`, simplificada bajo 24 px |
