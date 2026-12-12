@@ -19,10 +19,14 @@ public sealed record TelegramSetupResult<T>(T? Value, string? Error, HttpStatusC
     public bool IsUnauthorized => StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound;
 }
 
-/// <summary>Las dos llamadas que necesita el setup (getMe y getUpdates), sin el cliente completo del bot ni su registro de logs.</summary>
+/// <summary>
+/// Las llamadas que necesitan los subcomandos sin el bot corriendo (getMe y getUpdates del setup, sendMessage de
+/// notify), sin el cliente completo del bot ni su registro de logs.
+/// </summary>
 public sealed class TelegramSetupClient {
 
     public const string DefaultApiBaseUrl = "https://api.telegram.org";
+    public const int MaxMessageChars = 4096;
 
     private readonly HttpClient _http;
     private readonly string _apiBaseUrl;
@@ -56,6 +60,39 @@ public sealed class TelegramSetupClient {
             ["allowed_updates"] = new[] { "message", "edited_message", "my_chat_member" }
         });
         return CallAsync(token, "getUpdates", body, cancellationToken);
+    }
+
+    /// <summary>Texto plano a un chat o a un tema; uno largo va en varios mensajes de <see cref="MaxMessageChars"/>.</summary>
+    public async Task<TelegramSetupResult<int>> SendMessageAsync(string token, string chatId, long? messageThreadId, string text, CancellationToken cancellationToken) {
+        var parts = 0;
+        foreach(var part in Split(text)) {
+            var body = new Dictionary<string, object> { ["chat_id"] = chatId, ["text"] = part };
+            if(messageThreadId is { } thread) {
+                body["message_thread_id"] = thread;
+            }
+
+            var response = await CallAsync(token, "sendMessage", JsonSerializer.Serialize(body), cancellationToken);
+            if(!response.Ok) {
+                return new TelegramSetupResult<int>(parts, response.Error, response.StatusCode);
+            }
+
+            parts++;
+        }
+
+        return new TelegramSetupResult<int>(parts, null, HttpStatusCode.OK);
+    }
+
+    private static IEnumerable<string> Split(string text) {
+        var start = 0;
+        while(start < text.Length) {
+            var length = Math.Min(MaxMessageChars, text.Length - start);
+            if(start + length < text.Length && char.IsHighSurrogate(text[start + length - 1])) {
+                length--;
+            }
+
+            yield return text.Substring(start, length);
+            start += length;
+        }
     }
 
     private async Task<TelegramSetupResult<JsonElement>> CallAsync(string token, string method, string body, CancellationToken cancellationToken) {
