@@ -370,7 +370,7 @@ Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias no
 | `ToolPolicy` | Reglas `allow` / `ask` / `deny` por nombre de tool (admite `*`) |
 | `WhatsApp` / `GoogleChat` | Otros canales; necesitan URL pública para el webhook: un túnel (cloudflared, ngrok) o un proxy inverso hacia `http://127.0.0.1:5180`. Con ellos apagados y Telegram por polling, la app no abre ningún puerto (ver `Http` en [APP-SETTINGS.md](APP-SETTINGS.md)) |
 
-Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md) y los comentarios de las clases `*Options` del código.
+Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md).
 
 ## 6. Primer arranque
 

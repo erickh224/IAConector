@@ -116,6 +116,7 @@ Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se pu
 | Indentación | 4 espacios |
 | Campos privados | prefijo `_` (camelCase) |
 | Interfaces | prefijo `I` |
+| Comentarios | Ninguno en el código de producción (ni `//` ni `///`): los nombres y los métodos chicos dicen la intención. En las pruebas, solo comentarios breves sobre hechos estables |
 | `this.` | evitar (error si se usa) |
 | Nullable | `enable` en los `.csproj` |
 | `csharp_new_line_before_open_brace = none` | Llave `{` en la **misma línea** — `public void Foo() {` |

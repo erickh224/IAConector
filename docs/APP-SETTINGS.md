@@ -52,7 +52,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `Bot` | Instancia única | `SingleInstance` (por defecto `true`: si otra instancia tiene el candado, el bot sale con código 3 sin arrancar; `false` lo apaga), `InstanceLockPath` (vacío: `iaconector.lock` en la carpeta local de IAConector (`%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux); una ruta relativa se toma desde esa carpeta, no desde el directorio actual). Ver [INSTALACION.md](INSTALACION.md), arranque automático |
 | `ElasticApm` | Trazas (opcional) | `Enabled`, `ServiceName` |
 
-El detalle de cada clave está en las clases `*Options` del código (cada una documenta sus propiedades).
+Los nombres y valores por defecto de cada clave están en las clases `*Options` del código; el código de producción no lleva comentarios, así que lo que hace cada una se documenta aquí.
 
 ## Rutas HTTP
 
