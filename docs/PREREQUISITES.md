@@ -72,7 +72,7 @@ dotnet test IAConector.sln
 
 ## Compilar con el bot corriendo
 
-El bot en ejecución bloquea su carpeta `bin`. Para compilar sin detenerla, usa otra salida:
+El bot en ejecución bloquea su carpeta `bin`. Para compilar sin detenerlo, usa otra salida:
 
 ```powershell
 dotnet build IAConector.Worker -p:OutDir="$env:TEMP\iaconector-build\"
@@ -85,5 +85,5 @@ dotnet build IAConector.Worker -p:OutDir="$env:TEMP\iaconector-build\"
 | `dotnet` no reconocido | Instalar SDK 10 y reiniciar la terminal |
 | VS 2022: no encuentra `Microsoft.NET.Sdk.Worker` | Usar VS 2026 o `dotnet build` |
 | `NETSDK1064` / falta `project.assets.json` | `dotnet restore IAConector.sln` por terminal |
-| Archivo bloqueado al compilar | El bot está corriendo: detenla o compila con `OutDir` |
+| Archivo bloqueado al compilar | El bot está corriendo: detenlo o compila con `OutDir` |
 | `database is locked` | Otro programa tiene `iaconector.db` abierto con un candado (por ejemplo, un visor de SQLite); ciérralo |
