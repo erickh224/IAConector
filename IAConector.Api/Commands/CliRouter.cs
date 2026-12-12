@@ -15,6 +15,7 @@ internal static class CliRouter {
 
         return args[0].ToLowerInvariant() switch {
             SetupCommand.Name => SetupCommand.RunAsync,
+            ServiceCommand.Status or ServiceCommand.Restart or ServiceCommand.Stop => ServiceCommand.RunAsync,
             "version" or "--version" or "-v" => PrintVersionAsync,
             _ => null
         };

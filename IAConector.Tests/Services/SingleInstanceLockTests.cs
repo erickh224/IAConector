@@ -115,6 +115,26 @@ public sealed class SingleInstanceLockTests : IDisposable {
 
         SingleInstanceLock.IsHeldByAnotherProcess(new IOException("unidad no disponible", hResult)).Should().BeFalse();
     }
+    [Fact]
+    public void Is_held_while_the_bot_has_the_lock_and_reports_its_pid_on_windows() {
+        SingleInstanceLock.TryAcquire(LockPath, out var held, out _).Should().BeTrue();
+        using(held) {
+            SingleInstanceLock.IsHeld(LockPath, out var owner).Should().BeTrue();
+            if(OperatingSystem.IsWindows()) {
+                owner.Should().Be(Environment.ProcessId);
+            }
+        }
+
+        SingleInstanceLock.IsHeld(LockPath, out var afterRelease).Should().BeFalse();
+        afterRelease.Should().BeNull();
+    }
+
+    [Fact]
+    public void A_missing_lock_file_is_not_held() {
+        SingleInstanceLock.IsHeld(LockPath, out var owner).Should().BeFalse();
+        owner.Should().BeNull();
+    }
+
     public void Dispose() {
         if(Directory.Exists(_dir)) {
             Directory.Delete(_dir, true);
