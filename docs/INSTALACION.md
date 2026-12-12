@@ -521,7 +521,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
-| En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: el bot no le pasa ese texto al asistente. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema |
+| En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: el bot no le pasa ese texto al asistente. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema, y aparte para el owner |
 | «La cuenta de Anthropic no tiene saldo» | La API de Anthropic respondió que no hay créditos (`credit balance is too low`): carga créditos en console.anthropic.com o quita `Anthropic:ApiKey` para usar solo las sesiones de herdr. El log trae el request id para soporte |
 | «Anthropic no aceptó la clave» | `Anthropic:ApiKey` está mal copiada o la revocaron: crea otra en console.anthropic.com |
 | «Anthropic está limitando las consultas» o «está sobrecargado» | Límite de la cuenta o carga de Anthropic: espera unos minutos; no hace falta reiniciar el bot |

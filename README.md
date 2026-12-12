@@ -84,12 +84,13 @@ como respuesta a tu mensaje.
 - **Borrar un tema en Telegram no toca herdr.** La sesión sigue viva; el bot recrea el tema una vez y, si lo
   vuelves a borrar, lo deja en silencio.
 - **Un tema sin sesión no va al asistente.** Si creas un tema a mano y escribes en él, el bot no se lo pasa a la API de
-  Anthropic: avisa una vez (y otra vez cada 6 horas) que el tema no tiene sesión. Al owner, con
+  Anthropic: avisa una vez (y otra vez cada 6 horas) que el tema no tiene sesión; al owner le avisa aparte, aunque
+  otra persona haya escrito antes, para que vea los botones. Al owner, con
   `Herdr:AllowCreateSessions`, le ofrece «Abrir sesión aquí»: eliges la carpeta con un botón (las de las sesiones
   abiertas, los repos conocidos y las carpetas recientes de `Herdr:AllowedRootPath`) o la escribes, y la pestaña nueva
   queda en ese tema, sin crear otro. También ofrece vincular ahí una pestaña de herdr que se quedó sin tema (porque
-  borraste el suyo). El tema toma el nombre de siempre, `<workspace> · <pestaña>`, y la pestaña lleva el nombre que le
-  diste al tema.
+  borraste el suyo). El tema toma el nombre de siempre, `<workspace> · <pestaña>`; si abres la sesión ahí, la pestaña
+  lleva el nombre que le diste al tema.
 - **Si la API de Anthropic falla, el bot lo dice en corto.** Sin saldo, clave inválida o revocada, sin permiso, límite
   de consultas o Anthropic sobrecargado: responde qué pasó y qué hacer, y el log guarda una línea con el request id,
   sin la traza. Sin `Anthropic:ApiKey`, los mensajes fuera de las sesiones reciben una respuesta que lo explica; las
