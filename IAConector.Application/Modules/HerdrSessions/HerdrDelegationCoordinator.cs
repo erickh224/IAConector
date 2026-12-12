@@ -201,8 +201,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     /// <summary>
-    /// El mismo mensaje del chat que vuelve a llegar (el trabajo que lo atendía se reintentó después de escribirlo) no
-    /// se le escribe de nuevo al agente: se responde con la delegación que ya lo lleva, siga o haya terminado.
+    /// El mismo mensaje del chat que vuelve a llegar a la misma sesión (el trabajo que lo atendía se reintentó después de
+    /// escribirlo) no se le escribe de nuevo al agente: se responde con la delegación que ya lo lleva, siga o haya
+    /// terminado. Un mismo mensaje puede delegar la misma instrucción a varias sesiones, y cada una la recibe.
     /// </summary>
     private HerdrDelegationTicket? FindRepeatedRequest(string text, HerdrRequester requester, bool direct, HerdrSession target) {
         if(requester.MessageId == null) {
@@ -211,7 +212,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         HerdrDelegationTicket? ticket = null;
         lock(_sync) {
-            var same = _delegations.FirstOrDefault(d => !d.IsWatch && IsSameRequest(d.Requester, d.Instruction, d.Direct, requester, text, direct));
+            var same = _delegations.FirstOrDefault(d => !d.IsWatch && d.Key == target.Key && IsSameRequest(d.Requester, d.Instruction, d.Direct, requester, text, direct));
             if(same != null) {
                 var queued = same.State == HerdrDelegationState.Queued;
                 var position = queued ? _delegations.Where(d => d.Key == same.Key && d.State != HerdrDelegationState.Finished).TakeWhile(d => d != same).Count() + 1 : 0;
@@ -219,7 +220,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         }
 
-        if(ticket == null && _ended.Values.FirstOrDefault(e => IsSameRequest(e.Requester, e.Instruction, e.Direct, requester, text, direct)) is { } ended) {
+        if(ticket == null && _ended.Values.FirstOrDefault(e => KeyOf(e.TerminalId, e.PaneId) == target.Key && IsSameRequest(e.Requester, e.Instruction, e.Direct, requester, text, direct)) is { } ended) {
             ticket = new HerdrDelegationTicket(ended.Id, target, false, 0);
         }
 
@@ -228,6 +229,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         return ticket;
+    }
+
+    private static string KeyOf(string terminalId, string paneId) {
+        return terminalId.Length > 0 ? terminalId : paneId;
     }
 
     private static bool IsSameRequest(HerdrRequester existing, string existingText, bool existingDirect, HerdrRequester requester, string text, bool direct) {
@@ -1452,7 +1457,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     .ToList();
                 repeated = _delegations
                     .Where(d => d.State == HerdrDelegationState.Queued && !d.IsWatch
-                        && stored.Any(r => r.Id != d.Id && IsSameRequest(new HerdrRequester(r.Channel, r.ConversationId, r.UserId, r.ReplyToMessageId), r.Instruction, r.Direct, d.Requester, d.Instruction, d.Direct)))
+                        && stored.Any(r => r.Id != d.Id && KeyOf(r.TerminalId, r.PaneId) == d.Key && IsSameRequest(new HerdrRequester(r.Channel, r.ConversationId, r.UserId, r.ReplyToMessageId), r.Instruction, r.Direct, d.Requester, d.Instruction, d.Direct)))
                     .ToList();
                 foreach(var duplicate in repeated) {
                     _delegations.Remove(duplicate);

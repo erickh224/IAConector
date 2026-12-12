@@ -34,6 +34,19 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task One_message_can_send_the_same_instruction_to_two_sessions() {
+        _options.WritableSessionNames = ["prueba", "Soportes"];
+        var sut = CreateSut();
+
+        var toPrueba = await sut.DelegateDirectAsync("2", "haz git pull", FromMessage);
+        var toWork = await sut.DelegateDirectAsync("1", "haz git pull", FromMessage);
+
+        toWork.Id.Should().NotBe(toPrueba.Id);
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "haz git pull", It.IsAny<CancellationToken>()), Times.Once);
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p1", "haz git pull", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task A_retried_job_after_the_turn_ended_is_not_typed_again() {
         _transcriptFile = NewTranscript();
         var sut = CreateSut();
