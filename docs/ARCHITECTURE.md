@@ -198,7 +198,9 @@ usuario (ese puede leer la base); protege la administración de quien use el PC 
 acceso ni el de un owner (los de `ChatAccess:Owners` siempre son de solo lectura), solo se dan los roles `reader` y
 `operator`, aprobar es solo para pendientes y cambiar el rol solo para activos. Cada cambio queda en el log con quién lo
 hizo (`local admin` desde el PC, el id del owner desde Telegram); los que se hacen desde el PC además se avisan a cada
-owner de Telegram en su chat privado.
+owner de Telegram en su chat privado. Los cambios se aplican de a uno dentro del bot: si un botón de `/acceso` y el PC
+tocan a la misma persona a la vez, el segundo ve lo que hizo el primero (el botón responde «Esto ya cambió») en vez de
+pisarlo.
 
 **Por qué no HTTP.** Un servidor HTTP en `127.0.0.1` lo puede abrir cualquier programa del PC, de cualquier usuario, y
 también una página web que tu navegador visite (con trucos como el *DNS rebinding*); habría que agregarle
