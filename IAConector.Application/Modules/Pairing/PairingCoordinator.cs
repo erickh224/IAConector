@@ -268,7 +268,10 @@ public sealed class PairingCoordinator : ITelegramPairingInbox {
         }
 
         session.Rights = rights;
-        if(session.TopicsEnabled && session.SavedChatId != chatId) {
+        var state = !session.TopicsEnabled ? PairingStates.NeedsTopics
+            : session.CanManageTopics ? PairingStates.Done
+            : PairingStates.NeedsRights;
+        if(state == PairingStates.Done && session.SavedChatId != chatId) {
             try {
                 _config.SetForumGroup(chatId);
                 session.SavedChatId = chatId;
@@ -282,9 +285,6 @@ public sealed class PairingCoordinator : ITelegramPairingInbox {
             }
         }
 
-        var state = !session.TopicsEnabled ? PairingStates.NeedsTopics
-            : session.CanManageTopics ? PairingStates.Done
-            : PairingStates.NeedsRights;
         if(state == PairingStates.Done) {
             Finish(session, state, _time.GetUtcNow());
         } else {

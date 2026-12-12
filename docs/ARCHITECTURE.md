@@ -227,7 +227,8 @@ grupo, el del grupo en un privado) se anula, porque pudo verlo alguien más. El 
 primero cada update a `ITelegramPairingInbox`: `/start <código>` en un privado registra al owner con
 `IChatIdentityManager.EnsureOwnerAsync` (activo de inmediato) y en `ChatAccess:Owners`; en un grupo, consulta
 `getChat` (`is_forum`) y `getChatMember` del bot (`can_manage_topics`, `can_delete_messages`) y, cuando el grupo tiene
-temas, lo guarda como `Telegram:ForumChatId` con el modo Forum. Telegram no avisa cuando alguien activa los temas, así
+temas y el bot puede gestionarlos, lo guarda como `Telegram:ForumChatId` con el modo Forum (antes no toca nada, así que
+omitir o cancelar no deja un grupo a medias). Telegram no avisa cuando alguien activa los temas, así
 que el cliente pregunta el estado cada 2 segundos y el bot vuelve a consultar `getChat` como mucho cada 3; también sigue
 `migrate_to_chat_id` (un grupo básico que pasa a supergrupo al activar los temas cambia de id) y `my_chat_member` (el
 bot sube a administrador o lo sacan), que por eso entra en `allowed_updates`. `config.json` se lee al arrancar, así que

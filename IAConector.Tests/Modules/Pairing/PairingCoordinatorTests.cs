@@ -214,7 +214,8 @@ public sealed class PairingCoordinatorTests : IDisposable {
         status.State.Should().Be(PairingStates.NeedsRights);
         status.Group!.IsAdmin.Should().BeFalse();
         status.Group.MissingRights.Should().Equal(TelegramAdminRights.ManageTopics, TelegramAdminRights.DeleteMessages);
-        status.Group.Saved.Should().BeTrue();
+        status.Group.Saved.Should().BeFalse();
+        _host.ConfigWriter.ForumGroups.Should().BeEmpty();
         status.Message.Should().Contain("«Gestionar temas» y «Eliminar mensajes»");
         _host.PairingApi.Sent.Single().Text.Should().Contain("hazme administrador");
 
@@ -225,6 +226,20 @@ public sealed class PairingCoordinatorTests : IDisposable {
         done.State.Should().Be(PairingStates.Done);
         done.Group!.MissingRights.Should().BeEmpty();
         _host.ConfigWriter.ForumGroups.Should().Equal(_supergroupId);
+    }
+
+    [Fact]
+    public async Task Skipping_a_forum_where_the_bot_cannot_manage_topics_leaves_the_config_untouched() {
+        var pairing = await StartAsync(PairingKinds.Group);
+        _host.PairingApi.Chats[_supergroupId] = new TelegramPairingChat(_supergroupId, TelegramChatTypes.Supergroup, "Equipo", true, null);
+        _host.PairingApi.Rights[_supergroupId] = new TelegramPairingRights("administrator", false, true);
+        await _host.Pairing.HandleAsync(GroupStart(CodeOf(pairing), _supergroupId, TelegramChatTypes.Supergroup));
+
+        var cancelled = (await _host.Pairing.CancelAsync(pairing.Id))!;
+
+        cancelled.State.Should().Be(PairingStates.Cancelled);
+        cancelled.RestartRequired.Should().BeFalse();
+        _host.ConfigWriter.ForumGroups.Should().BeEmpty();
     }
 
     [Fact]
