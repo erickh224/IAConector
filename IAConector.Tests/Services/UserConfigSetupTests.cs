@@ -102,6 +102,33 @@ public sealed class UserConfigSetupTests {
     }
 
     [Fact]
+    public void Keeping_the_writable_sessions_leaves_the_saved_ones() {
+        var config = JsonNode.Parse("""{"Herdr":{"WritableMode":"Names","WritableSessionNames":["api","controlador"]}}""")!.AsObject();
+
+        UserConfigSetup.Apply(config, Answers with { WritableSessionNames = [], KeepWritableSessions = true });
+
+        config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
+        config["Herdr"]!["WritableSessionNames"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("api", "controlador");
+    }
+
+    [Fact]
+    public void Keeping_without_saved_writable_sessions_writes_the_answer() {
+        var config = UserConfigSetup.Apply(new JsonObject(), Answers with { KeepWritableSessions = true });
+
+        config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
+        config["Herdr"]!["WritableSessionNames"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("api", "web");
+    }
+
+    [Fact]
+    public void Saved_writable_sessions_are_read_back_for_the_next_run() {
+        UserConfigSetup.SavedWritableSessions(new JsonObject()).Should().BeNull();
+        UserConfigSetup.SavedWritableSessions(JsonNode.Parse("""{"Herdr":{"WritableMode":"All"}}""")!.AsObject())!.All.Should().BeTrue();
+        var names = UserConfigSetup.SavedWritableSessions(JsonNode.Parse("""{"Herdr":{"WritableMode":"Names","WritableSessionNames":["api"," "]}}""")!.AsObject())!;
+        names.All.Should().BeFalse();
+        names.Names.Should().Equal("api");
+    }
+
+    [Fact]
     public void Saved_values_are_offered_when_setup_runs_again() {
         var config = JsonNode.Parse("""{"Telegram":{"BotToken":"123:abc"},"Herdr":{"AllowedRootPath":"  "}}""")!.AsObject();
 

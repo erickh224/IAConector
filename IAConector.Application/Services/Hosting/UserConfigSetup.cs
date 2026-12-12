@@ -6,6 +6,7 @@ namespace IAConector.Application.Services.Hosting;
 /// <summary>
 /// Lo que responde la persona en <c>IAConector setup</c>. <see cref="ForumChatId"/> null: solo chat privado.
 /// <see cref="WritableSessionNames"/> null: el bot puede escribir en todas las sesiones; vacía: en ninguna.
+/// <see cref="KeepWritableSessions"/>: deja las sesiones writable que ya estaban guardadas e ignora <see cref="WritableSessionNames"/>.
 /// </summary>
 public sealed record UserConfigSetupAnswers(
     string BotToken,
@@ -17,7 +18,11 @@ public sealed record UserConfigSetupAnswers(
     IReadOnlyList<string>? WritableSessionNames,
     string? HerdrExecutablePath,
     string? ClaudeExecutablePath,
-    string? AnthropicApiKey);
+    string? AnthropicApiKey,
+    bool KeepWritableSessions = false);
+
+/// <summary>Las sesiones writable guardadas: <see cref="All"/> o la lista de nombres (vacía: ninguna).</summary>
+public sealed record UserConfigWritableSessions(bool All, IReadOnlyList<string> Names);
 
 /// <summary>
 /// Vuelca las respuestas del setup sobre el config.json que ya tenga el usuario: cambia solo las claves que pregunta el
@@ -40,8 +45,10 @@ public static class UserConfigSetup {
         var herdr = Section(config, "Herdr");
         herdr["Enabled"] = true;
         herdr["AllowedRootPath"] = answers.AllowedRootPath;
-        herdr["WritableMode"] = answers.WritableSessionNames == null ? "All" : "Names";
-        herdr["WritableSessionNames"] = new JsonArray((answers.WritableSessionNames ?? []).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
+        if(!answers.KeepWritableSessions || SavedWritableSessions(config) == null) {
+            herdr["WritableMode"] = answers.WritableSessionNames == null ? "All" : "Names";
+            herdr["WritableSessionNames"] = new JsonArray((answers.WritableSessionNames ?? []).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
+        }
         if(!string.IsNullOrWhiteSpace(answers.HerdrExecutablePath)) {
             herdr["ExecutablePath"] = answers.HerdrExecutablePath;
         }
@@ -60,6 +67,22 @@ public static class UserConfigSetup {
     /// <summary>Un texto que ya tiene guardado el usuario (el token, la carpeta), para proponerlo al repetir el setup. Null si no hay.</summary>
     public static string? SavedValue(JsonObject config, string section, string key) {
         return config[section] is JsonObject values && Text(values[key]) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
+    }
+
+    /// <summary>Las sesiones writable que ya tiene guardadas el usuario, para proponerlas al repetir el setup. Null si nunca se configuraron.</summary>
+    public static UserConfigWritableSessions? SavedWritableSessions(JsonObject config) {
+        if(config["Herdr"] is not JsonObject herdr || Text(herdr["WritableMode"]) is not { } mode || string.IsNullOrWhiteSpace(mode)) {
+            return null;
+        }
+
+        if(string.Equals(mode.Trim(), "All", StringComparison.OrdinalIgnoreCase)) {
+            return new UserConfigWritableSessions(true, []);
+        }
+
+        var names = herdr["WritableSessionNames"] is JsonArray array
+            ? array.Select(Text).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).ToList()
+            : [];
+        return new UserConfigWritableSessions(false, names);
     }
 
     private static void ApplyOwner(JsonObject chatAccess, UserConfigSetupAnswers answers) {

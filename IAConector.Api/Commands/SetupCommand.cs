@@ -67,7 +67,7 @@ internal sealed class SetupCommand {
         var (token, bot) = await AskBotTokenAsync(UserConfigSetup.SavedValue(config, "Telegram", "BotToken"), cancellationToken);
         var (ownerId, ownerName, forum, nextOffset) = await DetectChatsAsync(token, bot, cancellationToken);
         var allowedRoot = AskAllowedRoot(config);
-        var writable = AskWritableSessions();
+        var (keepWritable, writable) = AskWritableSessions(config);
         var anthropicKey = AskAnthropicKey(config);
 
         var answers = new UserConfigSetupAnswers(
@@ -80,7 +80,8 @@ internal sealed class SetupCommand {
             writable,
             herdrPath,
             claudePath,
-            anthropicKey);
+            anthropicKey,
+            keepWritable);
         UserConfigFile.Save(_configPath, UserConfigSetup.Apply(config, answers));
         await _telegram.GetUpdatesAsync(token, nextOffset, 0, cancellationToken);
 
@@ -263,16 +264,35 @@ internal sealed class SetupCommand {
         }
     }
 
-    /// <summary>Null: todas. Vacía: ninguna.</summary>
-    private static List<string>? AskWritableSessions() {
+    /// <summary>Keep: deja las que ya estaban guardadas. Names null: todas. Vacía: ninguna.</summary>
+    private static (bool Keep, List<string>? Names) AskWritableSessions(JsonObject config) {
         Section("4. Sesiones a las que el bot puede escribir");
         Console.WriteLine("   Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede.");
-        var text = Ask("   Enter: ninguna por ahora. *: todas. O los nombres de pestaña separados por coma: ").Trim();
-        if(text == "*") {
-            return null;
+        var saved = UserConfigSetup.SavedWritableSessions(config);
+        var text = Ask(saved == null
+            ? "   Enter: ninguna por ahora. *: todas. O los nombres de pestaña separados por coma: "
+            : $"   Enter: mantener las de ahora ({Describe(saved)}). -: ninguna. *: todas. O los nombres de pestaña separados por coma: ").Trim();
+        if(saved != null && text.Length == 0) {
+            return (true, null);
         }
 
-        return text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if(text == "*") {
+            return (false, null);
+        }
+
+        if(text == "-") {
+            return (false, []);
+        }
+
+        return (false, text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+    }
+
+    private static string Describe(UserConfigWritableSessions sessions) {
+        if(sessions.All) {
+            return "todas";
+        }
+
+        return sessions.Names.Count == 0 ? "ninguna" : string.Join(", ", sessions.Names);
     }
 
     private static string? AskAnthropicKey(JsonObject config) {

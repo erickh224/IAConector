@@ -61,7 +61,8 @@ una cuenta de Telegram.
    saca tu id de usuario (quedas como owner) y el del grupo. Si prefieres solo el chat privado, escríbele directo al bot.
 4. Te pregunta la **carpeta de trabajo**: el bot solo ve y abre sesiones de herdr dentro de ella.
 5. Te pregunta **a qué sesiones puede escribir** el bot (delegarles tareas, cerrarlas, cambiarles el modo): ninguna por
-   ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede.
+   ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede. Si repites el setup, Enter mantiene
+   las que ya tenías y `-` las quita todas.
 6. Opcional: la **llave de la API de Anthropic**, para conversar con Claude en el chat sin pasar por una sesión de herdr.
 
 Guarda todo en tu archivo de configuración de usuario, que el bot lee al arrancar:
