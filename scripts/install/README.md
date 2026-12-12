@@ -35,6 +35,11 @@ Agrega `-Autostart` (Windows) o `--autostart` (macOS y Linux) al instalador. Que
 solo al iniciar sesión o si se cae: con el Programador de tareas en Windows, launchd en macOS y systemd en Linux. Sin
 esa opción no se instala nada que arranque solo.
 
+- `iaconector status`: la versión, si está corriendo, si arranca solo y las últimas líneas del log.
+- `iaconector restart` y `iaconector stop`: lo reinician o lo detienen (`--dry-run` muestra qué harían).
+- `iaconector notify <tema|general> "<texto>"`: te manda un aviso al tema de una sesión o al General, desde un script.
+- `iaconector --version`: la versión instalada.
+
 ## Dónde queda cada cosa
 
 | | Windows | macOS | Linux |
@@ -42,10 +47,16 @@ esa opción no se instala nada que arranque solo.
 | Programa | `%LOCALAPPDATA%\Programs\IAConector` | `~/Library/Application Support/IAConector/app` | `~/.local/share/IAConector/app` |
 | Tu configuración | `%APPDATA%\IAConector\config.json` | `~/Library/Application Support/IAConector/config.json` | `~/.config/IAConector/config.json` |
 | Comando | `iaconector` (en tu PATH) | `~/.local/bin/iaconector` | `~/.local/bin/iaconector` |
+| Log (rota a los 5 MB, guarda 5) | `%LOCALAPPDATA%\IAConector\logs` | `~/Library/Application Support/IAConector/logs` | `~/.local/share/IAConector/logs` |
 
 Tu configuración guarda el token del bot: no la compartas. En macOS y Linux solo tu usuario puede leerla. Para cambiar
 algo, corre de nuevo `iaconector setup` (mantiene lo que no cambies) o edita el archivo; `config.example.json` muestra
 su forma. Los valores por defecto están en `appsettings.json`, junto al programa.
+
+## Actualizar
+
+Descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: conserva tu
+configuración y, si arranca solo, reinicia el bot con la versión nueva. `SHA256SUMS` trae el hash de cada paquete.
 
 ## Desinstalar
 

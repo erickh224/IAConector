@@ -32,7 +32,7 @@ public sealed class SingleInstanceLock : IDisposable {
 
     /// <summary>
     /// Una ruta relativa se resuelve contra la carpeta por defecto del candado, no contra el directorio actual: este
-    /// cambia según quién lance el bot (supervisor, IDE, ejecutable publicado) y cada uno tomaría un archivo distinto.
+    /// cambia según quién lance el bot (arranque automático, IDE, comando iaconector) y cada uno tomaría un archivo distinto.
     /// </summary>
     public static string ResolvePath(string? configuredPath) {
         var directory = DefaultDirectory();
@@ -89,7 +89,7 @@ public sealed class SingleInstanceLock : IDisposable {
     /// <summary>
     /// Solo una violación de uso compartido o de bloqueo significa que otro proceso tiene el candado. Cualquier otro
     /// error de E/S (unidad no disponible, error del dispositivo) se propaga: el proceso cae con un código distinto de
-    /// 3 y el supervisor lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
+    /// 3 y el arranque automático lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
     /// IOException sin un código de Windows.
     /// </summary>
     internal static bool IsHeldByAnotherProcess(IOException exception) {

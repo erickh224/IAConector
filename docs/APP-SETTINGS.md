@@ -17,8 +17,9 @@ locales y están en `.gitignore`. Para el paso a paso de la primera vez, ver [IN
 Orden de lectura (el último gana): `appsettings.json`, `config.json` de usuario, `appsettings.<Entorno>.json`,
 variables de entorno y línea de comandos. El paquete de instalación trae como `appsettings.json` la plantilla, así que
 lo que configura el setup pisa sus valores por defecto. Si la carpeta del ejecutable tiene `appsettings.json` (el
-programa instalado, la publicación del supervisor), los lee de ahí aunque lo lances desde otra carpeta (el comando
-`iaconector`, launchd, systemd); con `dotnet run` desde la carpeta del proyecto, de la del proyecto.
+programa instalado), los lee de ahí aunque lo lances desde otra carpeta (el comando
+`iaconector`, launchd, systemd); con `dotnet run` desde la carpeta del proyecto, de la del proyecto. Los subcomandos
+`iaconector notify` y `iaconector status` leen la configuración en el mismo orden, sin la línea de comandos.
 
 Cualquier clave también se puede pasar como variable de entorno con `__` (por ejemplo
 `Telegram__BotToken`, `Database__Path`).

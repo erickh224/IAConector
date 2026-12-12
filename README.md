@@ -9,7 +9,7 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archivo local que se crea solo). Necesitas
 [herdr](https://herdr.dev) y Claude Code con la sesión iniciada.
 
-1. **Descarga** el paquete de tu sistema: `iaconector-win-x64.zip`, `iaconector-osx-arm64.tar.gz` (Apple Silicon),
+1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) el paquete de tu sistema: `iaconector-win-x64.zip`, `iaconector-osx-arm64.tar.gz` (Apple Silicon),
    `iaconector-osx-x64.tar.gz`, `iaconector-linux-x64.tar.gz` o `iaconector-linux-arm64.tar.gz`, y descomprímelo.
 2. **Instala**: `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1` en Windows, o
    `sh iaconector-<sistema>/install.sh` en macOS y Linux. La configuración guiada te pide el token del bot, detecta tu
@@ -17,7 +17,9 @@ Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archi
 3. **Habla con el bot**: corre `iaconector` y escribe `/ayuda` en el tema General del grupo.
 
 Con `-Autostart` / `--autostart` queda corriendo solo al iniciar sesión (Programador de tareas, launchd o
-systemd). Detalle, desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
+systemd). `iaconector status`, `restart` y `stop` lo revisan, lo reinician o lo detienen; `iaconector notify <tema>
+"<texto>"` te avisa en un tema del grupo desde un script. El log rota solo (5 archivos de 5 MB). Detalle,
+desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
 
 ## Qué puede hacer
 
@@ -55,6 +57,7 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 | `/limpiar`, `/resumir` | Mandan `/clear` (con confirmación) y `/compact` al agente |
 | `/modo [auto\|manual]` | Ve o cambia el modo de permisos de la sesión |
 | `/estado`, `/quiensoy`, `/mcp`, `/agente` | Del asistente: tokens de la conversación, tu rol, conectores MCP y modo agente |
+| `/version` | En General: la versión de IAConector que está corriendo (también sale al final de `/ayuda`) |
 
 En el tema de una sesión, lo demás va al agente: un `/comando` que no es del bot (`/compact`, `/help`, una skill) va tal
 cual, y con `//` va al agente aunque el bot tenga uno igual (`//estado` llega como `/estado`). El mensaje entregado se
@@ -141,7 +144,7 @@ En el log debe aparecer `Telegram polling started.` No hay base que instalar: al
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, configuración guiada, arranque automático, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y la API Key |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de un mensaje, módulos y persistencia |
