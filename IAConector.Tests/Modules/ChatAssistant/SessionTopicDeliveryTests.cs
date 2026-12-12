@@ -25,6 +25,7 @@ using IAConector.Application.Services.Agents;
 using IAConector.Application.Services.Approvals;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
+using IAConector.Tests.Modules.ChatCommands;
 using IAConector.Tests.Modules.Forum;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -45,6 +46,8 @@ public class SessionTopicDeliveryTests {
     private readonly List<IChatKeyboardPrompt> _keyboards = [];
     private readonly Mock<ISessionAttachmentInbox> _attachments = new();
     private readonly List<string> _replies = [];
+    private readonly Mock<IClaudeClient> _claude = new(MockBehavior.Strict);
+    private readonly UnboundTopicFixture _unbound;
 
     public SessionTopicDeliveryTests() {
         _outbound.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
@@ -52,6 +55,8 @@ public class SessionTopicDeliveryTests {
             .Callback<OutboundChatMessage, CancellationToken>((m, _) => _replies.Add(m.Text))
             .Returns(Task.CompletedTask);
         _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>())).ReturnsAsync(ChatCommandResult.NotCommand);
+        _unbound = new UnboundTopicFixture { Map = _map, Sessions = _sessions };
+        _unbound.Sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([]);
     }
 
     [Fact]
@@ -204,6 +209,33 @@ public class SessionTopicDeliveryTests {
         _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "En respuesta a:\n> Hay dos opciones:\n> 1. A\n> 2. B\n\nhazlo con la segunda", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Text_in_a_topic_without_a_session_never_reaches_the_assistant_and_is_answered_once() {
+        var keyboard = new Mock<IChatKeyboardPrompt>();
+        keyboard.SetupGet(x => x.Channel).Returns(ChatChannel.Telegram);
+        _keyboards.Add(keyboard.Object);
+        var sut = CreateSut();
+
+        var first = await sut.HandleInboundAsync(Message("hola"));
+        var second = await sut.HandleInboundAsync(Message("¿me lees?"));
+
+        first!.Text.Should().Contain("no tiene una sesión de herdr");
+        second.Should().BeNull();
+        keyboard.Verify(x => x.SendKeyboardAsync(_conversation, It.IsAny<string>(), It.IsAny<IReadOnlyList<IReadOnlyList<ChatButton>>>(), "7", It.IsAny<CancellationToken>()), Times.Once);
+        _claude.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Without_an_anthropic_key_a_message_in_general_gets_a_helpful_reply_instead_of_an_error() {
+        _claude.SetupGet(x => x.IsConfigured).Returns(false);
+        var general = new InboundChatMessage { MessageId = "8", Channel = ChatChannel.Telegram, ConversationId = _forumChatId, Sender = new ChatUser { Id = "1001" }, Text = "hola" };
+
+        var reply = await CreateSut().HandleInboundAsync(general);
+
+        reply!.Text.Should().Contain("No hay una clave de Anthropic").And.Contain("/nuevo <carpeta>");
+        _claude.Verify(x => x.CompleteAsync(It.IsAny<ClaudeRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
     private HerdrSession OpenTopic(string status) {
         _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
         var session = Session("w3:pF", "term_a") is var s ? s with { Agent = s.Agent with { Status = status } } : null!;
@@ -333,7 +365,7 @@ public class SessionTopicDeliveryTests {
             Mock.Of<IAgentSessionManager>(),
             _commands.Object,
             Mock.Of<IMcpServerManager>(),
-            Mock.Of<IClaudeClient>(),
+            _claude.Object,
             Mock.Of<IDocumentTextExtractor>(),
             Mock.Of<ILocalKnowledgeStore>(),
             Mock.Of<IAgentPlaybookLoader>(),
@@ -358,6 +390,7 @@ public class SessionTopicDeliveryTests {
             _reactions,
             _keyboards,
             _attachments.Object,
+            _unbound.Create(),
             Microsoft.Extensions.Options.Options.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }

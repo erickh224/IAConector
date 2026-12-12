@@ -12,7 +12,7 @@ public sealed record ChatCommandResult(bool Handled, string? Reply, IReadOnlyLis
     public static ChatCommandResult WithButtons(string reply, IReadOnlyList<IReadOnlyList<ChatButton>> keyboard) => new(true, reply, keyboard);
 }
 
-public sealed record ChatButtonOutcome(string? Ack, string? ReplacementText);
+public sealed record ChatButtonOutcome(string? Ack, string? ReplacementText, IReadOnlyList<ChatButton>? ReplacementButtons = null);
 
 public interface IChatCommandManager {
     Task<ChatCommandResult> TryExecuteAsync(InboundChatMessage message, CancellationToken cancellationToken = default);

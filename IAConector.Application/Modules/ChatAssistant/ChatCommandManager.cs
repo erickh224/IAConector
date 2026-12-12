@@ -31,6 +31,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IConversationScopeResolver _scopeResolver;
     private readonly IAgentSessionCommandManager _agentCommands;
     private readonly IAgentSessionCreationManager _sessionCreator;
+    private readonly IUnboundTopicManager _unboundTopics;
     private readonly IAccessAdminManager _accessAdmin;
     private readonly TopicScreenSettings _screenSettings;
     private readonly McpOptions _mcpOptions;
@@ -49,6 +50,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IConversationScopeResolver scopeResolver,
         IAgentSessionCommandManager agentCommands,
         IAgentSessionCreationManager sessionCreator,
+        IUnboundTopicManager unboundTopics,
         IAccessAdminManager accessAdmin,
         TopicScreenSettings screenSettings,
         IOptions<McpOptions> mcpOptions,
@@ -65,6 +67,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _scopeResolver = scopeResolver;
         _agentCommands = agentCommands;
         _sessionCreator = sessionCreator;
+        _unboundTopics = unboundTopics;
         _accessAdmin = accessAdmin;
         _screenSettings = screenSettings;
         _mcpOptions = mcpOptions.Value;
@@ -88,7 +91,8 @@ internal class ChatCommandManager : IChatCommandManager {
         var channel = message.Channel.ToString();
         return command.Name switch {
             BotCommandCatalog.Nuevo when inSessionTopic => await _agentCommands.ExecuteAsync(BotCommandCatalog.Limpiar, arguments, message, topic, cancellationToken),
-            BotCommandCatalog.Nuevo when arguments.Length > 0 => await _sessionCreator.CreateAsync(arguments, message, cancellationToken),
+            BotCommandCatalog.Nuevo when arguments.Length > 0 => await _unboundTopics.TryCreateHereAsync(arguments, message, cancellationToken)
+                ?? await _sessionCreator.CreateAsync(arguments, message, cancellationToken),
             BotCommandCatalog.Nuevo => ChatCommandResult.Text(await StartNewSessionAsync(channel, message.ConversationId, cancellationToken)),
             BotCommandCatalog.Estado => ChatCommandResult.Text(await BuildStatusAsync(channel, message.ConversationId, cancellationToken)),
             BotCommandCatalog.QuienSoy => ChatCommandResult.Text(BuildWhoAmI()),
@@ -105,7 +109,9 @@ internal class ChatCommandManager : IChatCommandManager {
     }
 
     public Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
-        return _agentCommands.HandleButtonAsync(presser, callbackData, cancellationToken);
+        return _unboundTopics.Handles(callbackData)
+            ? _unboundTopics.HandleButtonAsync(presser, callbackData, cancellationToken)
+            : _agentCommands.HandleButtonAsync(presser, callbackData, cancellationToken);
     }
 
     private async Task<SessionConversationScope?> ResolveSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {

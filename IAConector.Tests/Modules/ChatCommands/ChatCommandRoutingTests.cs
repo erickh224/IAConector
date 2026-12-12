@@ -31,7 +31,7 @@ public class ChatCommandRoutingTests {
     private readonly Mock<IAgentSessionManager> _conversations = new();
     private readonly Mock<ICurrentChatUser> _user = new();
     private readonly RecordingAgentCommands _agentCommands = new();
-    private readonly RecordingCreator _creator = new();
+    private readonly RecordingSessionCreator _creator = new();
     private readonly TopicScreenSettings _screenSettings = new();
 
     public ChatCommandRoutingTests() {
@@ -103,6 +103,15 @@ public class ChatCommandRoutingTests {
     }
 
     [Fact]
+    public async Task Nuevo_with_a_folder_in_a_topic_without_a_session_opens_it_in_that_topic() {
+        var result = await CreateSut().TryExecuteAsync(Message("/nuevo repo", threadId: 99));
+
+        result.Reply.Should().Be("✅ Abrí aquí");
+        _creator.Arguments.Should().BeEmpty();
+        _creator.InTopic.Should().ContainSingle().Which.Should().Be(("repo", new ForumTopicTarget(99, null)));
+    }
+
+    [Fact]
     public async Task In_general_session_commands_keep_their_number_argument() {
         await CreateSut().TryExecuteAsync(Message("/k 3 esc", threadId: null));
 
@@ -143,6 +152,7 @@ public class ChatCommandRoutingTests {
             resolver,
             _agentCommands,
             _creator,
+            new UnboundTopicFixture { Map = _map, Sessions = _sessions, Creator = _creator }.Create(),
             Mock.Of<IAccessAdminManager>(),
             _screenSettings,
             MsOptions.Create(new McpOptions()),
@@ -164,15 +174,6 @@ public class ChatCommandRoutingTests {
 
     private static HerdrSession Session() {
         return new HerdrSession(4, new HerdrAgent("w3:p1", "w3", "w3:t1", "claude", "idle", "Claude Code", @"C:\src", false, TerminalId: "term_a"), "Soportes", true);
-    }
-
-    private sealed class RecordingCreator : IAgentSessionCreationManager {
-        public List<string> Arguments { get; } = [];
-
-        public Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
-            Arguments.Add(arguments);
-            return Task.FromResult(ChatCommandResult.Text("✅ Abrí"));
-        }
     }
 
     private sealed class RecordingAgentCommands : IAgentSessionCommandManager {

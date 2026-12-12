@@ -109,7 +109,7 @@ public sealed class ChatAssistantTurnSettlementTests {
             Mock.Of<IAgentSessionManager>(),
             _commands.Object,
             Mock.Of<IMcpServerManager>(),
-            Mock.Of<IClaudeClient>(),
+            Mock.Of<IClaudeClient>(x => x.IsConfigured),
             Mock.Of<IDocumentTextExtractor>(),
             Mock.Of<ILocalKnowledgeStore>(),
             Mock.Of<IAgentPlaybookLoader>(),
@@ -134,6 +134,7 @@ public sealed class ChatAssistantTurnSettlementTests {
             [],
             [],
             Mock.Of<IAConector.Application.Modules.SessionMedia.ISessionAttachmentInbox>(),
+            new IAConector.Tests.Modules.ChatCommands.NoUnboundTopics(),
             MsOptions.Create(new ChatAssistantOptions()),
             NullLogger<ChatAssistantAppService>.Instance);
     }

@@ -47,6 +47,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.AddSingleton<TopicScreenSettings>();
         services.AddSingleton<ChatCommandButtons>();
+        services.AddSingleton<UnboundTopicMemory>();
         services.AddSingleton<AccessButtons>();
         services.AddSingleton<IAccessRequestNotifier, AccessRequestNotifier>();
         services.AddSingleton<ClaudeSkillCatalog>();

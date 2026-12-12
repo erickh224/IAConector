@@ -64,6 +64,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private readonly IEnumerable<IChatReactions> _reactions;
     private readonly IEnumerable<IChatKeyboardPrompt> _keyboards;
     private readonly ISessionAttachmentInbox _sessionAttachments;
+    private readonly IUnboundTopicManager _unboundTopics;
     private readonly ChatAssistantOptions _options;
     private readonly ILogger<ChatAssistantAppService> _logger;
 
@@ -98,6 +99,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         IEnumerable<IChatReactions> reactions,
         IEnumerable<IChatKeyboardPrompt> keyboards,
         ISessionAttachmentInbox sessionAttachments,
+        IUnboundTopicManager unboundTopics,
         IOptions<ChatAssistantOptions> options,
         ILogger<ChatAssistantAppService> logger) {
         _manager = manager;
@@ -130,6 +132,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         _reactions = reactions;
         _keyboards = keyboards;
         _sessionAttachments = sessionAttachments;
+        _unboundTopics = unboundTopics;
         _options = options.Value;
         _logger = logger;
     }
@@ -161,6 +164,15 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
         if(await _agentModeManager.IsEnabledAsync(message.Channel.ToString(), message.ConversationId, cancellationToken)) {
             return await HandleAgentModeMessageAsync(message, cancellationToken);
+        }
+
+        if(await _unboundTopics.TryHandleAsync(message, cancellationToken) is { } unbound) {
+            return unbound.Reply == null ? null : await SendCommandReplyAsync(message, unbound, cancellationToken);
+        }
+
+        if(!_claudeClient.IsConfigured) {
+            _logger.LogInformation("Mensaje {MessageId} fuera de las sesiones sin clave de Anthropic: respondo cómo seguir sin llamar a la API.", message.MessageId);
+            return await SendSimpleReplyAsync(message, ClaudeApiFailureText.NotConfigured(IsHerdrAvailable()), cancellationToken);
         }
 
         var interactionId = await _manager.CreateInteractionRecordAsync(message, access, cancellationToken);
@@ -337,7 +349,14 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         } catch(Exception ex) {
             await feedback.StopAsync();
 
-            _logger.LogError(ex, "Error processing chat message {MessageId} on channel {Channel}", message.MessageId, message.Channel);
+            var friendly = ex is ClaudeApiException apiError ? ClaudeApiFailureText.For(apiError.Failure, IsHerdrAvailable()) : null;
+            if(ex is ClaudeApiException known && friendly != null) {
+                _logger.LogWarning("Anthropic rechazó el mensaje {MessageId}: {Failure} (HTTP {Status}, {ErrorType}, request id {RequestId}).",
+                    message.MessageId, known.Failure, known.StatusCode, known.ErrorType ?? "sin tipo", known.RequestId ?? "sin id");
+            } else {
+                _logger.LogError(ex, "Error processing chat message {MessageId} on channel {Channel}", message.MessageId, message.Channel);
+            }
+
             try {
                 await _manager.MarkFailedAsync(interactionId, ex.Message, cancellationToken);
             } catch(Exception markEx) when(!cancellationToken.IsCancellationRequested) {
@@ -348,7 +367,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 Channel = message.Channel,
                 ConversationId = message.ConversationId,
                 ReplyToMessageId = message.MessageId,
-                Text = "Ocurrió un error al procesar tu solicitud. Intenta nuevamente más tarde."
+                Text = friendly ?? "Ocurrió un error al procesar tu solicitud. Intenta nuevamente más tarde."
             };
 
             if(ShouldSendViaOutboundClient(message.Channel)) {

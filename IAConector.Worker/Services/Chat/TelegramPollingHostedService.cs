@@ -218,7 +218,9 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
         var outcome = await scope.ServiceProvider.GetRequiredService<IChatCommandManager>().HandleButtonAsync(presser, callback.Data, cancellationToken);
         await answer.AnswerAsync(outcome.Ack, cancellationToken);
-        if(outcome.ReplacementText != null) {
+        if(outcome is { ReplacementText: { } text, ReplacementButtons: { Count: > 0 } buttons }) {
+            await _botApi.EditMessageTextWithButtonsAsync(callback.ChatId, callback.MessageId, text, buttons.Select(b => (b.Text, b.CallbackData)).ToList(), cancellationToken);
+        } else if(outcome.ReplacementText != null) {
             await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
         }
     }

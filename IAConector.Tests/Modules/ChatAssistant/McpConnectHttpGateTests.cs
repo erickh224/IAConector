@@ -13,6 +13,7 @@ using IAConector.Application.Modules.Mcp.Dtos;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Http;
 using IAConector.Domain.Services.Security;
+using IAConector.Tests.Modules.ChatCommands;
 using IAConector.Tests.Modules.Forum;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -78,6 +79,7 @@ public class McpConnectHttpGateTests {
             new ConversationScopeResolver(new InMemorySessionTopicMap(), Mock.Of<IHerdrSessionManager>(), new StaticOptions<TelegramForumOptions>(new TelegramForumOptions()), NullLogger<ConversationScopeResolver>.Instance),
             new NoAgentCommands(),
             new NoSessionCreator(),
+            new NoUnboundTopics(),
             Mock.Of<IAccessAdminManager>(),
             new TopicScreenSettings(),
             MsOptions.Create(new McpOptions { PublicBaseUrl = "http://localhost:5180" }),
@@ -108,6 +110,10 @@ public class McpConnectHttpGateTests {
 
     private sealed class NoSessionCreator : IAgentSessionCreationManager {
         public Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
+            throw new InvalidOperationException("No se esperaba abrir una sesión.");
+        }
+
+        public Task<ChatCommandResult> CreateInTopicAsync(string arguments, ForumTopicTarget topic, CancellationToken cancellationToken = default) {
             throw new InvalidOperationException("No se esperaba abrir una sesión.");
         }
     }
