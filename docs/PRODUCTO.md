@@ -24,6 +24,7 @@ haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir a
 | Modo agente con Claude Code local | Hecho |
 | herdr: leer, delegar, cambiar modo de permisos, avisos | Hecho |
 | Cola durable de turnos con concurrencia | Hecho |
+| Administración desde el PC: `iaconector admin` y la app de escritorio (estado, configuración guiada, acceso con PIN) | Hecho; falta el instalador de la app y su actualización automática |
 | WhatsApp y Google Chat | MVP: funcionan; los webhooks se rechazan sin firma válida (HMAC de Meta, JWT de Google) |
 | Base de conocimiento con búsqueda semántica | No: solo búsqueda por texto en una carpeta local |
 | Servidor MCP propio | No |

@@ -1,0 +1,29 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:status="using:IAConector.Desktop.Features.Status"
+             xmlns:setup="using:IAConector.Desktop.Features.Setup"
+             xmlns:people="using:IAConector.Desktop.Features.People"
+             xmlns:pin="using:IAConector.Desktop.Features.Pin"
+             x:Class="IAConector.Desktop.App"
+             RequestedThemeVariant="Default">
+
+    <Application.DataTemplates>
+        <DataTemplate DataType="status:StatusViewModel">
+            <status:StatusView />
+        </DataTemplate>
+        <DataTemplate DataType="setup:SetupViewModel">
+            <setup:SetupView />
+        </DataTemplate>
+        <DataTemplate DataType="people:PeopleViewModel">
+            <people:PeopleView />
+        </DataTemplate>
+        <DataTemplate DataType="pin:PinViewModel">
+            <pin:PinView />
+        </DataTemplate>
+    </Application.DataTemplates>
+
+    <Application.Styles>
+        <FluentTheme />
+        <StyleInclude Source="avares://iaconector-desktop/Styles.axaml" />
+    </Application.Styles>
+</Application>

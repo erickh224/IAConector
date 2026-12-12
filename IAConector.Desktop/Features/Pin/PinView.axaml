@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pin="using:IAConector.Desktop.Features.Pin"
+             x:Class="IAConector.Desktop.Features.Pin.PinView"
+             x:DataType="pin:PinViewModel">
+
+    <Border Classes="card" MaxWidth="460" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <StackPanel Spacing="10">
+            <TextBlock Classes="section" Text="Administración con PIN" />
+            <StackPanel Spacing="8" IsVisible="{Binding IsUnlocking}">
+                <TextBlock Classes="hint" Text="Ingresa el PIN de administración para ver y cambiar quién tiene acceso." />
+                <TextBox PasswordChar="●" PlaceholderText="PIN" Text="{Binding Pin}" />
+                <Button Classes="accent" Content="Desbloquear" Command="{Binding UnlockCommand}" IsDefault="True" />
+            </StackPanel>
+            <StackPanel Spacing="8" IsVisible="{Binding IsCreating}">
+                <TextBlock Classes="hint" Text="Todavía no hay PIN. Créalo: lo pide cada vez que administres el acceso desde este PC." />
+                <TextBlock Classes="hint" Text="{Binding PinRule}" />
+                <TextBox PasswordChar="●" PlaceholderText="PIN nuevo" Text="{Binding Pin}" />
+                <TextBox PasswordChar="●" PlaceholderText="Repítelo" Text="{Binding PinConfirmation}" />
+                <Button Classes="accent" Content="Crear el PIN" Command="{Binding CreateCommand}" />
+            </StackPanel>
+            <TextBlock Classes="message error" Text="{Binding LockoutMessage}" IsVisible="{Binding IsLockedOut}" />
+            <TextBlock Classes="message" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Classes="hint" Text="¿Lo olvidaste? En una terminal: iaconector admin pin --reset" />
+        </StackPanel>
+    </Border>
+</UserControl>

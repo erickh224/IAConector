@@ -29,7 +29,7 @@ internal static class NotifyCommand {
             return _usageError;
         }
 
-        var configuration = CliConfiguration.Load(UserConfigFile.ResolvePath());
+        var configuration = ClientConfiguration.Load(UserConfigFile.ResolvePath());
         var token = configuration[$"{TelegramOptions.SectionName}:{nameof(TelegramOptions.BotToken)}"]?.Trim();
         var chatId = configuration[$"{TelegramForumOptions.SectionName}:{nameof(TelegramForumOptions.ForumChatId)}"]?.Trim();
         if(string.IsNullOrEmpty(token)) {

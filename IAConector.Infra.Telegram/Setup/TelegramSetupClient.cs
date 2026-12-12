@@ -14,6 +14,10 @@ public sealed record TelegramSetupResult<T>(T? Value, string? Error, HttpStatusC
     public bool IsUnauthorized => StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound;
 }
 
+public sealed record TelegramTokenCheck(TelegramBotIdentity? Bot, string? Problem) {
+    public bool Ok => Bot != null;
+}
+
 public sealed class TelegramSetupClient {
 
     public const string DefaultApiBaseUrl = "https://api.telegram.org";
@@ -41,6 +45,21 @@ public sealed class TelegramSetupClient {
 
         var firstName = result.TryGetProperty("first_name", out var f) ? f.GetString() : null;
         return new TelegramSetupResult<TelegramBotIdentity>(new TelegramBotIdentity(botId, username, firstName), null, response.StatusCode);
+    }
+
+    public async Task<TelegramTokenCheck> CheckTokenAsync(string token, CancellationToken cancellationToken) {
+        if(!TelegramSetupDetector.LooksLikeBotToken(token)) {
+            return new TelegramTokenCheck(null, "Eso no parece un token de bot: son números, dos puntos y una clave larga (123456789:AA...).");
+        }
+
+        var me = await GetMeAsync(token, cancellationToken);
+        if(me.Ok) {
+            return new TelegramTokenCheck(me.Value, null);
+        }
+
+        return new TelegramTokenCheck(null, me.IsUnauthorized
+            ? "Telegram no reconoce ese token. Cópialo de nuevo desde @BotFather."
+            : $"No pude validar el token: {me.Error}");
     }
 
     public Task<TelegramSetupResult<JsonElement>> GetUpdatesAsync(string token, long offset, int timeoutSeconds, CancellationToken cancellationToken) {

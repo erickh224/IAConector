@@ -1,5 +1,5 @@
 using System.Reflection;
-using IAConector.Domain.Tools;
+using IAConector.Abstractions.Hosting;
 using IAConector.Infra.EntityFramework.Sqlite;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -8,28 +8,17 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 namespace IAConector.Infra.EntityFramework;
 
 public static class SqliteOptionsConfigurator {
-    public const string DefaultFileName = "iaconector.db";
+    public const string DefaultFileName = BotDataPaths.DatabaseFileName;
     public const string MigrationsHistoryTableName = "efmigrationshistory";
     private const UnixFileMode _ownerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
     private const UnixFileMode _ownerOnlyFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     public static string DefaultDirectory() {
-        var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-        var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;
-        return Path.Combine(root, ServiceInfo.ServiceName);
+        return BotDataPaths.DefaultDirectory();
     }
 
     public static string ResolvePath(string? configuredPath) {
-        var directory = DefaultDirectory();
-        if(string.IsNullOrWhiteSpace(configuredPath)) {
-            return Path.Combine(directory, DefaultFileName);
-        }
-
-        var expanded = Environment.ExpandEnvironmentVariables(configuredPath.Trim());
-        if(expanded.StartsWith("~/", StringComparison.Ordinal)) {
-            expanded = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), expanded.TrimStart('~', '/'));
-        }
-        return Path.GetFullPath(expanded, directory);
+        return BotDataPaths.ResolveDatabase(configuredPath);
     }
 
     public static string BuildConnectionString(string databasePath) {

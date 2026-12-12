@@ -1,8 +1,6 @@
 using System.Globalization;
 using System.Text;
-using System.Text.Json;
 using System.Text.Json.Nodes;
-using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
 using IAConector.Infra.Telegram.Setup;
 
@@ -12,8 +10,6 @@ internal sealed class SetupCommand {
 
     public const string Name = "setup";
 
-    private const int _pollTimeoutSeconds = 5;
-    private const int _pollsPerAttempt = 12;
     private const string _exitWord = "salir";
 
     private readonly string _configPath;
@@ -28,7 +24,7 @@ internal sealed class SetupCommand {
         var previousEncoding = Console.OutputEncoding;
         Console.OutputEncoding = Encoding.UTF8;
         var configPath = OptionValue(args, "--config") is { } custom ? Path.GetFullPath(custom) : UserConfigFile.ResolvePath();
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(_pollTimeoutSeconds + 30) };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) };
         try {
             return await new SetupCommand(configPath, new TelegramSetupClient(http)).RunAsync(CancellationToken.None);
         } catch(SetupAbortedException ex) {
@@ -56,7 +52,7 @@ internal sealed class SetupCommand {
 
         var (herdrPath, claudePath) = CheckTools();
         var (token, bot) = await AskBotTokenAsync(UserConfigSetup.SavedValue(config, "Telegram", "BotToken"), cancellationToken);
-        var (ownerId, ownerName, forum, nextOffset) = await DetectChatsAsync(token, bot, cancellationToken);
+        var (ownerId, ownerName, forum, search) = await DetectChatsAsync(token, bot, cancellationToken);
         var allowedRoot = AskAllowedRoot(config);
         var (keepWritable, writable) = AskWritableSessions(config);
         var assistantName = AskAssistantName(config);
@@ -76,7 +72,7 @@ internal sealed class SetupCommand {
             keepWritable,
             assistantName);
         UserConfigFile.Save(_configPath, UserConfigSetup.Apply(config, answers));
-        await _telegram.GetUpdatesAsync(token, nextOffset, 0, cancellationToken);
+        await search.AcknowledgeAsync(cancellationToken);
 
         Console.WriteLine();
         Console.WriteLine($"Listo. Guardé la configuración en {_configPath}" + (OperatingSystem.IsWindows() ? "." : " (solo tu usuario puede leerla)."));
@@ -93,29 +89,16 @@ internal sealed class SetupCommand {
 
     private static (string? Herdr, string? Claude) CheckTools() {
         Section("Herramientas");
-        var herdr = Locate("herdr", "Instálalo desde https://herdr.dev: sin herdr el bot no ve tus sesiones.");
-        var claude = Locate("claude", "Instala Claude Code e inicia sesión con «claude»: las sesiones de herdr lo necesitan.");
-        if(herdr == null || claude == null) {
-            Console.WriteLine("   Puedes seguir: el setup guarda la configuración igual y el bot los usa cuando estén en el PATH.");
+        var tools = UserConfigSetupInput.LocateTools();
+        foreach(var tool in tools) {
+            Console.WriteLine($"   {tool.Summary}");
         }
 
-        return (herdr, claude);
-    }
-
-    private static string? Locate(string name, string missingHint) {
-        var path = ExecutableLocator.Find(name);
-        if(path == null) {
-            Console.WriteLine($"   {name}: no lo encontré en el PATH. {missingHint}");
-            return null;
+        if(tools.Any(tool => !tool.Found)) {
+            Console.WriteLine($"   {UserConfigSetupInput.ToolsMissingNote}");
         }
 
-        if(OperatingSystem.IsWindows() && ExecutableLocator.IsWindowsScriptShim(path)) {
-            Console.WriteLine($"   {name}: {path} es un script .cmd y IAConector necesita el ejecutable. Instala la versión nativa.");
-            return null;
-        }
-
-        Console.WriteLine($"   {name}: {path}");
-        return path;
+        return (tools[0].Path, tools[1].Path);
     }
 
     private async Task<(string Token, TelegramBotIdentity Bot)> AskBotTokenAsync(string? savedToken, CancellationToken cancellationToken) {
@@ -130,32 +113,24 @@ internal sealed class SetupCommand {
         Console.WriteLine("   En Telegram abre @BotFather, envíale /newbot y copia el token que te entrega.");
         while(true) {
             var token = Ask("   Token del bot: ").Trim();
-            if(!TelegramSetupDetector.LooksLikeBotToken(token)) {
-                Console.WriteLine("   Eso no parece un token de bot: son números, dos puntos y una clave larga (123456789:AA...).");
-                continue;
+            var check = await _telegram.CheckTokenAsync(token, cancellationToken);
+            if(check.Bot is { } identity) {
+                Console.WriteLine($"   Listo: el bot es @{identity.Username}.");
+                return (token, identity);
             }
 
-            var me = await _telegram.GetMeAsync(token, cancellationToken);
-            if(me.Ok) {
-                Console.WriteLine($"   Listo: el bot es @{me.Value!.Username}.");
-                return (token, me.Value);
-            }
-
-            Console.WriteLine(me.IsUnauthorized
-                ? "   Telegram no reconoce ese token. Cópialo de nuevo desde @BotFather."
-                : $"   No pude validar el token: {me.Error}");
+            Console.WriteLine($"   {check.Problem}");
         }
     }
 
-    private async Task<(long OwnerId, string? OwnerName, TelegramSetupChat? Forum, long NextOffset)> DetectChatsAsync(string token, TelegramBotIdentity bot, CancellationToken cancellationToken) {
+    private async Task<(long OwnerId, string? OwnerName, TelegramSetupChat? Forum, TelegramChatSearch Search)> DetectChatsAsync(string token, TelegramBotIdentity bot, CancellationToken cancellationToken) {
         Section("2. Grupo con temas");
         Console.WriteLine($"   a. Crea un grupo en Telegram y agrega a @{bot.Username}.");
         Console.WriteLine("   b. En la configuración del grupo activa «Temas».");
         Console.WriteLine($"   c. Haz a @{bot.Username} administrador con el permiso «Gestionar temas».");
         Console.WriteLine("   d. Escribe cualquier mensaje en el grupo.");
         Console.WriteLine($"   Si por ahora prefieres solo el chat privado, escríbele directo a @{bot.Username}.");
-        var updates = new List<JsonElement>();
-        long offset = 0;
+        var search = new TelegramChatSearch(_telegram, token);
         var prompt = "   Cuando lo hayas enviado, presiona Enter (o escribe «salir»)... ";
         while(true) {
             if(string.Equals(Ask(prompt).Trim(), _exitWord, StringComparison.OrdinalIgnoreCase)) {
@@ -163,23 +138,25 @@ internal sealed class SetupCommand {
             }
 
             Console.Write("   Buscando tu mensaje");
-            var detection = await PollAsync(token, updates, offset, cancellationToken);
-            Console.WriteLine();
-            if(detection == null) {
+            var result = await search.SearchAsync(() => Console.Write('.'), cancellationToken);
+            if(result.Detection is not { } detection) {
+                Console.WriteLine();
+                Console.WriteLine($"   {result.Problem}");
+                Console.WriteLine();
                 prompt = "   Presiona Enter para reintentar (o escribe «salir»)... ";
                 continue;
             }
 
-            offset = detection.NextOffset;
+            Console.WriteLine();
             prompt = "   Escribe de nuevo y presiona Enter (o escribe «salir»)... ";
             if(detection.ForumGroup != null) {
                 var ownerId = detection.OwnerUserId ?? AskUserId();
                 var who = detection.OwnerName is { Length: > 0 } name ? $"{name} ({ownerId})" : ownerId.ToString(CultureInfo.InvariantCulture);
                 if(Confirm($"   Encontré el grupo «{detection.ForumGroup.Title}» ({detection.ForumGroup.ChatId}) y a ti como {who}. ¿Es correcto?", defaultYes: true)) {
-                    return (ownerId, detection.OwnerName, detection.ForumGroup, offset);
+                    return (ownerId, detection.OwnerName, detection.ForumGroup, search);
                 }
 
-                updates.Clear();
+                search.Forget();
                 continue;
             }
 
@@ -190,7 +167,7 @@ internal sealed class SetupCommand {
 
             if(detection.PrivateMessageSeen && detection.OwnerUserId is { } privateOwner) {
                 if(Confirm($"   Solo vi tu mensaje en el chat privado ({detection.OwnerName ?? "sin nombre"}, {privateOwner}). ¿Sigues solo con el chat privado, sin grupo?", defaultYes: false)) {
-                    return (privateOwner, detection.OwnerName, null, offset);
+                    return (privateOwner, detection.OwnerName, null, search);
                 }
 
                 continue;
@@ -199,33 +176,6 @@ internal sealed class SetupCommand {
             Console.WriteLine($"   No llegó ningún mensaje. Revisa que @{bot.Username} esté en el grupo y sea administrador;");
             Console.WriteLine($"   si no lo es, menciónalo en el mensaje (@{bot.Username} hola) para que lo reciba.");
         }
-    }
-
-    private async Task<TelegramSetupDetection?> PollAsync(string token, List<JsonElement> updates, long offset, CancellationToken cancellationToken) {
-        var detection = TelegramSetupDetector.Detect(updates, offset);
-        for(var attempt = 0; attempt < _pollsPerAttempt; attempt++) {
-            var response = await _telegram.GetUpdatesAsync(token, detection.NextOffset, _pollTimeoutSeconds, cancellationToken);
-            if(!response.Ok) {
-                Console.WriteLine();
-                Console.WriteLine(response.IsConflict
-                    ? "   Otro programa está leyendo los mensajes de este bot (¿IAConector ya está corriendo?) o el bot tiene un webhook. Detenlo y reintenta."
-                    : $"   Telegram respondió con un error: {response.Error}");
-                return null;
-            }
-
-            if(response.Value.ValueKind == JsonValueKind.Array) {
-                updates.AddRange(response.Value.EnumerateArray());
-            }
-
-            detection = TelegramSetupDetector.Detect(updates, offset);
-            if(detection.ForumGroup != null) {
-                return detection;
-            }
-
-            Console.Write('.');
-        }
-
-        return detection;
     }
 
     private static long AskUserId() {
@@ -243,66 +193,40 @@ internal sealed class SetupCommand {
     private static string AskAllowedRoot(JsonObject config) {
         Section("3. Carpeta de trabajo");
         Console.WriteLine("   El bot solo ve y abre sesiones de herdr dentro de esta carpeta (y sus subcarpetas).");
-        var saved = UserConfigSetup.SavedValue(config, "Herdr", "AllowedRootPath");
-        var suggested = !string.IsNullOrWhiteSpace(saved) ? saved : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var suggested = UserConfigSetupInput.SuggestedAllowedRoot(config);
         while(true) {
-            var text = Ask($"   Carpeta [{suggested}]: ").Trim().Trim('"');
-            var path = ExpandHome(text.Length == 0 ? suggested : text);
-            if(Directory.Exists(path)) {
-                return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+            var choice = UserConfigSetupInput.ChooseAllowedRoot(Ask($"   Carpeta [{suggested}]: "), suggested);
+            if(choice.Path is { } path) {
+                return path;
             }
 
-            Console.WriteLine($"   No existe la carpeta {path}.");
+            Console.WriteLine($"   {choice.Problem}");
         }
     }
 
-    private static (bool Keep, List<string>? Names) AskWritableSessions(JsonObject config) {
+    private static (bool Keep, IReadOnlyList<string>? Names) AskWritableSessions(JsonObject config) {
         Section("4. Sesiones a las que el bot puede escribir");
         Console.WriteLine("   Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede.");
         var saved = UserConfigSetup.SavedWritableSessions(config);
         var text = Ask(saved == null
             ? "   Enter: ninguna por ahora. *: todas. O los nombres de pestaña separados por coma: "
-            : $"   Enter: mantener las de ahora ({Describe(saved)}). -: ninguna. *: todas. O los nombres de pestaña separados por coma: ").Trim();
-        if(saved != null && text.Length == 0) {
-            return (true, null);
-        }
-
-        if(text == "*") {
-            return (false, null);
-        }
-
-        if(text == "-") {
-            return (false, []);
-        }
-
-        return (false, text.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
-    }
-
-    private static string Describe(UserConfigWritableSessions sessions) {
-        if(sessions.All) {
-            return "todas";
-        }
-
-        return sessions.Names.Count == 0 ? "ninguna" : string.Join(", ", sessions.Names);
+            : $"   Enter: mantener las de ahora ({UserConfigSetupInput.DescribeWritableSessions(saved)}). -: ninguna. *: todas. O los nombres de pestaña separados por coma: ");
+        var choice = UserConfigSetupInput.ChooseWritableSessions(text, saved);
+        return (choice.Keep, choice.Names);
     }
 
     private static string? AskAssistantName(JsonObject config) {
         Section("5. Tu asistente central");
         Console.WriteLine("   Es una pestaña de herdr con Claude Code que el bot mantiene siempre abierta: le hablas desde su tema");
         Console.WriteLine("   en Telegram para todo lo que no tiene comando. Dale el nombre que quieras (por ejemplo Hermes).");
-        var suggested = UserConfigSetup.SavedAssistantName(config) ?? "controlador";
+        var suggested = UserConfigSetupInput.SuggestedAssistantName(config);
         while(true) {
-            var text = Ask($"   Nombre [{suggested}] (-: sin asistente central): ").Trim();
-            if(text == "-") {
-                return null;
+            var choice = UserConfigSetupInput.ChooseAssistantName(Ask($"   Nombre [{suggested}] (-: sin asistente central): "), suggested);
+            if(choice.Ok) {
+                return choice.Name;
             }
 
-            var name = text.Length == 0 ? suggested : text;
-            if(HerdrControllerOptions.IsValidName(name)) {
-                return name;
-            }
-
-            Console.WriteLine("   Usa de 1 a 30 letras, números, espacios, _ o -.");
+            Console.WriteLine($"   {choice.Problem}");
         }
     }
 
@@ -310,8 +234,7 @@ internal sealed class SetupCommand {
         Section("6. Llave de la API de Anthropic (opcional)");
         Console.WriteLine("   Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr.");
         var hasKey = UserConfigSetup.SavedValue(config, "Anthropic", "ApiKey") != null;
-        var text = Ask(hasKey ? "   Llave (Enter para mantener la actual): " : "   Llave (Enter para omitir): ").Trim();
-        return text.Length == 0 ? null : text;
+        return UserConfigSetupInput.ChooseAnthropicKey(Ask(hasKey ? "   Llave (Enter para mantener la actual): " : "   Llave (Enter para omitir): "));
     }
 
     private static void Section(string title) {
@@ -336,14 +259,6 @@ internal sealed class SetupCommand {
                     return false;
             }
         }
-    }
-
-    private static string ExpandHome(string path) {
-        if(path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)) {
-            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Length > 2 ? path[2..] : string.Empty);
-        }
-
-        return Environment.ExpandEnvironmentVariables(path);
     }
 
     private static string? OptionValue(string[] args, string name) {

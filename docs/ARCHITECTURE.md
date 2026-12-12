@@ -21,9 +21,9 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
   falta: todo el tiempo si hay un webhook habilitado (Telegram sin polling, WhatsApp o Google Chat), o mientras una
   conexión OAuth de MCP espera su callback, y lo cierra cuando ya nadie lo necesita. Para eso el proyecto referencia
   el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
-- **Un solo ejecutable.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
+- **Un solo ejecutable para el bot.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
   `admin`, `--version`), que hacen su trabajo y salen sin levantar el host.
-- **La administración local no es HTTP.** `iaconector admin` y la futura app de escritorio hablan con el bot por el
+- **La administración local no es HTTP.** `iaconector admin` y la [app de escritorio](DESKTOP.md) hablan con el bot por el
   [canal local](#canal-local-de-administración), una tubería con nombre o un socket Unix: tampoco abre un puerto.
 - **El entorno** sale de `DOTNET_ENVIRONMENT` (también se acepta `ASPNETCORE_ENVIRONMENT`, por compatibilidad); el
   perfil `worker` de `launchSettings.json` lo deja en `Development`.
@@ -49,11 +49,14 @@ El proyecto partió de una plantilla en capas con contratos compartidos (ports) 
 Worker ──► Application ──► Domain
  │              └────────► IAConector.Abstractions (ports)
  └──► IAConector.Infra.* ──► IAConector.Abstractions + Domain
+
+Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Telegram (solo la configuración guiada)
 ```
 
 | Capa | Proyecto | Responsabilidad |
 |------|----------|-----------------|
-| Worker | `IAConector.Worker` | El ejecutable: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhooks y callback OAuth) |
+| Worker | `IAConector.Worker` | El ejecutable del bot: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhooks y callback OAuth) |
+| Desktop | `IAConector.Desktop` | La app de escritorio (Avalonia, MVVM): otro cliente del bot, con su propia composition root ([DESKTOP.md](DESKTOP.md)) |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
@@ -62,8 +65,19 @@ Worker ──► Application ──► Domain
 Reglas:
 
 1. **Application no referencia `IAConector.Infra.*`**: solo conoce interfaces de `IAConector.Abstractions`.
-2. **Worker es el único lugar que arma las dependencias** (`Hosting/BotServiceRegistration.cs` llama a cada `Add<Algo>()`).
-3. Un adaptador nuevo es un proyecto `IAConector.Infra.<Tecnología>` que implementa un port y expone `Add<Tecnología>()`.
+2. **Worker y Desktop son los únicos lugares que arman dependencias**, cada uno las suyas: el bot en
+   `Hosting/BotServiceRegistration.cs` (llama a cada `Add<Algo>()`) y la app en `Services/DesktopServices.cs`.
+3. **Desktop es un cliente, no un segundo bot.** Solo referencia `Application` (y con ella `Domain` y `Abstractions`),
+   `Infra.LocalControl` para el cliente del canal e `Infra.Telegram` para validar el token y detectar el grupo en la
+   configuración guiada. Nunca referencia `Infra.EntityFramework` ni los demás adaptadores del bot: no abre la base ni
+   arranca hosted services. Lee y cambia el estado del bot solo por el canal local; escribe `config.json` solo con
+   `UserConfigSetup`, e inicia o detiene el bot solo con `BotServiceControl` y `ServiceControlPlanner`.
+4. **Lo que comparten la terminal y la app vive en `Application`**, no en uno de los dos: `ClientConfiguration` y
+   `BotLocations` (qué configuración leer y dónde están la base, el log, el candado y el canal), `BotServiceControl`
+   (arranque automático y proceso del bot), `UserConfigSetupInput` (reglas de las respuestas de la configuración
+   guiada) y `LocalAdminText` (los textos en español del estado y de los cambios de acceso). En `Infra.Telegram`,
+   `TelegramSetupClient.CheckTokenAsync` y `TelegramChatSearch` validan el token y buscan el grupo para ambos.
+5. Un adaptador nuevo es un proyecto `IAConector.Infra.<Tecnología>` que implementa un port y expone `Add<Tecnología>()`.
 
 ## Ports y adaptadores
 
@@ -131,7 +145,7 @@ sequenceDiagram
 | `ChatAssistant` | Orquestación del turno, comandos del chat, conectores MCP en el turno |
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
-| `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`) y el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) |
+| `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
 | `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram |
@@ -141,7 +155,7 @@ sequenceDiagram
 
 ## Canal local de administración
 
-`iaconector admin` (y, más adelante, la app de escritorio) administra el bot que ya está corriendo: ve su estado y
+`iaconector admin` y la [app de escritorio](DESKTOP.md) administran el bot que ya está corriendo: ve su estado y
 decide quién tiene acceso. No hay una API HTTP para eso. El bot abre un canal que solo existe dentro del PC:
 
 - **Windows**: una *tubería con nombre* (named pipe), `\\.\pipe\iaconector-admin-<huella>`. Es un buzón del sistema
@@ -158,7 +172,7 @@ La *huella* sale de la carpeta donde está la base (`Database:Path`): dos copias
 prueba y la instalada, nunca comparten canal. `LocalControl:Endpoint` cambia el nombre. Todo vive en
 `IAConector.Infra.LocalControl` (transporte, nombre del canal y `LocalControlClient`); los contratos del protocolo
 (`LocalControlRequest`, `LocalControlResponse`, operaciones y códigos de error) están en
-`IAConector.Abstractions/LocalControl`, así la app de escritorio reutiliza el cliente sin referenciar `Application`.
+`IAConector.Abstractions/LocalControl`, así cualquier cliente reutiliza el cliente y los contratos tal cual.
 
 **Protocolo.** Cada pedido es un objeto JSON en una línea, en `snake_case`, con la versión (`"v": 1`, obligatoria), un
 `id` que la respuesta repite y la operación (`op`):

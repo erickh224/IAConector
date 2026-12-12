@@ -10,6 +10,7 @@
 	</PropertyGroup>
 
 	<ItemGroup>
+		<PackageReference Include="Avalonia.Headless" Version="$(AvaloniaVersion)" />
 		<PackageReference Include="coverlet.collector" Version="6.0.4" />
 		<PackageReference Include="AwesomeAssertions" Version="9.6.0" />
 		<PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
@@ -28,6 +29,7 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
+		<ProjectReference Include="..\IAConector.Desktop\IAConector.Desktop.csproj" />
 		<ProjectReference Include="..\IAConector.Domain\IAConector.Domain.csproj" />
 		<ProjectReference Include="..\IAConector.Abstractions\IAConector.Abstractions.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.EntityFramework\IAConector.Infra.EntityFramework.csproj" />

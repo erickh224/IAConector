@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="using:IAConector.Desktop.Features.Shell"
+        x:Class="IAConector.Desktop.Features.Shell.MainWindow"
+        x:DataType="shell:ShellViewModel"
+        Title="{Binding Title}"
+        Width="1000" Height="700"
+        MinWidth="760" MinHeight="520"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid ColumnDefinitions="230,*" RowDefinitions="*,Auto">
+        <Border Grid.Column="0" Grid.RowSpan="2" Classes="card" CornerRadius="0" Padding="12,16">
+            <DockPanel>
+                <TextBlock DockPanel.Dock="Top" Classes="title" Text="{Binding Title}" TextWrapping="Wrap" Margin="8,0,8,16" />
+                <TextBlock DockPanel.Dock="Bottom" Classes="hint" Text="{Binding Version}" Margin="8,8,8,0" />
+                <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected" Background="Transparent">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="shell:ShellPage">
+                            <StackPanel Margin="0,4">
+                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                <TextBlock Text="{Binding Subtitle}" Classes="hint" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </DockPanel>
+        </Border>
+        <ContentControl Grid.Column="1" Grid.RowSpan="2" Content="{Binding SelectedPage.Content}" Margin="24,20" />
+    </Grid>
+</Window>
