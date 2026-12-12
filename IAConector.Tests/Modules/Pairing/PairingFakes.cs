@@ -25,7 +25,7 @@ internal sealed class FakePairingApi : ITelegramPairingApi {
     }
 
     public Task<TelegramPairingRights?> GetBotRightsAsync(long chatId, CancellationToken cancellationToken = default) {
-        return Task.FromResult(Rights.TryGetValue(chatId, out var rights) ? rights : new TelegramPairingRights("member", false, false));
+        return Task.FromResult<TelegramPairingRights?>(Rights.TryGetValue(chatId, out var rights) ? rights : new TelegramPairingRights("member", false, false));
     }
 
     public Task SendTextAsync(long chatId, string text, CancellationToken cancellationToken = default) {

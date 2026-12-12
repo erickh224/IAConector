@@ -256,7 +256,8 @@ public sealed class PairingCoordinatorTests : IDisposable {
     }
 
     private static string CodeOf(PairingInfo pairing) {
-        var query = pairing.Link![(pairing.Link.IndexOf('=') + 1)..];
+        var link = pairing.Link!;
+        var query = link[(link.IndexOf('=') + 1)..];
         var end = query.IndexOf('&');
         return end < 0 ? query : query[..end];
     }
