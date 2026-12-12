@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using System.Text;
 using IAConector.Infra.Documents.Options;
 using IAConector.Abstractions.Knowledge;
+using IAConector.Abstractions.Sandbox;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
@@ -90,9 +91,7 @@ public sealed class AgentPlaybookLoader : IAgentPlaybookLoader {
                 }
 
                 var candidate = Path.GetFullPath(Path.Combine(playbookDir, line.Replace('/', Path.DirectorySeparatorChar)));
-                var playbookPrefix = playbookDir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                if(!candidate.StartsWith(playbookPrefix, StringComparison.OrdinalIgnoreCase)
-                    && !candidate.Equals(playbookDir, StringComparison.OrdinalIgnoreCase)) {
+                if(!PathComparison.IsSameOrUnder(candidate, playbookDir)) {
                     continue;
                 }
 

@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.RegularExpressions;
 using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Sandbox;
 
 namespace IAConector.Application.Modules.SessionMedia;
 
@@ -36,7 +37,7 @@ internal static partial class ReferencedFileFinder {
         var lexicalRoots = folders.Concat(roots).ToList();
 
         var found = new List<ReferencedFile>();
-        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(PathComparison.Comparer);
         foreach(var candidate in Candidates(answer)) {
             if(found.Count >= MaxFiles) {
                 break;
@@ -63,7 +64,7 @@ internal static partial class ReferencedFileFinder {
 
     private static IEnumerable<string> Candidates(string answer) {
         var links = MarkdownLink().Matches(answer).Select(match => (match.Index, Paths: WithUnescaped(match.Groups["path"].Value.Trim())));
-        var others = new[] { Quoted(), AbsoluteWindows(), Relative() }
+        var others = new[] { Quoted(), AbsoluteWindows(), AbsoluteUnix(), Relative() }
             .SelectMany(pattern => pattern.Matches(answer))
             .Select(match => (match.Index, Paths: (IEnumerable<string>)[match.Groups["path"].Value.Trim()]));
         return links.Concat(others).OrderBy(candidate => candidate.Index).SelectMany(candidate => candidate.Paths);
@@ -97,7 +98,7 @@ internal static partial class ReferencedFileFinder {
             return null;
         }
 
-        if(GitBashDrive().Match(text) is { Success: true } drive) {
+        if(OperatingSystem.IsWindows() && GitBashDrive().Match(text) is { Success: true } drive) {
             text = $"{drive.Groups["drive"].Value}:/{drive.Groups["rest"].Value}";
         }
 
@@ -116,9 +117,13 @@ internal static partial class ReferencedFileFinder {
         }
     }
 
-    /// <summary>Un «:» más allá de la letra de unidad nombra un flujo alterno de NTFS, no un archivo.</summary>
+    /// <summary>En Windows, un «:» más allá de la letra de unidad nombra un flujo alterno de NTFS, no un archivo; en macOS y Linux es un carácter válido.</summary>
     private static string? Local(string path) {
-        return SessionFilePaths.IsNetworkPath(path) || path.IndexOf(':', 2) >= 0 ? null : path;
+        if(SessionFilePaths.IsNetworkPath(path)) {
+            return null;
+        }
+
+        return OperatingSystem.IsWindows() && path.IndexOf(':', 2) >= 0 ? null : path;
     }
 
     private static ReferencedFile? Describe(string path) {
@@ -173,6 +178,10 @@ internal static partial class ReferencedFileFinder {
 
     [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteWindows();
+
+    /// <summary>Ruta absoluta de macOS o Linux (<c>/home/ana/captura.png</c>); en Windows, también la de Git Bash (<c>/c/Users/…</c>).</summary>
+    [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>/[^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
+    private static partial Regex AbsoluteUnix();
 
     [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>(?:\.{1,2}[\\/])?[\p{L}\p{N}_.-]+(?:[\\/][\p{L}\p{N}_.-]+)*\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
     private static partial Regex Relative();

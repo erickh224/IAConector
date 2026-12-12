@@ -181,6 +181,37 @@ public sealed class ReferencedFileFinderTests : IDisposable {
     }
 
     [Fact]
+    public void Bare_git_bash_path_is_found_on_windows() {
+        if(!OperatingSystem.IsWindows()) {
+            return;
+        }
+
+        var image = Create(_session, @"capturas\a.png", Png);
+        var gitBash = "/" + char.ToLowerInvariant(image[0]) + image[2..].Replace('\\', '/');
+
+        Find($"Quedó en {gitBash}, revísala.").Should().ContainSingle().Which.Path.Should().BeEquivalentTo(image);
+    }
+
+    [Fact]
+    public void Bare_unix_absolute_path_with_spaces_and_a_colon_is_found_outside_windows() {
+        if(OperatingSystem.IsWindows()) {
+            return;
+        }
+
+        var image = Create(_root, "repos personal/a:b.png", Png);
+
+        Find($"Guardé la captura en {image}, revísala.").Should().ContainSingle().Which.Path.Should().Be(image);
+    }
+
+    [Fact]
+    public void Slash_inside_a_word_or_a_url_is_not_an_absolute_path() {
+        Create(_session, "a.png", Png);
+
+        Find("Usa y/o a.png").Select(f => Path.GetFileName(f.Path)).Should().Equal("a.png");
+        Find("https://example.com/a.png").Should().BeEmpty();
+    }
+
+    [Fact]
     public void Relative_paths_need_a_session_folder() {
         Create(_session, "a.png", Png);
 

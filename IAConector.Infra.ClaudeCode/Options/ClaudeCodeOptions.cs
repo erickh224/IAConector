@@ -3,7 +3,11 @@ namespace IAConector.Infra.ClaudeCode.Options;
 public sealed class ClaudeCodeOptions {
     public const string SectionName = "ClaudeCode";
 
-    /// <summary>Nombre o ruta del ejecutable. En Windows resuelve directo (es un .exe nativo, no un shim .cmd).</summary>
+    /// <summary>
+    /// Nombre (se busca en el PATH) o ruta completa del ejecutable. En Windows resuelve directo (es un .exe nativo, no un
+    /// shim .cmd). Con arranque automático en macOS o Linux conviene la ruta completa: launchd y systemd no cargan el PATH
+    /// de tu shell. <c>IAConector setup</c> la escribe sola si encuentra claude.
+    /// </summary>
     public string ExecutablePath { get; set; } = "claude";
 
     /// <summary>

@@ -1,6 +1,7 @@
 using System.Globalization;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Sandbox;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;
@@ -170,7 +171,6 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
         }
 
         var path = Path.TrimEndingDirectorySeparator(Path.GetFullPath(cwd));
-        return path.Equals(root, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return PathComparison.IsSameOrUnder(path, root);
     }
 }

@@ -11,7 +11,7 @@ namespace IAConector.Application.Modules.SessionMedia;
 
 /// <summary>
 /// Guarda cada adjunto en <c>&lt;carpeta de la sesión&gt;/.iaconector/inbox</c> si esa carpeta está dentro de la permitida
-/// (si no, en %LOCALAPPDATA%/IAConector/inbox/&lt;terminal&gt;), nunca pisa un archivo y le pasa las rutas al agente por el
+/// (si no, en inbox/&lt;terminal&gt; dentro de la carpeta local de IAConector), nunca pisa un archivo y le pasa las rutas al agente por el
 /// mismo camino que el texto: misma regla de sesiones writable y misma cola si está ocupada. Solo escribe en la carpeta de
 /// una sesión writable. Las fotos de un álbum llegan como mensajes sueltos: se juntan hasta que pasa
 /// <see cref="AlbumWindow"/> sin novedades y van en un solo prompt. Como con el texto, el acuse es una reacción sobre el

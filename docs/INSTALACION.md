@@ -1,7 +1,142 @@
 # Instalación y configuración
 
-Guía para dejar IAConector funcionando en un PC con Windows: bot de Telegram, grupo con temas, permisos y
-appsettings. La base de datos no se instala: es un archivo SQLite que la API crea sola. Ningún paso necesita subir credenciales al repo.
+La forma corta: descargas el paquete de tu sistema, corres el instalador y le hablas al bot. No necesitas .NET ni
+configurar una base de datos (es un archivo local que IAConector crea solo). Más abajo está la
+[instalación manual desde el código](#instalación-manual-desde-el-código), para desarrollar o ajustar todo a mano.
+
+**Antes de empezar**, ten instalados [herdr](https://herdr.dev) y Claude Code (con la sesión iniciada en `claude`), y
+una cuenta de Telegram.
+
+## Windows
+
+1. **Descarga** `iaconector-win-x64.zip` y descomprímelo.
+2. **Instala**: en esa carpeta abre PowerShell y corre
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
+   ```
+
+3. **Habla con el bot**: responde las preguntas de la configuración guiada; al terminar, abre una terminal nueva, corre
+   `iaconector` y escribe `/ayuda` en el tema General de tu grupo.
+
+## macOS
+
+1. **Descarga** `iaconector-osx-arm64.tar.gz` (Apple Silicon) o `iaconector-osx-x64.tar.gz` (Intel) y descomprímelo:
+   `tar -xzf iaconector-osx-arm64.tar.gz`.
+2. **Instala**: `sh iaconector-osx-arm64/install.sh`
+3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
+
+## Linux
+
+1. **Descarga** `iaconector-linux-x64.tar.gz` (o `iaconector-linux-arm64.tar.gz`) y descomprímelo:
+   `tar -xzf iaconector-linux-x64.tar.gz`.
+2. **Instala**: `sh iaconector-linux-x64/install.sh`
+3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
+
+## Qué hace el instalador
+
+- Copia el programa a una carpeta de tu usuario (sin administrador ni `sudo`) y crea el comando `iaconector`:
+
+  | | Programa | Comando |
+  |---|---|---|
+  | Windows | `%LOCALAPPDATA%\Programs\IAConector` | `iaconector`, en el PATH de tu usuario |
+  | macOS | `~/Library/Application Support/IAConector/app` | `~/.local/bin/iaconector` |
+  | Linux | `~/.local/share/IAConector/app` | `~/.local/bin/iaconector` |
+
+  Si `~/.local/bin` no está en tu PATH, el instalador te dice qué línea agregar a tu `~/.zshrc` o `~/.bashrc`. En macOS
+  le quita la cuarentena al programa y lo firma localmente, para que el sistema lo deje correr.
+- Corre `iaconector setup`, la configuración guiada (`-NoSetup` / `--no-setup` se la salta).
+- No instala nada que arranque solo, salvo que lo pidas (ver [Arranque automático](#arranque-automático-opcional)).
+
+`-WhatIf` (Windows) o `--dry-run` (macOS y Linux) muestran lo que haría sin cambiar nada.
+
+## La configuración guiada (`iaconector setup`)
+
+1. Revisa que `herdr` y `claude` estén en el PATH y guarda su ruta completa, para que el bot los encuentre aunque
+   arranque solo (launchd, systemd y el Programador de tareas no siempre ven el PATH de tu terminal).
+2. Te pide el **token del bot**: en Telegram abre **@BotFather**, envía `/newbot` y copia el token. Lo valida con
+   Telegram antes de seguir.
+3. Te pide crear un **grupo con temas**: crea un grupo, agrega al bot, activa **Temas** en la configuración del grupo,
+   haz al bot administrador con el permiso **Gestionar temas** y escribe cualquier mensaje en el grupo. De ese mensaje
+   saca tu id de usuario (quedas como owner) y el del grupo. Si prefieres solo el chat privado, escríbele directo al bot.
+4. Te pregunta la **carpeta de trabajo**: el bot solo ve y abre sesiones de herdr dentro de ella.
+5. Te pregunta **a qué sesiones puede escribir** el bot (delegarles tareas, cerrarlas, cambiarles el modo): ninguna por
+   ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede. Si repites el setup, Enter mantiene
+   las que ya tenías y `-` las quita todas.
+6. Opcional: la **llave de la API de Anthropic**, para conversar con Claude en el chat sin pasar por una sesión de herdr.
+
+Guarda todo en tu archivo de configuración de usuario, que el bot lee al arrancar:
+
+| Sistema | Archivo |
+|---------|---------|
+| Windows | `%APPDATA%\IAConector\config.json` |
+| macOS | `~/Library/Application Support/IAConector/config.json` |
+| Linux | `~/.config/IAConector/config.json` (o `$XDG_CONFIG_HOME/IAConector`) |
+
+Lleva el token del bot: no lo compartas. En macOS y Linux queda con permisos `600` (solo tu usuario lo lee). El setup
+nunca escribe el token en un log. Para cambiar algo, vuelve a correr `iaconector setup`: propone lo que ya tienes y no
+borra las claves que hayas agregado a mano. La variable `IACONECTOR_CONFIG` apunta a otro archivo, y
+`iaconector setup --config <ruta>` escribe en otro.
+
+> Si el setup dice que otro programa está leyendo los mensajes del bot, es que IAConector ya está corriendo (o el bot
+> tiene un webhook): detenlo y reintenta.
+
+## Arranque automático (opcional)
+
+Para que el bot quede corriendo en segundo plano y vuelva solo al iniciar sesión o si se cae, agrega `-Autostart`
+(Windows) o `--autostart` (macOS y Linux) al instalador:
+
+| Sistema | Cómo queda | Log |
+|---------|-----------|-----|
+| Windows | Tarea programada `IAConector-app` de tu usuario: al iniciar sesión, al desbloquear, al despertar y cada 15 min si se cayó | `%LOCALAPPDATA%\IAConector\logs\iaconector-app.log` |
+| macOS | Agente de launchd `com.iaconector.agent` (`~/Library/LaunchAgents`), que lo relanza si termina | `~/Library/Application Support/IAConector/logs/iaconector.log` |
+| Linux | Unidad `iaconector.service` de `systemd --user`, con `Restart=always` | `journalctl --user -u iaconector -f` |
+
+En Linux, para que siga corriendo sin una sesión abierta: `loginctl enable-linger $USER`.
+
+## Actualizar
+
+Descarga el paquete nuevo y corre el instalador otra vez: reemplaza el programa (si el bot corría desde ahí, lo detiene
+o lo reinicia) y conserva tu configuración.
+
+## Desinstalar
+
+| Sistema | Comando |
+|---------|---------|
+| Windows | `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\IAConector\uninstall.ps1"` |
+| macOS | `sh ~/Library/Application\ Support/IAConector/app/uninstall.sh` |
+| Linux | `sh ~/.local/share/IAConector/app/uninstall.sh` |
+
+Quita el arranque automático, el comando, el PATH y la carpeta del programa. Tu configuración se conserva; con
+`-RemoveConfig` / `--remove-config` también se borra.
+
+## Armar los paquetes
+
+Desde la raíz del repo, con el SDK de .NET 10:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Package                      # todos
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Package -Runtime win-x64,linux-x64
+```
+
+```sh
+sh scripts/publish.sh                     # todos, en macOS o Linux
+sh scripts/publish.sh osx-arm64 --dist /tmp/dist
+```
+
+Deja en `dist/` un `iaconector-<runtime>.zip` (Windows) o `.tar.gz` (macOS y Linux) por runtime: `win-x64`,
+`osx-arm64`, `osx-x64`, `linux-x64` y `linux-arm64`. Cada uno trae un ejecutable autocontenido de un solo archivo
+(~50 MB comprimido, sin necesidad de .NET en el equipo de destino), `appsettings.json` (la plantilla, sin credenciales),
+el instalador, el desinstalador, un README y `config.example.json`. Nunca copia los appsettings de tu carpeta del
+proyecto. Desde Windows el `.tar.gz` sale sin permisos de ejecución: el instalador se los pone.
+
+---
+
+# Instalación manual desde el código
+
+Para desarrollar o dejarlo corriendo desde el repo: bot de Telegram, grupo con temas, permisos y appsettings. El
+supervisor y la tarea programada de esta parte son de Windows; en macOS y Linux corre `dotnet run` o usa el instalador.
+Ningún paso necesita subir credenciales al repo.
 
 ## 1. Requisitos
 
@@ -54,7 +189,9 @@ de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el e
 
 El bot autoriza por `from.id` numérico, nunca por @usuario. Para saber el tuyo:
 
-- Escríbele a **@userinfobot**, o
+- Corre `dotnet run --project IAConector.Api -- setup` (la configuración guiada lo detecta, junto con el id del grupo,
+  y lo guarda en tu config.json de usuario), o
+- escríbele a **@userinfobot**, o
 - con la API **apagada**, envíale un mensaje a tu bot y abre
   `https://api.telegram.org/bot<TOKEN>/getUpdates`; el número está en `message.from.id`.
 
@@ -92,6 +229,12 @@ Copy-Item appsettings.template.json appsettings.Production.json    # solo si vas
 ```
 
 Esos archivos están en `.gitignore`: quedan en tu máquina y **no se suben**.
+
+Además, la API lee tu archivo de configuración de usuario, el que escribe la configuración guiada
+(`%APPDATA%\IAConector\config.json` en Windows; ver [La configuración guiada](#la-configuración-guiada-iaconector-setup)).
+Va justo después de `appsettings.json`: pisa sus valores, pero `appsettings.<Entorno>.json`, las variables de entorno
+y la línea de comandos lo pisan a él. Con `dotnet run` desde `IAConector.Api` lee los appsettings de esa carpeta; el
+programa instalado, los de su propia carpeta, aunque lo lances desde otra.
 
 ### Mínimo para que funcione
 
@@ -169,12 +312,16 @@ En el log debe aparecer:
 - con Forum: `Telegram en modo Forum: grupo de temas -100...`
 - si un conector MCP no tiene credenciales: un aviso y no se usa hasta conectarlo.
 
-Corre **una sola instancia**: al arrancar, la API toma un candado (`%LOCALAPPDATA%\IAConector\iaconector.lock`).
+Corre **una sola instancia**: al arrancar, la API toma un candado (`iaconector.lock` en `%LOCALAPPDATA%\IAConector`;
+en macOS, `~/Library/Application Support/IAConector`; en Linux, `~/.local/share/IAConector`).
 Si ya hay otra corriendo, la nueva escribe `Ya hay otra instancia de IAConector corriendo (PID …)` y sale con
 **código 3** sin arrancar nada. Para ver cuál es: `tasklist | findstr IAConector`. El candado lo suelta Windows
-cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano.
+cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano (en macOS y Linux, igual).
 
-## 7. Arranque automático (Windows)
+## 7. Arranque automático desde el repo (Windows)
+
+Esto es para correr el bot desde el código. Si lo instalaste con el paquete, usa `-Autostart` del instalador
+([arriba](#arranque-automático-opcional)); la tarea `IAConector-app` del instalador es otra y no choca con esta.
 
 Para que el bot vuelva solo si se cae, si Windows lo mata o si el PC se suspende, registra la tarea programada
 `IAConector`. Desde la raíz del repo:
@@ -350,4 +497,8 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 | «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |
 | Error al arrancar por la base | La carpeta de `Database:Path` no existe o no tiene permiso de escritura; el log dice qué archivo intentó abrir |
 | `database is locked` en el log | Otro programa tiene la base abierta con un candado (por ejemplo, un visor de SQLite con un cambio sin guardar); ciérralo |
-| `/sesiones` falla | herdr no está instalado o no está en el PATH (`Herdr:ExecutablePath`) |
+| `/sesiones` falla | herdr no está instalado o no está en el PATH (`Herdr:ExecutablePath`; `iaconector setup` guarda su ruta completa) |
+| El log dice «Telegram está apagado y no hay configuración de usuario» | Falta correr `iaconector setup` (o configurar `Telegram` en appsettings) |
+| `iaconector setup`: «otro programa está leyendo los mensajes de este bot» | IAConector ya está corriendo, en este u otro PC, o el bot tiene un webhook: detenlo y reintenta |
+| macOS no deja abrir `IAConector.Api` | Vuelve a correr `install.sh` (le quita la cuarentena y lo firma) o autorízalo en Ajustes > Privacidad y seguridad |
+| `iaconector: command not found` | `~/.local/bin` no está en tu PATH (macOS y Linux) o abriste la terminal antes de instalar (Windows) |

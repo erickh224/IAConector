@@ -3,6 +3,7 @@ namespace IAConector.Infra.Herdr.Options;
 public sealed class HerdrClientOptions {
     public const string SectionName = "Herdr";
 
+    /// <summary>Nombre (se busca en el PATH) o ruta completa. Con arranque automático en macOS o Linux conviene la ruta completa: <c>IAConector setup</c> la escribe sola si encuentra herdr.</summary>
     public string ExecutablePath { get; set; } = "herdr";
 
     public int TimeoutSeconds { get; set; } = 15;

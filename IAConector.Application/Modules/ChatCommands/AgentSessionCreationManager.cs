@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Sandbox;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
@@ -170,8 +171,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
     }
 
     private static bool IsUnder(string path, string root) {
-        return path.Equals(root, StringComparison.OrdinalIgnoreCase)
-            || path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+        return PathComparison.IsSameOrUnder(path, root);
     }
 
     private async Task<ChatCommandResult> ReplyWithTopicAsync(string paneId, string label, string directory, CancellationToken cancellationToken) {

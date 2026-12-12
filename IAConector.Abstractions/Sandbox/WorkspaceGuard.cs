@@ -24,8 +24,7 @@ public static class WorkspaceGuard {
     }
 
     public static void EnsureUnderRoot(string root, string fullPath) {
-        var rootPrefix = root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-        if(!fullPath.Equals(root, StringComparison.OrdinalIgnoreCase) && !fullPath.StartsWith(rootPrefix, StringComparison.OrdinalIgnoreCase)) {
+        if(!PathComparison.IsSameOrUnder(fullPath, root)) {
             throw new UnauthorizedAccessException($"Ruta fuera del workspace permitido: '{fullPath}'.");
         }
     }

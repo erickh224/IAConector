@@ -4,7 +4,20 @@ Puente entre tus chats (Telegram, WhatsApp, Google Chat) y Claude. Corre en tu p
 el teléfono y él conversa con Claude, usa tus conectores MCP, lee documentos locales y, si lo activas, maneja
 agentes de Claude Code que corren en tu máquina a través de herdr.
 
-> Instalación y configuración paso a paso: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
+## Instalación en 3 pasos
+
+Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archivo local que se crea solo). Necesitas
+[herdr](https://herdr.dev) y Claude Code con la sesión iniciada.
+
+1. **Descarga** el paquete de tu sistema: `iaconector-win-x64.zip`, `iaconector-osx-arm64.tar.gz` (Apple Silicon),
+   `iaconector-osx-x64.tar.gz`, `iaconector-linux-x64.tar.gz` o `iaconector-linux-arm64.tar.gz`, y descomprímelo.
+2. **Instala**: `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1` en Windows, o
+   `sh iaconector-<sistema>/install.sh` en macOS y Linux. La configuración guiada te pide el token del bot, detecta tu
+   grupo con un mensaje que escribes y pregunta tu carpeta de repos.
+3. **Habla con el bot**: corre `iaconector` y escribe `/ayuda` en el tema General del grupo.
+
+Con `-Autostart` / `--autostart` queda corriendo solo al iniciar sesión (Programador de tareas, launchd o
+systemd). Detalle, desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
 
 ## Qué puede hacer
 
@@ -20,7 +33,7 @@ agentes de Claude Code que corren en tu máquina a través de herdr.
 | herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
 | Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo. En el tema llegan con botones los permisos que pida la sesión (si escribes mientras espera uno, vuelve el diálogo) y sus preguntas (AskUserQuestion: una opción por botón; en las de varias opciones, casillas ☑/☐ y «Enviar», o «Siguiente» si vienen más preguntas; «Otro…» te pide el texto y tu siguiente mensaje en esa conversación, antes de 5 min, se escribe como respuesta (si la pregunta ya se respondió por otro lado, tu mensaje sigue su camino normal; si el campo ya tiene texto escrito en la terminal, no se escribe encima); con varias preguntas llegan una tras otra y al final «Enviar respuestas»; la pregunta de una tarea pedida desde General o el privado también llega al tema, con los mismos botones), los turnos escritos en la terminal (completos, desde el transcript), «escribiendo…» y un avance en los turnos largos |
 | Sesión controlador | Con `Herdr:Controller:Enabled`, siempre hay una pestaña de herdr con Claude Code (`controlador` por defecto) para pedirle desde su tema lo que no tiene comando. Si falta dos revisiones seguidas (al prender el PC o si la cerraste), el bot la vuelve a abrir en su carpeta, dentro de `Herdr:AllowedRootPath`, y acepta solo el aviso de confianza de Claude Code. Siempre es writable y tiene su tema como cualquier sesión. Si queda una pestaña con ese nombre pero sin Claude, no abre otra: arranca Claude en ella o ciérrala |
-| Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje, antes que el texto que escribas después. El bot no toca ningún `.gitignore`: si no quieres que `.iaconector` termine en un commit, ignóralo tú. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `%LOCALAPPDATA%\IAConector\inbox\<terminal>` |
+| Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje, antes que el texto que escribas después. El bot no toca ningún `.gitignore`: si no quieres que `.iaconector` termine en un commit, ignóralo tú. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `inbox/<terminal>` dentro de la carpeta local de IAConector (`%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux) |
 | Archivos del agente | Si la respuesta final de un agente (de una tarea pedida desde el chat o de un turno escrito en la terminal que se reenvía a su tema) menciona imágenes (png, jpg, gif, webp) o PDF locales, por ruta absoluta o relativa a su carpeta, llegan después del texto y sin sonido: hasta 5, de hasta 10 MB cada una. Solo salen archivos dentro de `Herdr:AllowedRootPath` o de la carpeta de la sesión, ya resueltos los `..` y los enlaces, y cuyo contenido es de verdad una imagen o un PDF |
 | Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
 | Auditoría | Interacciones, tokens y uso de tools quedan en un archivo SQLite local; pasados `Retention:Days` (7 por defecto) se borran solos |
@@ -51,7 +64,7 @@ como respuesta a tu mensaje.
 ## Qué no hace (límites conocidos)
 
 - **No es un servicio en la nube.** Vive en tu PC: si el PC se apaga, el bot no responde. Si el proceso se cae,
-  la tarea de arranque automático lo vuelve a levantar ([INSTALACION.md](docs/INSTALACION.md), sección 7).
+  el arranque automático opcional lo vuelve a levantar ([INSTALACION.md](docs/INSTALACION.md#arranque-automático-opcional)).
 - **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409). En un mismo PC lo
   impide un candado: la segunda sale con código 3. Entre PCs distintos o con un contenedor, el candado no alcanza.
 - **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en un contenedor.
@@ -70,7 +83,7 @@ como respuesta a tu mensaje.
 
 | Capa | Tecnología |
 |------|------------|
-| Runtime | .NET 10, ASP.NET Core (minimal APIs + hosted services) |
+| Runtime | .NET 10, ASP.NET Core (minimal APIs + hosted services); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
 | Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
 | IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
 | Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
@@ -99,7 +112,7 @@ IAConector.sln
 La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Api` es el único lugar que
 arma las dependencias. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
-## Inicio rápido
+## Desde el código
 
 ```powershell
 cd IAConector.Api
@@ -119,13 +132,16 @@ En el log debe aparecer `Telegram polling started.` No hay base que instalar: al
   appsettings que va al repo.
 - `appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json`, `.env` y `.env.Development`
   están en `.gitignore`: se crean copiando el template y se quedan en tu máquina.
-- Nunca subas tokens del bot ni llaves de Anthropic/OpenAI.
+- Además lee tu `config.json` de usuario, el que escribe `iaconector setup` (`%APPDATA%\IAConector`,
+  `~/Library/Application Support/IAConector` o `~/.config/IAConector`): pisa a `appsettings.json` y lo pisan
+  `appsettings.<Entorno>.json` y las variables de entorno. Vive fuera del repo y, en macOS y Linux, con permisos `600`.
+- Nunca subas tokens del bot, llaves de Anthropic/OpenAI ni cadenas de conexión reales.
 
 ## Documentación
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Bot de Telegram, grupo con temas, permisos, appsettings y primer arranque |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, configuración guiada, arranque automático, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y la API Key |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de un mensaje, módulos y persistencia |

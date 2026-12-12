@@ -1,6 +1,6 @@
 # Docker (opcional)
 
-IAConector está pensado para correr **directo en el PC** (`dotnet run`), porque el modo agente y herdr necesitan
+IAConector está pensado para correr **directo en el PC** (con el instalador o `dotnet run`), porque el modo agente y herdr necesitan
 la máquina real. No hace falta Docker para nada: la base es un archivo SQLite que la API crea sola. Un contenedor
 solo sirve si quieres correr el chat aislado.
 

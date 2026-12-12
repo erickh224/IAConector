@@ -13,7 +13,7 @@ public sealed class TelegramOptions {
     public bool RequireTriggerInGroups { get; set; } = true;
     public string ApiBaseUrl { get; set; } = "https://api.telegram.org";
 
-    /// <summary>Archivo donde se guarda el offset de getUpdates; vacío: %LOCALAPPDATA%\IAConector\telegram-offset. Una ruta relativa se toma desde %LOCALAPPDATA%\IAConector.</summary>
+    /// <summary>Archivo donde se guarda el offset de getUpdates; vacío: telegram-offset en la carpeta local de IAConector (%LOCALAPPDATA%\IAConector en Windows, ~/Library/Application Support/IAConector en macOS, ~/.local/share/IAConector en Linux). Una ruta relativa se toma desde esa carpeta.</summary>
     public string UpdateOffsetPath { get; set; } = string.Empty;
 
     /// <summary>Mensajes por minuto que se le mandan a un mismo grupo (Telegram corta a ~20). 0 lo desactiva. Los chats privados no se limitan.</summary>

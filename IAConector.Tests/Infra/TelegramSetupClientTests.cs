@@ -1,0 +1,94 @@
+using System.Net;
+using System.Text;
+using FluentAssertions;
+using IAConector.Infra.Telegram.Setup;
+
+namespace IAConector.Tests.Infra;
+
+public sealed class TelegramSetupClientTests {
+
+    private const string Token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0";
+
+    [Fact]
+    public async Task GetMe_returns_the_bot_identity() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":{"id":123456789,"is_bot":true,"first_name":"Conector","username":"MiConectorBot"}}""");
+
+        var result = await Client(handler).GetMeAsync(Token, CancellationToken.None);
+
+        result.Ok.Should().BeTrue();
+        result.Value.Should().Be(new TelegramBotIdentity(123456789, "MiConectorBot", "Conector"));
+        handler.LastUri!.AbsolutePath.Should().Be($"/bot{Token}/getMe");
+    }
+
+    [Fact]
+    public async Task Rejected_token_is_reported_without_the_token() {
+        var handler = new StaticHandler(HttpStatusCode.Unauthorized, """{"ok":false,"error_code":401,"description":"Unauthorized"}""");
+
+        var result = await Client(handler).GetMeAsync(Token, CancellationToken.None);
+
+        result.Ok.Should().BeFalse();
+        result.IsUnauthorized.Should().BeTrue();
+        result.Error.Should().Be("Unauthorized").And.NotContain(Token);
+    }
+
+    [Fact]
+    public async Task Conflict_on_getUpdates_says_another_reader_is_active() {
+        var handler = new StaticHandler(HttpStatusCode.Conflict, """{"ok":false,"error_code":409,"description":"Conflict: terminated by other getUpdates request"}""");
+
+        var result = await Client(handler).GetUpdatesAsync(Token, 0, 5, CancellationToken.None);
+
+        result.IsConflict.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task GetUpdates_returns_the_result_array_and_sends_the_offset() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":[{"update_id":5}]}""");
+
+        var result = await Client(handler).GetUpdatesAsync(Token, 42, 5, CancellationToken.None);
+
+        result.Value.GetArrayLength().Should().Be(1);
+        handler.LastBody.Should().Contain("\"offset\":42").And.Contain("\"timeout\":5");
+    }
+
+    [Fact]
+    public async Task Malformed_token_never_reaches_the_network() {
+        var handler = new StaticHandler(HttpStatusCode.OK, "{}");
+
+        var result = await Client(handler).GetMeAsync("no-es-un-token/../getMe", CancellationToken.None);
+
+        result.Ok.Should().BeFalse();
+        handler.LastUri.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Network_failure_is_reported_without_the_url() {
+        var result = await Client(new FailingHandler()).GetMeAsync(Token, CancellationToken.None);
+
+        result.Ok.Should().BeFalse();
+        result.Error.Should().StartWith("No pude conectarme con Telegram").And.NotContain(Token);
+    }
+
+    private static TelegramSetupClient Client(HttpMessageHandler handler) {
+        return new TelegramSetupClient(new HttpClient(handler));
+    }
+
+    private sealed class StaticHandler(HttpStatusCode status, string body) : HttpMessageHandler {
+
+        public Uri? LastUri { get; private set; }
+
+        public string? LastBody { get; private set; }
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            LastUri = request.RequestUri;
+            LastBody = request.Content == null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
+            return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
+        }
+    }
+
+    private sealed class FailingHandler : HttpMessageHandler {
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) {
+            throw new HttpRequestException(HttpRequestError.NameResolutionError, $"No such host ({request.RequestUri})");
+        }
+    }
+}

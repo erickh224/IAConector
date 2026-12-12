@@ -14,6 +14,9 @@ Lo necesario para compilar, probar y modificar IAConector. Para dejarlo funciona
 winget install Microsoft.DotNet.SDK.10
 ```
 
+En macOS y Linux, instala el SDK de .NET 10 desde https://dotnet.microsoft.com/download o con el gestor de paquetes
+de tu sistema.
+
 ## Para las funciones locales
 
 | Herramienta | Para qué |
@@ -21,6 +24,20 @@ winget install Microsoft.DotNet.SDK.10
 | Claude Code CLI (`claude`) con sesión iniciada | Modo agente |
 | herdr | Sesiones de agentes, `/sesiones`, temas del foro |
 | Node.js (`npx`) | Servidores MCP locales como filesystem |
+
+## macOS y Linux
+
+- Los scripts de `scripts/*.ps1` (supervisor, tarea programada, publicación para el supervisor) son de Windows. Para
+  correr el bot desde el código usa `dotnet run --project IAConector.Api`.
+- Las comparaciones de rutas distinguen mayúsculas solo en Linux (`PathComparison`): en Windows y macOS
+  `Repos` y `repos` son la misma carpeta.
+- En Linux, el ejecutable publicado necesita `libicu` (viene en casi todas las distribuciones de escritorio).
+
+## Paquetes de instalación
+
+`scripts/publish.ps1 -Package` (Windows) o `sh scripts/publish.sh` (macOS y Linux) arman los paquetes autocontenidos
+de los cinco runtimes desde cualquier sistema. Detalle en
+[INSTALACION.md](INSTALACION.md#armar-los-paquetes).
 
 ## Editor
 
