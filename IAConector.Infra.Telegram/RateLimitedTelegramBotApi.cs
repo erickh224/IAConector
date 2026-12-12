@@ -32,6 +32,18 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return _inner.DeleteWebhookAsync(cancellationToken);
     }
 
+    public Task<TelegramBotUser> GetMeAsync(CancellationToken cancellationToken = default) {
+        return _inner.GetMeAsync(cancellationToken);
+    }
+
+    public Task<TelegramChatDetails> GetChatAsync(string chatId, CancellationToken cancellationToken = default) {
+        return _inner.GetChatAsync(chatId, cancellationToken);
+    }
+
+    public Task<TelegramChatMemberDetails> GetChatMemberAsync(string chatId, long userId, CancellationToken cancellationToken = default) {
+        return _inner.GetChatMemberAsync(chatId, userId, cancellationToken);
+    }
+
     public Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default) {
         return _inner.GetUpdatesAsync(offset, timeoutSeconds, cancellationToken);
     }

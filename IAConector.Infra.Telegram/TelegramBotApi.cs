@@ -16,7 +16,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
 
-    public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query"];
+    public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query", "my_chat_member"];
 
     private readonly HttpClient _httpClient;
     private readonly TelegramOptions _options;
@@ -33,6 +33,36 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     public async Task DeleteWebhookAsync(CancellationToken cancellationToken = default) {
         using var response = await PostAsync("deleteWebhook", new { drop_pending_updates = false }, cancellationToken);
         response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<TelegramBotUser> GetMeAsync(CancellationToken cancellationToken = default) {
+        var result = await CallAsync("getMe", new Dictionary<string, object?>(), cancellationToken);
+        return new TelegramBotUser(result.GetProperty("id").GetInt64(), OptionalString(result, "username"));
+    }
+
+    public async Task<TelegramChatDetails> GetChatAsync(string chatId, CancellationToken cancellationToken = default) {
+        using var response = await PostAsync("getChat", new { chat_id = chatId }, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        var root = document.RootElement;
+        if(root.TryGetProperty("parameters", out var parameters) && parameters.TryGetProperty("migrate_to_chat_id", out var migrated) && migrated.TryGetInt64(out var newChatId)) {
+            return new TelegramChatDetails(long.Parse(chatId, System.Globalization.CultureInfo.InvariantCulture), "group", null, false, newChatId);
+        }
+
+        var chat = ResultOf("getChat", root, body);
+        return new TelegramChatDetails(
+            chat.GetProperty("id").GetInt64(),
+            OptionalString(chat, "type") ?? "unknown",
+            OptionalString(chat, "title"),
+            chat.TryGetProperty("is_forum", out var forum) && forum.ValueKind == JsonValueKind.True,
+            null);
+    }
+
+    public async Task<TelegramChatMemberDetails> GetChatMemberAsync(string chatId, long userId, CancellationToken cancellationToken = default) {
+        var member = await CallAsync("getChatMember", new { chat_id = chatId, user_id = userId }, cancellationToken);
+        var status = OptionalString(member, "status") ?? "unknown";
+        var isCreator = status == "creator";
+        return new TelegramChatMemberDetails(status, isCreator || IsTrue(member, "can_manage_topics"), isCreator || IsTrue(member, "can_delete_messages"));
     }
 
     public async Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default) {
@@ -451,6 +481,29 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return body.Contains("TOPIC_ID_INVALID", StringComparison.OrdinalIgnoreCase)
             || body.Contains("TOPIC_DELETED", StringComparison.OrdinalIgnoreCase)
             || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private async Task<JsonElement> CallAsync(string method, object payload, CancellationToken cancellationToken) {
+        using var response = await PostAsync(method, payload, cancellationToken);
+        var body = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var document = JsonDocument.Parse(body);
+        return ResultOf(method, document.RootElement, body).Clone();
+    }
+
+    private static JsonElement ResultOf(string method, JsonElement root, string body) {
+        if(!root.TryGetProperty("ok", out var ok) || ok.ValueKind != JsonValueKind.True || !root.TryGetProperty("result", out var result)) {
+            throw new InvalidOperationException($"Telegram {method} failed: {body}");
+        }
+
+        return result;
+    }
+
+    private static string? OptionalString(JsonElement element, string property) {
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
+    }
+
+    private static bool IsTrue(JsonElement element, string property) {
+        return element.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.True;
     }
 
     private static Dictionary<string, object?> Payload(string chatId, long? messageThreadId, params (string Key, object? Value)[] fields) {

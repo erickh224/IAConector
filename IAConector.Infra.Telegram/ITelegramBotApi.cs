@@ -7,6 +7,12 @@ public interface ITelegramBotApi {
 
     Task DeleteWebhookAsync(CancellationToken cancellationToken = default);
 
+    Task<TelegramBotUser> GetMeAsync(CancellationToken cancellationToken = default);
+
+    Task<TelegramChatDetails> GetChatAsync(string chatId, CancellationToken cancellationToken = default);
+
+    Task<TelegramChatMemberDetails> GetChatMemberAsync(string chatId, long userId, CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<JsonElement>> GetUpdatesAsync(long offset, int timeoutSeconds, CancellationToken cancellationToken = default);
 
     Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default);
@@ -84,6 +90,12 @@ public interface ITelegramBotApi {
 
     Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default);
 }
+
+public sealed record TelegramBotUser(long Id, string? Username);
+
+public sealed record TelegramChatDetails(long Id, string Type, string? Title, bool IsForum, long? MigratedToChatId);
+
+public sealed record TelegramChatMemberDetails(string Status, bool CanManageTopics, bool CanDeleteMessages);
 
 public sealed record TelegramUpload(string FileName, byte[] Content, string? MimeType, string? Caption = null);
 

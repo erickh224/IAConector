@@ -1,5 +1,6 @@
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Pairing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -34,6 +35,7 @@ public static class ServiceCollectionExtensions {
         services.AddSingleton<TelegramTopicGateway>();
         services.AddSingleton<TelegramTypingKeeper>();
         services.AddSingleton<TelegramCommandMenuPublisher>();
+        services.AddSingleton<ITelegramPairingApi, TelegramPairingApi>();
         return services;
     }
 }

@@ -120,6 +120,10 @@ public sealed class TelegramUpdatePoller {
     }
 
     private async Task HandleAsync(JsonElement update, CancellationToken cancellationToken) {
+        if(TelegramPairingUpdateReader.TryRead(update, _options.CurrentValue.BotUsername) is { } signal && await _sink.OnPairingSignalAsync(signal, cancellationToken)) {
+            return;
+        }
+
         var callback = TelegramUpdateParser.TryParseCallbackQuery(update);
         if(callback != null) {
             await _sink.OnCallbackAsync(callback, cancellationToken);
