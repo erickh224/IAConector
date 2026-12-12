@@ -1,9 +1,7 @@
 using System.Globalization;
 using System.Text;
 using IAConector.Abstractions.LocalControl;
-using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Application.Modules.LocalAdmin;
-using IAConector.Domain.Tools;
 using IAConector.Infra.LocalControl;
 
 namespace IAConector.Worker.Commands;
@@ -54,10 +52,10 @@ internal sealed class AdminSession {
 
         var local = status.StartedAt.ToLocalTime();
         Console.WriteLine($"IAConector {status.Version}");
-        Console.WriteLine($"Proceso: PID {status.ProcessId}, corriendo hace {Duration(TimeSpan.FromSeconds(status.UptimeSeconds))} (desde {local:yyyy-MM-dd HH:mm})");
-        Console.WriteLine($"Telegram: {Telegram(status.Telegram)}");
-        Console.WriteLine($"herdr: {Herdr(status.Herdr)}");
-        Console.WriteLine($"Controlador: {Controller(status.Controller)}");
+        Console.WriteLine($"Proceso: PID {status.ProcessId}, corriendo hace {LocalAdminText.Duration(TimeSpan.FromSeconds(status.UptimeSeconds))} (desde {local:yyyy-MM-dd HH:mm})");
+        Console.WriteLine($"Telegram: {LocalAdminText.Telegram(status.Telegram)}");
+        Console.WriteLine($"herdr: {LocalAdminText.Herdr(status.Herdr)}");
+        Console.WriteLine($"Controlador: {LocalAdminText.Controller(status.Controller)}");
         Console.WriteLine($"Solicitudes pendientes: {status.PendingRequests}");
         Console.WriteLine($"PIN de administración: {(status.AdminPinConfigured ? "creado" : "sin crear (créalo con «iaconector admin pin»)")}");
         Console.WriteLine(status.LastError is { } error
@@ -142,10 +140,10 @@ internal sealed class AdminSession {
         Console.WriteLine(pendingOnly ? $"Solicitudes pendientes ({people.Count}):" : $"Personas registradas ({people.Count}):");
         Console.WriteLine($"  {"ID",-ShortIdLength}  {"NOMBRE",-NameWidth}  {"CANAL",-9}  {"ID DEL CANAL",-14}  {"ROL",-9}  {"ESTADO",-10}  ÚLTIMA VEZ");
         foreach(var person in people) {
-            var name = Fit(Display(person), NameWidth);
+            var name = Fit(LocalAdminText.Display(person), NameWidth);
             var seen = person.LastSeenAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "nunca";
-            var role = person.IsOwner ? "owner" : RoleName(person.Role);
-            Console.WriteLine($"  {ShortId(person)}  {name,-NameWidth}  {Fit(person.Channel, 9),-9}  {Fit(person.ExternalUserId, 14),-14}  {role,-9}  {StateName(person.State),-10}  {seen}");
+            var role = person.IsOwner ? "owner" : LocalAdminText.RoleName(person.Role);
+            Console.WriteLine($"  {ShortId(person)}  {name,-NameWidth}  {Fit(person.Channel, 9),-9}  {Fit(person.ExternalUserId, 14),-14}  {role,-9}  {LocalAdminText.StateName(person.State),-10}  {seen}");
         }
 
         if(people.Any(p => p.IsOwner)) {
@@ -179,7 +177,7 @@ internal sealed class AdminSession {
         };
         var response = await _client.SendAsync(new LocalControlRequest { Op = op, Token = token, PersonId = target.Id, Role = request.Role });
         if(response.Error is { Code: LocalControlErrorCodes.Unchanged } unchanged) {
-            Console.WriteLine($"{Display(target)}: {unchanged.Message}");
+            Console.WriteLine($"{LocalAdminText.Display(target)}: {unchanged.Message}");
             return AdminCommand.Done;
         }
 
@@ -187,13 +185,7 @@ internal sealed class AdminSession {
             return Fail(response);
         }
 
-        Console.WriteLine(request.Verb switch {
-            "bloquear" => $"Listo: {Display(changed)} quedó bloqueado. El bot lo ignora sin avisarle.",
-            "desbloquear" => changed.State == AccessStates.Active
-                ? $"Listo: {Display(changed)} quedó desbloqueado y vuelve como {RoleName(changed.Role)}."
-                : $"Listo: {Display(changed)} quedó desbloqueado y su solicitud vuelve a estar pendiente.",
-            _ => $"Listo: {Display(changed)} ahora es {RoleName(changed.Role)}."
-        });
+        Console.WriteLine(LocalAdminText.ChangeDone(op, changed));
         Console.WriteLine("Los owners reciben un aviso en Telegram.");
         return AdminCommand.Done;
     }
@@ -280,71 +272,6 @@ internal sealed class AdminSession {
                     break;
             }
         }
-    }
-
-    private static string Telegram(TelegramStatusInfo telegram) {
-        return telegram.Mode switch {
-            TelegramModes.Polling when telegram.Connected == true => $"conectado por polling (último contacto {telegram.LastContactAt?.ToLocalTime():HH:mm:ss})",
-            TelegramModes.Polling => telegram.LastContactAt is { } last
-                ? $"polling sin conexión (último contacto {last.ToLocalTime():yyyy-MM-dd HH:mm})"
-                : "polling, todavía sin conectar",
-            TelegramModes.Webhook => "por webhook",
-            _ => "apagado"
-        };
-    }
-
-    private static string Herdr(HerdrStatusInfo herdr) {
-        if(!herdr.Enabled) {
-            return "apagado";
-        }
-
-        return herdr.Reachable == true
-            ? $"responde, {herdr.Sessions} {(herdr.Sessions == 1 ? "sesión" : "sesiones")}"
-            : $"no responde ({herdr.Error})";
-    }
-
-    private static string Controller(ControllerStatusInfo controller) {
-        return controller.State switch {
-            ControllerStates.Open => $"«{controller.Name}» abierto",
-            ControllerStates.Missing => $"«{controller.Name}» sin sesión abierta por ahora",
-            ControllerStates.Unavailable => $"«{controller.Name}» no disponible (revisa el log)",
-            _ => "apagado"
-        };
-    }
-
-    private static string Duration(TimeSpan span) {
-        if(span.TotalMinutes < 1) {
-            return $"{(int)span.TotalSeconds} s";
-        }
-
-        if(span.TotalHours < 1) {
-            return $"{(int)span.TotalMinutes} min";
-        }
-
-        return span.TotalDays < 1 ? $"{(int)span.TotalHours} h {span.Minutes} min" : $"{(int)span.TotalDays} d {span.Hours} h";
-    }
-
-    private static string RoleName(string? role) {
-        return role switch {
-            ChatRoles.Reader => "lector",
-            ChatRoles.Operator => "operador",
-            ChatRoles.Owner => "owner",
-            null => "sin rol",
-            _ => "invitado"
-        };
-    }
-
-    private static string StateName(string state) {
-        return state switch {
-            AccessStates.Active => "activo",
-            AccessStates.Blocked => "bloqueado",
-            _ => "pendiente"
-        };
-    }
-
-    private static string Display(AccessPersonInfo person) {
-        var name = string.IsNullOrWhiteSpace(person.Name) ? "Sin nombre" : person.Name.Trim();
-        return string.IsNullOrWhiteSpace(person.Username) ? name : $"{name} (@{person.Username})";
     }
 
     private static string ShortId(AccessPersonInfo person) {
