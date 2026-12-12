@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Controls;
 using IAConector.Desktop.Features.Status;
 using IAConector.Desktop.Services;
 
@@ -8,154 +9,203 @@ namespace IAConector.Tests.Desktop;
 
 public sealed class StatusViewModelTests {
 
-    private readonly FakeBotChannel _channel = new();
-    private readonly FakeServiceController _controller = new();
-    private readonly FakeEnvironment _environment = new();
-    private readonly FakeLauncher _launcher = new();
-    private readonly ManualTicker _ticker = new();
+    private readonly PanelHarness _panel = new();
 
-    internal static BotStatusInfo RunningStatus(int pending = 2) => new(
+    internal static BotStatusInfo RunningStatus(int pending = 2, LastErrorInfo? lastError = null) => new(
         "1.4.0", 4321, DateTimeOffset.UtcNow.AddMinutes(-75), 75 * 60,
-        new TelegramStatusInfo(TelegramModes.Disabled, null, null),
+        new TelegramStatusInfo(TelegramModes.Polling, true, DateTimeOffset.UtcNow.AddSeconds(-20)),
         new HerdrStatusInfo(true, true, 3, null),
         new ControllerStatusInfo(true, "Hermes", ControllerStates.Open),
-        pending, true, null);
+        pending, true, lastError);
 
-    private StatusViewModel Create() => new(_channel, _controller, _environment, _launcher, _ticker);
+    private StatusViewModel Status => _panel.Status;
 
     [Fact]
-    public async Task Refresh_shows_the_status_reported_by_the_bot() {
-        _channel.Status = RunningStatus();
-        var status = Create();
+    public async Task Refresh_shows_the_hero_and_the_cards_reported_by_the_bot() {
+        _panel.Channel.Status = RunningStatus();
 
-        await status.RefreshAsync();
+        await Status.RefreshAsync();
 
-        status.IsRunning.Should().BeTrue();
-        status.Headline.Should().Be("El bot está corriendo");
-        status.Version.Should().Be("1.4.0");
-        status.ProcessSummary.Should().StartWith("PID 4321, corriendo hace 1 h 15 min");
-        status.Herdr.Should().Be("responde, 3 sesiones");
-        status.Controller.Should().Be("«Hermes» abierto");
-        status.PendingRequests.Should().Be("2");
-        status.LastError.Should().Be("ninguno desde que arrancó");
+        Status.IsRunning.Should().BeTrue();
+        Status.StateKind.Should().Be(StatusKind.Ok);
+        Status.StateText.Should().Be("Funcionando");
+        Status.Headline.Should().Be("El bot está funcionando");
+        Status.Detail.Should().Be("Desde hace 1 h 15 min · v1.4.0");
+        Status.Telegram.Should().Be("Conectado");
+        Status.BotName.Should().Be("@MiConectorBot");
+        Status.Owners.Should().Be("Erick");
+        Status.Herdr.Should().Be("3 sesiones abiertas");
+        Status.WorkspaceFolder.Should().Be("C:\\repos");
+        Status.Controller.Should().Be("Activo");
+        Status.ControllerDetail.Should().Be("«Hermes» tiene su pestaña abierta.");
+        Status.PendingCount.Should().Be(2);
+        Status.PendingText.Should().Be("2 personas esperan que las apruebes.");
+        Status.HasLastError.Should().BeFalse();
+        Status.ProcessSummary.Should().StartWith("4321 · desde ");
+    }
+
+    [Fact]
+    public async Task The_last_error_says_how_long_ago_it_happened() {
+        _panel.Channel.Status = RunningStatus(lastError: new LastErrorInfo(_panel.Time.GetUtcNow().AddMinutes(-12), "herdr no respondió al abrir la sesión «api»."));
+
+        await Status.RefreshAsync();
+
+        Status.HasLastError.Should().BeTrue();
+        Status.LastErrorTitle.Should().Be("Último error · hace 12 min");
+        Status.LastError.Should().Be("herdr no respondió al abrir la sesión «api».");
+    }
+
+    [Fact]
+    public async Task Copying_the_last_error_uses_the_clipboard_and_confirms_with_a_toast() {
+        _panel.Channel.Status = RunningStatus(lastError: new LastErrorInfo(_panel.Time.GetUtcNow(), "Falló algo."));
+        await Status.RefreshAsync();
+
+        await Status.CopyLastErrorCommand.ExecuteAsync(null);
+
+        _panel.Links.Copied.Should().Equal("Falló algo.");
+        _panel.Toasts.Shown.Select(t => t.Text).Should().Equal("Error copiado");
     }
 
     [Fact]
     public async Task A_refresh_requested_while_another_runs_waits_for_its_result() {
-        _channel.Status = RunningStatus();
-        _channel.StatusGate = new TaskCompletionSource();
-        var status = Create();
+        _panel.Channel.Status = RunningStatus();
+        _panel.Channel.StatusGate = new TaskCompletionSource();
 
-        var first = status.RefreshAsync();
-        var second = status.RefreshAsync();
+        var first = Status.RefreshAsync();
+        var second = Status.RefreshAsync();
         second.IsCompleted.Should().BeFalse();
-        _channel.StatusGate.SetResult();
+        _panel.Channel.StatusGate.SetResult();
         await Task.WhenAll(first, second);
 
-        _channel.Calls.Count(c => c == "status").Should().Be(1);
-        status.Loaded.Should().BeTrue();
-        status.IsRunning.Should().BeTrue();
+        _panel.Channel.Calls.Count(c => c == "status").Should().Be(1);
+        Status.Loaded.Should().BeTrue();
+        Status.IsRunning.Should().BeTrue();
     }
 
     [Fact]
     public async Task The_ticker_refreshes_every_few_seconds_and_follows_the_bot_going_down() {
-        _channel.Status = RunningStatus();
-        var status = Create();
-        await status.RefreshAsync();
+        _panel.Channel.Status = RunningStatus();
+        await Status.RefreshAsync();
 
-        _channel.Status = null;
-        _ticker.Fire(StatusViewModel.RefreshInterval);
+        _panel.Channel.Status = null;
+        _panel.Ticker.Fire(StatusViewModel.RefreshInterval);
         await Task.Yield();
 
-        _channel.Calls.Count(c => c == "status").Should().Be(2);
-        status.IsRunning.Should().BeFalse();
-        status.IsStopped.Should().BeTrue();
-        status.Headline.Should().Be("El bot no está corriendo");
-        status.Version.Should().BeEmpty();
-        status.StartCommand.CanExecute(null).Should().BeTrue();
-        status.AskStopCommand.CanExecute(null).Should().BeFalse();
+        _panel.Channel.Calls.Count(c => c == "status").Should().Be(2);
+        Status.IsRunning.Should().BeFalse();
+        Status.IsStopped.Should().BeTrue();
+        Status.ShowsOffline.Should().BeTrue();
+        Status.StateText.Should().Be("Detenido");
+        Status.Headline.Should().Be("El bot está detenido");
+        Status.Detail.Should().Be("Inícialo para ver el estado de Telegram y herdr.");
+        Status.PendingCount.Should().Be(0);
+        Status.StartCommand.CanExecute(null).Should().BeTrue();
+        Status.AskStopCommand.CanExecute(null).Should().BeFalse();
     }
 
     [Fact]
-    public async Task Without_configuration_it_offers_the_setup() {
-        _environment.Current = new FakeEnvironment(hasBotToken: false).Current;
-        var status = Create();
+    public async Task Without_a_complete_configuration_it_says_what_is_missing_and_offers_the_wizard() {
+        _panel.Settings.Overview = FakeSettingsReader.Complete with { Owners = [], ForumChatId = null };
         var asked = false;
-        status.SetupRequested += (_, _) => asked = true;
+        Status.SetupRequested += (_, _) => asked = true;
 
-        await status.RefreshAsync();
-        status.OpenSetupCommand.Execute(null);
+        await Status.RefreshAsync();
+        Status.ContinueSetupCommand.Execute(null);
 
-        status.NeedsSetup.Should().BeTrue();
-        status.Detail.Should().Contain("Todavía no está configurado");
+        Status.NeedsSetup.Should().BeTrue();
+        Status.SetupMissingText.Should().Be("Te faltan tu usuario como dueño y el grupo con temas. El asistente retoma donde lo dejaste.");
+        Status.Detail.Should().Be("Termina la configuración y después inícialo.");
         asked.Should().BeTrue();
     }
 
     [Fact]
-    public async Task A_bot_holding_the_lock_but_not_answering_is_reported_with_its_PID() {
-        _controller.State = new BotProcessState(true, 999);
-        var status = Create();
+    public async Task A_bot_holding_the_lock_but_not_answering_is_reported_with_its_PID_and_offers_a_restart() {
+        _panel.Controller.State = new BotProcessState(true, 999);
 
-        await status.RefreshAsync();
+        await Status.RefreshAsync();
 
-        status.Headline.Should().Be("El bot no responde");
-        status.Detail.Should().Contain("PID 999");
+        Status.StateKind.Should().Be(StatusKind.Error);
+        Status.StateText.Should().Be("No responde");
+        Status.Headline.Should().Be("El bot no responde");
+        Status.Detail.Should().Contain("PID 999");
+        Status.StartText.Should().Be("Reiniciar");
     }
 
     [Fact]
-    public async Task Start_runs_the_same_restart_action_as_the_command_line() {
-        var status = Create();
-        await status.RefreshAsync();
-        _controller.OnRun = _ => _channel.Status = RunningStatus();
+    public async Task Start_runs_the_same_restart_action_as_the_command_line_and_confirms_with_a_toast() {
+        await Status.RefreshAsync();
+        _panel.Controller.OnRun = _ => _panel.Channel.Status = RunningStatus();
 
-        await status.StartCommand.ExecuteAsync(null);
+        await Status.StartCommand.ExecuteAsync(null);
 
-        _controller.Runs.Should().Equal(ServiceAction.Restart);
-        status.ActionMessage.Should().Be("Listo.");
-        status.IsRunning.Should().BeTrue();
+        _panel.Controller.Runs.Should().Equal(ServiceAction.Restart);
+        _panel.Toasts.Shown.Select(t => t.Text).Should().Equal("Listo.");
+        Status.ActionMessage.Should().BeNull();
+        Status.IsRunning.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Stop_asks_for_confirmation_first() {
-        _channel.Status = RunningStatus();
-        var status = Create();
-        await status.RefreshAsync();
+    public async Task Stop_asks_in_a_dialog_and_does_nothing_if_cancelled() {
+        _panel.Channel.Status = RunningStatus();
+        await Status.RefreshAsync();
+        var dialogs = (FakeDialogs)_panel.Dialogs;
+        dialogs.Answer = false;
 
-        status.AskStopCommand.Execute(null);
-        _controller.Runs.Should().BeEmpty();
-        status.ConfirmingStop.Should().BeTrue();
+        await Status.AskStopCommand.ExecuteAsync(null);
 
-        status.CancelStopCommand.Execute(null);
-        status.ConfirmingStop.Should().BeFalse();
-        _controller.Runs.Should().BeEmpty();
+        _panel.Controller.Runs.Should().BeEmpty();
+        dialogs.Asked.Should().ContainSingle();
+        dialogs.Asked[0].Title.Should().Be("¿Detienes el bot?");
+        dialogs.Asked[0].ConfirmText.Should().Be("Detener el bot");
+        dialogs.Asked[0].IsDestructive.Should().BeTrue();
 
-        status.AskStopCommand.Execute(null);
-        _controller.OnRun = _ => _channel.Status = null;
-        await status.ConfirmStopCommand.ExecuteAsync(null);
+        dialogs.Answer = true;
+        _panel.Controller.OnRun = _ => _panel.Channel.Status = null;
+        await Status.AskStopCommand.ExecuteAsync(null);
 
-        _controller.Runs.Should().Equal(ServiceAction.Stop);
-        status.IsRunning.Should().BeFalse();
+        _panel.Controller.Runs.Should().Equal(ServiceAction.Stop);
+        Status.IsRunning.Should().BeFalse();
     }
 
     [Fact]
-    public async Task A_failed_action_is_shown_as_an_error() {
-        _controller.Result = new ServiceRunResult(false, "No encontré el programa iaconector.");
-        var status = Create();
-        await status.RefreshAsync();
+    public async Task A_failed_action_is_shown_as_an_error_in_the_page() {
+        _panel.Controller.Result = new ServiceRunResult(false, "No encontré el programa iaconector.");
+        await Status.RefreshAsync();
 
-        await status.StartCommand.ExecuteAsync(null);
+        await Status.StartCommand.ExecuteAsync(null);
 
-        status.ActionFailed.Should().BeTrue();
-        status.ActionMessage.Should().Be("No encontré el programa iaconector.");
+        Status.ActionFailed.Should().BeTrue();
+        Status.ActionMessage.Should().Be("No encontré el programa iaconector.");
+        _panel.Toasts.Shown.Should().BeEmpty();
+
+        Status.DismissActionCommand.Execute(null);
+        Status.ActionMessage.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Review_asks_the_shell_to_show_the_pending_people() {
+        _panel.Channel.Status = RunningStatus();
+        await Status.RefreshAsync();
+        var asked = false;
+        Status.ReviewRequested += (_, _) => asked = true;
+
+        Status.ReviewPendingCommand.Execute(null);
+
+        asked.Should().BeTrue();
     }
 
     [Fact]
     public void Open_log_opens_the_log_folder_when_there_is_no_log_yet() {
-        var status = Create();
+        Status.OpenLogCommand.Execute(null);
 
-        status.OpenLogCommand.Execute(null);
+        _panel.Files.Opened.Should().Equal(Path.GetDirectoryName(_panel.Environment.Current.Locations.LogFile));
+        Status.ConfigPath.Should().Be(_panel.Environment.Current.Locations.UserConfigFile);
+    }
 
-        _launcher.Opened.Should().Equal(Path.GetDirectoryName(_environment.Current.Locations.LogFile));
-        status.ConfigPath.Should().Be(_environment.Current.Locations.UserConfigFile);
+    [Fact]
+    public void Open_folder_opens_the_folder_that_holds_a_file() {
+        Status.OpenFolderCommand.Execute(Status.ConfigPath);
+
+        _panel.Files.Opened.Should().Equal(Path.GetDirectoryName(Status.ConfigPath));
     }
 }

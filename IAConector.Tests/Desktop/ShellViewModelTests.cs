@@ -1,93 +1,196 @@
+using Avalonia;
 using AwesomeAssertions;
+using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.People;
-using IAConector.Desktop.Features.Pin;
-using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Shell;
-using IAConector.Desktop.Features.Status;
-using IAConector.Desktop.Services;
 
 namespace IAConector.Tests.Desktop;
 
 public sealed class ShellViewModelTests {
 
-    private readonly FakeSetupService _setupService = new();
-    private readonly FakeBotChannel _channel = new();
-    private readonly ShellViewModel _shell;
+    private readonly PanelHarness _panel = new();
 
-    public ShellViewModelTests() {
-        var channel = _channel;
-        var ticker = new ManualTicker();
-        var session = new AdminSessionStore(TimeProvider.System);
-        var environment = new FakeEnvironment();
-        _shell = new ShellViewModel(
-            new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-            DesktopTestFactory.Onboarding(channel, session, ticker),
-            new SetupViewModel(_setupService, new FakeServiceController()),
-            new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-            environment, new DialogService(), new ToastService(ticker));
+    private ShellViewModel Shell => _panel.Shell;
+
+    [Fact]
+    public void The_rail_has_three_destinations_and_opens_on_home() {
+        Shell.Pages.Select(p => p.Title).Should().Equal("Inicio", "Personas", "Configuración");
+        Shell.Pages.Select(p => p.IconKey).Should().Equal("Icon.Home", "Icon.People", "Icon.Settings");
+        Shell.SelectedPage.Should().Be(Shell.HomePage);
+        Shell.IsDashboard.Should().BeTrue();
+        Shell.Title.Should().Be("IAConector · Hermes");
     }
 
     [Fact]
-    public void The_sidebar_offers_the_guided_setup_before_the_manual_one_and_the_status_screen_sends_there() {
-        _shell.Pages.Select(p => p.Title).Should().Equal("Estado", "Configuración guiada", "Configuración manual", "Personas");
+    public async Task A_complete_configuration_starts_on_the_dashboard() {
+        await Shell.StartAsync();
 
-        _shell.Status.OpenSetupCommand.Execute(null);
-
-        _shell.SelectedPage.Should().Be(_shell.OnboardingPage);
+        Shell.IsOnboarding.Should().BeFalse();
+        _panel.Onboarding.Opened.Should().BeEmpty();
     }
 
     [Fact]
-    public async Task The_guided_setup_hands_over_to_the_manual_setup_and_stays_where_it_was() {
-        _shell.SelectedPage = _shell.OnboardingPage;
-        await OnboardingViewModelTests.WaitForAsync(() => _shell.Onboarding.IsActive);
+    public async Task Without_token_owner_and_group_the_window_shows_only_the_wizard() {
+        _panel.Settings.Overview = FakeSettingsReader.Unconfigured;
 
-        _shell.Onboarding.Group.UseManualSetupCommand.Execute(null);
+        await Shell.StartAsync();
 
-        _shell.SelectedPage.Should().Be(_shell.SetupPage);
-        _shell.Onboarding.IsActive.Should().BeTrue();
+        Shell.IsOnboarding.Should().BeTrue();
+        Shell.IsDashboard.Should().BeFalse();
+        _panel.Onboarding.Opened.Should().Equal(OnboardingRequest.Resume);
     }
 
     [Fact]
-    public async Task Closing_the_guided_setup_returns_to_the_status_page() {
-        _shell.SelectedPage = _shell.OnboardingPage;
-        await OnboardingViewModelTests.WaitForAsync(() => _shell.Onboarding.IsActive);
+    public async Task Leaving_the_wizard_returns_to_the_dashboard_and_reloads_the_configuration() {
+        _panel.Settings.Overview = FakeSettingsReader.Unconfigured;
+        await Shell.StartAsync();
+        var reloads = _panel.Environment.Reloads;
+        _panel.Settings.Overview = FakeSettingsReader.Complete;
 
-        await _shell.Onboarding.LeaveCommand.ExecuteAsync(null);
+        _panel.Onboarding.Close();
 
-        _shell.SelectedPage.Should().Be(_shell.StatusPage);
+        Shell.IsOnboarding.Should().BeFalse();
+        Shell.SelectedPage.Should().Be(Shell.HomePage);
+        _panel.Environment.Reloads.Should().BeGreaterThan(reloads);
+        Shell.Settings.IsComplete.Should().BeTrue();
+        Shell.Settings.RestartPending.Should().BeFalse();
     }
 
     [Fact]
-    public async Task Leaving_the_setup_halfway_and_coming_back_keeps_the_validated_bot_and_the_chosen_chat() {
-        _shell.SelectedPage = _shell.SetupPage;
-        _shell.Setup.Token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0";
-        await _shell.Setup.ValidateTokenCommand.ExecuteAsync(null);
-        await _shell.Setup.SearchChatsCommand.ExecuteAsync(null);
-        _shell.Setup.AcceptChatCommand.Execute(null);
+    public void A_settings_section_opens_its_short_flow_and_comes_back_to_settings_asking_for_a_restart() {
+        Shell.SelectedPage = Shell.SettingsPage;
 
-        _shell.SelectedPage = _shell.StatusPage;
-        _shell.SelectedPage = _shell.SetupPage;
+        Shell.Settings.ChangeCommand.Execute(OnboardingSection.Workspace);
 
-        _shell.Setup.BotUsername.Should().Be("MiConectorBot");
-        _shell.Setup.ChosenForumChatId.Should().Be(-1001);
-        _shell.Setup.SaveCommand.CanExecute(null).Should().BeTrue();
+        Shell.IsOnboarding.Should().BeTrue();
+        _panel.Onboarding.Opened.Should().Equal(new OnboardingRequest(OnboardingSection.Workspace));
+        _panel.Onboarding.Opened[0].IsShortFlow.Should().BeTrue();
+
+        _panel.Onboarding.Close(restartRequired: true);
+
+        Shell.IsOnboarding.Should().BeFalse();
+        Shell.SelectedPage.Should().Be(Shell.SettingsPage);
+        Shell.Settings.RestartPending.Should().BeTrue();
     }
 
     [Fact]
-    public async Task Coming_back_after_saving_reloads_the_setup_from_the_file() {
-        _shell.SelectedPage = _shell.SetupPage;
-        _shell.Setup.Token = "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0";
-        await _shell.Setup.ValidateTokenCommand.ExecuteAsync(null);
-        await _shell.Setup.SearchChatsCommand.ExecuteAsync(null);
-        _shell.Setup.AcceptChatCommand.Execute(null);
-        await _shell.Setup.SaveCommand.ExecuteAsync(null);
-        _setupService.Snapshot = _setupService.Snapshot with { SuggestedFolder = "C:/otra" };
+    public void The_manual_setup_from_settings_opens_full_screen_and_returns_to_settings() {
+        Shell.SelectedPage = Shell.SettingsPage;
 
-        _shell.SelectedPage = _shell.StatusPage;
-        _shell.SelectedPage = _shell.SetupPage;
+        Shell.Settings.ChangeCommand.Execute(OnboardingSection.ManualSetup);
 
-        _shell.Setup.Folder.Should().Be("C:/otra");
-        _shell.Setup.Saved.Should().BeFalse();
-        _shell.Setup.BotReady.Should().BeFalse();
+        Shell.IsOnboarding.Should().BeTrue();
+        Shell.Overlay.Should().Be(Shell.ManualSetup);
+        _panel.Onboarding.Opened.Should().BeEmpty();
+
+        Shell.ManualSetup.CloseCommand.Execute(null);
+
+        Shell.IsOnboarding.Should().BeFalse();
+        Shell.SelectedPage.Should().Be(Shell.SettingsPage);
+        Shell.Settings.RestartPending.Should().BeFalse();
+    }
+
+    [Fact]
+    public void The_wizard_hands_over_to_the_manual_setup_and_takes_back_where_it_paused() {
+        Shell.OpenOnboarding(OnboardingRequest.Resume);
+
+        _panel.Onboarding.RequestManualSetup();
+
+        Shell.Overlay.Should().Be(Shell.ManualSetup);
+        _panel.Onboarding.Calls.Should().Equal("Pause");
+
+        Shell.ManualSetup.CloseCommand.Execute(null);
+
+        Shell.IsOnboarding.Should().BeTrue();
+        Shell.Overlay.Should().Be(Shell.Onboarding);
+        _panel.Onboarding.Calls.Should().Equal("Pause", "Continue");
+    }
+
+    [Fact]
+    public void A_completed_wizard_that_restarted_the_bot_does_not_ask_for_another_restart() {
+        Shell.OpenOnboarding(OnboardingRequest.Resume);
+
+        _panel.Onboarding.Close(restartRequired: false, outcome: OnboardingOutcome.Completed);
+
+        Shell.IsOnboarding.Should().BeFalse();
+        Shell.Settings.RestartPending.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Repeating_the_guided_setup_starts_the_wizard_over() {
+        Shell.Settings.RepeatOnboardingCommand.Execute(null);
+
+        _panel.Onboarding.Opened.Should().Equal(OnboardingRequest.Again);
+        _panel.Onboarding.Opened[0].StartOver.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_home_page_sends_to_the_wizard_when_setup_is_missing() {
+        Shell.Status.ContinueSetupCommand.Execute(null);
+
+        Shell.IsOnboarding.Should().BeTrue();
+        _panel.Onboarding.Opened.Should().Equal(OnboardingRequest.Resume);
+    }
+
+    [Fact]
+    public async Task Pending_requests_show_as_a_badge_and_review_opens_people_filtered_by_pending() {
+        _panel.Channel.Status = StatusViewModelTests.RunningStatus(pending: 3);
+
+        await Shell.StartAsync();
+        Shell.PeoplePage.Badge.Should().Be(3);
+        Shell.PeoplePage.BadgeText.Should().Be("3");
+
+        Shell.Status.ReviewPendingCommand.Execute(null);
+
+        Shell.SelectedPage.Should().Be(Shell.PeoplePage);
+        Shell.PeopleAdmin.Filter.Should().Be(PeopleFilter.Pending);
+    }
+
+    [Fact]
+    public async Task The_people_list_keeps_the_badge_up_to_date_once_unlocked() {
+        _panel.Channel.People = [.. PanelHarness.SamplePeople(_panel.Time.GetUtcNow().UtcDateTime)];
+
+        await _panel.UnlockPeopleAsync();
+
+        Shell.PeoplePage.Badge.Should().Be(2);
+    }
+
+    [Fact]
+    public void Ctrl_and_a_number_go_to_that_page_but_not_while_the_wizard_is_open() {
+        Shell.GoToCommand.Execute("3");
+        Shell.SelectedPage.Should().Be(Shell.SettingsPage);
+
+        Shell.GoToCommand.Execute("2");
+        Shell.SelectedPage.Should().Be(Shell.PeoplePage);
+
+        Shell.GoToCommand.Execute("9");
+        Shell.SelectedPage.Should().Be(Shell.PeoplePage);
+
+        Shell.OpenOnboarding(OnboardingRequest.Resume);
+        Shell.GoToCommand.Execute("1");
+        Shell.SelectedPage.Should().Be(Shell.PeoplePage);
+    }
+
+    [Theory]
+    [InlineData(640, ShellLayout.Compact)]
+    [InlineData(719, ShellLayout.Compact)]
+    [InlineData(720, ShellLayout.Medium)]
+    [InlineData(1007, ShellLayout.Medium)]
+    [InlineData(1008, ShellLayout.Wide)]
+    [InlineData(1600, ShellLayout.Wide)]
+    public void The_layout_follows_the_window_width(double width, ShellLayout expected) {
+        ShellViewModel.LayoutFor(width).Should().Be(expected);
+
+        Shell.UpdateLayout(width);
+        Shell.Layout.Should().Be(expected);
+    }
+
+    [Fact]
+    public void The_first_size_shrinks_to_ninety_percent_of_a_small_work_area_but_never_grows() {
+        var laptop = new Size(1366 / 1.25, 728 / 1.25);
+
+        ShellViewModel.FitToWorkArea(new Size(1040, 720), laptop).Should().Be(new Size(983, 524));
+        ShellViewModel.FitToWorkArea(new Size(1040, 720), new Size(2560, 1400)).Should().Be(new Size(1040, 720));
+        ShellViewModel.FitToWorkArea(new Size(1040, 720), new Size(600, 400)).Should().Be(new Size(640, 480));
     }
 }

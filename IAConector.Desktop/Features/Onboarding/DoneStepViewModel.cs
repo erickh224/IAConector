@@ -129,6 +129,10 @@ public sealed partial class DoneStepViewModel : OnboardingStepViewModel {
         try {
             var restarted = await _controller.RunAsync(ServiceAction.Restart);
             State = restarted.Succeeded ? DoneState.Saved : DoneState.RestartFailed;
+            if(restarted.Succeeded) {
+                Flow.MarkRestarted();
+            }
+
             Problem = restarted.Succeeded ? null : restarted.Message;
         } finally {
             IsBusy = false;

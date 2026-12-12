@@ -27,7 +27,7 @@ public sealed class OnboardingClosedEventArgs : EventArgs {
     public bool RestartRequired { get; }
 }
 
-public sealed partial class OnboardingViewModel : ObservableObject, IDisposable {
+public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingFlow, IDisposable {
 
     public static readonly TimeSpan PollInterval = PairingCoordinator.RefreshInterval;
 
@@ -166,6 +166,45 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable 
         return StartAsync(true, step);
     }
 
+    public void Open(OnboardingRequest request) {
+        _ = OpenAsync(request);
+    }
+
+    public void Pause() {
+        _ = PauseAsync();
+    }
+
+    public void Continue() {
+        _ = ResumeAsync();
+    }
+
+    public async Task OpenAsync(OnboardingRequest request) {
+        switch(request.Section) {
+            case null when request.StartOver:
+                await RestartGuidedSetupAsync();
+                return;
+            case null:
+                await ResumeAsync();
+                return;
+            case OnboardingSection.Bot:
+                await BeginShortFlowAsync(OnboardingStep.Bot);
+                return;
+            case OnboardingSection.Owner:
+                await BeginShortFlowAsync(OnboardingStep.Owner);
+                return;
+            case OnboardingSection.Group:
+                await BeginShortFlowAsync(OnboardingStep.Group);
+                return;
+            case OnboardingSection.Claude:
+                await BeginShortFlowAsync(OnboardingStep.Workspace);
+                Workspace.ShowAdvanced = true;
+                return;
+            default:
+                await BeginShortFlowAsync(OnboardingStep.Workspace);
+                return;
+        }
+    }
+
     public void Dispose() {
         _poll.Dispose();
         Pin.Dispose();
@@ -227,6 +266,10 @@ public sealed partial class OnboardingViewModel : ObservableObject, IDisposable 
         RestartRequired |= restartRequired;
         RefreshProgress();
         ConfigurationSaved?.Invoke(this, EventArgs.Empty);
+    }
+
+    internal void MarkRestarted() {
+        RestartRequired = false;
     }
 
     internal void RequestManualSetup() {

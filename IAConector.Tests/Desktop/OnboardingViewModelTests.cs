@@ -201,7 +201,7 @@ public sealed class OnboardingViewModelTests {
 
     [Fact]
     public async Task A_bot_with_Telegram_off_is_reported_instead_of_waiting_forever() {
-        _channel.Status = StatusViewModelTests.RunningStatus();
+        _channel.Status = StatusViewModelTests.RunningStatus() with { Telegram = new TelegramStatusInfo(TelegramModes.Disabled, null, null) };
         await ValidateAndContinueAsync();
 
         Flow.StartBot.ErrorTitle.Should().Be("Tu bot no tiene Telegram activo");

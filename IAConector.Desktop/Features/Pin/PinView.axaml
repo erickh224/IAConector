@@ -5,25 +5,55 @@
              x:Class="IAConector.Desktop.Features.Pin.PinView"
              x:DataType="pin:PinViewModel">
 
-    <c:Card Header="Administración con PIN" Icon="{StaticResource Icon.LockClosed}" MaxWidth="460" HorizontalAlignment="Left" VerticalAlignment="Top">
+    <Border Classes="Card" Padding="32,28" MaxWidth="420" HorizontalAlignment="Center" VerticalAlignment="Center">
         <StackPanel Spacing="16">
+            <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource AccentSubtleBrush}" HorizontalAlignment="Center">
+                <PathIcon Data="{StaticResource Icon.LockClosed}" Width="24" Height="24" Foreground="{DynamicResource AccentSubtleTextBrush}" />
+            </Border>
+
+            <StackPanel Spacing="6" IsVisible="{Binding !IsCreating}">
+                <TextBlock Classes="Subtitle" Text="Desbloquea la administración" TextAlignment="Center" AutomationProperties.HeadingLevel="2" />
+                <TextBlock Classes="Body Secondary" TextAlignment="Center"
+                           Text="Ingresa el PIN de administración para ver y cambiar quién usa el bot." />
+            </StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding IsCreating}">
+                <TextBlock Classes="Subtitle" Text="Crea un PIN de administración" TextAlignment="Center" AutomationProperties.HeadingLevel="2" />
+                <TextBlock Classes="Body Secondary" TextAlignment="Center"
+                           Text="Lo pide cada vez que administras el acceso desde este PC, para que nadie más lo haga con tu sesión abierta." />
+            </StackPanel>
+
+            <c:ProgressRing HorizontalAlignment="Center" IsActive="{Binding !IsReady}" IsVisible="{Binding !IsReady}" />
+
             <StackPanel Spacing="12" IsVisible="{Binding IsUnlocking}">
-                <TextBlock Classes="Body Secondary" Text="Ingresa el PIN de administración para ver y cambiar quién tiene acceso." />
-                <TextBox PasswordChar="●" PlaceholderText="PIN" Text="{Binding Pin}" AutomationProperties.Name="PIN de administración" />
-                <Button Classes="primary" Content="Desbloquear" c:ButtonAssist.Icon="{StaticResource Icon.LockOpen}" Command="{Binding UnlockCommand}" IsDefault="True" />
+                <TextBox Classes="Mono" PasswordChar="●" PlaceholderText="PIN" Text="{Binding Pin}" HorizontalContentAlignment="Center"
+                         AutomationProperties.Name="PIN de administración" />
+                <Button Classes="primary" Content="Desbloquear" c:ButtonAssist.Icon="{StaticResource Icon.LockOpen}" Command="{Binding UnlockCommand}"
+                        IsDefault="True" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
             </StackPanel>
+
             <StackPanel Spacing="12" IsVisible="{Binding IsCreating}">
-                <TextBlock Classes="Body Secondary" Text="Todavía no hay PIN. Créalo: lo pide cada vez que administres el acceso desde este PC." />
-                <TextBlock Classes="Caption" Text="{Binding PinRule}" />
-                <TextBox PasswordChar="●" PlaceholderText="PIN nuevo" Text="{Binding Pin}" AutomationProperties.Name="PIN nuevo" />
-                <TextBox PasswordChar="●" PlaceholderText="Repítelo" Text="{Binding PinConfirmation}" AutomationProperties.Name="Repite el PIN" />
-                <Button Classes="primary" Content="Crear el PIN" Command="{Binding CreateCommand}" />
+                <StackPanel>
+                    <TextBlock Classes="FieldLabel" Text="PIN nuevo" />
+                    <TextBox Classes="Mono" PasswordChar="●" Text="{Binding Pin}" AutomationProperties.Name="PIN nuevo" />
+                    <TextBlock Classes="FieldHelp" Text="{Binding PinRule}" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Classes="FieldLabel" Text="Repítelo" />
+                    <TextBox Classes="Mono" PasswordChar="●" Text="{Binding PinConfirmation}" AutomationProperties.Name="Repite el PIN" />
+                </StackPanel>
+                <Button Classes="primary" Content="Crear el PIN" Command="{Binding CreateCommand}" IsDefault="True"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
             </StackPanel>
+
             <c:InlineMessage Severity="Error" Message="{Binding LockoutMessage}" IsVisible="{Binding IsLockedOut}" />
             <c:InlineMessage Severity="Info" Message="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <TextBlock Classes="Caption">
-                <Run Text="¿Lo olvidaste? En una terminal: " /><Run Text="iaconector admin pin --reset" FontFamily="{DynamicResource MonoFontFamily}" />
-            </TextBlock>
+
+            <Border Classes="Divider" />
+            <StackPanel Spacing="4">
+                <TextBlock Classes="Caption" Text="¿Lo olvidaste? Bórralo desde una terminal y crea otro:" TextAlignment="Center" />
+                <SelectableTextBlock Classes="Mono" Text="iaconector admin pin --reset" HorizontalAlignment="Center"
+                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+            </StackPanel>
         </StackPanel>
-    </c:Card>
+    </Border>
 </UserControl>

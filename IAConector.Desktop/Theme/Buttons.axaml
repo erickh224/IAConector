@@ -36,6 +36,38 @@
         <Setter Property="Foreground" Value="{DynamicResource TextDisabledBrush}" />
     </Style>
 
+    <Style Selector="SplitButton">
+        <Setter Property="MinHeight" Value="{StaticResource ControlMinHeight}" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        <Setter Property="FontWeight" Value="Medium" />
+    </Style>
+    <Style Selector="SplitButton.primary">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="SplitButton.primary /template/ Button">
+        <Setter Property="Padding" Value="12,6" />
+    </Style>
+    <Style Selector="SplitButton.primary /template/ Button:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="SplitButton.primary /template/ Button:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="SplitButton.primary /template/ Border#SeparatorBorder">
+        <Setter Property="Background" Value="{DynamicResource OnAccentBrush}" />
+        <Setter Property="Opacity" Value="0.4" />
+    </Style>
+    <Style Selector="SplitButton.primary /template/ PathIcon">
+        <Setter Property="Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+
     <Style Selector="Button.danger">
         <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource OnDangerBrush}" />

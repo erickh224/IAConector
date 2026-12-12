@@ -19,7 +19,7 @@
     <ControlTheme x:Key="NavRailItemTheme" TargetType="ListBoxItem">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="Padding" Value="{Binding $parent[c:NavRail].ItemPadding}" />
         <Setter Property="MinHeight" Value="40" />
         <Setter Property="Margin" Value="0,0,0,4" />
         <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
@@ -70,23 +70,42 @@
                                  ItemContainerTheme="{StaticResource NavRailItemTheme}" AutomationProperties.Name="Navegación">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="c:NavRailItem">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" ToolTip.Tip="{Binding Label}">
-                                        <Panel Width="20" Height="20">
-                                            <PathIcon Classes="NavIcon" Data="{Binding IconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
-                                                      IsVisible="{Binding !$parent[ListBoxItem].IsSelected}" />
-                                            <PathIcon Classes="NavIcon" Data="{Binding SelectedIconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
-                                                      IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
-                                            <Border Classes="NavBadgeDot" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource AccentBrush}"
-                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0" IsVisible="False" />
-                                        </Panel>
-                                        <TextBlock Classes="NavLabel" Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" FontWeight="Medium"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <Border Classes="NavBadge" Grid.Column="2" MinWidth="20" Height="20" CornerRadius="10" Padding="6,0"
-                                                Background="{DynamicResource AccentBrush}" IsVisible="{Binding HasBadge}">
-                                            <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}"
-                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                        </Border>
-                                    </Grid>
+                                    <Panel ToolTip.Tip="{Binding Label}">
+                                        <Grid Classes="NavItemLayout" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12"
+                                              IsVisible="{Binding !$parent[c:NavRail].IsCompact}">
+                                            <Panel Width="20" Height="20">
+                                                <PathIcon Classes="NavIcon" Data="{Binding IconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                          IsVisible="{Binding !$parent[ListBoxItem].IsSelected}" />
+                                                <PathIcon Classes="NavIcon" Data="{Binding SelectedIconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                          IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                                            </Panel>
+                                            <TextBlock Classes="NavLabel" Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" FontWeight="Medium"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <Border Classes="NavBadge" Grid.Column="2" MinWidth="20" Height="20" CornerRadius="10" Padding="6,0"
+                                                    Background="{DynamicResource AccentBrush}" IsVisible="{Binding HasBadge}">
+                                                <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            </Border>
+                                        </Grid>
+                                        <StackPanel Classes="NavItemCompact" Spacing="4" HorizontalAlignment="Center"
+                                                    IsVisible="{Binding $parent[c:NavRail].IsCompact}">
+                                            <Panel Width="20" Height="20" HorizontalAlignment="Center">
+                                                <PathIcon Classes="NavIcon" Data="{Binding IconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                          IsVisible="{Binding !$parent[ListBoxItem].IsSelected}" />
+                                                <PathIcon Classes="NavIcon" Data="{Binding SelectedIconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                          IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                                                <Border Classes="NavBadgeDot" MinWidth="16" Height="16" CornerRadius="8" Padding="4,0" Margin="0,-6,-12,0"
+                                                        HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource AccentBrush}"
+                                                        BorderBrush="{DynamicResource SurfaceAltBrush}" BorderThickness="1" IsVisible="{Binding HasBadge}">
+                                                    <TextBlock Text="{Binding BadgeText}" FontSize="10" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                </Border>
+                                            </Panel>
+                                            <TextBlock Classes="NavCaption" Text="{Binding Label}" FontSize="11" FontWeight="Medium" TextAlignment="Center"
+                                                       HorizontalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                                       IsVisible="{Binding $parent[c:NavRail].ShowsLabelsBelow}" />
+                                        </StackPanel>
+                                    </Panel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -107,14 +126,11 @@
         <Style Selector="^:compact /template/ ContentPresenter#PART_Footer">
             <Setter Property="IsVisible" Value="False" />
         </Style>
-        <Style Selector="^:compact /template/ TextBlock.NavLabel">
-            <Setter Property="IsVisible" Value="False" />
+        <Style Selector="^:labeled">
+            <Setter Property="Width" Value="88" />
         </Style>
-        <Style Selector="^:compact /template/ Border.NavBadge">
-            <Setter Property="IsVisible" Value="False" />
-        </Style>
-        <Style Selector="^:compact /template/ ListBoxItem">
-            <Setter Property="Padding" Value="12,0" />
+        <Style Selector="^:labeled /template/ DockPanel">
+            <Setter Property="Margin" Value="4,16" />
         </Style>
     </ControlTheme>
 
@@ -156,7 +172,7 @@
                 <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="2"
                         BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
                     <ListBox ItemsSource="{TemplateBinding ItemsSource}" SelectedItem="{TemplateBinding SelectedItem, Mode=TwoWay}"
-                             SelectionMode="AlwaysSelected" Background="Transparent" BorderThickness="0" Padding="0"
+                             SelectionMode="Single" Background="Transparent" BorderThickness="0" Padding="0"
                              ItemContainerTheme="{StaticResource SegmentItemTheme}" AutomationProperties.Name="Filtro">
                         <ListBox.ItemsPanel>
                             <ItemsPanelTemplate>

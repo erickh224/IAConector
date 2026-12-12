@@ -1,7 +1,9 @@
 using System.Collections;
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
+using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace IAConector.Desktop.Controls;
@@ -36,6 +38,10 @@ public sealed class SegmentedFilter : TemplatedControl {
     public static readonly StyledProperty<object?> SelectedItemProperty =
         AvaloniaProperty.Register<SegmentedFilter, object?>(nameof(SelectedItem), defaultBindingMode: BindingMode.TwoWay);
 
+    public SegmentedFilter() {
+        AddHandler(RequestBringIntoViewEvent, KeepPageScrollUnlessFocused);
+    }
+
     public IEnumerable? ItemsSource {
         get => GetValue(ItemsSourceProperty);
         set => SetValue(ItemsSourceProperty, value);
@@ -44,5 +50,22 @@ public sealed class SegmentedFilter : TemplatedControl {
     public object? SelectedItem {
         get => GetValue(SelectedItemProperty);
         set => SetValue(SelectedItemProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change) {
+        base.OnPropertyChanged(change);
+        if(change.Property == SelectedItemProperty && change.NewValue is null && change.OldValue is { } previous && Contains(previous)) {
+            Dispatcher.UIThread.Post(() => SelectedItem ??= previous);
+        }
+    }
+
+    private bool Contains(object item) {
+        return ItemsSource?.Cast<object>().Contains(item) == true;
+    }
+
+    private void KeepPageScrollUnlessFocused(object? sender, RequestBringIntoViewEventArgs e) {
+        if(!IsKeyboardFocusWithin) {
+            e.Handled = true;
+        }
     }
 }

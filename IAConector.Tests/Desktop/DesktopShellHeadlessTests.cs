@@ -5,47 +5,35 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
-using IAConector.Desktop;
-using IAConector.Desktop.Features.People;
-using IAConector.Desktop.Features.Pin;
-using IAConector.Desktop.Features.Setup;
+using IAConector.Desktop.Controls;
+using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.Shell;
-using IAConector.Desktop.Features.Status;
-using IAConector.Desktop.Services;
 
 namespace IAConector.Tests.Desktop;
 
 public sealed class DesktopShellHeadlessTests {
 
     [Fact]
-    public async Task The_real_views_render_every_screen_without_binding_errors() {
+    public async Task The_real_views_render_every_page_without_binding_errors() {
         var texts = await DesktopHeadless.Session.Dispatch(async () => {
-            var channel = new FakeBotChannel { People = [new(Guid.NewGuid(), "Ana", "anap", "Telegram", "5005", null, "pending", null, false)] };
-            var environment = new FakeEnvironment();
-            var ticker = new ManualTicker();
-            var session = new AdminSessionStore(TimeProvider.System);
-            var shell = new ShellViewModel(
-                new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-                DesktopTestFactory.Onboarding(channel, session, ticker),
-                new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
-                new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-                environment, new DialogService(), new ToastService(ticker));
-            var window = new MainWindow { DataContext = shell };
+            var panel = new PanelHarness(realDialogs: true);
+            panel.Channel.Status = StatusViewModelTests.RunningStatus(pending: 2);
+            panel.Channel.People = [.. PanelHarness.SamplePeople(DateTime.UtcNow)];
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
             window.Show();
-            await shell.StartAsync();
+            await panel.Shell.StartAsync();
             var seen = new List<string> { window.Title! };
-            foreach(var page in shell.Pages) {
-                shell.SelectedPage = page;
+            foreach(var page in panel.Shell.Pages) {
+                panel.Shell.SelectedPage = page;
                 await Task.Delay(50);
-                if(page == shell.PeoplePage) {
-                    shell.PeopleAdmin.Pin.Pin = "2468";
-                    await shell.PeopleAdmin.Pin.UnlockCommand.ExecuteAsync(null);
+                if(page == panel.Shell.PeoplePage) {
+                    panel.Pin.Pin = "2468";
+                    await panel.Pin.UnlockCommand.ExecuteAsync(null);
                     await Task.Delay(50);
                 }
 
                 window.UpdateLayout();
-                seen.AddRange(window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty));
-                seen.AddRange(window.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string ?? string.Empty));
+                seen.AddRange(VisibleTexts(window));
             }
 
             window.Close();
@@ -53,30 +41,148 @@ public sealed class DesktopShellHeadlessTests {
         }, CancellationToken.None);
 
         texts.Should().Contain("IAConector · Hermes");
-        texts.Should().Contain("El bot no está corriendo");
-        texts.Should().Contain("Iniciar");
-        texts.Should().Contain("Configuración guiada");
-        texts.Should().Contain("Conecta tus sesiones de Claude Code con Telegram");
-        texts.Should().Contain("Comenzar");
-        texts.Should().Contain("Validar");
-        texts.Should().Contain("Ana");
+        texts.Should().Contain("El bot está funcionando");
+        texts.Should().Contain("Reiniciar");
+        texts.Should().Contain("Solicitudes pendientes");
+        texts.Should().Contain("Detalles técnicos");
+        texts.Should().Contain("Ana Pérez");
         texts.Should().Contain("Aprobar como lector");
+        texts.Should().Contain("Bloquear administración");
+        texts.Should().Contain("Configuración");
+        texts.Should().Contain("Apariencia");
+        texts.Should().Contain("Repetir la configuración guiada");
     }
 
     [Fact]
-    public async Task Ctrl_clicking_the_current_screen_in_the_sidebar_keeps_it_open() {
+    public async Task Without_configuration_the_window_shows_the_wizard_without_the_rail_and_returns_to_the_dashboard() {
+        var result = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness(onboarding: OnboardingFlowFactory.Real);
+            panel.Settings.Overview = FakeSettingsReader.Unconfigured;
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1024, Height = 700 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            var wizard = (OnboardingViewModel)panel.Flow;
+            await OnboardingViewModelTests.WaitForAsync(() => wizard.IsActive);
+            window.UpdateLayout();
+            var railDuringWizard = window.GetVisualDescendants().OfType<NavRail>().Any(rail => rail.IsEffectivelyVisible);
+            var wizardShown = window.GetVisualDescendants().OfType<OnboardingView>().Any(view => view.IsEffectivelyVisible);
+
+            await wizard.LeaveCommand.ExecuteAsync(null);
+            window.UpdateLayout();
+            var railAfter = window.GetVisualDescendants().OfType<NavRail>().Any(rail => rail.IsEffectivelyVisible);
+            window.Close();
+            return (railDuringWizard, wizardShown, railAfter);
+        }, CancellationToken.None);
+
+        result.railDuringWizard.Should().BeFalse();
+        result.wizardShown.Should().BeTrue();
+        result.railAfter.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Review_on_home_opens_people_with_the_pending_filter_selected_in_the_view() {
+        var result = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            panel.Channel.Status = StatusViewModelTests.RunningStatus(pending: 2);
+            panel.Channel.People = [.. PanelHarness.SamplePeople(DateTime.UtcNow)];
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            await panel.UnlockPeopleAsync();
+            panel.Shell.SelectedPage = panel.Shell.HomePage;
+            await Task.Delay(20);
+
+            panel.Status.ReviewPendingCommand.Execute(null);
+            await Task.Delay(50);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var filter = window.GetVisualDescendants().OfType<SegmentedFilter>().Single(f => f.IsEffectivelyVisible);
+            var state = (panel.People.Filter, Selected: (filter.SelectedItem as SegmentedFilterItem)?.Label, Rows: panel.People.People.Count);
+            window.Close();
+            return state;
+        }, CancellationToken.None);
+
+        result.Filter.Should().Be(IAConector.Desktop.Features.People.PeopleFilter.Pending);
+        result.Selected.Should().Be("Pendientes");
+        result.Rows.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Ctrl_clicking_the_selected_segment_keeps_it_selected() {
         var selected = await DesktopHeadless.Session.Dispatch(async () => {
-            var channel = new FakeBotChannel();
-            var environment = new FakeEnvironment();
-            var ticker = new ManualTicker();
-            var session = new AdminSessionStore(TimeProvider.System);
-            var shell = new ShellViewModel(
-                new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-                DesktopTestFactory.Onboarding(channel, session, ticker),
-                new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
-                new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-                environment, new DialogService(), new ToastService(ticker));
-            var window = new MainWindow { DataContext = shell };
+            var items = new[] { new SegmentedFilterItem("Todas"), new SegmentedFilterItem("Pendientes") };
+            var filter = new SegmentedFilter { ItemsSource = items, SelectedItem = items[1] };
+            var window = DesktopHeadless.Show(filter, 400, 120, Avalonia.Styling.ThemeVariant.Light);
+            window.UpdateLayout();
+            var segment = window.GetVisualDescendants().OfType<ListBoxItem>().Single(item => item.IsSelected);
+            var point = segment.TranslatePoint(new Point(6, 6), window)!.Value;
+
+            window.MouseDown(point, MouseButton.Left, RawInputModifiers.Control);
+            window.MouseUp(point, MouseButton.Left, RawInputModifiers.Control);
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+
+            window.Close();
+            return (filter.SelectedItem as SegmentedFilterItem)?.Label;
+        }, CancellationToken.None);
+
+        selected.Should().Be("Pendientes");
+    }
+
+    [Fact]
+    public async Task Stop_opens_the_confirmation_dialog_inside_the_window() {
+        var texts = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness(realDialogs: true);
+            panel.Channel.Status = StatusViewModelTests.RunningStatus();
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1024, Height = 700 };
+            window.Show();
+            await panel.Shell.StartAsync();
+
+            var stopping = panel.Status.AskStopCommand.ExecuteAsync(null);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var shown = VisibleTexts(window).ToList();
+            panel.DialogHost.Current!.Complete(false);
+            await stopping;
+            window.Close();
+            return (shown, panel.Controller.Runs.Count);
+        }, CancellationToken.None);
+
+        texts.shown.Should().Contain("¿Detienes el bot?");
+        texts.shown.Should().Contain("Detener el bot");
+        texts.Count.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(640, true, false)]
+    [InlineData(800, true, true)]
+    [InlineData(1280, false, false)]
+    public async Task The_rail_has_three_width_modes(int width, bool compact, bool labeled) {
+        var rail = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            panel.Channel.Status = StatusViewModelTests.RunningStatus(pending: 4);
+            var window = new MainWindow { DataContext = panel.Shell, Width = width, Height = 600 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            window.UpdateLayout();
+            DesktopHeadless.Capture(window, "panel", $"riel-{width}x600");
+            var found = window.GetVisualDescendants().OfType<NavRail>().Single();
+            var state = (found.IsCompact, found.ShowsCompactLabels, found.Bounds.Width, panel.Shell.Layout);
+            window.Close();
+            return state;
+        }, CancellationToken.None);
+
+        rail.IsCompact.Should().Be(compact);
+        rail.ShowsCompactLabels.Should().Be(labeled);
+        rail.Width.Should().Be(compact ? labeled ? 88 : 56 : 240);
+        rail.Layout.Should().Be(ShellViewModel.LayoutFor(width));
+    }
+
+    [Fact]
+    public async Task Ctrl_clicking_the_current_page_in_the_rail_keeps_it_open() {
+        var selected = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            var window = new MainWindow { DataContext = panel.Shell };
             window.Show();
             await Task.Delay(50);
             window.UpdateLayout();
@@ -88,10 +194,31 @@ public sealed class DesktopShellHeadlessTests {
             Dispatcher.UIThread.RunJobs();
 
             window.Close();
-            return shell.SelectedPage;
+            return panel.Shell.SelectedPage;
         }, CancellationToken.None);
 
         selected.Should().NotBeNull();
-        selected!.Title.Should().Be("Estado");
+        selected!.Title.Should().Be("Inicio");
+    }
+
+    [Fact]
+    public async Task Ctrl_and_a_number_switch_pages_from_the_keyboard() {
+        var selected = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            var window = new MainWindow { DataContext = panel.Shell };
+            window.Show();
+            await Task.Delay(20);
+            window.KeyPress(Key.D3, RawInputModifiers.Control, PhysicalKey.Digit3, "3");
+            Dispatcher.UIThread.RunJobs();
+            window.Close();
+            return panel.Shell.SelectedPage.Title;
+        }, CancellationToken.None);
+
+        selected.Should().Be("Configuración");
+    }
+
+    private static IEnumerable<string> VisibleTexts(Window window) {
+        return window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty)
+            .Concat(window.GetVisualDescendants().OfType<ContentControl>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string ?? string.Empty));
     }
 }
