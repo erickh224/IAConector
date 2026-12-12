@@ -1,0 +1,103 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:settings="using:IAConector.Desktop.Features.Settings"
+             xmlns:shell="using:IAConector.Desktop.Features.Shell"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Settings.SettingsView"
+             x:DataType="settings:SettingsViewModel">
+
+    <UserControl.Styles>
+        <Style Selector="c|Card > StackPanel > c|SettingRow:nth-child(1)">
+            <Setter Property="Padding" Value="0,0,0,12" />
+        </Style>
+        <Style Selector="c|Card > StackPanel > c|SettingRow:nth-last-child(1)">
+            <Setter Property="Padding" Value="0,12,0,0" />
+        </Style>
+        <Style Selector="c|Card > StackPanel > c|SettingRow:nth-child(1):nth-last-child(1)">
+            <Setter Property="Padding" Value="0" />
+        </Style>
+    </UserControl.Styles>
+
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch" Margin="0,0,0,32">
+            <StackPanel Spacing="2">
+                <TextBlock Classes="Title" Text="Configuración" AutomationProperties.HeadingLevel="1" />
+                <TextBlock Classes="Body Secondary" Text="Cambia una parte sin repetir todo el asistente." />
+            </StackPanel>
+
+            <c:InlineMessage Severity="Warning" Title="Reinicia el bot para aplicar los cambios" Message="Guardaste cambios que el bot toma al reiniciarse."
+                             ActionText="Reiniciar ahora" ActionCommand="{Binding RestartNowCommand}" IsVisible="{Binding RestartPending}" />
+            <c:InlineMessage Severity="Info" Title="Falta terminar la configuración" Message="El asistente te lleva a lo que falta."
+                             ActionText="Continuar la configuración guiada" ActionCommand="{Binding ContinueOnboardingCommand}" IsVisible="{Binding !IsComplete}" />
+            <c:InlineMessage Severity="Error" Message="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <c:Card Header="Telegram" Description="Tu bot, quién lo administra y el grupo donde trabaja" Icon="{StaticResource Icon.Chat}">
+                <StackPanel>
+                    <c:SettingRow Label="Bot" Value="{Binding Bot}" ActionText="Cambiar…" ActionCommand="{Binding ChangeCommand}"
+                                  ActionCommandParameter="{x:Static shell:OnboardingSection.Bot}" />
+                    <Border Classes="Divider" />
+                    <c:SettingRow Label="Dueños" Value="{Binding Owners}" ActionText="{Binding OwnerAction}" ActionCommand="{Binding ChangeCommand}"
+                                  ActionCommandParameter="{x:Static shell:OnboardingSection.Owner}" />
+                    <Border Classes="Divider" />
+                    <c:SettingRow Label="Grupo" Value="{Binding Group}" ActionText="Cambiar…" ActionCommand="{Binding ChangeCommand}"
+                                  ActionCommandParameter="{x:Static shell:OnboardingSection.Group}" />
+                </StackPanel>
+            </c:Card>
+
+            <c:Card Header="Espacio de trabajo" Description="Dónde abre sesiones el bot y a cuáles puede escribirles" Icon="{StaticResource Icon.Folder}">
+                <c:Card.HeaderActions>
+                    <Button Content="Cambiar…" Command="{Binding ChangeCommand}" CommandParameter="{x:Static shell:OnboardingSection.Workspace}" />
+                </c:Card.HeaderActions>
+                <StackPanel>
+                    <c:SettingRow Label="Carpeta de trabajo" Value="{Binding Folder}" IsMono="True" />
+                    <Border Classes="Divider" />
+                    <c:SettingRow Label="Sesiones a las que el bot puede escribir" Value="{Binding WritableSessions}" />
+                    <Border Classes="Divider" />
+                    <c:SettingRow Label="Asistente central" Value="{Binding Assistant}" />
+                </StackPanel>
+            </c:Card>
+
+            <c:Card Header="Claude" Icon="{StaticResource Icon.Sparkle}">
+                <StackPanel>
+                    <c:SettingRow Label="Llave de la API de Anthropic" Value="{Binding AnthropicKey}"
+                                  Hint="Opcional: sirve para conversar con Claude en el chat sin pasar por una sesión de herdr."
+                                  ActionText="Cambiar…" ActionCommand="{Binding ChangeCommand}" ActionCommandParameter="{x:Static shell:OnboardingSection.Claude}" />
+                </StackPanel>
+            </c:Card>
+
+            <c:Card Header="Apariencia" Icon="{StaticResource Icon.WeatherMoon}">
+                <StackPanel>
+                    <c:SettingRow Label="Tema" Hint="{Binding ThemeNote}">
+                        <c:SegmentedFilter ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" AutomationProperties.Name="Tema de la app" />
+                    </c:SettingRow>
+                </StackPanel>
+            </c:Card>
+
+            <c:Card Header="Administración" Description="El PIN protege quién administra el acceso desde este PC" Icon="{StaticResource Icon.ShieldLock}">
+                <StackPanel Spacing="4">
+                    <TextBlock Classes="Body Secondary" Text="El PIN se cambia o se borra desde una terminal. Copia el comando y pégalo ahí." Margin="0,0,0,8" />
+                    <c:KeyValueRow Label="Cambiar el PIN" Value="{x:Static settings:SettingsViewModel.ChangePinCommand}" IsMono="True" CanCopy="True" LabelWidth="136" />
+                    <c:KeyValueRow Label="Si lo olvidaste" Value="{x:Static settings:SettingsViewModel.ResetPinCommand}" IsMono="True" CanCopy="True" LabelWidth="136" />
+                </StackPanel>
+            </c:Card>
+
+            <c:Card Header="Acerca de" Icon="{StaticResource Icon.Info}">
+                <StackPanel Spacing="4">
+                    <c:KeyValueRow Label="Versión" Value="{Binding Version}" LabelWidth="136" />
+                    <c:KeyValueRow Label="Configuración" Value="{Binding ConfigPath}" IsMono="True" CanCopy="True" LabelWidth="136"
+                                   OpenCommand="{Binding OpenFolderCommand}" />
+                    <c:KeyValueRow Label="Log" Value="{Binding LogPath}" IsMono="True" CanCopy="True" LabelWidth="136" OpenCommand="{Binding OpenFolderCommand}" />
+                    <c:KeyValueRow Label="Datos" Value="{Binding DataPath}" IsMono="True" CanCopy="True" LabelWidth="136" OpenCommand="{Binding OpenFolderCommand}" />
+                    <TextBlock Classes="Caption" Margin="0,8,0,0"
+                               Text="Hecha con Avalonia, CommunityToolkit.Mvvm y QRCoder (MIT), la fuente Inter (SIL OFL 1.1) y los íconos de Fluent UI System Icons (MIT, © Microsoft)." />
+                    <WrapPanel ItemSpacing="8" LineSpacing="8" Margin="0,12,0,0">
+                        <Button Content="Repetir la configuración guiada" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}"
+                                Command="{Binding RepeatOnboardingCommand}" />
+                        <Button Classes="link" Content="Configuración manual" Command="{Binding ChangeCommand}"
+                                CommandParameter="{x:Static shell:OnboardingSection.ManualSetup}" VerticalAlignment="Center" />
+                    </WrapPanel>
+                </StackPanel>
+            </c:Card>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

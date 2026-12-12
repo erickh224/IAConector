@@ -1,0 +1,19 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:shell="using:IAConector.Desktop.Features.Shell"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Shell.InterimOnboardingView"
+             x:DataType="shell:InterimOnboardingViewModel">
+
+    <DockPanel Background="{DynamicResource CanvasBrush}">
+        <Border DockPanel.Dock="Top" Height="56" Padding="24,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                Background="{DynamicResource SurfaceBrush}">
+            <Grid ColumnDefinitions="*,Auto">
+                <c:AppLogo VerticalAlignment="Center" />
+                <Button Grid.Column="1" Classes="subtle" Content="Salir y terminar después" c:ButtonAssist.Icon="{StaticResource Icon.ArrowExit}"
+                        Command="{Binding ExitCommand}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+        <ContentControl Content="{Binding Content}" Margin="32,28,32,0" AutomationProperties.LandmarkType="Main" />
+    </DockPanel>
+</UserControl>

@@ -5,6 +5,8 @@
              xmlns:people="using:IAConector.Desktop.Features.People"
              xmlns:pin="using:IAConector.Desktop.Features.Pin"
              xmlns:pairing="using:IAConector.Desktop.Features.Pairing"
+             xmlns:settings="using:IAConector.Desktop.Features.Settings"
+             xmlns:shell="using:IAConector.Desktop.Features.Shell"
              x:Class="IAConector.Desktop.App"
              Name="IAConector"
              RequestedThemeVariant="Default">
@@ -25,6 +27,12 @@
         <DataTemplate DataType="pin:PinViewModel">
             <pin:PinView />
         </DataTemplate>
+        <DataTemplate DataType="settings:SettingsViewModel">
+            <settings:SettingsView />
+        </DataTemplate>
+        <DataTemplate DataType="shell:InterimOnboardingViewModel">
+            <shell:InterimOnboardingView />
+        </DataTemplate>
     </Application.DataTemplates>
 
     <Application.Resources>
@@ -35,6 +43,7 @@
                 <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Feedback.axaml" />
                 <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Content.axaml" />
                 <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Navigation.axaml" />
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Panel.axaml" />
             </ResourceDictionary.MergedDictionaries>
         </ResourceDictionary>
     </Application.Resources>

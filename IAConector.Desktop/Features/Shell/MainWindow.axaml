@@ -10,12 +10,31 @@
         MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
+    <Window.Styles>
+        <Style Selector="c|NavRail:compact StackPanel#RailHeader">
+            <Setter Property="Spacing" Value="0" />
+        </Style>
+        <Style Selector="c|NavRail:compact c|StatusPill#RailStatus">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+    </Window.Styles>
+
+    <Window.KeyBindings>
+        <KeyBinding Gesture="Ctrl+D1" Command="{Binding GoToCommand}" CommandParameter="1" />
+        <KeyBinding Gesture="Ctrl+D2" Command="{Binding GoToCommand}" CommandParameter="2" />
+        <KeyBinding Gesture="Ctrl+D3" Command="{Binding GoToCommand}" CommandParameter="3" />
+    </Window.KeyBindings>
+
     <c:DialogHost Request="{Binding Dialogs.Current}">
         <Panel>
-            <Grid ColumnDefinitions="Auto,*">
+            <Grid Name="Dashboard" ColumnDefinitions="Auto,*" IsVisible="{Binding IsDashboard}">
                 <c:NavRail Name="Rail" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
                     <c:NavRail.Header>
-                        <c:AppLogo />
+                        <StackPanel Name="RailHeader" Spacing="16">
+                            <c:AppLogo />
+                            <c:StatusPill Name="RailStatus" Kind="{Binding Status.StateKind}" Text="{Binding Status.StateText}" HorizontalAlignment="Left"
+                                          ToolTip.Tip="Estado del bot" />
+                        </StackPanel>
                     </c:NavRail.Header>
                     <c:NavRail.Footer>
                         <TextBlock Classes="Caption" Text="{Binding Version}" />
@@ -24,6 +43,7 @@
                 <ContentControl Name="Page" Grid.Column="1" Content="{Binding SelectedPage.Content}" Margin="32,28,32,0"
                                 AutomationProperties.LandmarkType="Main" />
             </Grid>
+            <ContentControl Name="OnboardingHost" Content="{Binding Onboarding}" IsVisible="{Binding IsOnboarding}" />
             <c:ToastHost ItemsSource="{Binding Toasts.Items}" />
         </Panel>
     </c:DialogHost>

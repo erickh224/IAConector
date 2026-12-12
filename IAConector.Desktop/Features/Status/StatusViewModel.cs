@@ -1,43 +1,70 @@
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using IAConector.Abstractions.LocalControl;
-using IAConector.Application.Modules.LocalAdmin;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Controls;
 using IAConector.Desktop.Services;
 
 namespace IAConector.Desktop.Features.Status;
+
+public sealed record StatusServices(
+    IBotChannel Channel,
+    IBotServiceController Controller,
+    IBotEnvironment Environment,
+    IBotSettingsReader Settings,
+    IFileLauncher Files,
+    ILinkLauncher Links,
+    IDialogService Dialogs,
+    IToastService Toasts,
+    TimeProvider Time,
+    IUiTicker Ticker);
 
 public sealed partial class StatusViewModel : ObservableObject, IDisposable {
 
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
 
-    private readonly IBotChannel _channel;
-    private readonly IBotServiceController _controller;
-    private readonly IBotEnvironment _environment;
-    private readonly IFileLauncher _launcher;
+    private readonly StatusServices _services;
     private readonly IDisposable _ticks;
     private Task? _refresh;
 
-    public StatusViewModel(IBotChannel channel, IBotServiceController controller, IBotEnvironment environment, IFileLauncher launcher, IUiTicker ticker) {
-        _channel = channel;
-        _controller = controller;
-        _environment = environment;
-        _launcher = launcher;
-        ShowPaths(environment.Current);
-        _ticks = ticker.Every(RefreshInterval, () => _ = RefreshAsync());
+    public StatusViewModel(StatusServices services) {
+        _services = services;
+        ShowPaths(services.Environment.Current);
+        ShowSettings(services.Settings.Read());
+        _ticks = services.Ticker.Every(RefreshInterval, () => _ = RefreshAsync());
     }
 
     public event EventHandler? SetupRequested;
 
+    public event EventHandler? ReviewRequested;
+
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStopped), nameof(ShowsCards), nameof(ShowsOffline))]
     public partial bool Loaded { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsStopped))]
+    [NotifyPropertyChangedFor(nameof(IsStopped), nameof(ShowsCards), nameof(ShowsOffline))]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(RestartCommand), nameof(AskStopCommand))]
     public partial bool IsRunning { get; private set; }
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsStopped), nameof(StartText))]
+    public partial bool IsUnresponsive { get; private set; }
+
     public bool IsStopped => Loaded && !IsRunning;
+
+    public bool ShowsCards => IsRunning;
+
+    public bool ShowsOffline => Loaded && !IsRunning;
+
+    public string StartText => IsUnresponsive ? "Reiniciar" : "Iniciar";
+
+    [ObservableProperty]
+    public partial StatusKind StateKind { get; private set; } = StatusKind.Busy;
+
+    [ObservableProperty]
+    public partial string StateText { get; private set; } = "Revisando…";
 
     [ObservableProperty]
     public partial string Headline { get; private set; } = "Revisando el bot…";
@@ -52,22 +79,81 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     public partial string ProcessSummary { get; private set; } = string.Empty;
 
     [ObservableProperty]
+    public partial StatusKind TelegramKind { get; private set; }
+
+    [ObservableProperty]
     public partial string Telegram { get; private set; } = string.Empty;
+
+    [ObservableProperty]
+    public partial string? TelegramDetail { get; private set; }
+
+    [ObservableProperty]
+    public partial string BotName { get; private set; } = "Sin bot";
+
+    [ObservableProperty]
+    public partial string Owners { get; private set; } = "Sin dueño";
+
+    [ObservableProperty]
+    public partial string Group { get; private set; } = "Sin grupo";
+
+    [ObservableProperty]
+    public partial StatusKind HerdrKind { get; private set; }
 
     [ObservableProperty]
     public partial string Herdr { get; private set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string? HerdrDetail { get; private set; }
+
+    [ObservableProperty]
+    public partial string WorkspaceFolder { get; private set; } = "Sin carpeta";
+
+    [ObservableProperty]
+    public partial StatusKind ControllerKind { get; private set; }
+
+    [ObservableProperty]
     public partial string Controller { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string PendingRequests { get; private set; } = string.Empty;
+    public partial string? ControllerDetail { get; private set; }
 
     [ObservableProperty]
-    public partial string LastError { get; private set; } = string.Empty;
+    [NotifyPropertyChangedFor(nameof(HasPending), nameof(PendingText))]
+    public partial int PendingCount { get; private set; }
+
+    public bool HasPending => PendingCount > 0;
+
+    public string PendingText => PendingCount switch {
+        0 => "Nadie espera respuesta por ahora.",
+        1 => "Una persona espera que la apruebes.",
+        _ => $"{PendingCount} personas esperan que las apruebes."
+    };
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastError))]
+    public partial string? LastError { get; private set; }
+
+    [ObservableProperty]
+    public partial string? LastErrorTitle { get; private set; }
+
+    public bool HasLastError => LastError != null;
+
+    [ObservableProperty]
+    public partial bool AdminPinConfigured { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SetupMissingText))]
     public partial bool NeedsSetup { get; private set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(SetupMissingText))]
+    public partial IReadOnlyList<string> MissingParts { get; private set; } = [];
+
+    public string SetupMissingText => MissingParts.Count switch {
+        0 => string.Empty,
+        1 => $"Te falta {MissingParts[0]}. El asistente retoma donde lo dejaste.",
+        _ => $"Te faltan {Join(MissingParts)}. El asistente retoma donde lo dejaste."
+    };
 
     [ObservableProperty]
     public partial string ConfigPath { get; private set; } = string.Empty;
@@ -79,11 +165,11 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     public partial string DataPath { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(RestartCommand), nameof(AskStopCommand), nameof(ConfirmStopCommand))]
+    [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(RestartCommand), nameof(AskStopCommand))]
     public partial bool Busy { get; private set; }
 
     [ObservableProperty]
-    public partial bool ConfirmingStop { get; private set; }
+    public partial string? BusyText { get; private set; }
 
     [ObservableProperty]
     public partial string? ActionMessage { get; private set; }
@@ -117,42 +203,68 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     }
 
     [RelayCommand(CanExecute = nameof(CanControlRunning))]
-    private void AskStop() {
-        ConfirmingStop = true;
+    private async Task AskStopAsync() {
+        var confirmed = await _services.Dialogs.ConfirmAsync(new ConfirmRequest(
+            "¿Detienes el bot?",
+            "Deja de responder en Telegram hasta que lo inicies de nuevo.",
+            "Detener el bot",
+            isDestructive: true));
+        if(confirmed) {
+            await RunAsync(ServiceAction.Stop);
+        }
     }
 
     private bool CanControlRunning() => !Busy && IsRunning;
 
-    [RelayCommand(CanExecute = nameof(CanConfirmStop))]
-    private async Task ConfirmStopAsync() {
-        ConfirmingStop = false;
-        await RunAsync(ServiceAction.Stop);
-    }
-
-    private bool CanConfirmStop() => !Busy;
-
-    [RelayCommand]
-    private void CancelStop() {
-        ConfirmingStop = false;
-    }
-
     [RelayCommand]
     private void OpenLog() {
-        var configured = _environment.Current.Locations.LogFile;
+        var configured = _services.Environment.Current.Locations.LogFile;
         var target = AppLogFile.Latest(configured) ?? Path.GetDirectoryName(configured) ?? configured;
-        var problem = _launcher.Open(target);
-        if(problem != null) {
-            ShowAction(problem, failed: true);
+        ShowProblem(_services.Files.Open(target));
+    }
+
+    [RelayCommand]
+    private void OpenFolder(string? path) {
+        if(string.IsNullOrWhiteSpace(path)) {
+            return;
+        }
+
+        var folder = Directory.Exists(path) ? path : Path.GetDirectoryName(path) ?? path;
+        ShowProblem(_services.Files.Open(folder));
+    }
+
+    [RelayCommand]
+    private async Task CopyLastErrorAsync() {
+        if(LastError is not { } error) {
+            return;
+        }
+
+        var problem = await _services.Links.CopyAsync(error);
+        if(problem == null) {
+            _services.Toasts.Show("Error copiado");
+        } else {
+            ShowProblem(problem);
         }
     }
 
     [RelayCommand]
-    private void OpenSetup() {
+    private void ContinueSetup() {
         SetupRequested?.Invoke(this, EventArgs.Empty);
     }
 
+    [RelayCommand]
+    private void ReviewPending() {
+        ReviewRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    [RelayCommand]
+    private void DismissAction() {
+        ActionMessage = null;
+    }
+
     private async Task RefreshOnceAsync() {
-        var result = await _channel.GetStatusAsync();
+        ShowSettings(_services.Settings.Read());
+        var result = await _services.Channel.GetStatusAsync();
         if(result.Value is { } status) {
             ShowRunning(status);
         } else {
@@ -160,71 +272,144 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
         }
 
         Loaded = true;
-        OnPropertyChanged(nameof(IsStopped));
     }
 
     private async Task RunAsync(ServiceAction action) {
         Busy = true;
-        ShowAction(action == ServiceAction.Stop ? "Deteniendo el bot…" : "Arrancando el bot…", failed: false);
+        ActionMessage = null;
+        BusyText = action == ServiceAction.Stop ? "Deteniendo el bot…" : "Iniciando el bot…";
         try {
-            var result = await _controller.RunAsync(action);
-            ShowAction(result.Message, !result.Succeeded);
+            var result = await _services.Controller.RunAsync(action);
+            if(result.Succeeded) {
+                _services.Toasts.Show(result.Message);
+            } else {
+                ShowProblem(result.Message);
+            }
         } finally {
             Busy = false;
+            BusyText = null;
         }
 
         await RefreshAsync();
     }
 
-    private void ShowAction(string message, bool failed) {
-        ActionMessage = message;
-        ActionFailed = failed;
+    private void ShowProblem(string? problem) {
+        ActionMessage = problem;
+        ActionFailed = problem != null;
     }
 
     private void ShowRunning(BotStatusInfo status) {
         IsRunning = true;
-        NeedsSetup = false;
-        Headline = "El bot está corriendo";
-        Detail = null;
+        IsUnresponsive = false;
+        StateKind = StatusKind.Ok;
+        StateText = "Funcionando";
+        Headline = "El bot está funcionando";
         Version = status.Version;
-        ProcessSummary = $"PID {status.ProcessId}, corriendo hace {LocalAdminText.Duration(TimeSpan.FromSeconds(status.UptimeSeconds))} (desde {status.StartedAt.ToLocalTime():yyyy-MM-dd HH:mm})";
-        Telegram = LocalAdminText.Telegram(status.Telegram);
-        Herdr = LocalAdminText.Herdr(status.Herdr);
-        Controller = LocalAdminText.Controller(status.Controller);
-        PendingRequests = status.PendingRequests == 0 ? "ninguna" : status.PendingRequests.ToString(System.Globalization.CultureInfo.CurrentCulture);
-        LastError = status.LastError is { } error ? $"{error.At.ToLocalTime():yyyy-MM-dd HH:mm} · {error.Summary}" : "ninguno desde que arrancó";
+        Detail = $"{RelativeTime.Since(TimeSpan.FromSeconds(status.UptimeSeconds))} · v{status.Version}";
+        ProcessSummary = $"{status.ProcessId.ToString(CultureInfo.InvariantCulture)} · desde {status.StartedAt.ToLocalTime():yyyy-MM-dd HH:mm}";
+        ShowTelegram(status.Telegram);
+        ShowHerdr(status.Herdr);
+        ShowController(status.Controller);
+        PendingCount = status.PendingRequests;
+        AdminPinConfigured = status.AdminPinConfigured;
+        if(status.LastError is { } error) {
+            LastError = error.Summary;
+            LastErrorTitle = $"Último error · {RelativeTime.Ago(error.At, _services.Time.GetUtcNow())}";
+        } else {
+            LastError = null;
+            LastErrorTitle = null;
+        }
+    }
+
+    private void ShowTelegram(TelegramStatusInfo telegram) {
+        (TelegramKind, Telegram) = telegram.Mode switch {
+            TelegramModes.Polling when telegram.Connected == true => (StatusKind.Ok, "Conectado"),
+            TelegramModes.Polling => (StatusKind.Warning, "Sin conexión"),
+            TelegramModes.Webhook => (StatusKind.Ok, "Por webhook"),
+            _ => (StatusKind.Neutral, "Apagado")
+        };
+        TelegramDetail = telegram.LastContactAt is { } last ? $"Último contacto {RelativeTime.Ago(last, _services.Time.GetUtcNow())}" : null;
+    }
+
+    private void ShowHerdr(HerdrStatusInfo herdr) {
+        if(!herdr.Enabled) {
+            (HerdrKind, Herdr, HerdrDetail) = (StatusKind.Neutral, "Apagado", "El bot no está mirando tus sesiones.");
+            return;
+        }
+
+        if(herdr.Reachable != true) {
+            (HerdrKind, Herdr, HerdrDetail) = (StatusKind.Error, "No responde", herdr.Error);
+            return;
+        }
+
+        var sessions = herdr.Sessions ?? 0;
+        HerdrKind = StatusKind.Ok;
+        Herdr = sessions == 1 ? "1 sesión abierta" : $"{sessions} sesiones abiertas";
+        HerdrDetail = null;
+    }
+
+    private void ShowController(ControllerStatusInfo controller) {
+        (ControllerKind, Controller, ControllerDetail) = controller.State switch {
+            ControllerStates.Open => (StatusKind.Ok, "Activo", $"«{controller.Name}» tiene su pestaña abierta."),
+            ControllerStates.Missing => (StatusKind.Warning, "Sin pestaña", $"«{controller.Name}» todavía no tiene su pestaña en herdr."),
+            ControllerStates.Unavailable => (StatusKind.Error, "No disponible", $"«{controller.Name}» no pudo abrirse. Revisa el log."),
+            _ => (StatusKind.Neutral, "Apagado", "No tienes un asistente central.")
+        };
     }
 
     private async Task ShowNotRunningAsync(LocalControlError? error) {
         IsRunning = false;
-        var environment = _environment.Reload();
+        var environment = _services.Environment.Reload();
         ShowPaths(environment);
-        NeedsSetup = !environment.HasBotToken;
-        Version = ProcessSummary = Telegram = Herdr = Controller = PendingRequests = LastError = string.Empty;
+        Version = ProcessSummary = string.Empty;
+        LastError = LastErrorTitle = null;
+        PendingCount = 0;
         if(error?.Code != ChannelErrorCodes.BotUnavailable) {
-            Headline = "El bot no responde";
-            Detail = error?.Message;
+            ShowUnresponsive(error?.Message ?? "El bot contestó algo que no entiendo. Revisa el log o reinícialo.");
             return;
         }
 
-        var state = await _controller.GetStateAsync();
+        var state = await _services.Controller.GetStateAsync();
         if(state.Running) {
-            Headline = "El bot no responde";
-            Detail = state.ProcessId is { } pid
+            ShowUnresponsive(state.ProcessId is { } pid
                 ? $"Hay un bot corriendo (PID {pid}), pero no contesta por el canal local. Revisa el log o reinícialo."
-                : "Hay un bot corriendo, pero no contesta por el canal local. Revisa el log o reinícialo.";
+                : "Hay un bot corriendo, pero no contesta por el canal local. Revisa el log o reinícialo.");
             return;
         }
 
-        Headline = "El bot no está corriendo";
+        IsUnresponsive = false;
+        StateKind = StatusKind.Neutral;
+        StateText = "Detenido";
+        Headline = "El bot está detenido";
         Detail = NeedsSetup
-            ? "Todavía no está configurado: configúralo y después inícialo."
-            : environment.EndpointProblem ?? "Inícialo para ver su estado y administrar el acceso.";
+            ? "Termina la configuración y después inícialo."
+            : environment.EndpointProblem ?? "Inícialo para ver el estado de Telegram y herdr.";
+    }
+
+    private void ShowUnresponsive(string detail) {
+        IsUnresponsive = true;
+        StateKind = StatusKind.Error;
+        StateText = "No responde";
+        Headline = "El bot no responde";
+        Detail = detail;
+    }
+
+    private void ShowSettings(BotSettingsOverview settings) {
+        NeedsSetup = !settings.IsComplete;
+        MissingParts = settings.MissingParts;
+        BotName = settings.BotUsername is { } bot ? $"@{bot}" : settings.HasBotToken ? "Configurado" : "Sin bot";
+        Owners = settings.HasOwners ? string.Join(", ", settings.Owners) : "Sin dueño";
+        Group = settings.HasForumGroup ? "Grupo con temas vinculado" : "Sin grupo";
+        WorkspaceFolder = settings.WorkspaceFolder ?? "Sin carpeta";
     }
 
     private void ShowPaths(BotEnvironmentSnapshot environment) {
-        ConfigPath = environment.Locations.UserConfigFile + (environment.UserConfigExists ? string.Empty : " (todavía no existe)");
+        ConfigPath = environment.Locations.UserConfigFile;
         LogPath = environment.Locations.LogFile;
         DataPath = environment.Locations.DataDirectory;
+    }
+
+    private static string Join(IReadOnlyList<string> parts) {
+        return $"{string.Join(", ", parts.Take(parts.Count - 1))} y {parts[^1]}";
     }
 }

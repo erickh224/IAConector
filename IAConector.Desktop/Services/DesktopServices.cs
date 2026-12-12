@@ -2,6 +2,7 @@ using IAConector.Application.Services.Hosting;
 using IAConector.Desktop.Features.Pairing;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Pin;
+using IAConector.Desktop.Features.Settings;
 using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Shell;
 using IAConector.Desktop.Features.Status;
@@ -31,12 +32,20 @@ public static class DesktopServices {
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
         services.AddSingleton(sp => new TelegramSetupClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IUserSetupService, UserSetupService>();
+        services.AddSingleton<IBotSettingsReader>(_ => new BotSettingsReader(ContentRoot()));
         services.AddSingleton<AdminSessionStore>();
+        services.AddSingleton<StatusServices>();
         services.AddSingleton<StatusViewModel>();
         services.AddSingleton<SetupViewModel>();
         services.AddSingleton<PinViewModel>();
+        services.AddSingleton<PeopleServices>();
         services.AddSingleton<PeopleViewModel>();
+        services.AddSingleton<SettingsServices>();
+        services.AddSingleton<SettingsViewModel>();
         services.AddSingleton<PairingViewModel>();
+        services.AddSingleton<InterimOnboardingViewModel>();
+        services.AddSingleton<IOnboardingFlow>(sp => sp.GetRequiredService<InterimOnboardingViewModel>());
+        services.AddSingleton<ShellServices>();
         services.AddSingleton<ShellViewModel>();
         return services;
     }
@@ -46,6 +55,10 @@ public static class DesktopServices {
     }
 
     public static IBotEnvironment DefaultEnvironment() {
-        return new BotEnvironment(AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
+        return new BotEnvironment(ContentRoot());
+    }
+
+    private static string ContentRoot() {
+        return AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory);
     }
 }

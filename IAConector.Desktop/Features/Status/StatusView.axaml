@@ -5,57 +5,147 @@
              x:Class="IAConector.Desktop.Features.Status.StatusView"
              x:DataType="status:StatusViewModel">
 
-    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch" Margin="0,0,0,32">
-            <c:Card>
-                <StackPanel Spacing="16">
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="Subtitle" Text="{Binding Headline}" AutomationProperties.HeadingLevel="1"
-                                   AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock Classes="Body Secondary" Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    </StackPanel>
-                    <WrapPanel ItemSpacing="8" LineSpacing="8">
-                        <Button Classes="primary" Content="Iniciar" c:ButtonAssist.Icon="{StaticResource Icon.Play}" Command="{Binding StartCommand}" IsVisible="{Binding IsStopped}" />
-                        <Button Classes="primary" Content="Configurar" c:ButtonAssist.Icon="{StaticResource Icon.Settings}" Command="{Binding OpenSetupCommand}" IsVisible="{Binding NeedsSetup}" />
-                        <Button Content="Reiniciar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}" Command="{Binding RestartCommand}" IsVisible="{Binding IsRunning}" />
-                        <Button Content="Detener" c:ButtonAssist.Icon="{StaticResource Icon.Stop}" Command="{Binding AskStopCommand}" IsVisible="{Binding IsRunning}" />
-                        <Button Classes="subtle" Content="Abrir log" c:ButtonAssist.Icon="{StaticResource Icon.DocumentText}" Command="{Binding OpenLogCommand}" />
-                    </WrapPanel>
-                </StackPanel>
-            </c:Card>
+    <UserControl.Styles>
+        <Style Selector="UniformGrid#Cards">
+            <Setter Property="Columns" Value="1" />
+        </Style>
+        <Style Selector="StackPanel#HeroActions">
+            <Setter Property="Grid.Column" Value="1" />
+        </Style>
+        <ContainerQuery Name="HomeContent" Query="min-width:640">
+            <Style Selector="UniformGrid#Cards">
+                <Setter Property="Columns" Value="2" />
+            </Style>
+        </ContainerQuery>
+        <ContainerQuery Name="HomeContent" Query="max-width:539">
+            <Style Selector="Grid#HeroLayout">
+                <Setter Property="ColumnSpacing" Value="0" />
+            </Style>
+            <Style Selector="StackPanel#HeroActions">
+                <Setter Property="Grid.Column" Value="0" />
+                <Setter Property="Grid.ColumnSpan" Value="2" />
+                <Setter Property="Grid.Row" Value="1" />
+                <Setter Property="HorizontalAlignment" Value="Left" />
+                <Setter Property="Margin" Value="0,16,0,0" />
+            </Style>
+        </ContainerQuery>
+    </UserControl.Styles>
 
-            <c:InlineMessage Severity="Warning" Title="¿Detienes el bot?" Message="Deja de responder en Telegram hasta que lo inicies de nuevo."
-                             IsVisible="{Binding ConfirmingStop}">
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Container.Name="HomeContent" Container.Sizing="Width" Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}"
+                    HorizontalAlignment="Stretch" Margin="0,0,0,32">
+            <Border Classes="Card" Padding="24" AutomationProperties.LiveSetting="Polite">
+                <Grid Name="HeroLayout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
+                    <StackPanel Spacing="8" VerticalAlignment="Center">
+                        <c:StatusPill Kind="{Binding StateKind}" Text="{Binding StateText}" HorizontalAlignment="Left" />
+                        <TextBlock Classes="Subtitle" Text="{Binding Headline}" AutomationProperties.HeadingLevel="1" />
+                        <TextBlock Classes="Body Secondary" Text="{Binding Detail}"
+                                   IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding Busy}">
+                            <c:ProgressRing Width="16" Height="16" IsActive="{Binding Busy}" />
+                            <TextBlock Classes="Body Secondary" Text="{Binding BusyText}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                    <StackPanel Name="HeroActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Button Classes="primary" Content="{Binding StartText}" c:ButtonAssist.Icon="{StaticResource Icon.Play}"
+                                Command="{Binding StartCommand}" IsVisible="{Binding !IsRunning}" />
+                        <Button Classes="primary" Content="Reiniciar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}"
+                                Command="{Binding RestartCommand}" IsVisible="{Binding IsRunning}" />
+                        <Button Content="Más" c:ButtonAssist.Icon="{StaticResource Icon.MoreHorizontal}" AutomationProperties.Name="Más acciones del bot">
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Detener el bot" Command="{Binding AskStopCommand}">
+                                        <MenuItem.Icon>
+                                            <PathIcon Data="{StaticResource Icon.Stop}" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Abrir el log" Command="{Binding OpenLogCommand}">
+                                        <MenuItem.Icon>
+                                            <PathIcon Data="{StaticResource Icon.DocumentText}" />
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <c:InlineMessage Severity="Info" Title="Falta terminar la configuración" Message="{Binding SetupMissingText}"
+                             ActionText="Continuar la configuración guiada" ActionCommand="{Binding ContinueSetupCommand}" IsVisible="{Binding NeedsSetup}" />
+
+            <c:InlineMessage Severity="Error" Message="{Binding ActionMessage}" IsClosable="True" Closed="OnActionMessageClosed"
+                             IsOpen="{Binding ActionMessage, Mode=OneWay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                             IsVisible="{Binding ActionMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <UniformGrid Name="Cards" ColumnSpacing="16" RowSpacing="16" IsVisible="{Binding ShowsCards}">
+                <c:Card Header="Telegram" Icon="{StaticResource Icon.Chat}">
+                    <c:Card.HeaderActions>
+                        <c:StatusPill Kind="{Binding TelegramKind}" Text="{Binding Telegram}" />
+                    </c:Card.HeaderActions>
+                    <StackPanel Spacing="4">
+                        <c:KeyValueRow Label="Bot" Value="{Binding BotName}" LabelWidth="64" />
+                        <c:KeyValueRow Label="Dueño" Value="{Binding Owners}" LabelWidth="64" />
+                        <c:KeyValueRow Label="Grupo" Value="{Binding Group}" LabelWidth="64" />
+                        <TextBlock Classes="Caption" Text="{Binding TelegramDetail}" Margin="0,4,0,0"
+                                   IsVisible="{Binding TelegramDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                </c:Card>
+                <c:Card Header="herdr" Icon="{StaticResource Icon.WindowConsole}">
+                    <c:Card.HeaderActions>
+                        <c:StatusPill Kind="{Binding HerdrKind}" Text="{Binding Herdr}" />
+                    </c:Card.HeaderActions>
+                    <StackPanel Spacing="4">
+                        <c:KeyValueRow Label="Carpeta" Value="{Binding WorkspaceFolder}" IsMono="True" LabelWidth="64" />
+                        <TextBlock Classes="Caption" Text="{Binding HerdrDetail}" Margin="0,4,0,0"
+                                   IsVisible="{Binding HerdrDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                </c:Card>
+                <c:Card Header="Asistente central" Icon="{StaticResource Icon.Sparkle}">
+                    <c:Card.HeaderActions>
+                        <c:StatusPill Kind="{Binding ControllerKind}" Text="{Binding Controller}" />
+                    </c:Card.HeaderActions>
+                    <TextBlock Classes="Body Secondary" Text="{Binding ControllerDetail}" />
+                </c:Card>
+                <c:Card Header="Solicitudes pendientes" Icon="{StaticResource Icon.PersonAdd}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <TextBlock Classes="Display" Text="{Binding PendingCount}" VerticalAlignment="Center"
+                                   AutomationProperties.Name="{Binding PendingText}" />
+                        <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Classes="Body Secondary" Text="{Binding PendingText}" />
+                            <Button Classes="link" Content="Revisar" c:ButtonAssist.Icon="{StaticResource Icon.ChevronRight}" c:ButtonAssist.IconAfter="True"
+                                    Command="{Binding ReviewPendingCommand}" HorizontalAlignment="Left" Margin="-4,0,0,0" IsVisible="{Binding HasPending}" />
+                        </StackPanel>
+                    </Grid>
+                </c:Card>
+            </UniformGrid>
+
+            <Border Classes="Card" IsVisible="{Binding ShowsOffline}">
+                <c:EmptyState Icon="{StaticResource Icon.Bot}" Title="Sin datos del bot por ahora"
+                              Text="Cuando el bot esté funcionando, aquí verás Telegram, herdr, tu asistente central y quién espera acceso." />
+            </Border>
+
+            <c:InlineMessage Severity="Error" Title="{Binding LastErrorTitle}" Message="{Binding LastError}" IsVisible="{Binding HasLastError}">
                 <c:InlineMessage.Actions>
                     <StackPanel Orientation="Horizontal" Spacing="8">
-                        <Button Classes="danger" Content="Detener el bot" Command="{Binding ConfirmStopCommand}" />
-                        <Button Content="Cancelar" Command="{Binding CancelStopCommand}" />
+                        <Button Classes="small" Content="Copiar" c:ButtonAssist.Icon="{StaticResource Icon.Copy}" Command="{Binding CopyLastErrorCommand}" />
+                        <Button Classes="small" Content="Abrir el log" c:ButtonAssist.Icon="{StaticResource Icon.DocumentText}" Command="{Binding OpenLogCommand}" />
                     </StackPanel>
                 </c:InlineMessage.Actions>
             </c:InlineMessage>
 
-            <c:InlineMessage Severity="{Binding ActionFailed, Converter={x:Static c:FailedToSeverityConverter.ErrorOrSuccess}}" Message="{Binding ActionMessage}"
-                             IsVisible="{Binding ActionMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-
-            <c:Card Header="Estado" Icon="{StaticResource Icon.Bot}" IsVisible="{Binding IsRunning}">
+            <Expander Name="TechnicalDetails" Header="Detalles técnicos">
                 <StackPanel Spacing="4">
-                    <c:KeyValueRow Label="Versión" Value="{Binding Version}" />
-                    <c:KeyValueRow Label="Proceso" Value="{Binding ProcessSummary}" />
-                    <c:KeyValueRow Label="Telegram" Value="{Binding Telegram}" />
-                    <c:KeyValueRow Label="herdr" Value="{Binding Herdr}" />
-                    <c:KeyValueRow Label="Asistente central" Value="{Binding Controller}" />
-                    <c:KeyValueRow Label="Solicitudes pendientes" Value="{Binding PendingRequests}" />
-                    <c:KeyValueRow Label="Último error" Value="{Binding LastError}" />
+                    <c:KeyValueRow Label="Versión del bot" Value="{Binding Version}" LabelWidth="128"
+                                   IsVisible="{Binding Version, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <c:KeyValueRow Label="Proceso (PID)" Value="{Binding ProcessSummary}" LabelWidth="128"
+                                   IsVisible="{Binding ProcessSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <c:KeyValueRow Label="Configuración" Value="{Binding ConfigPath}" IsMono="True" CanCopy="True" LabelWidth="128"
+                                   OpenCommand="{Binding OpenFolderCommand}" />
+                    <c:KeyValueRow Label="Log" Value="{Binding LogPath}" IsMono="True" CanCopy="True" LabelWidth="128" OpenCommand="{Binding OpenFolderCommand}" />
+                    <c:KeyValueRow Label="Datos" Value="{Binding DataPath}" IsMono="True" CanCopy="True" LabelWidth="128" OpenCommand="{Binding OpenFolderCommand}" />
                 </StackPanel>
-            </c:Card>
-
-            <c:Card Header="Archivos" Icon="{StaticResource Icon.Folder}">
-                <StackPanel Spacing="4">
-                    <c:KeyValueRow Label="Configuración" Value="{Binding ConfigPath}" IsMono="True" CanCopy="True" />
-                    <c:KeyValueRow Label="Log" Value="{Binding LogPath}" IsMono="True" CanCopy="True" />
-                    <c:KeyValueRow Label="Datos" Value="{Binding DataPath}" IsMono="True" CanCopy="True" />
-                </StackPanel>
-            </c:Card>
+            </Expander>
         </StackPanel>
     </ScrollViewer>
 </UserControl>
