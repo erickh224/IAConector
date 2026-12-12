@@ -181,6 +181,37 @@ public class AccessAdministrationTests : IDisposable {
         count.Should().Be(1);
     }
 
+    [Fact]
+    public async Task A_button_pressed_while_the_PC_changes_the_same_person_sees_the_change_and_does_nothing() {
+        using var file = new SqliteTestFile();
+        var ana = new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = "5005", DisplayName = "Ana", Status = ChatIdentityStatus.Pending, CreatedAt = DateTime.UtcNow };
+        var shownVersion = AccessPerson.VersionOf(ana);
+        await using(var setup = file.CreateContext()) {
+            await setup.Database.MigrateAsync();
+            setup.ChatIdentities.Add(ana);
+            await setup.SaveChangesAsync();
+        }
+
+        var paused = new PausingIdentityManager(new ChatIdentityManager(new UnitOfWork(file.CreateContext())));
+        var fromPc = Manager(paused).ApplyAsync(new AccessCommand(ana.Id, AccessOperation.Block), AccessActor.LocalAdmin);
+        await paused.Reached.WaitAsync(TimeSpan.FromSeconds(10));
+        var fromButton = Manager(new ChatIdentityManager(new UnitOfWork(file.CreateContext())))
+            .ApplyAsync(new AccessCommand(ana.Id, AccessOperation.SetRole, ChatRoles.Operator, shownVersion), AccessActor.ChatOwner("Telegram", Owner, null));
+        await Task.WhenAny(fromButton, Task.Delay(300));
+        paused.Release.SetResult();
+
+        (await fromPc).Outcome.Should().Be(AccessChangeOutcome.Changed);
+        (await fromButton).Outcome.Should().Be(AccessChangeOutcome.Stale);
+        await using var check = file.CreateContext();
+        var stored = await check.ChatIdentities.SingleAsync(x => x.Id == ana.Id);
+        stored.Status.Should().Be(ChatIdentityStatus.Blocked);
+        stored.PrincipalId.Should().BeNull();
+    }
+
+    private AccessAdministrationManager Manager(IChatIdentityManager identities) {
+        return new AccessAdministrationManager(identities, [_outbound], MsOptions.Create(_options), NullLogger<AccessAdministrationManager>.Instance);
+    }
+
     private async Task<AccessChange> ApplyAsync(AccessCommand command, AccessActor actor) {
         return await AdministrationAsync(admin => admin.ApplyAsync(command, actor));
     }
@@ -212,6 +243,42 @@ public class AccessAdministrationTests : IDisposable {
 
     private async Task<ChatPrincipal> PrincipalOfAsync(string externalUserId) {
         return (await IdentityAsync(externalUserId)).Principal!;
+    }
+
+    private sealed class PausingIdentityManager(IChatIdentityManager inner) : IChatIdentityManager {
+        private readonly TaskCompletionSource _reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task Reached => _reached.Task;
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async Task BlockAsync(ChatIdentity identity, CancellationToken cancellationToken = default) {
+            _reached.TrySetResult();
+            await Release.Task;
+            await inner.BlockAsync(identity, cancellationToken);
+        }
+
+        public Task<ChatIdentity?> FindIdentityAsync(string channel, string externalUserId, string? displayName, string? username, CancellationToken cancellationToken = default) => inner.FindIdentityAsync(channel, externalUserId, displayName, username, cancellationToken);
+
+        public Task<ChatIdentity> RegisterPendingAsync(string channel, string externalUserId, string? displayName, string? username, CancellationToken cancellationToken = default) => inner.RegisterPendingAsync(channel, externalUserId, displayName, username, cancellationToken);
+
+        public Task<int> CountPendingAsync(CancellationToken cancellationToken = default) => inner.CountPendingAsync(cancellationToken);
+
+        public Task<ChatIdentity?> GetIdentityAsync(Guid identityId, CancellationToken cancellationToken = default) => inner.GetIdentityAsync(identityId, cancellationToken);
+
+        public Task<List<ChatIdentity>> ListIdentitiesAsync(bool pendingOnly, int limit, CancellationToken cancellationToken = default) => inner.ListIdentitiesAsync(pendingOnly, limit, cancellationToken);
+
+        public Task ApplyRoleAsync(ChatIdentity identity, string role, string approvedBy, CancellationToken cancellationToken = default) => inner.ApplyRoleAsync(identity, role, approvedBy, cancellationToken);
+
+        public Task UnblockAsync(ChatIdentity identity, CancellationToken cancellationToken = default) => inner.UnblockAsync(identity, cancellationToken);
+
+        public Task<ChatIdentity> EnsureOwnerAsync(string channel, string externalUserId, string? displayName, CancellationToken cancellationToken = default) => inner.EnsureOwnerAsync(channel, externalUserId, displayName, cancellationToken);
+
+        public Task<ChatConversation?> GetConversationAsync(string channel, string externalConversationId, CancellationToken cancellationToken = default) => inner.GetConversationAsync(channel, externalConversationId, cancellationToken);
+
+        public Task<ChatConversation> UpsertConversationAsync(string channel, string externalConversationId, string kind, string status, string? title, string? minimumRole, CancellationToken cancellationToken = default) => inner.UpsertConversationAsync(channel, externalConversationId, kind, status, title, minimumRole, cancellationToken);
+
+        public Task TrackAccessAsync(ChatIdentity identity, bool allowed, string outcome, CancellationToken cancellationToken = default) => inner.TrackAccessAsync(identity, allowed, outcome, cancellationToken);
     }
 
     private sealed class RecordingOutbound : IChatOutboundClient {

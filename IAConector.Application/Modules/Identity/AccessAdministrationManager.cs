@@ -13,6 +13,8 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
 
     public const int MaxListed = 100;
 
+    private static readonly SemaphoreSlim ChangeGate = new(1, 1);
+
     private readonly IChatIdentityManager _identityManager;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly ChatAccessOptions _options;
@@ -35,6 +37,40 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
     }
 
     public async Task<AccessChange> ApplyAsync(AccessCommand command, AccessActor actor, CancellationToken cancellationToken = default) {
+        AccessChange change;
+        await ChangeGate.WaitAsync(cancellationToken);
+        try {
+            change = await ChangeAsync(command, actor, cancellationToken);
+        } finally {
+            ChangeGate.Release();
+        }
+
+        if(change.Outcome != AccessChangeOutcome.Changed) {
+            return change;
+        }
+
+        var updated = change.Person!;
+        _logger.LogInformation("Acceso cambiado por {Actor}: {Channel}/{UserId} → {Operation:l} ({Role:l}, {State:l}).",
+            actor.Name, updated.Channel, updated.ExternalUserId, command.Operation.ToString(), updated.Role ?? "sin rol", updated.State);
+
+        if(GrantsRole(command.Operation) && change.WasWaiting) {
+            await WelcomeAsync(updated, cancellationToken);
+        }
+
+        if(actor.IsLocal) {
+            await NotifyOwnersAsync(LocalChangeNotice(command.Operation, updated), cancellationToken);
+        }
+
+        return change;
+    }
+
+    public bool IsProtected(AccessPerson person, AccessActor actor) {
+        var isSelf = (actor.Channel != null && string.Equals(person.Channel, actor.Channel, StringComparison.OrdinalIgnoreCase) && person.ExternalUserId == actor.ExternalUserId)
+            || (person.PrincipalId != null && person.PrincipalId == actor.PrincipalId);
+        return isSelf || person.IsOwner;
+    }
+
+    private async Task<AccessChange> ChangeAsync(AccessCommand command, AccessActor actor, CancellationToken cancellationToken) {
         var identity = await _identityManager.GetIdentityAsync(command.PersonId, cancellationToken);
         if(identity == null) {
             return new AccessChange(AccessChangeOutcome.NotFound, null);
@@ -55,25 +91,7 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
 
         var wasWaiting = identity.Principal == null;
         await ExecuteAsync(command, identity, actor, cancellationToken);
-        var updated = ToPerson(identity);
-        _logger.LogInformation("Acceso cambiado por {Actor}: {Channel}/{UserId} → {Operation:l} ({Role:l}, {State:l}).",
-            actor.Name, updated.Channel, updated.ExternalUserId, command.Operation.ToString(), updated.Role ?? "sin rol", updated.State);
-
-        if(GrantsRole(command.Operation) && wasWaiting) {
-            await WelcomeAsync(updated, cancellationToken);
-        }
-
-        if(actor.IsLocal) {
-            await NotifyOwnersAsync(LocalChangeNotice(command.Operation, updated), cancellationToken);
-        }
-
-        return new AccessChange(AccessChangeOutcome.Changed, updated, wasWaiting);
-    }
-
-    public bool IsProtected(AccessPerson person, AccessActor actor) {
-        var isSelf = (actor.Channel != null && string.Equals(person.Channel, actor.Channel, StringComparison.OrdinalIgnoreCase) && person.ExternalUserId == actor.ExternalUserId)
-            || (person.PrincipalId != null && person.PrincipalId == actor.PrincipalId);
-        return isSelf || person.IsOwner;
+        return new AccessChange(AccessChangeOutcome.Changed, ToPerson(identity), wasWaiting);
     }
 
     private AccessPerson ToPerson(ChatIdentity identity) {
