@@ -41,6 +41,17 @@ public sealed class ServiceControlPlannerTests {
     }
 
     [Fact]
+    public void Mac_and_Linux_restart_first_stop_a_bot_started_by_hand_so_the_managed_one_gets_the_lock() {
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, Mac, autostartInstalled: true, runningProcessId: 77)).Should().Equal(
+            "kill 77",
+            "/bin/launchctl bootstrap gui/501 /Users/u/Library/LaunchAgents/com.iaconector.agent.plist",
+            "/bin/launchctl kickstart -k gui/501/com.iaconector.agent");
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, Linux, autostartInstalled: true, runningProcessId: 77)).Should().Equal(
+            "kill 77",
+            "systemctl --user restart iaconector.service");
+    }
+
+    [Fact]
     public void Mac_stop_unloads_the_agent_and_stops_a_bot_left_running() {
         var steps = ServiceControlPlanner.Plan(ServiceAction.Stop, Mac, autostartInstalled: true, runningProcessId: 77);
 

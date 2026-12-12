@@ -31,7 +31,9 @@ public sealed record ServiceHost(UserConfigPlatform Platform, string SystemDirec
 /// automático del instalador se usa su gestor (Programador de tareas, launchd o systemd) para que la próxima caída lo
 /// siga levantando; sin él, se termina el bot del candado y, al reiniciar, se lanza de nuevo en segundo plano.
 /// stop en Windows desactiva la tarea (si no, la volvería a levantar en 15 min) y restart la reactiva; en macOS y Linux
-/// el bot detenido vuelve al iniciar sesión.
+/// el bot detenido vuelve al iniciar sesión. restart termina antes el bot del candado aunque no lo haya lanzado el
+/// gestor (uno abierto a mano en una terminal): si no, seguiría corriendo y el que levanta el gestor saldría sin
+/// arrancar por el candado.
 /// </summary>
 public static class ServiceControlPlanner {
 
@@ -84,6 +86,7 @@ public static class ServiceControlPlanner {
             return;
         }
 
+        AddStopRunning(steps, runningProcessId);
         steps.Add(new RunServiceStep($"Cargo el agente {AutostartNames.LaunchdLabel} si estaba detenido", "/bin/launchctl", ["bootstrap", domain, host.AutostartDefinitionPath], AllowFailure: true));
         steps.Add(new RunServiceStep($"Reinicio el agente {AutostartNames.LaunchdLabel}", "/bin/launchctl", ["kickstart", "-k", service]));
     }
@@ -95,6 +98,7 @@ public static class ServiceControlPlanner {
             return;
         }
 
+        AddStopRunning(steps, runningProcessId);
         steps.Add(new RunServiceStep($"Reinicio {AutostartNames.SystemdUnit}", "systemctl", ["--user", "restart", AutostartNames.SystemdUnit]));
     }
 
