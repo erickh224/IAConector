@@ -23,7 +23,7 @@ RUN_SETUP=1
 DRY_RUN=0
 APP_DIR=""
 BIN_DIR="$HOME/.local/bin"
-EXE_NAME="IAConector.Api"
+EXE_NAME="iaconector"
 AGENT_LABEL="com.iaconector.agent"
 UNIT_NAME="iaconector.service"
 

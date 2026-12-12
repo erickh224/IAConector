@@ -3,7 +3,7 @@
 Instala IAConector para tu usuario de Windows, sin permisos de administrador, y corre la configuración guiada.
 
 .DESCRIPTION
-Copia IAConector.Api.exe y appsettings.json de esta carpeta a -InstallPath (por defecto
+Copia iaconector.exe y appsettings.json de esta carpeta a -InstallPath (por defecto
 %LOCALAPPDATA%\Programs\IAConector), crea ahí el acceso "iaconector" y agrega esa carpeta al PATH de tu usuario. Después
 corre "iaconector setup", que pide el token del bot y detecta tu grupo; con -NoSetup se lo salta.
 
@@ -36,7 +36,7 @@ param(
 Set-StrictMode -Version 2.0
 $ErrorActionPreference = 'Stop'
 
-$exeName = 'IAConector.Api.exe'
+$exeName = 'iaconector.exe'
 $source = $PSScriptRoot
 $sourceExe = Join-Path $source $exeName
 if(-not (Test-Path -LiteralPath $sourceExe)) {
@@ -45,13 +45,13 @@ if(-not (Test-Path -LiteralPath $sourceExe)) {
 
 $InstallPath = [System.IO.Path]::GetFullPath($InstallPath).TrimEnd('\')
 $targetExe = Join-Path $InstallPath $exeName
-$launcher = Join-Path $InstallPath 'iaconector.cmd'
+$legacyLauncher = Join-Path $InstallPath 'iaconector.cmd'
 $logPath = Join-Path $env:LOCALAPPDATA 'IAConector\logs\iaconector.log'
 $legacyTaskName = 'IAConector'
 
 function Get-ProcessRunningFrom([string]$Folder) {
     $prefix = $Folder.TrimEnd('\') + '\'
-    return @(Get-Process -Name 'IAConector.Api' -ErrorAction SilentlyContinue | Where-Object {
+    return @(Get-Process -Name 'iaconector', 'IAConector.Api' -ErrorAction SilentlyContinue | Where-Object {
         $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
     })
 }
@@ -237,7 +237,11 @@ if($PSCmdlet.ShouldProcess($InstallPath, 'Copiar IAConector')) {
         }
     }
     Unblock-File -LiteralPath $targetExe
-    [System.IO.File]::WriteAllText($launcher, "@`"%~dp0$exeName`" %*`r`n", (New-Object System.Text.UTF8Encoding($false)))
+    foreach($legacy in @($legacyLauncher, (Join-Path $InstallPath 'IAConector.Api.exe'))) {
+        if(Test-Path -LiteralPath $legacy) {
+            Remove-Item -LiteralPath $legacy -Force
+        }
+    }
     Write-Host "IAConector quedó en $InstallPath."
 }
 

@@ -5,9 +5,9 @@ namespace IAConector.Tests.Services;
 
 public sealed class ServiceControlPlannerTests {
 
-    private static readonly ServiceHost Windows = new(UserConfigPlatform.Windows, @"C:\Windows\System32", @"C:\Users\u\AppData\Local\Programs\IAConector\IAConector.Api.exe", string.Empty);
-    private static readonly ServiceHost Mac = new(UserConfigPlatform.MacOS, "/usr/bin", "/Users/u/Library/Application Support/IAConector/app/IAConector.Api", "/Users/u/Library/LaunchAgents/com.iaconector.agent.plist", 501);
-    private static readonly ServiceHost Linux = new(UserConfigPlatform.Linux, "/usr/bin", "/home/u/.local/share/IAConector/app/IAConector.Api", "/home/u/.config/systemd/user/iaconector.service");
+    private static readonly ServiceHost Windows = new(UserConfigPlatform.Windows, @"C:\Windows\System32", @"C:\Users\u\AppData\Local\Programs\IAConector\iaconector.exe", string.Empty);
+    private static readonly ServiceHost Mac = new(UserConfigPlatform.MacOS, "/usr/bin", "/Users/u/Library/Application Support/IAConector/app/iaconector", "/Users/u/Library/LaunchAgents/com.iaconector.agent.plist", 501);
+    private static readonly ServiceHost Linux = new(UserConfigPlatform.Linux, "/usr/bin", "/home/u/.local/share/IAConector/app/iaconector", "/home/u/.config/systemd/user/iaconector.service");
 
     [Fact]
     public void Windows_stop_disables_the_task_so_it_does_not_come_back_in_15_minutes() {
@@ -69,9 +69,9 @@ public sealed class ServiceControlPlannerTests {
     public void Without_autostart_restart_stops_the_bot_and_starts_it_detached() {
         Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, Windows, autostartInstalled: false, runningProcessId: 10)).Should().Equal(
             "kill 10",
-            @"start C:\Windows\System32\conhost.exe --headless C:\Users\u\AppData\Local\Programs\IAConector\IAConector.Api.exe");
+            @"start C:\Windows\System32\conhost.exe --headless C:\Users\u\AppData\Local\Programs\IAConector\iaconector.exe");
         Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, Linux, autostartInstalled: false, runningProcessId: null)).Should().Equal(
-            "start /bin/sh -c nohup \"$0\" >/dev/null 2>&1 & /home/u/.local/share/IAConector/app/IAConector.Api");
+            "start /bin/sh -c nohup \"$0\" >/dev/null 2>&1 & /home/u/.local/share/IAConector/app/iaconector");
     }
 
     [Fact]

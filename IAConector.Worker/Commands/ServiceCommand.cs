@@ -14,7 +14,7 @@ internal static class ServiceCommand {
     public const string Stop = "stop";
 
     private const int LogLines = 15;
-    private const string BotProcessName = "IAConector.Api";
+    private const string BotProcessName = "iaconector";
     private const string CommandName = "iaconector";
     private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(15);

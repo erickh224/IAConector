@@ -36,8 +36,8 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
 | `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y las rutas de webhooks y del callback OAuth |
 | `Services` | Los hosted services del chat y de herdr, y el registro de los conectores de canal |
 
-El ejecutable publicado se sigue llamando `IAConector.Api` (`AssemblyName`), para que las instalaciones existentes, el
-arranque automático, el acceso `iaconector` y `iaconector status` lo sigan encontrando.
+El ejecutable se llama `iaconector` (`AssemblyName`): es el mismo comando que se usa en la terminal. Al actualizar, el
+instalador de Windows borra el `IAConector.Api.exe` y el acceso `iaconector.cmd` de versiones anteriores.
 
 ## Capas
 

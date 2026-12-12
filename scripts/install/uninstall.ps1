@@ -33,7 +33,7 @@ if($task -and $PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Borrar')) {
 }
 
 $prefix = $InstallPath + '\'
-$running = @(Get-Process -Name 'IAConector.Api' -ErrorAction SilentlyContinue | Where-Object {
+$running = @(Get-Process -Name 'iaconector', 'IAConector.Api' -ErrorAction SilentlyContinue | Where-Object {
     $_.Path -and $_.Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)
 })
 if($running.Count -gt 0 -and $PSCmdlet.ShouldProcess("IAConector (PID $(($running | ForEach-Object { $_.Id }) -join ', '))", 'Detener')) {

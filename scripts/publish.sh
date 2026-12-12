@@ -89,8 +89,8 @@ package() {
     staging="$DIST/$name.building"
     package_dir="$staging/$name"
     case "$rid" in
-        win-*) exe="IAConector.Api.exe"; archive="$DIST/$name.zip"; scripts="install.ps1 uninstall.ps1" ;;
-        *) exe="IAConector.Api"; archive="$DIST/$name.tar.gz"; scripts="install.sh uninstall.sh" ;;
+        win-*) exe="iaconector.exe"; archive="$DIST/$name.zip"; scripts="install.ps1 uninstall.ps1" ;;
+        *) exe="iaconector"; archive="$DIST/$name.tar.gz"; scripts="install.sh uninstall.sh" ;;
     esac
 
     rm -rf "$staging"

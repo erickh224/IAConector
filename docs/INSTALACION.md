@@ -468,5 +468,5 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `/sesiones` falla | herdr no está instalado o no está en el PATH (`Herdr:ExecutablePath`; `iaconector setup` guarda su ruta completa) |
 | El log dice «Telegram está apagado y no hay configuración de usuario» | Falta correr `iaconector setup` (o configurar `Telegram` en appsettings) |
 | `iaconector setup`: «otro programa está leyendo los mensajes de este bot» | IAConector ya está corriendo, en este u otro PC, o el bot tiene un webhook: detenlo y reintenta |
-| macOS no deja abrir `IAConector.Api` | Vuelve a correr `install.sh` (le quita la cuarentena y lo firma) o autorízalo en Ajustes > Privacidad y seguridad |
+| macOS no deja abrir `iaconector` | Vuelve a correr `install.sh` (le quita la cuarentena y lo firma) o autorízalo en Ajustes > Privacidad y seguridad |
 | `iaconector: command not found` | `~/.local/bin` no está en tu PATH (macOS y Linux) o abriste la terminal antes de instalar (Windows) |

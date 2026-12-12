@@ -66,4 +66,4 @@ ENV DOTNET_ENVIRONMENT=Production \
     ElasticApm__Enabled=false
 
 
-ENTRYPOINT ["dotnet", "IAConector.Api.dll"]
+ENTRYPOINT ["dotnet", "iaconector.dll"]

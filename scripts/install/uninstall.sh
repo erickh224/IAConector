@@ -73,7 +73,7 @@ else
 fi
 
 if command -v pkill >/dev/null 2>&1; then
-    run pkill -f "$APP_DIR/IAConector.Api" 2>/dev/null || true
+    run pkill -f "$APP_DIR/iaconector" 2>/dev/null || true
 fi
 
 link="$BIN_DIR/iaconector"

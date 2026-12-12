@@ -107,7 +107,7 @@ function New-ReleasePackage([string]$Rid, [string]$Dist, [string]$Description) {
     $packageDir = Join-Path $staging $name
     $installSource = Join-Path $RepoPath 'scripts\install'
     $forWindows = $Rid.StartsWith('win-', [System.StringComparison]::OrdinalIgnoreCase)
-    $exeName = if($forWindows) { 'IAConector.Api.exe' } else { 'IAConector.Api' }
+    $exeName = if($forWindows) { 'iaconector.exe' } else { 'iaconector' }
     $archive = if($forWindows) { Join-Path $Dist "$name.zip" } else { Join-Path $Dist "$name.tar.gz" }
     $versionArguments = if($Version) { @("-p:Version=$Version") } else { @() }
 
