@@ -4,12 +4,16 @@
              xmlns:setup="using:IAConector.Desktop.Features.Setup"
              xmlns:people="using:IAConector.Desktop.Features.People"
              xmlns:pin="using:IAConector.Desktop.Features.Pin"
+             xmlns:pairing="using:IAConector.Desktop.Features.Pairing"
              x:Class="IAConector.Desktop.App"
              RequestedThemeVariant="Default">
 
     <Application.DataTemplates>
         <DataTemplate DataType="status:StatusViewModel">
             <status:StatusView />
+        </DataTemplate>
+        <DataTemplate DataType="pairing:PairingViewModel">
+            <pairing:PairingView />
         </DataTemplate>
         <DataTemplate DataType="setup:SetupViewModel">
             <setup:SetupView />

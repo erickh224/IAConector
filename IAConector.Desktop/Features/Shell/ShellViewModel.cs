@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Features.Pairing;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Status;
@@ -13,28 +14,35 @@ public sealed partial class ShellViewModel : ObservableObject {
 
     private readonly IBotEnvironment _environment;
 
-    public ShellViewModel(StatusViewModel status, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment) {
+    public ShellViewModel(StatusViewModel status, PairingViewModel pairing, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment) {
         _environment = environment;
         Status = status;
+        Pairing = pairing;
         Setup = setup;
         PeopleAdmin = people;
         StatusPage = new ShellPage("Estado", "Cómo está el bot", status);
-        SetupPage = new ShellPage("Configuración", "Bot, grupo y carpeta", setup);
+        PairingPage = new ShellPage("Vincular con Telegram", "Con códigos QR, sin escribir ids", pairing);
+        SetupPage = new ShellPage("Configuración manual", "Bot, grupo y carpeta a mano", setup);
         PeoplePage = new ShellPage("Personas", "Quién tiene acceso (con PIN)", people);
-        Pages = [StatusPage, SetupPage, PeoplePage];
-        status.SetupRequested += (_, _) => SelectedPage = SetupPage;
+        Pages = [StatusPage, PairingPage, SetupPage, PeoplePage];
+        status.SetupRequested += (_, _) => SelectedPage = PairingPage;
         setup.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
+        pairing.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
         UpdateTitle(environment.Current);
         SelectedPage = StatusPage;
     }
 
     public StatusViewModel Status { get; }
 
+    public PairingViewModel Pairing { get; }
+
     public SetupViewModel Setup { get; }
 
     public PeopleViewModel PeopleAdmin { get; }
 
     public ShellPage StatusPage { get; }
+
+    public ShellPage PairingPage { get; }
 
     public ShellPage SetupPage { get; }
 
@@ -55,7 +63,9 @@ public sealed partial class ShellViewModel : ObservableObject {
     }
 
     partial void OnSelectedPageChanged(ShellPage value) {
-        if(value == SetupPage) {
+        if(value == PairingPage) {
+            Pairing.Activate();
+        } else if(value == SetupPage) {
             Setup.Resume();
         } else if(value == PeoplePage) {
             _ = PeopleAdmin.ActivateAsync();

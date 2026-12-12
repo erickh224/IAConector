@@ -1,4 +1,5 @@
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Features.Pairing;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Features.Setup;
@@ -16,6 +17,8 @@ public static class DesktopServices {
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<IUiTicker, DispatcherTicker>();
         services.AddSingleton<IFileLauncher, FileLauncher>();
+        services.AddSingleton<ILinkLauncher, LinkLauncher>();
+        services.AddSingleton<IQrCodeRenderer, QrCodeRenderer>();
         services.AddSingleton<IBotChannel>(sp => new LocalControlBotChannel(sp.GetRequiredService<IBotEnvironment>()));
         services.AddSingleton<IBotServiceController, BotServiceController>();
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
@@ -26,6 +29,7 @@ public static class DesktopServices {
         services.AddSingleton<SetupViewModel>();
         services.AddSingleton<PinViewModel>();
         services.AddSingleton<PeopleViewModel>();
+        services.AddSingleton<PairingViewModel>();
         services.AddSingleton<ShellViewModel>();
         return services;
     }
