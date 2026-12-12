@@ -31,6 +31,13 @@ public sealed record HerdrCreatedSession(string PaneId, string Label, string Cwd
 
 internal enum HerdrDelegationState {
     Queued,
+
+    /// <summary>
+    /// Se guardó justo antes de escribirle la instrucción a la sesión. Si sigue así en el ciclo siguiente, el envío se
+    /// cortó (el bot se cayó o herdr no respondió): se revisa si llegó antes de volver a escribirla.
+    /// </summary>
+    Typing,
+
     Sent,
     Blocked,
 
