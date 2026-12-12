@@ -1,6 +1,3 @@
-using System.ComponentModel;
-using System.Diagnostics;
-using System.Runtime.InteropServices;
 using System.Text;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
@@ -14,38 +11,43 @@ internal static class ServiceCommand {
     public const string Stop = "stop";
 
     private const int LogLines = 15;
-    private const string BotProcessName = "iaconector";
-    private const string CommandName = "iaconector";
-    private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(15);
 
     public static async Task<int> RunAsync(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         var userConfigPath = UserConfigFile.ResolvePath();
-        var configuration = CliConfiguration.Load(userConfigPath);
+        var configuration = ClientConfiguration.Load(userConfigPath);
         var instance = configuration.GetSection(BotInstanceOptions.SectionName).Get<BotInstanceOptions>() ?? new BotInstanceOptions();
-        var host = CurrentHost();
-        var held = FindRunningBot(SingleInstanceLock.ResolvePath(instance.InstanceLockPath), out var running);
-        var autostart = await IsAutostartInstalledAsync(host);
+        var host = BotServiceControl.CurrentHost(Environment.ProcessPath ?? BotServiceControl.BotProcessName);
+        var bot = BotServiceControl.FindRunningBot(SingleInstanceLock.ResolvePath(instance.InstanceLockPath));
+        var autostart = await BotServiceControl.IsAutostartInstalledAsync(host);
 
         if(string.Equals(args[0], Status, StringComparison.OrdinalIgnoreCase)) {
-            PrintStatus(userConfigPath, held, running, autostart);
+            PrintStatus(userConfigPath, bot, autostart);
             return 0;
         }
 
         var action = string.Equals(args[0], Stop, StringComparison.OrdinalIgnoreCase) ? ServiceAction.Stop : ServiceAction.Restart;
-        var steps = ServiceControlPlanner.Plan(action, host, autostart, running);
+        var steps = ServiceControlPlanner.Plan(action, host, autostart, bot.ProcessId);
         var dryRun = args.Skip(1).Any(a => string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase));
         if(steps.Count == 0) {
-            Console.WriteLine(held
+            Console.WriteLine(bot.Held
                 ? "El bot está corriendo, pero no pude ver su PID: detenlo desde la terminal en que lo abriste."
                 : "El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
-            return held ? 1 : 0;
+            return bot.Held ? 1 : 0;
         }
 
         foreach(var step in steps) {
             Console.WriteLine($"{(dryRun ? "[dry-run] " : string.Empty)}{step.Description}{Describe(step)}");
-            if(!dryRun && !await ExecuteAsync(step)) {
+            if(dryRun) {
+                continue;
+            }
+
+            var outcome = await BotServiceControl.ExecuteAsync(step);
+            if(!outcome.Succeeded) {
+                if(outcome.Problem != null) {
+                    Console.WriteLine($"  {outcome.Problem}");
+                }
+
                 return 1;
             }
         }
@@ -77,59 +79,9 @@ internal static class ServiceCommand {
         };
     }
 
-    private static ServiceHost CurrentHost() {
-        var platform = UserConfigFile.CurrentPlatform;
-        var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var definition = platform switch {
-            UserConfigPlatform.Windows => string.Empty,
-            UserConfigPlatform.MacOS => Path.Combine(home, "Library", "LaunchAgents", $"{AutostartNames.LaunchdLabel}.plist"),
-            _ => Path.Combine(XdgConfigHome(home), "systemd", "user", AutostartNames.SystemdUnit)
-        };
-        return new ServiceHost(platform, Environment.SystemDirectory, Environment.ProcessPath ?? BotProcessName, definition, platform == UserConfigPlatform.MacOS ? GetEffectiveUserId() : 0);
-    }
-
-    private static string XdgConfigHome(string home) {
-        var xdg = Environment.GetEnvironmentVariable("XDG_CONFIG_HOME");
-        return !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config");
-    }
-
-    private static bool FindRunningBot(string lockPath, out int? processId) {
-        processId = null;
-        if(!SingleInstanceLock.IsHeld(lockPath, out var owner)) {
-            return false;
-        }
-
-        if(owner != null) {
-            processId = owner;
-            return true;
-        }
-
-        var candidates = new[] { BotProcessName, CommandName }
-            .SelectMany(Process.GetProcessesByName)
-            .Select(p => {
-                using(p) {
-                    return p.Id;
-                }
-            })
-            .Where(id => id != Environment.ProcessId)
-            .Distinct()
-            .ToList();
-        processId = candidates.Count == 1 ? candidates[0] : null;
-        return true;
-    }
-
-    private static async Task<bool> IsAutostartInstalledAsync(ServiceHost host) {
-        if(host.Platform != UserConfigPlatform.Windows) {
-            return File.Exists(host.AutostartDefinitionPath);
-        }
-
-        var result = await RunProcessAsync(Path.Combine(host.SystemDirectory, "schtasks.exe"), ["/Query", "/TN", AutostartNames.WindowsTask]);
-        return result.ExitCode == 0;
-    }
-
-    private static void PrintStatus(string userConfigPath, bool held, int? running, bool autostart) {
+    private static void PrintStatus(string userConfigPath, RunningBot bot, bool autostart) {
         Console.WriteLine(AppVersion.Banner);
-        Console.WriteLine($"Bot: {(running is { } pid ? $"corriendo (PID {pid})" : held ? "corriendo (no pude ver su PID)" : "no está corriendo")}");
+        Console.WriteLine($"Bot: {(bot.ProcessId is { } pid ? $"corriendo (PID {pid})" : bot.Held ? "corriendo (no pude ver su PID)" : "no está corriendo")}");
         Console.WriteLine($"Arranque automático: {(autostart ? "instalado" : "no instalado (instálalo con el instalador y -Autostart / --autostart)")}");
         Console.WriteLine($"Configuración: {userConfigPath}{(File.Exists(userConfigPath) ? string.Empty : " (no existe: corre «iaconector setup»)")}");
         var log = AppLogFile.Latest(AppLogFile.DefaultPath());
@@ -148,84 +100,4 @@ internal static class ServiceCommand {
             Console.WriteLine($"  (no pude leerlo: {ex.Message})");
         }
     }
-
-    private static async Task<bool> ExecuteAsync(ServiceStep step) {
-        switch(step) {
-            case RunServiceStep run:
-                var result = await RunProcessAsync(run.FileName, run.Arguments);
-                if(result.ExitCode == 0 || run.AllowFailure) {
-                    return true;
-                }
-
-                Console.WriteLine($"  Falló (código {result.ExitCode}): {result.Output.Trim()}");
-                return false;
-            case StopProcessStep stop:
-                return StopProcess(stop.ProcessId);
-            case StartDetachedStep start:
-                try {
-                    using var process = Process.Start(new ProcessStartInfo(start.FileName, start.Arguments) { UseShellExecute = false, CreateNoWindow = true });
-                    return process != null;
-                } catch(Win32Exception ex) {
-                    Console.WriteLine($"  No pude arrancarlo: {ex.Message}");
-                    return false;
-                }
-            default:
-                return false;
-        }
-    }
-
-    private static bool StopProcess(int processId) {
-        Process process;
-        try {
-            process = Process.GetProcessById(processId);
-        } catch(ArgumentException) {
-            return true;
-        }
-
-        using(process) {
-            try {
-                process.Kill(entireProcessTree: true);
-            } catch(InvalidOperationException) {
-                return true;
-            } catch(Win32Exception ex) {
-                Console.WriteLine($"  No pude terminarlo: {ex.Message}");
-                return false;
-            }
-
-            if(!process.WaitForExit(ExitWait)) {
-                Console.WriteLine($"  Sigue corriendo después de {ExitWait.TotalSeconds} s.");
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static async Task<(int ExitCode, string Output)> RunProcessAsync(string fileName, IReadOnlyList<string> arguments) {
-        var info = new ProcessStartInfo(fileName, arguments) {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        try {
-            using var process = Process.Start(info);
-            if(process == null) {
-                return (-1, $"No pude ejecutar {fileName}.");
-            }
-
-            using var timeout = new CancellationTokenSource(CommandTimeout);
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            return (process.ExitCode, (await stdout) + (await stderr));
-        } catch(Win32Exception ex) {
-            return (-1, $"No pude ejecutar {fileName}: {ex.Message}");
-        } catch(OperationCanceledException) {
-            return (-1, $"{fileName} no terminó en {CommandTimeout.TotalSeconds} s.");
-        }
-    }
-
-    [DllImport("libc", EntryPoint = "geteuid")]
-    private static extern uint GetEffectiveUserId();
 }

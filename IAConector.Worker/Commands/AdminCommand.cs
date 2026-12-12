@@ -38,7 +38,7 @@ internal static class AdminCommand {
 
         LocalControlSettings settings;
         try {
-            settings = LocalControlSettings.Read(CliConfiguration.Load(UserConfigFile.ResolvePath()));
+            settings = LocalControlSettings.Read(ClientConfiguration.Load(UserConfigFile.ResolvePath()));
         } catch(ArgumentException ex) {
             Console.Error.WriteLine(ex.Message);
             return UsageError;

@@ -1,11 +1,15 @@
-using IAConector.Application.Services.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
 
-namespace IAConector.Worker.Commands;
+namespace IAConector.Application.Services.Hosting;
 
-internal static class CliConfiguration {
+public static class ClientConfiguration {
 
     public static IConfiguration Load(string userConfigPath) {
-        var contentRoot = AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory);
+        return Load(userConfigPath, AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory));
+    }
+
+    public static IConfiguration Load(string userConfigPath, string contentRoot) {
         var environment = Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT")
             ?? Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT")
             ?? Environments.Production;
