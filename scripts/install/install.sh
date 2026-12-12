@@ -12,6 +12,8 @@
 #   Comando: ~/.local/bin/iaconector (o --bin-dir <carpeta>)
 # Tu configuración (con el token del bot) la escribe "iaconector setup" en
 # ~/Library/Application Support/IAConector/config.json (macOS) o ~/.config/IAConector/config.json (Linux).
+# El bot escribe su log, rotado por tamaño, en <carpeta de datos>/IAConector/logs/iaconector.log. Con el arranque
+# automático, "iaconector status", "iaconector restart" e "iaconector stop" lo manejan.
 # Volver a correrlo actualiza la instalación sin tocar tu configuración. Para desinstalar: uninstall.sh.
 
 set -eu
@@ -26,7 +28,7 @@ AGENT_LABEL="com.iaconector.agent"
 UNIT_NAME="iaconector.service"
 
 usage() {
-    sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'
 }
 
 while [ $# -gt 0 ]; do
@@ -120,8 +122,6 @@ install_launchd() {
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
   <key>ThrottleInterval</key><integer>30</integer>
-  <key>StandardOutPath</key><string>$(xml_escape "$LOG_DIR/iaconector.log")</string>
-  <key>StandardErrorPath</key><string>$(xml_escape "$LOG_DIR/iaconector.log")</string>
 </dict>
 </plist>"
     run mkdir -p "$agents" "$LOG_DIR"
@@ -155,6 +155,7 @@ WorkingDirectory=$(systemd_quote "$APP_DIR")
 Environment=$(systemd_quote "PATH=$PATH")
 Restart=always
 RestartSec=30
+StandardOutput=null
 
 [Install]
 WantedBy=default.target"
@@ -163,15 +164,19 @@ WantedBy=default.target"
     run systemctl --user daemon-reload
     run systemctl --user enable "$UNIT_NAME"
     run systemctl --user restart "$UNIT_NAME"
-    echo "Arranque automático con systemd ($unit). Log: journalctl --user -u $UNIT_NAME -f"
+    echo "Arranque automático con systemd ($unit). Log: $LOG_DIR/iaconector.log"
     echo "Para que siga corriendo sin una sesión abierta: loginctl enable-linger \"$(id -un)\""
 }
 
-restart_if_running() {
+# Si el arranque automático ya estaba instalado, se vuelve a escribir (por si cambió su definición) y se reinicia con la
+# versión nueva.
+refresh_autostart_if_installed() {
     if [ "$OS" = "Darwin" ] && [ -f "$HOME/Library/LaunchAgents/$AGENT_LABEL.plist" ]; then
-        run launchctl kickstart -k "gui/$(id -u)/$AGENT_LABEL" 2>/dev/null || true
-    elif [ "$OS" = "Linux" ] && command -v systemctl >/dev/null 2>&1 && systemctl --user is-enabled "$UNIT_NAME" >/dev/null 2>&1; then
-        run systemctl --user restart "$UNIT_NAME" || true
+        AUTOSTART=1
+        install_launchd
+    elif [ "$OS" = "Linux" ] && [ -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT_NAME" ]; then
+        AUTOSTART=1
+        install_systemd
     fi
 }
 
@@ -193,7 +198,7 @@ if [ "$AUTOSTART" -eq 1 ]; then
         Linux) install_systemd ;;
     esac
 else
-    restart_if_running
+    refresh_autostart_if_installed
 fi
 
 echo
@@ -206,7 +211,7 @@ case ":$PATH:" in
         ;;
 esac
 if [ "$AUTOSTART" -eq 1 ]; then
-    echo "El bot ya corre en segundo plano y vuelve solo al iniciar sesión."
+    echo "El bot ya corre en segundo plano y vuelve solo al iniciar sesión. Para verlo: iaconector status"
 else
     echo "Arranca el bot con: iaconector    (para que arranque solo, repite con --autostart)"
 fi

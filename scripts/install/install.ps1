@@ -9,10 +9,12 @@ corre "iaconector setup", que pide el token del bot y detecta tu grupo; con -NoS
 
 Con -Autostart registra además la tarea programada "IAConector-app" de tu usuario: levanta el bot sin ventana al iniciar
 sesión, al desbloquear, al volver de suspensión y cada 15 min si se cayó. Sin -Autostart no se registra nada: arrancas el
-bot cuando quieras con "iaconector". La salida del bot queda en %LOCALAPPDATA%\IAConector\logs\iaconector-app.log.
+bot cuando quieras con "iaconector". El bot escribe su log, rotado por tamaño, en %LOCALAPPDATA%\IAConector\logs\iaconector.log.
+Con la tarea instalada, "iaconector status", "iaconector restart" e "iaconector stop" la manejan. Si encuentra la tarea
+"IAConector" del arranque automático anterior (scripts\supervisor.ps1 del repo), la borra: quedaría compitiendo con esta.
 
 Si el bot ya corre desde -InstallPath, lo detiene para reemplazarlo; si la tarea "IAConector-app" ya estaba instalada,
-la vuelve a arrancar con la versión nueva. Volver a correrlo actualiza la instalación; tu configuración
+la vuelve a registrar (por si cambió su definición) y la arranca con la versión nueva. Volver a correrlo actualiza la instalación; tu configuración
 (%APPDATA%\IAConector\config.json) no se toca. -WhatIf muestra lo que haría sin cambiar nada.
 
 Para desinstalar: uninstall.ps1, que queda copiado en -InstallPath.
@@ -44,7 +46,8 @@ if(-not (Test-Path -LiteralPath $sourceExe)) {
 $InstallPath = [System.IO.Path]::GetFullPath($InstallPath).TrimEnd('\')
 $targetExe = Join-Path $InstallPath $exeName
 $launcher = Join-Path $InstallPath 'iaconector.cmd'
-$logPath = Join-Path $env:LOCALAPPDATA 'IAConector\logs\iaconector-app.log'
+$logPath = Join-Path $env:LOCALAPPDATA 'IAConector\logs\iaconector.log'
+$legacyTaskName = 'IAConector'
 
 function Get-ProcessRunningFrom([string]$Folder) {
     $prefix = $Folder.TrimEnd('\') + '\'
@@ -109,10 +112,37 @@ function ConvertTo-XmlText([string]$Value) {
     return [System.Security.SecurityElement]::Escape($Value)
 }
 
+<#
+.SYNOPSIS
+La tarea "IAConector" del arranque automático anterior corría scripts\supervisor.ps1 desde el repo, que ya no existe:
+quedaría disparándose cada 15 min sin hacer nada o, con un repo viejo, levantando un segundo bot que compite por el
+candado. Solo se borra si de verdad es esa (su acción menciona supervisor.ps1), junto con los supervisores que sigan
+corriendo.
+#>
+function Remove-LegacyAutostart {
+    $legacy = Get-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue
+    if(-not $legacy) {
+        return
+    }
+    $mentionsSupervisor = @($legacy.Actions | Where-Object { "$($_.Execute) $($_.Arguments)" -like '*supervisor.ps1*' }).Count -gt 0
+    if(-not $mentionsSupervisor) {
+        return
+    }
+    if($PSCmdlet.ShouldProcess("Tarea programada $legacyTaskName (arranque automático anterior, con supervisor.ps1)", 'Borrar')) {
+        Stop-ScheduledTask -TaskName $legacyTaskName -ErrorAction SilentlyContinue
+        Unregister-ScheduledTask -TaskName $legacyTaskName -Confirm:$false
+        $supervisors = @(Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" |
+            Where-Object { $_.CommandLine -and $_.CommandLine -like '*supervisor.ps1*' })
+        foreach($process in $supervisors) {
+            & (Join-Path $env:SystemRoot 'System32\taskkill.exe') /PID $process.ProcessId /T /F | Out-Null
+        }
+        Write-Host "Borré la tarea `"$legacyTaskName`" del arranque automático anterior$(if($supervisors.Count -gt 0) { " y bajé su supervisor con su bot" })."
+    }
+}
+
 function Register-Autostart {
     $system32 = Join-Path $env:SystemRoot 'System32'
     $conhost = Join-Path $system32 'conhost.exe'
-    $cmd = Join-Path $system32 'cmd.exe'
     if(-not (Test-Path -LiteralPath $conhost)) {
         throw "No encontré ${conhost}: esta versión de Windows no puede correr el bot sin ventana."
     }
@@ -122,7 +152,7 @@ function Register-Autostart {
         '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Power-Troubleshooter''] and EventID=1]]</Select>' +
         '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Kernel-Power''] and EventID=507]]</Select>' +
         '</Query></QueryList>'
-    $arguments = '--headless "{0}" /d /s /c ""{1}" >> "{2}" 2>&1"' -f $cmd, $targetExe, $logPath
+    $arguments = '--headless "{0}"' -f $targetExe
     $taskXml = @"
 <?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
@@ -225,10 +255,11 @@ if(-not $Autostart) {
     $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
 }
 if($Autostart) {
+    Remove-LegacyAutostart
     Register-Autostart
-} elseif($existingTask -and $PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Arrancar la versión nueva')) {
-    Start-ScheduledTask -TaskName $TaskName
-    Write-Host "La tarea `"$TaskName`" ya estaba instalada: arranqué el bot con la versión nueva."
+} elseif($existingTask) {
+    Write-Host "La tarea `"$TaskName`" ya estaba instalada: la actualizo y arranco el bot con la versión nueva."
+    Register-Autostart
 }
 
 Write-Host ''
@@ -237,7 +268,7 @@ if($pathAdded) {
     Write-Host 'Abre una terminal nueva para usar el comando "iaconector" (el PATH se actualiza en las ventanas nuevas).'
 }
 if($Autostart -or $existingTask) {
-    Write-Host 'El bot ya corre en segundo plano y vuelve solo al iniciar sesión.'
+    Write-Host 'El bot ya corre en segundo plano y vuelve solo al iniciar sesión. Para verlo: iaconector status'
 } else {
     Write-Host 'Arranca el bot con: iaconector    (para que arranque solo al iniciar sesión, repite con -Autostart)'
 }
