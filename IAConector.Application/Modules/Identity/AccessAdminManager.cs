@@ -14,6 +14,9 @@ internal class AccessAdminManager : IAccessAdminManager {
 
     public const int MaxListed = 20;
 
+    /// <summary>Lo más largo que Telegram muestra en el aviso de un botón apretado.</summary>
+    public const int MaxAckLength = 200;
+
     private readonly IChatIdentityManager _identityManager;
     private readonly AccessButtons _buttons;
     private readonly ICurrentChatUser _currentChatUser;
@@ -57,7 +60,7 @@ internal class AccessAdminManager : IAccessAdminManager {
             var person = people[i];
             lines.Add($"{number}. {AccessText.Summary(person)}");
             if(!IsProtected(person, message)) {
-                rows.Add(_buttons.For(person, message.Sender.Id, $"{number} · "));
+                rows.Add(_buttons.For(person, message.Sender.Id, number));
             }
         }
 
@@ -87,12 +90,12 @@ internal class AccessAdminManager : IAccessAdminManager {
         var person = await _identityManager.GetIdentityAsync(action.IdentityId, cancellationToken);
         if(person == null) {
             _buttons.Forget(callbackData);
-            return new ChatButtonOutcome("Esa solicitud ya no existe.", "Esa solicitud ya no existe: la borró la retención o se resolvió de otra forma.");
+            return Outcome(action, "Esa solicitud ya no existe.", "Esa solicitud ya no existe: la borró la retención o se resolvió de otra forma.");
         }
 
         if(AccessButtons.VersionOf(person) != action.Version) {
             _buttons.Forget(callbackData);
-            return new ChatButtonOutcome("Esto ya cambió.", $"Esto ya cambió: {AccessText.Summary(person)}. Usa /acceso para decidir de nuevo.");
+            return Outcome(action, "Esto ya cambió.", $"Esto ya cambió: {AccessText.Summary(person)}. Usa /acceso para decidir de nuevo.");
         }
 
         if(IsProtected(person, presser)) {
@@ -110,14 +113,26 @@ internal class AccessAdminManager : IAccessAdminManager {
         _logger.LogInformation("Acceso cambiado por {Owner}: {Channel}/{UserId} → {Choice}.", presser.Sender.Id, person.Channel, person.ExternalUserId, action.Choice);
 
         if(action.Choice == AccessButtons.Block) {
-            return new ChatButtonOutcome("Bloqueado.", $"🚫 {AccessText.Name(person)} quedó bloqueado: el bot lo ignora sin avisarle.");
+            return Outcome(action, "Bloqueado.", $"🚫 {AccessText.Name(person)} quedó bloqueado: el bot lo ignora sin avisarle.");
         }
 
         if(wasWaiting) {
             await WelcomeAsync(person, cancellationToken);
         }
 
-        return new ChatButtonOutcome("Listo.", $"✅ {AccessText.Name(person)} ahora es {AccessText.Role(person)}.");
+        return Outcome(action, "Listo.", $"✅ {AccessText.Name(person)} ahora es {AccessText.Role(person)}.");
+    }
+
+    /// <summary>
+    /// El aviso de una solicitud trata de una sola persona: su texto pasa a ser el resultado. La lista de /acceso trae a
+    /// varias, así que queda como está para seguir decidiendo y el resultado va solo en el aviso del botón.
+    /// </summary>
+    private static ChatButtonOutcome Outcome(AccessButtonAction action, string ack, string result) {
+        if(!action.InList) {
+            return new ChatButtonOutcome(ack, result);
+        }
+
+        return new ChatButtonOutcome(result.Length <= MaxAckLength ? result : result[..(MaxAckLength - 1)] + "…", null);
     }
 
     /// <summary>Un owner no se cambia a sí mismo ni a otro owner: los owners salen de ChatAccess:Owners.</summary>

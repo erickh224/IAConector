@@ -7,7 +7,8 @@ using IAConector.Domain.Tools;
 namespace IAConector.Application.Modules.Identity;
 
 /// <summary>Lo que decide un botón de acceso, para qué owner y sobre qué estado de la persona se mostró.</summary>
-public sealed record AccessButtonAction(Guid IdentityId, string Choice, string OwnerUserId, string Version, DateTimeOffset ExpiresAt);
+/// <param name="InList">Viene de la lista de /acceso, que muestra a varias personas: el mensaje no se reemplaza.</param>
+public sealed record AccessButtonAction(Guid IdentityId, string Choice, string OwnerUserId, string Version, DateTimeOffset ExpiresAt, bool InList);
 
 /// <summary>
 /// Botones de /acceso y del aviso de solicitud nueva. El callback_data solo lleva un id corto al azar; la acción queda
@@ -32,11 +33,15 @@ public sealed class AccessButtons {
         _timeProvider = timeProvider;
     }
 
-    /// <summary>Los botones que cambian algo para esta persona: no ofrece el rol que ya tiene ni bloquear a quien ya está bloqueado.</summary>
-    public IReadOnlyList<ChatButton> For(ChatIdentity identity, string ownerUserId, string? labelPrefix = null) {
+    /// <summary>
+    /// Los botones que cambian algo para esta persona: no ofrece el rol que ya tiene ni bloquear a quien ya está bloqueado.
+    /// Con <paramref name="listNumber"/>, los de la lista de /acceso, con el número de la persona en el texto.
+    /// </summary>
+    public IReadOnlyList<ChatButton> For(ChatIdentity identity, string ownerUserId, int? listNumber = null) {
         var version = VersionOf(identity);
+        var labelPrefix = listNumber is { } number ? $"{number} · " : "";
         return Choices(identity)
-            .Select(choice => new ChatButton(labelPrefix + Label(choice), Register(new AccessButtonAction(identity.Id, choice, ownerUserId, version, _timeProvider.GetUtcNow() + Lifetime))))
+            .Select(choice => new ChatButton(labelPrefix + Label(choice), Register(new AccessButtonAction(identity.Id, choice, ownerUserId, version, _timeProvider.GetUtcNow() + Lifetime, listNumber != null))))
             .ToList();
     }
 

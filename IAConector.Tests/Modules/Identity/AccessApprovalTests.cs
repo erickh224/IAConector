@@ -228,6 +228,23 @@ public class AccessApprovalTests : IDisposable {
     }
 
     [Fact]
+    public async Task A_list_button_keeps_the_list_and_answers_in_the_ack() {
+        await AuthorizeAsync(Private(Stranger, "Ana"));
+        await AuthorizeAsync(Private("6006", "Beto"));
+        var list = await CommandAsync(Private(Owner), "pendientes");
+        var anaRow = list.Keyboard!.Single(row => row[0].Text.StartsWith(list.Reply!.Split('\n').Single(line => line.Contains("Ana")).Split('.')[0] + " ·"));
+
+        var outcome = await PressAsync(Owner, anaRow.Single(b => b.Text.EndsWith("Lector")).CallbackData);
+        var again = await PressAsync(Owner, anaRow.Single(b => b.Text.EndsWith("Operador")).CallbackData);
+
+        outcome.ReplacementText.Should().BeNull();
+        outcome.Ack.Should().Contain("Ana").And.Contain("ahora es lector");
+        again.ReplacementText.Should().BeNull();
+        again.Ack.Should().StartWith("Esto ya cambió");
+        (await IdentityAsync("6006")).Status.Should().Be(ChatIdentityStatus.Pending);
+    }
+
+    [Fact]
     public async Task Access_pending_lists_only_the_requests() {
         await AuthorizeAsync(Private(OtherOwner));
         await AuthorizeAsync(Private(Stranger, "Ana"));
