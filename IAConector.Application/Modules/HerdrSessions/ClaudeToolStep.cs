@@ -12,7 +12,11 @@ internal sealed record ClaudeToolStep(string Tool, string Argument, string Icon)
     private static readonly string[] FallbackKeys = ["description", "file_path", "path", "pattern", "url", "query", "command", "skill"];
 
     public string Label(int maxArgumentChars = MaxArgumentChars) {
-        return Argument.Length > 0 ? $"{Tool} {Shorten(Argument, maxArgumentChars)}" : Tool;
+        return Argument.Length > 0 ? $"{Tool} {ShortArgument(maxArgumentChars)}" : Tool;
+    }
+
+    public string ShortArgument(int maxChars = MaxArgumentChars) {
+        return Shorten(Argument, maxChars);
     }
 
     public static ClaudeToolStep From(JsonElement toolUse) {

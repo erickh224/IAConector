@@ -142,7 +142,7 @@ internal sealed class HerdrTurnMirror {
         answered = answered.Skip(skipped).ToList();
         for(var i = 0; i < answered.Count; i++) {
             var text = Format(answered[i], i == 0 ? skipped : 0);
-            var (sent, sentTo) = await SendAsync(session, topic, text, cancellationToken);
+            var (sent, sentTo) = await SendAsync(session, topic, new MirroredTurn(text, file, answered[i]), cancellationToken);
             if(!sent && !GiveUp(key, session, now)) {
                 _marks.Advance(key, file, answered[i].Start);
                 return;
@@ -173,14 +173,14 @@ internal sealed class HerdrTurnMirror {
     }
 
     /// <summary>Si el turno quedó resuelto y adónde salió: su tema o, si lo borraron, el que lo reemplaza (null si no hay).</summary>
-    private async Task<(bool Sent, ChatRecipient? To)> SendAsync(HerdrSession session, ChatRecipient topic, string text, CancellationToken cancellationToken) {
+    private async Task<(bool Sent, ChatRecipient? To)> SendAsync(HerdrSession session, ChatRecipient topic, MirroredTurn turn, CancellationToken cancellationToken) {
         try {
-            await SendToAsync(topic, text, cancellationToken);
+            await SendToAsync(topic, turn, cancellationToken);
             return (true, topic);
         } catch(ChatTopicNotFoundException) {
             try {
                 if(await _router.ReplaceMissingTopicAsync(session, cancellationToken) is { } replacement) {
-                    await SendToAsync(replacement, text, cancellationToken);
+                    await SendToAsync(replacement, turn, cancellationToken);
                     return (true, replacement);
                 }
 
@@ -195,10 +195,11 @@ internal sealed class HerdrTurnMirror {
         return (false, null);
     }
 
-    private async Task SendToAsync(ChatRecipient topic, string text, CancellationToken cancellationToken) {
+    private async Task SendToAsync(ChatRecipient topic, MirroredTurn turn, CancellationToken cancellationToken) {
         var client = _outboundClients.FirstOrDefault(c => c.Channel == topic.Channel);
         if(client != null) {
-            await client.SendTextAsync(new OutboundChatMessage { Channel = topic.Channel, ConversationId = topic.ConversationId, Text = text }, cancellationToken);
+            var buttons = HerdrTurnButtons.For(topic.Channel, turn.File, turn.Turn);
+            await client.SendTextAsync(new OutboundChatMessage { Channel = topic.Channel, ConversationId = topic.ConversationId, Text = turn.Text, Buttons = buttons }, cancellationToken);
         }
     }
 
@@ -247,4 +248,6 @@ internal sealed class HerdrTurnMirror {
     private static string Shorten(string text, int maxChars) {
         return text.Length <= maxChars ? text : text[..(maxChars - 1)].TrimEnd() + "…";
     }
+
+    private sealed record MirroredTurn(string Text, string File, ClaudeTranscriptTurn Turn);
 }

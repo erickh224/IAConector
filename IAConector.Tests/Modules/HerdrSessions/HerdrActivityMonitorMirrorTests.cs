@@ -14,6 +14,7 @@ public partial class HerdrActivityMonitorTests {
 
     private readonly Mock<IChatOutboundClient> _outboundMock = CreateOutboundMock();
     private readonly List<(string ConversationId, string Text)> _texts = [];
+    private readonly List<OutboundChatMessage> _messages = [];
     private readonly InMemoryHerdrTranscriptMarkStore _markStore = new();
     private readonly Mock<ISessionMediaSender> _mediaSenderMock = new();
     private string? _transcriptFile;
@@ -38,6 +39,7 @@ public partial class HerdrActivityMonitorTests {
                 }
 
                 _texts.Add((m.ConversationId, m.Text));
+                _messages.Add(m);
                 return Task.CompletedTask;
             });
     }
@@ -84,6 +86,26 @@ public partial class HerdrActivityMonitorTests {
         conversation.Should().Be(TopicOf("term_1"));
         text.Should().Be($"> 💬 arregla el build\n\n{longAnswer}\n\n⏱ 2 min · 1 paso · ✏️ Program.cs");
         _sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_mirrored_turn_with_tools_carries_the_steps_button_for_its_own_bytes() {
+        MirroredSession();
+        var named = Path.Combine(Path.GetDirectoryName(_transcriptFile)!, $"{Guid.NewGuid():D}.jsonl");
+        File.Move(_transcriptFile!, named);
+        _transcriptFile = named;
+        var sut = CreateSut();
+        await TickAsync(sut);
+        var start = ClaudeTranscript.Size(_transcriptFile);
+
+        TypedInTheTerminal("arregla el build", "Listo.");
+        await WorkThenSettleAsync(sut, 6);
+
+        var button = _messages.Should().ContainSingle().Subject.Buttons.Should().ContainSingle().Subject;
+        button.Text.Should().Be("🔍 Pasos");
+        var reference = HerdrTurnButtons.Parse(button.CallbackData)!;
+        reference.TranscriptId.Should().Be(Guid.Parse(Path.GetFileNameWithoutExtension(named)));
+        (reference.From, reference.To).Should().Be((start, ClaudeTranscript.Size(_transcriptFile)));
     }
 
     [Fact]

@@ -54,6 +54,7 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrNotificationRouter, HerdrNotificationRouter>();
         services.AddSingleton<HerdrTurnMirror>();
         services.AddSingleton<HerdrTurnProgress>();
+        services.AddSingleton<IHerdrTurnActions, HerdrTurnActions>();
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.AddSingleton<TopicScreenSettings>();
         services.AddSingleton<ChatCommandButtons>();

@@ -1041,6 +1041,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private async Task<string> FinishedNoticeAsync(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn? fromTranscript, TimeSpan elapsed, CancellationToken cancellationToken) {
         if(fromTranscript is { Answer.Length: > 0 }) {
             delegation.ReplyFiles = new HerdrReplyFiles(fromTranscript.Answer, session.Agent.Cwd);
+            delegation.TurnButtons = HerdrTurnButtons.For(delegation.Requester.Channel, delegation.TranscriptFile, fromTranscript);
             return FinishedFromTranscript(delegation, session, fromTranscript, elapsed);
         }
 
@@ -1148,7 +1149,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 ConversationId = delegation.Requester.ConversationId,
                 ReplyToMessageId = delegation.Requester.MessageId,
                 Text = delegation.PendingNotice ?? string.Empty,
-                SkipParts = delegation.DeliveredParts
+                SkipParts = delegation.DeliveredParts,
+                Buttons = delegation.TurnButtons
             }, cancellationToken);
             return true;
         } catch(ChatPartialDeliveryException ex) when(!cancellationToken.IsCancellationRequested) {

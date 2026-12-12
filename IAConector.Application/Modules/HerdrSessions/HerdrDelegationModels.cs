@@ -100,6 +100,8 @@ internal sealed class HerdrDelegation {
     /// <summary>La respuesta final y la carpeta de la sesión, para mandar después del texto las imágenes y PDF que menciona. Vive en memoria.</summary>
     public HerdrReplyFiles? ReplyFiles { get; set; }
 
+    public IReadOnlyList<ChatButton> TurnButtons { get; set; } = [];
+
     public DateTimeOffset? NextDeliveryAt { get; set; }
 
     /// <summary>Intentos fallidos seguidos de mandar la pregunta de permiso; con cada uno se espera más antes del siguiente.</summary>
