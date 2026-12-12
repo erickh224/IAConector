@@ -1,7 +1,7 @@
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text.Json.Nodes;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.LocalAdmin;
 
 namespace IAConector.Tests.Modules.LocalAdmin;

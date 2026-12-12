@@ -56,11 +56,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return result.EnumerateArray().Select(x => x.Clone()).ToList();
     }
 
-    /// <summary>
-    /// Muestra "escribiendo…" en el chat. Best-effort: es un efecto cosmético y Telegram lo expira
-    /// solo a los ~5s, así que hay que repetirlo mientras dure el procesamiento; no se propaga un
-    /// fallo de esta llamada como error del turno.
-    /// </summary>
     public async Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("sendChatAction", Payload(chatId, messageThreadId, ("action", action)), cancellationToken);
     }
@@ -71,7 +66,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return response.IsSuccessStatusCode;
     }
 
-    /// <summary>Como <see cref="SendTextAsync"/>, pero devuelve el <c>message_id</c> para poder editarlo después.</summary>
     public async Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("sendMessage", Payload(chatId, messageThreadId, ("text", text)), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -81,10 +75,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return document.RootElement.GetProperty("result").GetProperty("message_id").GetInt64();
     }
 
-    /// <summary>
-    /// Best-effort: si el mensaje ya no existe o el texto es idéntico al actual, Telegram
-    /// devuelve error — no debe interrumpir el turno por eso.
-    /// </summary>
     public async Task<long?> TrySendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default) {
         return await SendEditableTextAsync(chatId, messageThreadId, text, cancellationToken);
     }
@@ -117,7 +107,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
-    /// <summary>Mensaje con botones inline (ej. aprobación Permitir/Rechazar). callbackData viaja tal cual en el callback_query.</summary>
     public async Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
         var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new {
             inline_keyboard = new[] {
@@ -135,7 +124,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return SendWithButtonRowsAsync(chatId, messageThreadId, text, null, buttons, cancellationToken);
     }
 
-    /// <summary>Como <see cref="SendTextWithButtonRowsAsync"/>, pero en HTML; si Telegram no puede leer el HTML, manda el texto plano.</summary>
     public async Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
         try {
             await SendWithButtonRowsAsync(chatId, messageThreadId, html, _htmlParseMode, buttons, cancellationToken);
@@ -186,10 +174,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         }
     }
 
-    /// <summary>
-    /// Apaga el "cargando…" del botón apretado. Best-effort: Telegram lo tolera aunque llegue tarde
-    /// o el callback_query ya haya expirado, no debe interrumpir la resolución de la aprobación.
-    /// </summary>
     public async Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("answerCallbackQuery", new { callback_query_id = callbackQueryId, text }, cancellationToken);
     }
@@ -383,7 +367,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return (bytes, filePath);
     }
 
-    /// <summary>Crea un tema en el grupo y devuelve su message_thread_id.</summary>
     public async Task<long> CreateForumTopicAsync(string chatId, string name, CancellationToken cancellationToken = default) {
         using var response = await PostAsync("createForumTopic", Payload(chatId, null, ("name", name)), cancellationToken);
         var body = await response.Content.ReadAsStringAsync(cancellationToken);
@@ -405,7 +388,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return TopicCallAsync("reopenForumTopic", Payload(chatId, messageThreadId), cancellationToken);
     }
 
-    /// <summary>Borra el tema y todos sus mensajes. Exige que el bot pueda borrar mensajes del grupo.</summary>
     public Task DeleteForumTopicAsync(string chatId, long messageThreadId, CancellationToken cancellationToken = default) {
         return TopicCallAsync("deleteForumTopic", Payload(chatId, messageThreadId), cancellationToken);
     }
@@ -430,7 +412,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return icons;
     }
 
-    /// <summary>Sin nombre, editForumTopic conserva el que el tema tiene.</summary>
     public async Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default) {
         await TopicCallAsync("editForumTopic", Payload(chatId, messageThreadId, ("icon_custom_emoji_id", customEmojiId)), cancellationToken);
         return true;
@@ -442,7 +423,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         ThrowIfTopicCallFailed(method, response, body);
     }
 
-    /// <summary>TOPIC_NOT_MODIFIED (ya estaba así) no es error; un tema borrado a mano se distingue para poder recrearlo.</summary>
     private static void ThrowIfTopicCallFailed(string method, HttpResponseMessage response, string body) {
         if(response.IsSuccessStatusCode || body.Contains("TOPIC_NOT_MODIFIED", StringComparison.OrdinalIgnoreCase)) {
             return;
@@ -455,7 +435,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         throw new InvalidOperationException($"Telegram {method} failed ({(int)response.StatusCode}): {body}");
     }
 
-    /// <summary>Un envío a un tema que alguien borró a mano se distingue del resto de los fallos para que la aplicación lo detecte.</summary>
     private static void ThrowIfSendFailed(string method, long? messageThreadId, HttpResponseMessage response, string body) {
         if(response.IsSuccessStatusCode) {
             return;
@@ -474,7 +453,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
             || body.Contains("thread not found", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>chat_id más message_thread_id cuando el destino es un tema del grupo (el tema General no lleva).</summary>
     private static Dictionary<string, object?> Payload(string chatId, long? messageThreadId, params (string Key, object? Value)[] fields) {
         var payload = new Dictionary<string, object?> { ["chat_id"] = chatId };
         if(messageThreadId != null) {
@@ -496,7 +474,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return await ThrowIfRateLimitedAsync(method, await _httpClient.PostAsync(url, content, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Un 429 se convierte en <see cref="TelegramRateLimitedException"/> con el retry_after que manda Telegram, para que el decorador espere y reintente.</summary>
     private static async Task<HttpResponseMessage> ThrowIfRateLimitedAsync(string method, HttpResponseMessage response, CancellationToken cancellationToken) {
         if(response.StatusCode != System.Net.HttpStatusCode.TooManyRequests) {
             return response;
@@ -518,7 +495,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
                 return TimeSpan.FromSeconds(seconds);
             }
         } catch(JsonException) {
-            // Cuerpo no-JSON: se usa la espera mínima.
         }
 
         return TimeSpan.FromSeconds(1);

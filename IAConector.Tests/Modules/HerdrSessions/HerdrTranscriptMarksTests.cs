@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.DependencyInjection;

@@ -1,6 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Reflection;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Domain.Models;
 using Xunit;
 

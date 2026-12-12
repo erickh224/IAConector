@@ -2,11 +2,6 @@ using System.Globalization;
 
 namespace IAConector.Application.Modules.ChatAssistant.Scopes;
 
-/// <summary>
-/// Tema de una sesión: la sesión es la del tema sin que el usuario diga su número. Leer cualquier sesión se
-/// permite (sirve para pasarle contexto); escribir, cerrar o cambiar el modo, solo en esta. Abrir sesiones nuevas
-/// queda para el tema General.
-/// </summary>
 internal sealed class SessionConversationScope : IConversationScope {
 
     private readonly string _paneId;
@@ -15,7 +10,6 @@ internal sealed class SessionConversationScope : IConversationScope {
     private readonly int? _number;
     private readonly bool _closed;
 
-    /// <param name="number">Número actual en el radar; null si la sesión ya no está abierta.</param>
     public SessionConversationScope(string paneId, string terminalId, string name, int? number, bool closed = false) {
         _paneId = paneId;
         _terminalId = terminalId;

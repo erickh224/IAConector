@@ -13,7 +13,7 @@ dotnet test IAConector.Tests --filter "FullyQualifiedName~Forum"   # un grupo
 | Paquete | Uso |
 |---------|-----|
 | xUnit | `[Fact]`, `[Theory]` |
-| FluentAssertions | `result.Should().Be(...)` |
+| AwesomeAssertions | `result.Should().Be(...)` |
 | Moq | Mocks de ports (`IUnitOfWork`, `IHerdrClient`, `ITelegramBotApi`, ...) |
 | coverlet.collector | Cobertura (`--collect:"XPlat Code Coverage"`) |
 

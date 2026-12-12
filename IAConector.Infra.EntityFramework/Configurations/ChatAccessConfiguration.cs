@@ -4,10 +4,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace IAConector.Infra.EntityFramework.Configurations;
 
-/// <summary>
-/// Índices del modelo de acceso. Las entidades usan Data Annotations (convención del template);
-/// acá van sólo los índices, que Data Annotations no cubre sin referenciar EF Core desde Domain.
-/// </summary>
 public class ChatIdentityConfiguration : IEntityTypeConfiguration<ChatIdentity> {
     public void Configure(EntityTypeBuilder<ChatIdentity> builder) {
         builder.HasIndex(x => new { x.Channel, x.ExternalUserId }).IsUnique();
@@ -43,7 +39,6 @@ public class ChatInteractionConfiguration : IEntityTypeConfiguration<ChatInterac
 
 public class AgentSessionConfiguration : IEntityTypeConfiguration<AgentSession> {
     public void Configure(EntityTypeBuilder<AgentSession> builder) {
-        // Busqueda caliente: la sesión activa de un chat, en cada mensaje.
         builder.HasIndex(x => new { x.Channel, x.ConversationId, x.Status });
         builder.HasIndex(x => x.PrincipalId);
     }
@@ -57,7 +52,6 @@ public class McpServerConfigConfiguration : IEntityTypeConfiguration<McpServerCo
 
 public class AgentJobConfiguration : IEntityTypeConfiguration<AgentJob> {
     public void Configure(EntityTypeBuilder<AgentJob> builder) {
-        // El claim ordena por created_at dentro de status=queued; el reaper filtra por status+locked_until.
         builder.HasIndex(x => new { x.Status, x.CreatedAt });
         builder.HasIndex(x => new { x.Status, x.LockedUntil });
     }
@@ -66,8 +60,6 @@ public class AgentJobConfiguration : IEntityTypeConfiguration<AgentJob> {
 public class AgentMessageConfiguration : IEntityTypeConfiguration<AgentMessage> {
     public void Configure(EntityTypeBuilder<AgentMessage> builder) {
         builder.HasIndex(x => new { x.SessionId, x.Sequence }).IsUnique();
-        // Sin OnDelete acá: DisabledDeleteCascade() del DbContext corre después de las configuraciones
-        // y fuerza Restrict en todo el modelo. Declararlo Cascade daría una impresión falsa.
         builder.HasOne(x => x.Session)
             .WithMany(x => x.Messages)
             .HasForeignKey(x => x.SessionId);

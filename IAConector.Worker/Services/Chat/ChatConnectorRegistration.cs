@@ -17,9 +17,6 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
-        // Sólo Telegram implementa el indicador de "escribiendo…" y el mensaje de progreso editable
-        // por ahora; WhatsApp/Google Chat no tienen un equivalente simple. La ausencia se resuelve
-        // como no-op, no como error.
         services.AddSingleton<IEnumerable<IChatFileSender>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
@@ -40,8 +37,6 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
-        // Botones de aprobación: sólo Telegram por ahora. Sin esto en un canal, IApprovalGate
-        // rechaza automáticamente cualquier tool en política "ask" para ese canal.
         services.AddSingleton<IEnumerable<IChatApprovalPrompt>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
@@ -54,7 +49,6 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
-        // Temas de un chat (grupo de temas por sesión de herdr): sólo Telegram en modo Forum.
         services.AddSingleton<IEnumerable<IChatTopicGateway>>(sp => [
             sp.GetRequiredService<TelegramTopicGateway>()
         ]);

@@ -13,12 +13,10 @@ public class CustomDateOnlyConverter : JsonConverter<DateOnly> {
 
         var dateString = reader.GetString();
 
-        // Try exact format first
         if(DateOnly.TryParseExact(dateString, _dateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) {
             return date;
         }
 
-        // Try parsing as DateTime and convert to DateOnly
         return DateTime.TryParse(dateString, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateTime)
             ? DateOnly.FromDateTime(dateTime)
             : throw new JsonException($"Date format must be {_dateFormat} or a valid date string");
@@ -47,12 +45,10 @@ public class CustomNullableDateOnlyConverter : JsonConverter<DateOnly?> {
             return null;
         }
 
-        // Try exact format first
         if(DateOnly.TryParseExact(dateString, _dateFormat, CultureInfo.InvariantCulture, DateTimeStyles.None, out var date)) {
             return date;
         }
 
-        // Try parsing as DateTime and convert to DateOnly
         return DateTime.TryParse(dateString, CultureInfo.InvariantCulture, DateTimeStyles.None, out var dateTime)
             ? (DateOnly?)DateOnly.FromDateTime(dateTime)
             : throw new JsonException($"Date format must be {_dateFormat} or a valid date string");

@@ -41,8 +41,6 @@ public sealed class DocumentTextExtractor : IDocumentTextExtractor {
                     };
                 }
             } catch(Exception ex) when(ex is not OperationCanceledException) {
-                // No hacemos que falle todo el mensaje por un error de transcripción: se degrada
-                // al mensaje genérico de "no se pudo extraer texto" más abajo.
                 _logger.LogError(ex, "Falló la transcripción de audio para '{FileName}' ({MimeType})", fileName, mimeType);
             }
         }

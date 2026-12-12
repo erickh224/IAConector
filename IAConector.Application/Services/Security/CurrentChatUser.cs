@@ -3,7 +3,6 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Application.Services.Security;
 
-/// <summary>Portador scoped del remitente autorizado. Se registra por scope, uno por mensaje entrante.</summary>
 public sealed class CurrentChatUser : ICurrentChatUser {
 
     private ChatUserContext? _context;

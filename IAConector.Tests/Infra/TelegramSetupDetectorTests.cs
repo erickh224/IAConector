@@ -1,5 +1,5 @@
 using System.Text.Json;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Telegram.Setup;
 
 namespace IAConector.Tests.Infra;

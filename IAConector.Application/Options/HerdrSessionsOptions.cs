@@ -19,15 +19,10 @@ public sealed class HerdrSessionsOptions {
 
     public int RadarTailChars { get; set; } = 500;
 
-    /// <summary>
-    /// Qué sesiones puede escribir el bot (delegar, cerrar, cambiar modo); la aprobación con botones se pide siempre.
-    /// </summary>
     public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.Names;
 
-    /// <summary>Nombres de pestaña o de agente writable cuando <see cref="WritableMode"/> es Names.</summary>
     public List<string> WritableSessionNames { get; set; } = [];
 
-    /// <summary>Sesión de herdr, fuera del proceso del bot, que compila, prueba y reinicia IAConector. Vacío: no se indica ninguna.</summary>
     public string BotMaintenanceSessionName { get; set; } = "locator";
 
     public int DelegationPollSeconds { get; set; } = 3;
@@ -48,7 +43,6 @@ public sealed class HerdrSessionsOptions {
 
     public bool ActivityNotificationsEnabled { get; set; } = true;
 
-    /// <summary>Cada cuánto se revisa herdr para avisos, temas e íconos (mínimo 5).</summary>
     public int ActivityPollSeconds { get; set; } = 5;
 
     public List<string> ActivityIgnoredSessionNames { get; set; } = [];
@@ -61,13 +55,8 @@ public sealed class HerdrSessionsOptions {
 
     public bool AllowCreateSessions { get; set; }
 
-    /// <summary>
-    /// En el tema de una sesión, el texto va directo al agente (sin pasar por Claude ni pedir aprobación) y su
-    /// respuesta vuelve al tema. Con false, el tema conversa con Claude como el General.
-    /// </summary>
     public bool DirectTopicMessages { get; set; } = true;
 
-    /// <summary>Carpeta de los transcripts de Claude Code; vacío: ~/.claude/projects.</summary>
     public string ClaudeProjectsPath { get; set; } = string.Empty;
 
     public string CreateSessionsWorkspaceId { get; set; } = string.Empty;

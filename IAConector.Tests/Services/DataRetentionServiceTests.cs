@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Persistence;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Maintenance;

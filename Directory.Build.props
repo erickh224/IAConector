@@ -1,6 +1,7 @@
 <Project>
 	<PropertyGroup>
 		<Nullable>enable</Nullable>
+		<EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
 		<RestoreProjectStyle>PackageReference</RestoreProjectStyle>
 		<DisableImplicitNuGetFallbackFolder>true</DisableImplicitNuGetFallbackFolder>
 		<AspNetCoreVersion>10.0.1</AspNetCoreVersion>

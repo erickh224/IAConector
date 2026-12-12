@@ -10,10 +10,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.Identity;
 
-/// <summary>
-/// Control de acceso común a todos los canales. Un mensaje entrante pasa por acá antes
-/// de llegar al modelo: identidad → estado → rol → conversación.
-/// </summary>
 internal class ChatAccessAppService : IChatAccessAppService {
 
     private static int _insecureModeWarned;
@@ -46,8 +42,6 @@ internal class ChatAccessAppService : IChatAccessAppService {
         var displayName = message.Sender?.DisplayName;
         var isForumChat = IsForumChat(message);
 
-        // Antes que todo, incluso con el control desactivado: en el grupo de temas solo escriben el owner y
-        // la lista blanca, y a un extraño no se le registra identidad ni se le contesta.
         if(isForumChat && !IsConfiguredOwner(channel, externalUserId) && !_forumOptions.ForumAllowedUserIds.Any(id => string.Equals(id?.Trim(), externalUserId, StringComparison.Ordinal))) {
             LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.ConversationNotAllowed);
             return ChatAccessDecision.Deny(ChatAccessOutcome.ConversationNotAllowed, "Remitente fuera de la lista blanca del grupo de temas");
@@ -119,8 +113,6 @@ internal class ChatAccessAppService : IChatAccessAppService {
                 $"Rol '{role}' menor al mínimo '{_options.MinimumRole}'", UnauthorizedReply());
         }
 
-        // En un grupo hay N personas: autorizar la conversación no autoriza a todas,
-        // por eso se exigen las dos condiciones (conversación permitida Y remitente autorizado).
         if(message.IsGroupConversation && !isForumChat) {
             var conversation = await _identityManager.GetConversationAsync(channel, ContainerConversationId(message), cancellationToken);
             var conversationAllowed = conversation != null
@@ -213,10 +205,6 @@ internal class ChatAccessAppService : IChatAccessAppService {
         return (identity, null);
     }
 
-    /// <summary>
-    /// Lista al arrancar quién está esperando aprobación, para no depender de encontrar
-    /// el warning del rechazo en el scroll de la consola.
-    /// </summary>
     private async Task LogPendingIdentitiesAsync(CancellationToken cancellationToken) {
         var pending = await _identityManager.ListIdentitiesAsync(pendingOnly: true, ChatIdentityLimits.MaxPending, cancellationToken);
         if(pending.Count == 0) {
@@ -232,12 +220,10 @@ internal class ChatAccessAppService : IChatAccessAppService {
             pending.Count, detail);
     }
 
-    /// <summary>El grupo de temas se autoriza por su chat_id configurado, no por la tabla de conversaciones.</summary>
     private bool IsForumChat(InboundChatMessage message) {
         return message.Channel == ChatChannel.Telegram && _forumOptions.IsForumChat(ContainerConversationId(message));
     }
 
-    /// <summary>El acceso se decide por el chat, nunca por el tema: autorizar un grupo autoriza todos sus temas.</summary>
     private static string ContainerConversationId(InboundChatMessage message) {
         return message.ThreadId != null ? ChatAddress.Parse(message.ConversationId).ChatId : message.ConversationId;
     }

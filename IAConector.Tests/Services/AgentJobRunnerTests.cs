@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;

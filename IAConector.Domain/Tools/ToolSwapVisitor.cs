@@ -24,12 +24,10 @@ public static class ExpressionExtensions {
         private readonly ParameterExpression _parameter = Expression.Parameter(typeof(TTo), "c");
 
         protected override Expression VisitLambda<T>(Expression<T> node) {
-            // replace parameter here
             return Expression.Lambda(Visit(node.Body), _parameter);
         }
 
         protected override Expression VisitMember(MemberExpression node) {
-            // replace parameter member access with new type
             return node.Member.DeclaringType == typeof(TFrom) && node.Expression is ParameterExpression
                 ? Expression.PropertyOrField(_parameter, node.Member.Name)
                 : base.VisitMember(node);

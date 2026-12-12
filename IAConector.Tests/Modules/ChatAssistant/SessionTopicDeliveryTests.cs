@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Agents;
 using IAConector.Abstractions.Ai;
 using IAConector.Abstractions.Chat;

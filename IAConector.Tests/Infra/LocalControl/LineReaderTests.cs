@@ -1,6 +1,6 @@
 using System.IO.Pipelines;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.LocalControl;
 
 namespace IAConector.Tests.Infra.LocalControl;

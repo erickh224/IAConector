@@ -191,27 +191,27 @@ csharp_preserve_single_line_statements = true
 
 # Reglas de nomenclatura
 
-dotnet_naming_rule.interface_should_be_begins_with_i.severity = warning
+dotnet_naming_rule.interface_should_be_begins_with_i.severity = error
 dotnet_naming_rule.interface_should_be_begins_with_i.symbols = interface
 dotnet_naming_rule.interface_should_be_begins_with_i.style = begins_with_i
 
-dotnet_naming_rule.types_should_be_pascal_case.severity = warning
+dotnet_naming_rule.types_should_be_pascal_case.severity = error
 dotnet_naming_rule.types_should_be_pascal_case.symbols = types
 dotnet_naming_rule.types_should_be_pascal_case.style = pascal_case
 
-dotnet_naming_rule.private_or_internal_field_should_be_private_or_internal_field.severity = warning
+dotnet_naming_rule.private_or_internal_field_should_be_private_or_internal_field.severity = error
 dotnet_naming_rule.private_or_internal_field_should_be_private_or_internal_field.symbols = private_or_internal_field
 dotnet_naming_rule.private_or_internal_field_should_be_private_or_internal_field.style = private_or_internal_field
 
-dotnet_naming_rule.private_static_should_be_private_or_internal_field.severity = warning
+dotnet_naming_rule.private_static_should_be_private_or_internal_field.severity = error
 dotnet_naming_rule.private_static_should_be_private_or_internal_field.symbols = private_static
 dotnet_naming_rule.private_static_should_be_private_or_internal_field.style = private_or_internal_field
 
-dotnet_naming_rule.non_field_members_should_be_pascal_case.severity = warning
+dotnet_naming_rule.non_field_members_should_be_pascal_case.severity = error
 dotnet_naming_rule.non_field_members_should_be_pascal_case.symbols = non_field_members
 dotnet_naming_rule.non_field_members_should_be_pascal_case.style = pascal_case
 
-dotnet_naming_rule.private_readonlifield_should_be_private_or_internal_field.severity = warning
+dotnet_naming_rule.private_readonlifield_should_be_private_or_internal_field.severity = error
 dotnet_naming_rule.private_readonlifield_should_be_private_or_internal_field.symbols = private_readonlifield
 dotnet_naming_rule.private_readonlifield_should_be_private_or_internal_field.style = private_or_internal_field
 
@@ -324,11 +324,11 @@ dotnet_style_prefer_simplified_interpolation = true:suggestion
 #dotnet_naming_style.camel_case.capitalization = camel_case
 #dotnet_naming_style.pascal_case.capitalization = pascal_case
 
-dotnet_naming_rule.camel_case_fields_and_parameters.severity = warning
+dotnet_naming_rule.camel_case_fields_and_parameters.severity = error
 dotnet_naming_rule.camel_case_fields_and_parameters.symbols = fields, parameters
 dotnet_naming_rule.camel_case_fields_and_parameters.style = camel_case
 
-dotnet_naming_rule.pascal_case_types.severity = warning
+dotnet_naming_rule.pascal_case_types.severity = error
 dotnet_naming_rule.pascal_case_types.symbols = types
 dotnet_naming_rule.pascal_case_types.style = pascal_case
 
@@ -376,4 +376,4 @@ dotnet_naming_rule.property_should_be_PascalCase.severity = suggestion
 csharp_style_prefer_primary_constructors = true:suggestion
 csharp_new_line_before_open_brace = none
 
-dotnet_diagnostic.IDE1006.severity = warning
+dotnet_diagnostic.IDE1006.severity = error

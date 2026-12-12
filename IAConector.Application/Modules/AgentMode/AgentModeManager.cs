@@ -36,7 +36,6 @@ internal class AgentModeManager : IAgentModeManager {
         } else {
             state.Enabled = enabled;
             if(!enabled) {
-                // Apagarlo descarta la continuidad: la próxima vez que se prenda, arranca de cero.
                 state.ClaudeSessionId = null;
             }
             await _unitOfWork.Repository<AgentModeState>().UpdateAsync(state, cancellationToken);

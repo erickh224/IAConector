@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Services.Hosting;
 
 namespace IAConector.Tests.Services;

@@ -2,13 +2,6 @@ using System.Globalization;
 
 namespace IAConector.Abstractions.Chat;
 
-/// <summary>
-/// Destino de un mensaje: el chat y, si lo hay, el tema (hilo) dentro de él. Viaja por los puertos como
-/// el string <c>ConversationId</c>: "-100123" para el chat y "-100123:45" para el tema 45. Así cada tema es
-/// una conversación aparte (historial, /agente, aprobaciones y tareas) sin que los puertos cambien, y los
-/// canales sin temas (WhatsApp, Google Chat) siguen usando su id tal cual. Solo lo decodifica quien tiene
-/// temas: hoy, el conector de Telegram y la lógica del grupo de temas.
-/// </summary>
 public readonly record struct ChatAddress {
 
     private const char _separator = ':';
@@ -32,7 +25,6 @@ public readonly record struct ChatAddress {
 
     public bool IsThread => ThreadId != null;
 
-    /// <summary>La conversación contenedora: el chat sin tema.</summary>
     public ChatAddress Chat => new(ChatId);
 
     public static ChatAddress Parse(string conversationId) {

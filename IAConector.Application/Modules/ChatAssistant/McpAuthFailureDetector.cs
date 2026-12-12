@@ -2,10 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
-/// <summary>
-/// Reconoce el error de Anthropic cuando un MCP remoto rechaza las credenciales y arma los avisos para el chat.
-/// El estado «hay que reconectarlo» vive en la base (McpServerConfig.NeedsReconnect), no acá.
-/// </summary>
 internal static partial class McpAuthFailureDetector {
 
     public static bool TryGetServerName(string errorMessage, out string serverName) {
@@ -14,12 +10,10 @@ internal static partial class McpAuthFailureDetector {
         return match.Success;
     }
 
-    /// <summary>Aviso del turno en que el conector falló: es la única vez que se avisa sin que lo pidan.</summary>
     public static string AuthFailedNotice(string serverName) {
         return $"(El conector {serverName} no autenticó: respondí sin él y no lo vuelvo a usar hasta que lo reconectes con /mcp connect {serverName}.)";
     }
 
-    /// <summary>Aviso solo si el mensaje nombra un conector que no se puede usar; null si no nombra ninguno.</summary>
     public static string? UnavailableNotice(string userText, IReadOnlyCollection<string> unavailableServers) {
         if(string.IsNullOrWhiteSpace(userText) || unavailableServers.Count == 0) {
             return null;

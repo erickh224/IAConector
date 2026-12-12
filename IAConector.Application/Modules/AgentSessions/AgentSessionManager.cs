@@ -56,16 +56,12 @@ internal class AgentSessionManager : IAgentSessionManager {
     public async Task<List<ClaudeMessage>> GetHistoryAsync(Guid sessionId, int maxMessages, CancellationToken cancellationToken = default) {
         var limit = maxMessages <= 0 ? 20 : maxMessages;
 
-        // Se traen los últimos N y se reordenan: cortar por el principio dejaría el historial
-        // sin los turnos recientes, que son los que más importan.
         var spec = new GenericSpecification<AgentMessage>(x => x.SessionId == sessionId, limit: limit);
         spec.AddOrderByDescending(x => x.Sequence);
         var recent = await _unitOfWork.Repository<AgentMessage>().ListAsync(spec, cancellationToken);
 
         var ordered = recent.OrderBy(x => x.Sequence).ToList();
 
-        // El historial tiene que empezar en un turno de usuario: si el recorte dejó
-        // un assistant arriba, la API rechaza el request.
         while(ordered.Count > 0 && !string.Equals(ordered[0].Role, ClaudeRoles.User, StringComparison.Ordinal)) {
             ordered.RemoveAt(0);
         }

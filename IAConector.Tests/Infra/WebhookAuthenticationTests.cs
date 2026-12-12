@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Infra.GoogleChat;
 using IAConector.Infra.GoogleChat.Options;

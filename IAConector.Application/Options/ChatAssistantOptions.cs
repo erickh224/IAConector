@@ -8,19 +8,14 @@ public sealed class ChatAssistantOptions {
     public int MaxExtractedTextChars { get; set; } = 100_000;
     public int MaxResponseChars { get; set; } = 4000;
 
-    /// <summary>Turnos anteriores que se reenvían en cada request. Más historial = más contexto y más tokens.</summary>
     public int HistoryMaxMessages { get; set; } = 20;
 
-    /// <summary>Minutos de inactividad tras los cuales la sesión se cierra sola. 0 = nunca.</summary>
     public int SessionIdleTimeoutMinutes { get; set; } = 120;
 
-    /// <summary>Tope de salida por turno. Acota thinking + texto en los modelos con thinking activo.</summary>
     public int MaxTokens { get; set; } = 8192;
 
-    /// <summary>Esfuerzo del modelo: <c>low</c> | <c>medium</c> | <c>high</c> | <c>xhigh</c> | <c>max</c>. Vacío = default del modelo.</summary>
     public string? Effort { get; set; }
 
-    /// <summary>Modelo para el chat. Vacío = el de <c>Anthropic:Model</c>.</summary>
     public string? Model { get; set; }
     public string SystemPrompt { get; set; } =
         "Eres un asistente de IA integrado en un chat corporativo. " +

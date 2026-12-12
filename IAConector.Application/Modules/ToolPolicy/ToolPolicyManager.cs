@@ -32,7 +32,6 @@ internal class ToolPolicyManager : IToolPolicyManager {
         };
     }
 
-    /// <summary>Glob mínimo: sólo <c>*</c> como comodín, el resto se matchea literal.</summary>
     private static bool MatchesGlob(string input, string pattern) {
         if(string.IsNullOrWhiteSpace(pattern)) {
             return false;

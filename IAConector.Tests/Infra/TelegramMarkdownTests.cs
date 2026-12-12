@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Telegram;
 
 namespace IAConector.Tests.Infra;

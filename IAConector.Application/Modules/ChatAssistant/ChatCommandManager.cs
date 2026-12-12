@@ -19,7 +19,6 @@ namespace IAConector.Application.Modules.ChatAssistant;
 
 internal class ChatCommandManager : IChatCommandManager {
 
-    /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
     private const string _oAuthCallbackPath = "/api/v1/mcp/oauth-callback";
 
     private readonly IAgentSessionManager _sessionManager;

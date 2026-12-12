@@ -2,12 +2,6 @@ using IAConector.Application.Modules.HerdrSessions;
 
 namespace IAConector.Application.Modules.SessionTopics;
 
-/// <summary>
-/// Nombre del tema de una sesión: "&lt;workspace&gt; · &lt;pestaña&gt;", por ejemplo "Generic · Soportes". El workspace es
-/// el nombre que tiene en herdr (consultado en cada ciclo); Telegram:WorkspaceNames lo puede reemplazar y, si no hay
-/// ninguno, queda el workspace_id. Sin el número del radar (cambia al abrir o cerrar otras) ni el título del agente
-/// (cambia con cada tarea y haría renombrar el tema a cada rato).
-/// </summary>
 internal static class HerdrTopicNamer {
 
     public const int MaxLength = 128;
@@ -21,10 +15,6 @@ internal static class HerdrTopicNamer {
         return name.Length <= MaxLength ? name : name[..(MaxLength - 1)].TrimEnd() + "…";
     }
 
-    /// <summary>
-    /// herdr no informó el nombre del workspace (falló la consulta) y no hay alias: el nombre calculado caería al
-    /// workspace_id, así que no conviene renombrar un tema que ya existe.
-    /// </summary>
     public static bool WorkspaceNameUnknown(HerdrSession session, IReadOnlyDictionary<string, string> workspaceNames) {
         return session.WorkspaceLabel == null && string.IsNullOrWhiteSpace(workspaceNames.GetValueOrDefault(session.Agent.WorkspaceId));
     }

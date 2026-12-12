@@ -56,7 +56,6 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
         return Owners();
     }
 
-    /// <summary>El envío al tema falló porque ya no existe: lo recrea una vez o, si ya se recreó, silencia la sesión.</summary>
     public async Task<ChatRecipient?> ReplaceMissingTopicAsync(HerdrSession session, CancellationToken cancellationToken = default) {
         var recreated = await _topics.RecoverDeletedTopicAsync(session, cancellationToken);
         return recreated is { } address ? Topic(address) : null;
@@ -75,7 +74,6 @@ internal sealed class HerdrNotificationRouter : IHerdrNotificationRouter {
         return new ChatRecipient(ChatChannel.Telegram, address.ToString());
     }
 
-    /// <summary>El chat privado de cada owner: en Telegram y WhatsApp el id de la conversación 1:1 es el del usuario.</summary>
     private List<ChatRecipient> Owners() {
         return _accessOptions.CurrentValue.Owners
             .Where(o => !string.IsNullOrWhiteSpace(o.ExternalUserId))

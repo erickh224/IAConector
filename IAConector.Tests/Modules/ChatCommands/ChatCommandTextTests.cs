@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.ChatCommands;
 
 namespace IAConector.Tests.Modules.ChatCommands;

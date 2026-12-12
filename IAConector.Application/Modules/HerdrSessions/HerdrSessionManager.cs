@@ -83,7 +83,6 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
         }
     }
 
-    /// <summary>Nombre de cada workspace según herdr; null si herdr no respondió, para no confundirlo con "sin nombre".</summary>
     private async Task<Dictionary<string, string>?> LoadWorkspaceLabelsAsync(CancellationToken cancellationToken) {
         try {
             var workspaces = await _herdrClient.ListWorkspacesAsync(cancellationToken) ?? [];

@@ -7,7 +7,6 @@ namespace IAConector.Infra.Telegram;
 
 public static class TelegramUpdateParser {
 
-    /// <summary>Mensajes de servicio del grupo (tema creado, cerrado, renombrado, miembros, fijados): no son pedidos para el asistente.</summary>
     private static readonly string[] _serviceMessageKeys = [
         "forum_topic_created", "forum_topic_edited", "forum_topic_closed", "forum_topic_reopened",
         "general_forum_topic_hidden", "general_forum_topic_unhidden",
@@ -28,7 +27,6 @@ public static class TelegramUpdateParser {
         return message == null ? [] : [message];
     }
 
-    /// <summary>Null si el update no es un botón apretado (o le falta algún campo obligatorio).</summary>
     public static TelegramCallbackQuery? TryParseCallbackQuery(JsonElement update) {
         if(!update.TryGetProperty("callback_query", out var callback)) {
             return null;
@@ -159,7 +157,6 @@ public static class TelegramUpdateParser {
             attachments.Add(CreateAttachment(videoNote, "video/mp4", "video_note.mp4"));
         }
 
-        // El grupo de temas es del owner: todo lo que escribe ahí es para el bot, sin mencionarlo.
         var mentioned = isForumChat || IsBotMentioned(messageElement, text, options, isPrivate);
 
         var threadId = isForumChat ? ReadTopicThreadId(messageElement) : null;
@@ -219,10 +216,6 @@ public static class TelegramUpdateParser {
         return trimmed.Length <= MaxQuotedTextChars ? trimmed : trimmed[..MaxQuotedTextChars].TrimEnd() + "…";
     }
 
-    /// <summary>
-    /// El tema del mensaje, solo si es un mensaje de tema de foro. Las respuestas en grupos comunes también
-    /// traen message_thread_id (el hilo de respuestas) y no son un tema; el tema General no trae ninguno.
-    /// </summary>
     private static long? ReadTopicThreadId(JsonElement messageElement) {
         var isTopicMessage = messageElement.TryGetProperty("is_topic_message", out var topicProp) && topicProp.ValueKind == JsonValueKind.True;
         return isTopicMessage

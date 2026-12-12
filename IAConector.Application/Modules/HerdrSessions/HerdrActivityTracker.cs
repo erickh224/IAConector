@@ -1,15 +1,5 @@
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Compara cada ciclo con el anterior y avisa cuando un agente termina o pide permiso.
-/// <list type="bullet">
-/// <item>"Terminó" exige que done o idle se vea en más de un ciclo y se sostenga <see cref="HerdrAgentStatus.SettleTime"/>
-/// desde la primera vez que se lo vio así: el idle de un instante entre herramienta y herramienta no se avisa como fin
-/// del turno, aunque un ciclo lento separe dos revisiones.</item>
-/// <item>Si la sesión desaparece mientras su fin se confirma, se avisa igual con lo último que se vio. Si queda
-/// delegada o ignorada, no: la delegación ya avisa.</item>
-/// </list>
-/// </summary>
 internal sealed class HerdrActivityTracker {
 
     private readonly Dictionary<string, Observation> _last = new(StringComparer.Ordinal);

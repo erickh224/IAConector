@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Application.Modules.SessionMedia;
 

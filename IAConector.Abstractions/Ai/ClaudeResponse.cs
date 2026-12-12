@@ -7,19 +7,16 @@ public static class ClaudeStopReason {
     public const string PauseTurn = "pause_turn";
     public const string Refusal = "refusal";
 
-    /// <summary>No viene de la API: lo marca el cliente cuando se agotaron las rondas de herramientas.</summary>
     public const string ToolRoundsExhausted = "tool_rounds_exhausted";
 }
 
 public sealed class ClaudeResponse {
     public string Text { get; init; } = null!;
 
-    /// <summary>Bloques crudos de la respuesta, para persistir y reenviar el turno sin modificar.</summary>
     public string? RawContentJson { get; init; }
 
     public string? StopReason { get; init; }
 
-    /// <summary>Categoría del rechazo cuando <see cref="StopReason"/> es <c>refusal</c>.</summary>
     public string? RefusalCategory { get; init; }
 
     public int InputTokens { get; init; }

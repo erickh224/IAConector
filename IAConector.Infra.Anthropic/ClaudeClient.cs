@@ -80,8 +80,6 @@ public sealed class ClaudeClient : IClaudeClient {
             var content = root.GetProperty("content");
             var stopReason = root.TryGetProperty("stop_reason", out var stopProp) ? stopProp.GetString() : null;
 
-            // Un rechazo llega con HTTP 200 y content vacío o parcial: hay que mirar stop_reason
-            // antes de leer el contenido, no después.
             if(string.Equals(stopReason, ClaudeStopReason.Refusal, StringComparison.Ordinal)) {
                 return BuildResponse(content, ClaudeStopReason.Refusal, ReadRefusalCategory(root),
                     totalInputTokens, totalOutputTokens, totalCacheReadTokens, totalCacheCreationTokens, responseModel ?? model);
@@ -96,8 +94,6 @@ public sealed class ClaudeClient : IClaudeClient {
             }
 
             if(round >= rounds) {
-                // Se acabaron las rondas con herramientas pendientes: es un corte nuestro, no del modelo.
-                // Distinguirlo evita devolver una respuesta muda que parece completa.
                 return BuildResponse(content, ClaudeStopReason.ToolRoundsExhausted, null,
                     totalInputTokens, totalOutputTokens, totalCacheReadTokens, totalCacheCreationTokens, responseModel ?? model);
             }
@@ -126,7 +122,6 @@ public sealed class ClaudeClient : IClaudeClient {
                         InputJson = inputJson
                     }, cancellationToken);
                 } catch(Exception ex) {
-                    // is_error deja que el modelo se adapte en vez de tomar el texto del error como dato válido.
                     toolResultText = $"Error ejecutando herramienta: {ex.Message}";
                     isError = true;
                 }
@@ -195,8 +190,6 @@ public sealed class ClaudeClient : IClaudeClient {
             }).ToArray();
         }
 
-        // Las tools custom (ejecutadas acá) y los mcp_toolset (ejecutados por Anthropic) van en el
-        // mismo arreglo — la API los distingue por forma, no por dónde se declararon.
         var toolEntries = new List<object>();
         toolEntries.AddRange(tools.Select(t => new {
             name = t.Name,
@@ -215,10 +208,6 @@ public sealed class ClaudeClient : IClaudeClient {
         return payload;
     }
 
-    /// <summary>
-    /// El system va como arreglo de bloques cuando se cachea, porque <c>cache_control</c>
-    /// se marca sobre un bloque y no sobre el string suelto.
-    /// </summary>
     private static object? BuildSystem(ClaudeRequest request) {
         if(string.IsNullOrWhiteSpace(request.SystemPrompt)) {
             return null;
@@ -320,10 +309,6 @@ public sealed class ClaudeClient : IClaudeClient {
         };
     }
 
-    /// <summary>
-    /// Concatena todos los bloques de texto. Con thinking activado la respuesta trae varios bloques
-    /// y quedarse con el primero pierde parte del mensaje.
-    /// </summary>
     private static string ExtractText(JsonElement content) {
         var parts = content.EnumerateArray()
             .Where(b => b.GetProperty("type").GetString() == "text")

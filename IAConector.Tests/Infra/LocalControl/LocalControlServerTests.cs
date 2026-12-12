@@ -3,7 +3,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.LocalControl;
 using IAConector.Infra.LocalControl;
 using IAConector.Tests.Modules.LocalAdmin;

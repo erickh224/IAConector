@@ -5,12 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// Decorador de la Bot API: lo que publica en un chat espera su turno en <see cref="TelegramRateLimiter"/> y, si
-/// Telegram igual responde 429, espera el retry_after que indica y reintenta. Los efectos cosméticos
-/// ("escribiendo…", apagar el cargando de un botón) no esperan ni reintentan: ante un 429 se descartan.
-/// Long polling y descargas pasan directo.
-/// </summary>
 public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
 
     private readonly ITelegramBotApi _inner;
@@ -186,7 +180,6 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return SpareAsync(chatId, "editForumTopic", () => _inner.EditForumTopicIconAsync(chatId, messageThreadId, customEmojiId, cancellationToken), false);
     }
 
-    /// <summary>Cosmético: sale solo si hay un turno de sobra en el momento y, ante un 429, se deja para después sin esperar.</summary>
     private async Task<T> SpareAsync<T>(string chatId, string method, Func<Task<T>> call, T skipped) {
         if(!_limiter.TryReserveSpare(chatId, _timeProvider.GetUtcNow())) {
             return skipped;

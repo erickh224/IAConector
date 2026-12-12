@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Services.Approvals;
 using IAConector.Abstractions.Chat;
 using Microsoft.Extensions.Logging.Abstractions;

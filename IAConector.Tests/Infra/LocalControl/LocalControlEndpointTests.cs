@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.LocalControl;
 
 namespace IAConector.Tests.Infra.LocalControl;

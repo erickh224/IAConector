@@ -2,19 +2,6 @@ using System.Text;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// Convierte las tablas dibujadas con caracteres de caja (┌─┬┐ │ ├┼┤ └┴┘, como las que pinta Claude Code en la
-/// terminal) a algo que se lea en un teléfono. En Telegram esas tablas se deforman: las filas se parten en varias
-/// líneas y las columnas se desalinean.
-/// <list type="bullet">
-/// <item>Hasta <see cref="MaxTableColumns"/> columnas y celdas de menos de <see cref="MaxTableCellChars"/> caracteres:
-/// tabla Markdown, que <see cref="TelegramMarkdown"/> muestra alineada si es angosta o como tarjetas si es ancha.</item>
-/// <item>Si no: lista con la primera columna en negrita («**Caso:** qué hace»).</item>
-/// </list>
-/// Las líneas de una misma celda partidas en varias filas de la terminal se unen. El texto fuera de las tablas y los
-/// bloques de código que no son una tabla de caja no se tocan. Acepta filas sin el borde exterior, como las deja el
-/// lector de pantalla de herdr.
-/// </summary>
 public static class TelegramBoxTables {
 
     public const int MaxTableColumns = 3;
@@ -29,7 +16,6 @@ public static class TelegramBoxTables {
     private const string _columnJoints = "┬┼┴┳╋┻╦╬╩╤╪╧╥╫╨";
     private const string _otherBorderChars = "┐┤┘╮╯┓┫┛╗╣╝╡╢";
 
-    /// <summary>Devuelve el texto con cada tabla de caja convertida; <paramref name="converted"/> dice si había alguna.</summary>
     public static string ToMarkdown(string text, out bool converted) {
         converted = false;
         if(string.IsNullOrEmpty(text) || !text.Any(c => _topCorners.Contains(c))) {
@@ -67,7 +53,6 @@ public static class TelegramBoxTables {
         return converted ? string.Join('\n', output) : text;
     }
 
-    /// <summary>Lee una tabla que empieza en <paramref name="start"/> con un borde superior de al menos dos columnas.</summary>
     private static bool TryReadTable(IReadOnlyList<string> lines, int start, out int last, out List<string[]> rows) {
         last = start;
         rows = [];
@@ -114,10 +99,6 @@ public static class TelegramBoxTables {
         return rows.Count > 0;
     }
 
-    /// <summary>
-    /// Cada tramo entre separadores es una fila si la tabla separa todas sus filas. Si solo separa el encabezado,
-    /// una línea con la primera celda vacía continúa la fila anterior.
-    /// </summary>
     private static List<string[]> GroupRows(List<List<string[]>> segments, int separators) {
         if(segments.Count == 0) {
             return [];
@@ -160,7 +141,6 @@ public static class TelegramBoxTables {
             .ToArray();
     }
 
-    /// <summary>Celdas de una fila, tenga o no los bordes exteriores (el lector de pantalla de herdr los quita).</summary>
     private static string[] SplitCells(string line, int columns) {
         var parts = line.Split(_verticals.ToCharArray());
         if(parts.Length == columns + 2) {
@@ -222,7 +202,6 @@ public static class TelegramBoxTables {
         return lines;
     }
 
-    /// <summary>Agrega el bloque convertido separado por líneas en blanco del texto vecino, para que se lea como bloque propio.</summary>
     private static void AppendBlock(List<string> output, List<string> block, IReadOnlyList<string> lines, int last) {
         if(output.Count > 0 && output[^1].Trim().Length > 0) {
             output.Add(string.Empty);

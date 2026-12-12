@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Abstractions.Chat;

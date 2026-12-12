@@ -93,7 +93,7 @@ como respuesta a tu mensaje.
 | Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
 | IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
 | Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
-| Pruebas | xUnit, FluentAssertions, Moq |
+| Pruebas | xUnit, AwesomeAssertions, Moq |
 | Opcional | Contenedor solo para el chat (Docker), Elastic APM |
 
 ## Estructura

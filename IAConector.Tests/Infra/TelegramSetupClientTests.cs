@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Telegram.Setup;
 
 namespace IAConector.Tests.Infra;

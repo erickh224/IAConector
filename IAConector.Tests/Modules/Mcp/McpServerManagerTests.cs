@@ -1,5 +1,5 @@
 using Ardalis.Specification;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Domain.Models;

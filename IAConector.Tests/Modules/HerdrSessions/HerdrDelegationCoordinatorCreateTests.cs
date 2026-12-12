@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Tests.Modules.SessionMedia;
 using Moq;
 

@@ -5,12 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Infra.Mcp.Transport;
 
-/// <summary>
-/// Un server MCP local, hablado por stdio con framing JSON-RPC 2.0 (un mensaje por línea, sin
-/// saltos de línea embebidos — es lo que exige el transporte stdio de MCP). Maneja el handshake
-/// (<c>initialize</c> + <c>notifications/initialized</c>), correlación de respuestas por <c>id</c>,
-/// y arranque lazy con un piso mínimo entre reintentos para no hacer spin si el comando está roto.
-/// </summary>
 internal sealed class McpStdioServerProcess : IAsyncDisposable {
 
     private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
@@ -97,8 +91,6 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
         };
 
         if(OperatingSystem.IsWindows()) {
-            // npx/npm/yarn (y uvx si viene de un venv con pip) son shims .cmd en Windows: CreateProcess
-            // no puede ejecutar un .cmd directo (no es un binario) — hay que pasar por cmd.exe /c.
             startInfo.FileName = "cmd.exe";
             startInfo.ArgumentList.Add("/c");
             startInfo.ArgumentList.Add(_command);
@@ -186,7 +178,6 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
                 }
             }
         } catch {
-            // best-effort: perder el stream de stderr no debe tumbar el server.
         }
     }
 
@@ -195,7 +186,6 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
         var root = document.RootElement;
 
         if(!root.TryGetProperty("id", out var idProp) || idProp.ValueKind == JsonValueKind.Null) {
-            // Notificación del server (ej. notifications/tools/list_changed): nada la está esperando todavía.
             return;
         }
 
@@ -226,17 +216,16 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
             try {
                 process.Kill(entireProcessTree: true);
             } catch {
-                // best-effort: si ya murió o no se puede matar, seguimos con el cleanup igual.
             }
         }
 
         _process?.Dispose();
 
         if(_readLoop != null) {
-            try { await _readLoop; } catch { /* ya reportado en el loop */ }
+            try { await _readLoop; } catch { }
         }
         if(_stderrLoop != null) {
-            try { await _stderrLoop; } catch { /* best-effort */ }
+            try { await _stderrLoop; } catch { }
         }
     }
 }

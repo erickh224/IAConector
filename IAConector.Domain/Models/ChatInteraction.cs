@@ -22,14 +22,11 @@ public class ChatInteraction : IHasCreationTime {
     public string Status { get; set; } = null!;
     public string? ErrorMessage { get; set; }
 
-    /// <summary>Si el remitente estaba autorizado al momento del mensaje.</summary>
     public bool Authorized { get; set; } = true;
 
-    /// <summary>Resultado del control de acceso. Ver <see cref="Tools.ChatAccessOutcome"/>.</summary>
     [MaxLength(60)]
     public string? AccessOutcome { get; set; }
 
-    /// <summary>Rol efectivo del remitente. Ver <see cref="Tools.ChatRoles"/>.</summary>
     [MaxLength(30)]
     public string? SenderRole { get; set; }
 

@@ -7,7 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatAssistant.Scopes;
 
-/// <summary>Elige la estrategia por el tema de origen: el tema de una sesión acota a ella; todo lo demás es General.</summary>
 internal sealed class ConversationScopeResolver : IConversationScopeResolver {
 
     private readonly ISessionTopicMap _topicMap;

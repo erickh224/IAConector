@@ -36,8 +36,6 @@ internal class ToolAuditManager : IToolAuditManager {
             await _unitOfWork.Repository<ToolExecutionAudit>().AddAsync(audit, cancellationToken);
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         } catch(Exception ex) {
-            // La auditoría es un "nice to have" respecto de la tool call en sí: perder un registro
-            // no debería tumbar una ejecución que ya funcionó (o ya falló por su propia cuenta).
             _logger.LogError(ex, "No se pudo guardar la auditoría de la tool '{Tool}'.", entry.ToolName);
         }
     }

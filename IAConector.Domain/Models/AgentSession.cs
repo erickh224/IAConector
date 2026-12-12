@@ -5,10 +5,6 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Domain.Models;
 
-/// <summary>
-/// Una conversación con memoria. Agrupa los turnos de un chat para poder reenviar
-/// el historial en cada request: la API de Claude es stateless.
-/// </summary>
 [Table("agent_sessions")]
 public class AgentSession : IHasCreationTime, IHasModificationTime {
     [Key]
@@ -20,10 +16,8 @@ public class AgentSession : IHasCreationTime, IHasModificationTime {
     [MaxLength(120)]
     public string ConversationId { get; set; } = null!;
 
-    /// <summary>Quién es el dueño de la sesión, si estaba identificado.</summary>
     public Guid? PrincipalId { get; set; }
 
-    /// <summary>Ver <see cref="AgentSessionStatus"/>.</summary>
     [MaxLength(20)]
     public string Status { get; set; } = AgentSessionStatus.Active;
 
@@ -43,7 +37,6 @@ public class AgentSession : IHasCreationTime, IHasModificationTime {
     public DateTime? LastActivityAt { get; set; }
     public DateTime? ClosedAt { get; set; }
 
-    /// <summary>Motivo del cierre: comando del usuario, inactividad, etc.</summary>
     [MaxLength(60)]
     public string? ClosedReason { get; set; }
 

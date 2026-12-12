@@ -19,7 +19,6 @@ internal class McpServerManager : IMcpServerManager {
 
     private const string _protectionPurpose = "IAConector.McpServerConfig.AuthorizationToken.v1";
 
-    /// <summary>Margen antes del vencimiento real para disparar el refresh — evita usar un token que expira a mitad del request.</summary>
     private static readonly TimeSpan _refreshSkew = TimeSpan.FromMinutes(2);
 
     private readonly IUnitOfWork _unitOfWork;
@@ -54,8 +53,6 @@ internal class McpServerManager : IMcpServerManager {
             }
 
             if(server.AuthKind == McpAuthKind.OAuth && !await EnsureFreshAccessTokenAsync(server, cancellationToken)) {
-                // Refresh falló (token revocado, AS caído, etc.): no rompemos el turno completo,
-                // este server simplemente no queda disponible hasta que alguien lo reconecte.
                 _logger.LogWarning("MCP server '{Name}' con OAuth vencido y sin refresh válido. Se omite de este turno.", server.Name);
                 unavailable.Add(server.Name);
                 continue;
@@ -140,13 +137,10 @@ internal class McpServerManager : IMcpServerManager {
 
             server.Url = configured.Url.Trim();
             server.Enabled = configured.Enabled;
-            // Un token vacío en config NO borra el que ya está guardado: si no, habría que
-            // repegarlo cada vez que se toca appsettings.
             if(!string.IsNullOrWhiteSpace(configured.AuthorizationToken)) {
                 var tokenChanged = !string.Equals(Unprotect(server.ProtectedAuthorizationToken, server.Name), configured.AuthorizationToken.Trim(), StringComparison.Ordinal);
                 server.ProtectedAuthorizationToken = Protect(configured.AuthorizationToken);
                 if(tokenChanged && server.AuthKind == McpAuthKind.Static) {
-                    // Un token nuevo en config cuenta como reconectar.
                     server.NeedsReconnect = false;
                 }
             }
@@ -158,7 +152,6 @@ internal class McpServerManager : IMcpServerManager {
         await WarnAboutUnusableServersAsync(cancellationToken);
     }
 
-    /// <summary>Una sola vez, al arrancar: qué servers habilitados no se van a declarar a Claude y por qué.</summary>
     private async Task WarnAboutUnusableServersAsync(CancellationToken cancellationToken) {
         var spec = new GenericSpecification<McpServerConfig>(x => x.Enabled, limit: 0);
         foreach(var server in await _unitOfWork.Repository<McpServerConfig>().ListAsync(spec, cancellationToken)) {
@@ -243,7 +236,6 @@ internal class McpServerManager : IMcpServerManager {
         }
     }
 
-    /// <summary>Refresca el access_token si está vencido (o por vencer). True si el server queda con un token utilizable.</summary>
     private async Task<bool> EnsureFreshAccessTokenAsync(McpServerConfig server, CancellationToken cancellationToken) {
         if(server.AccessTokenExpiresAtUtc == null || server.AccessTokenExpiresAtUtc > DateTime.UtcNow.Add(_refreshSkew)) {
             return !string.IsNullOrEmpty(server.ProtectedAuthorizationToken);
@@ -284,7 +276,6 @@ internal class McpServerManager : IMcpServerManager {
         }
     }
 
-    /// <summary>Discovery (RFC 9728 + RFC 8414) y registro dinámico de cliente (RFC 7591) contra el authorization server del MCP.</summary>
     private async Task RegisterOAuthClientAsync(McpServerConfig server, string redirectUri, CancellationToken cancellationToken) {
         var resourceUri = new Uri(server.Url);
         var origin = $"{resourceUri.Scheme}://{resourceUri.Authority}";
@@ -359,7 +350,6 @@ internal class McpServerManager : IMcpServerManager {
         if(payload.TryGetProperty("refresh_token", out var refreshProp)) {
             server.ProtectedRefreshToken = Protect(refreshProp.GetString());
         } else if(keepRefreshTokenIfMissing) {
-            // Algunos authorization servers no rotan el refresh_token en cada renovación: si no vino uno nuevo, se conserva el actual.
             server.ProtectedRefreshToken = existingProtectedRefreshToken;
         }
 
@@ -404,8 +394,6 @@ internal class McpServerManager : IMcpServerManager {
         try {
             return _protector.Unprotect(protectedText);
         } catch(Exception ex) {
-            // Si cambió la clave de DataProtection (otra máquina, keys no persistidas) el token
-            // guardado queda ilegible: mejor tratarlo como "sin credencial" que tumbar el turno.
             _logger.LogError(ex, "No se pudo descifrar un secreto del MCP server '{Name}'. Se usará sin autenticación.", serverName);
             return null;
         }

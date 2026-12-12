@@ -3,11 +3,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// Ventana deslizante por grupo: Telegram corta (429) a más de ~20 mensajes por minuto en un mismo grupo, y
-/// todos los temas del foro cuentan para el mismo grupo. Los chats privados no se frenan acá: no tienen ese
-/// tope y así el chat privado se comporta como siempre. Los turnos de un mismo grupo salen en orden de llegada.
-/// </summary>
 public sealed class TelegramRateLimiter {
 
     private static readonly TimeSpan _groupWindow = TimeSpan.FromMinutes(1);
@@ -30,7 +25,6 @@ public sealed class TelegramRateLimiter {
         }
     }
 
-    /// <summary>Reserva el próximo turno libre del chat y devuelve cuánto esperar desde <paramref name="now"/>.</summary>
     public TimeSpan Reserve(string chatId, DateTimeOffset now) {
         var limit = _options.CurrentValue.GroupMessagesPerMinute;
         if(!IsGroup(chatId) || limit <= 0) {
@@ -40,8 +34,6 @@ public sealed class TelegramRateLimiter {
         lock(_lock) {
             var slots = Window(chatId, now);
 
-            // Los turnos se reservan en orden, así que la cola queda ordenada: si ya hay `limit` en la ventana,
-            // el próximo libre es cuando sale el más viejo de los últimos `limit`.
             var slot = now;
             if(slots.Count >= limit) {
                 slot = Max(slot, slots.ElementAt(slots.Count - limit) + _groupWindow);
@@ -56,10 +48,6 @@ public sealed class TelegramRateLimiter {
         }
     }
 
-    /// <summary>
-    /// Turno para algo cosmético (el ícono de un tema): solo si está libre ya, nadie espera turno y deja al menos la
-    /// mitad del cupo del minuto para los mensajes. Nunca espera: si no hay, devuelve false sin reservar nada.
-    /// </summary>
     public bool TryReserveSpare(string chatId, DateTimeOffset now) {
         var limit = _options.CurrentValue.GroupMessagesPerMinute;
         if(!IsGroup(chatId) || limit <= 0) {
@@ -81,7 +69,6 @@ public sealed class TelegramRateLimiter {
         }
     }
 
-    /// <summary>Telegram pidió esperar: lo cosmético no sale en ese chat hasta <paramref name="until"/>.</summary>
     public void HoldSpare(string chatId, DateTimeOffset until) {
         lock(_lock) {
             _spareHeldUntil[chatId] = until;

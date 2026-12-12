@@ -7,17 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.SessionTopics;
 
-/// <summary>
-/// Muestra el estado del agente como ícono de su tema (<see cref="TopicStatusIconOptions"/>): trabajando ⚡,
-/// esperando ❗, terminó ✅, quieto 💬.
-/// <list type="bullet">
-/// <item>Trabajando y esperando se aplican en el ciclo; terminó y quieto, cuando el estado se sostuvo
-/// <see cref="HerdrAgentStatus.SettleTime"/>, para que el idle de un instante entre herramientas no le quite el ⚡.</item>
-/// <item>Solo se llama a Telegram si el ícono cambia. Lo aplicado se recuerda en memoria por tema: tras reiniciar,
-/// el primer ciclo lo pone una vez, sin esperar.</item>
-/// <item>Solo temas abiertos. Un fallo en un tema se registra, se reintenta al minuto y no frena a los demás.</item>
-/// </list>
-/// </summary>
 internal sealed class HerdrTopicIcons {
 
     private static readonly TimeSpan _retryAfterFailure = TimeSpan.FromMinutes(1);
@@ -156,7 +145,6 @@ internal sealed class HerdrTopicIcons {
         }
     }
 
-    /// <summary>Estado → id del ícono. Un valor numérico ya es el id; un emoji se busca entre los íconos que ofrece el chat.</summary>
     private async Task<IReadOnlyDictionary<string, string>> ResolveIconsAsync(IChatTopicGateway gateway, TopicStatusIconOptions options, DateTimeOffset now, CancellationToken cancellationToken) {
         var configured = new Dictionary<string, string?> {
             [HerdrAgentStatus.Working] = options.Working,
@@ -212,7 +200,6 @@ internal sealed class HerdrTopicIcons {
         return _chatIcons;
     }
 
-    /// <summary>Telegram manda algunos emoji con U+FE0F y otros sin él: se comparan sin.</summary>
     private static string WithoutVariationSelector(string emoji) {
         return emoji.Replace(_variationSelector, string.Empty, StringComparison.Ordinal);
     }

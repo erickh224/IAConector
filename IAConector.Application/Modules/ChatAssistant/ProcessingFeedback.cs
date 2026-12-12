@@ -4,12 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.ChatAssistant;
 
-/// <summary>
-/// Mantiene "escribiendo…" y, si el turno se alarga, un mensaje de progreso editable con el
-/// tiempo transcurrido. Se detiene apenas hay respuesta para mostrar; si llegó a mandar el
-/// mensaje de progreso, lo cierra con un aviso en vez de dejarlo mostrando "trabajando…" para
-/// siempre — la respuesta real llega aparte (así queda buscable en el historial del chat).
-/// </summary>
 internal sealed class ProcessingFeedback {
 
     private static readonly TimeSpan _tickInterval = TimeSpan.FromSeconds(4);
@@ -48,7 +42,6 @@ internal sealed class ProcessingFeedback {
         return new ProcessingFeedback(typingIndicator, progressReporter, message, logger, cancellationToken);
     }
 
-    /// <summary>Corta el loop y, si se llegó a mandar un mensaje de progreso, lo cierra con un aviso final. Segura de llamar más de una vez.</summary>
     public async Task StopAsync() {
         if(_stopped) {
             return;
@@ -62,7 +55,6 @@ internal sealed class ProcessingFeedback {
         try {
             await _loopTask;
         } catch(OperationCanceledException) {
-            // Esperado.
         }
 
         if(_progressHandle != null && _progressReporter != null) {
@@ -92,8 +84,6 @@ internal sealed class ProcessingFeedback {
                     await _typingIndicator.SendTypingAsync(_message.ConversationId, cancellationToken);
                 }
 
-                // Recién desde el segundo tick (~4s): si la respuesta llega antes, no vale la pena
-                // mandar un mensaje de progreso que quedaría huérfano al instante.
                 if(_progressReporter != null && tick >= 1) {
                     var elapsedSeconds = (DateTime.UtcNow - startedAt).TotalSeconds;
                     var text = $"🧠 Trabajando en tu consulta… ({elapsedSeconds:F0}s)";
@@ -108,7 +98,6 @@ internal sealed class ProcessingFeedback {
                 await Task.Delay(_tickInterval, cancellationToken);
             }
         } catch(OperationCanceledException) {
-            // Esperado: se cancela apenas hay respuesta para mostrar.
         } catch(Exception ex) {
             _logger.LogWarning(ex, "No se pudo mantener el feedback de procesamiento en el canal {Channel}", _message.Channel);
         }

@@ -1,5 +1,5 @@
 using System.Collections.Concurrent;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Telegram;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;

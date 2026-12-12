@@ -8,18 +8,8 @@ public static partial class TelegramMarkdown {
     private const string _fence = "```";
     private const char _codePlaceholder = '\u0001';
 
-    /// <summary>
-    /// Ancho máximo (en caracteres) de una tabla para mostrarla alineada en un bloque de ancho fijo.
-    /// En un teléfono, un bloque <c>&lt;pre&gt;</c> de Telegram muestra unos 35-40 caracteres por línea; una tabla
-    /// más ancha se parte en varias líneas visuales y sus columnas se mezclan, así que se muestra como tarjetas.
-    /// </summary>
     public const int MobileTableWidth = 36;
 
-    /// <summary>
-    /// Corta el Markdown en trozos que, ya convertidos, caben en un mensaje de Telegram. Mide cada trozo por lo
-    /// que ocupa en Markdown y por el texto visible tras convertirlo (Telegram cuenta este último), y nunca deja
-    /// una tabla sin su encabezado: si una tabla no cabe, la parte en varias tablas que repiten el encabezado.
-    /// </summary>
     public static IReadOnlyList<string> Split(string markdown, int maxChars) {
         var text = (markdown ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
         if(Cost(text) <= maxChars) {
@@ -140,11 +130,6 @@ public static partial class TelegramMarkdown {
         return CodePlaceholderPattern().Replace(html, match => $"<code>{Escape(codeSpans[int.Parse(match.Groups["index"].Value, System.Globalization.CultureInfo.InvariantCulture)])}</code>");
     }
 
-    /// <summary>
-    /// Una tabla que cabe en <see cref="MobileTableWidth"/> sale alineada en un bloque de ancho fijo. Si es más
-    /// ancha, cada fila sale como una tarjeta: la primera celda en negrita como título y las demás como
-    /// «Encabezado: valor», con el formato inline de las celdas (negritas, código, enlaces).
-    /// </summary>
     private static string RenderTable(IReadOnlyList<string> rows) {
         var cells = ParseTable(rows);
         var plain = cells.Select(row => row.Select(CleanCell).ToArray()).ToList();
@@ -197,7 +182,6 @@ public static partial class TelegramMarkdown {
         return string.Join("\n\n", cards);
     }
 
-    /// <summary>Celdas crudas (sin la fila separadora), con todas las filas del mismo largo y <c>\|</c> como pipe literal.</summary>
     private static List<string[]> ParseTable(IReadOnlyList<string> rows) {
         var parsed = rows
             .Where(row => !TableSeparatorPattern().IsMatch(row))
@@ -246,7 +230,6 @@ public static partial class TelegramMarkdown {
             .Replace(">", "&gt;", StringComparison.Ordinal);
     }
 
-    /// <summary>Lo que ocupa un trozo como Markdown (respaldo en texto plano) o ya convertido (lo que cuenta Telegram), lo mayor.</summary>
     private static int Cost(string markdown) {
         return Math.Max(markdown.Length, VisibleLength(markdown));
     }
@@ -259,11 +242,6 @@ public static partial class TelegramMarkdown {
             .Length;
     }
 
-    /// <summary>
-    /// Parte el texto en unidades que se pueden mandar en mensajes distintos: párrafos separados por línea en blanco
-    /// (sin cortar bloques de código). Si un párrafo no cabe y tiene una tabla, la tabla pasa a ser unidad propia y se
-    /// parte por filas. Cada unidad trae el separador que la unía a la anterior, para no cambiar el espaciado.
-    /// </summary>
     private static List<(string Unit, string Separator)> SplitUnits(string text, int maxChars) {
         var units = new List<(string Unit, string Separator)>();
         foreach(var block in SplitBlocks(text)) {
@@ -279,7 +257,6 @@ public static partial class TelegramMarkdown {
                 } else {
                     var first = true;
                     foreach(var part in SplitTable(segment.Split('\n'), maxChars)) {
-                        // Entre trozos de la misma tabla va línea en blanco: pegados se leerían como una sola tabla.
                         units.Add((part, first ? separator : "\n\n"));
                         first = false;
                     }
@@ -317,7 +294,6 @@ public static partial class TelegramMarkdown {
         }
     }
 
-    /// <summary>Separa un párrafo en tramos de tabla y tramos de texto (las filas dentro de un bloque de código no cuentan).</summary>
     private static IEnumerable<(string Segment, bool IsTable)> SplitTableSegments(string block) {
         var segment = new List<string>();
         var segmentIsTable = false;
@@ -342,7 +318,6 @@ public static partial class TelegramMarkdown {
         }
     }
 
-    /// <summary>Si la tabla no cabe en un mensaje, la parte en tablas más chicas que repiten el encabezado.</summary>
     private static IEnumerable<string> SplitTable(IReadOnlyList<string> rows, int maxChars) {
         var whole = string.Join('\n', rows);
         if(Cost(whole) <= maxChars || rows.Count < 2) {

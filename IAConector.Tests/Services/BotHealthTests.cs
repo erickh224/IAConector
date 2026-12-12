@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Diagnostics;
 using IAConector.Abstractions.LocalControl;
 

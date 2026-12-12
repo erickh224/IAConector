@@ -27,8 +27,6 @@ public static class RegisterServicesExtensions {
         services.AddScoped(sp => new HttpClient());
         services.AddMemoryCache();
         services.AddSingleton<IMcpOAuthFlowCache, McpOAuthFlowCache>();
-        // Singleton a propósito: los pedidos de aprobación pendientes tienen que sobrevivir entre el
-        // scope que los crea (el turno que llamó a la tool) y el que los resuelve (el callback_query).
         services.AddSingleton<IApprovalGate, ApprovalGate>();
         services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
@@ -75,7 +73,6 @@ public static class RegisterServicesExtensions {
         return services;
     }
 
-    /// <summary>Control de acceso de los canales de chat (identidades, roles y conversaciones permitidas).</summary>
     public static IServiceCollection AddChatAccess(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
         services.Configure<Options.ChatAccessOptions>(configuration.GetSection(Options.ChatAccessOptions.SectionName));
         services.AddScoped<ICurrentChatUser, CurrentChatUser>();

@@ -4,12 +4,6 @@ using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Worker.Services.Chat;
 
-/// <summary>
-/// Punto de entrada para procesar un mensaje entrante de forma asíncrona. Sólo encola:
-/// el trabajo real lo hace <see cref="AgentJobProcessorService"/> leyendo de <c>agent_jobs</c>.
-/// Antes esto era un <c>Task.Run</c> fire-and-forget — si el proceso moría a mitad de un turno,
-/// el mensaje desaparecía sin dejar rastro. Ahora queda en la base hasta que se procese.
-/// </summary>
 public sealed class ChatWebhookBackgroundProcessor {
 
     private readonly IServiceScopeFactory _scopeFactory;

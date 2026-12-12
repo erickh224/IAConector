@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
 using IAConector.Application.Modules.HerdrSessions;

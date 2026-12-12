@@ -1,5 +1,5 @@
 using System.Net;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Http;
 using Microsoft.Extensions.Configuration;

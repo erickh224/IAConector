@@ -2,7 +2,6 @@ using System.Text.Json;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>Bot API de Telegram. <see cref="TelegramBotApi"/> la llama; <see cref="RateLimitedTelegramBotApi"/> la decora con límite de frecuencia y reintento ante 429.</summary>
 public interface ITelegramBotApi {
     bool IsConfigured { get; }
 
@@ -83,13 +82,11 @@ public interface ITelegramBotApi {
 
     Task<IReadOnlyList<(string Emoji, string CustomEmojiId)>> GetForumTopicIconStickersAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Cambia solo el ícono del tema. False: se dejó para después por el límite de frecuencia del grupo.</summary>
     Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default);
 }
 
 public sealed record TelegramUpload(string FileName, byte[] Content, string? MimeType, string? Caption = null);
 
-/// <summary>Telegram respondió 429: hay que esperar <see cref="RetryAfter"/> antes de volver a mandar.</summary>
 public sealed class TelegramRateLimitedException : InvalidOperationException {
     public TelegramRateLimitedException(string method, TimeSpan retryAfter, string body)
         : base($"Telegram {method} rate limited (429), retry after {retryAfter.TotalSeconds:0}s: {body}") {

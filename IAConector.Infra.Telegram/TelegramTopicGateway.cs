@@ -4,7 +4,6 @@ namespace IAConector.Infra.Telegram;
 
 public sealed class TelegramTopicGateway : IChatTopicGateway {
 
-    /// <summary>Límite de Telegram para el nombre de un tema.</summary>
     public const int MaxNameLength = 128;
 
     private readonly ITelegramBotApi _botApi;

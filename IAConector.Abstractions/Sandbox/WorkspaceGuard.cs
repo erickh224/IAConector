@@ -1,13 +1,7 @@
 namespace IAConector.Abstractions.Sandbox;
 
-/// <summary>
-/// Confinamiento de rutas: cualquier argumento que parezca un path (de una tool nativa o de un
-/// MCP local) se canonicaliza y se valida contra un root — nunca se confía en la ruta tal cual
-/// la mandó el modelo. Un <c>../../..</c> se rechaza acá, antes de llegar a cualquier I/O real.
-/// </summary>
 public static class WorkspaceGuard {
 
-    /// <summary>Resuelve <paramref name="relativePath"/> contra <paramref name="root"/> y tira si el resultado queda fuera del root.</summary>
     public static string ResolveWithinRoot(string root, string? relativePath) {
         var rootFull = Path.GetFullPath(root);
         if(string.IsNullOrWhiteSpace(relativePath) || relativePath is "." or "/" or "\\") {

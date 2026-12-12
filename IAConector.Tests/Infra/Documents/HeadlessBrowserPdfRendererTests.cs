@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Documents;
 using IAConector.Infra.Documents.Options;
 using IAConector.Infra.Documents.Pdf;

@@ -5,13 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Worker.Services.Chat;
 
-/// <summary>
-/// Toma jobs de <c>agent_jobs</c> y los procesa llamando a <see cref="IChatAssistantAppService"/>
-/// (la misma llamada que antes disparaba el <c>Task.Run</c>). Corre hasta <c>MaxConcurrency</c> workers:
-/// el claim (<see cref="IAgentJobQueue.ClaimNextAsync"/>) nunca entrega dos jobs de la misma conversación
-/// a la vez, así que los temas avanzan en paralelo y cada uno en orden. Un turno que espera una aprobación
-/// ya no frena a los demás temas.
-/// </summary>
 public sealed class AgentJobProcessorService : BackgroundService {
 
     private readonly string _processId = $"{Environment.MachineName}:{Environment.ProcessId}";
@@ -41,8 +34,6 @@ public sealed class AgentJobProcessorService : BackgroundService {
             "AgentJobProcessorService iniciado. proceso={Worker} workers={Workers} polling={PollingSeconds}s lease={LeaseMinutes}m",
             _processId, workers, pollingInterval.TotalSeconds, leaseDuration.TotalMinutes);
 
-        // Al arrancar: jobs que quedaron "running" de una corrida anterior (crash, redeploy)
-        // con el lease ya vencido vuelven a la cola en vez de quedar huérfanos para siempre.
         await ReapExpiredLeasesAsync(stoppingToken);
         await RecoverOrphansAsync(stoppingToken);
 
@@ -88,7 +79,6 @@ public sealed class AgentJobProcessorService : BackgroundService {
         }
     }
 
-    /// <summary>Con varios workers, un job huérfano en "running" bloquearía su conversación hasta que venza el lease.</summary>
     private async Task RecoverOrphansAsync(CancellationToken cancellationToken) {
         using var scope = _scopeFactory.CreateScope();
         var jobQueue = scope.ServiceProvider.GetRequiredService<IAgentJobQueue>();
@@ -107,7 +97,6 @@ public sealed class AgentJobProcessorService : BackgroundService {
         }
     }
 
-    /// <summary>Reclama y procesa un job. Devuelve false si no había ninguno pendiente.</summary>
     private async Task<bool> ProcessNextAsync(string workerId, TimeSpan leaseDuration, CancellationToken stoppingToken) {
         using var claimScope = _scopeFactory.CreateScope();
         var claimJobQueue = claimScope.ServiceProvider.GetRequiredService<IAgentJobQueue>();

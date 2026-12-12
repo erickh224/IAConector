@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
 using Microsoft.Extensions.Configuration;

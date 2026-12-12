@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Modules.LocalAdmin;
 using IAConector.Domain.Tools;

@@ -135,8 +135,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     }
 
     public async Task<OutboundChatMessage?> HandleInboundAsync(InboundChatMessage message, CancellationToken cancellationToken = default) {
-        // Orden deliberado: primero el trigger (barato, sin base) y después el control de acceso.
-        // Al revés, cada mensaje suelto de un grupo crearía identidades y ruido de auditoría.
         if(!_manager.ShouldProcess(message)) {
             return null;
         }
@@ -147,7 +145,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return await BuildAccessDeniedOutboundAsync(message, access, cancellationToken);
         }
 
-        // Los comandos se resuelven sin llamar al modelo: no gastan tokens ni ensucian el historial.
         var command = await _commandManager.TryExecuteAsync(message, cancellationToken);
         if(command.Handled) {
             return command.Reply == null ? null : await SendCommandReplyAsync(message, command, cancellationToken);
@@ -162,17 +159,12 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
         }
 
-        // Modo agente: el mensaje no pasa por la API rápida ni por el loop de tools de acá —
-        // se lo lleva entero Claude Code local, con lo que esa instancia tenga configurado.
         if(await _agentModeManager.IsEnabledAsync(message.Channel.ToString(), message.ConversationId, cancellationToken)) {
             return await HandleAgentModeMessageAsync(message, cancellationToken);
         }
 
         var interactionId = await _manager.CreateInteractionRecordAsync(message, access, cancellationToken);
 
-        // "Escribiendo…" + mensaje de progreso editable mientras dura el procesamiento (adjuntos +
-        // llamada al modelo), para que el silencio de varios segundos no se sienta como que el bot
-        // no recibió el mensaje.
         var feedback = ProcessingFeedback.Start(_typingIndicators, _progressReporters, message, _logger, cancellationToken);
 
         try {
@@ -224,22 +216,14 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 }
             }
 
-            // El historial previo va primero y el turno actual al final: la API es stateless,
-            // así que la memoria de la conversación se reconstruye en cada request.
             var session = await _sessionManager.GetOrCreateActiveAsync(
                 message.Channel.ToString(), message.ConversationId, access.PrincipalId, _options.Model, cancellationToken);
 
             var messages = await _sessionManager.GetHistoryAsync(session.Id, _options.HistoryMaxMessages, cancellationToken);
             messages.Add(new ClaudeMessage { Role = ClaudeRoles.User, Content = contentParts });
 
-            // Se persiste el turno del usuario antes de llamar al modelo: si la llamada falla,
-            // igual queda registro de qué se pidió.
             await _sessionManager.AppendUserMessageAsync(session, userPrompt, cancellationToken);
 
-            // MCP remoto: Anthropic resuelve estas tools del lado de ellos, así que conviven
-            // sin problema con las tools locales de más abajo (esas sí pasan por nuestro loop).
-            // Solo van los que tienen credenciales vigentes; uno sin credenciales o que hay que reconectar
-            // haría fallar el turno entero, y se avisa solo si el usuario lo nombra.
             var turnServers = await _mcpServerManager.GetTurnServersAsync(cancellationToken);
             var mcpServers = turnServers.Ready;
             var localMcpTools = await _mcpLocalToolProvider.ListToolsAsync(cancellationToken);
@@ -294,7 +278,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 mcpFallbackNotice = McpAuthFailureDetector.AuthFailedNotice(failedServer);
             }
 
-            // Ya tenemos la respuesta: lo que queda es persistencia rápida, no hace falta seguir mostrando "escribiendo…".
             await feedback.StopAsync();
 
             await _sessionManager.AppendAssistantMessageAsync(session, claudeResponse, cancellationToken);
@@ -352,8 +335,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
 
             return outbound;
         } catch(Exception ex) {
-            // Cubre el camino de error: si la excepción salta antes de llamar al modelo (p. ej. en la
-            // descarga de un adjunto), el indicador todavía puede estar corriendo.
             await feedback.StopAsync();
 
             _logger.LogError(ex, "Error processing chat message {MessageId} on channel {Channel}", message.MessageId, message.Channel);
@@ -385,12 +366,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    /// <summary>
-    /// Modo agente: todo el mensaje se lo lleva Claude Code local (permission-mode amplio, sin la
-    /// política allow/ask/deny de acá — la aprobación real fue prender el modo, sólo el owner puede
-    /// hacerlo). El session_id se persiste para <c>--resume</c>: cada mensaje siguiente continúa la
-    /// misma conversación con Claude Code, no arranca de cero.
-    /// </summary>
     private async Task<OutboundChatMessage?> HandleAgentModeMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         var channel = message.Channel.ToString();
         var userPrompt = BuildUserPrompt(message);
@@ -489,12 +464,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    /// <summary>
-    /// Punto único por el que pasa CUALQUIER tool (local knowledge o MCP local) antes de ejecutarse:
-    /// política allow/ask/deny primero, y recién si corresponde, la ejecución real. Al modelo le
-    /// llega el rechazo como <c>tool_result is_error</c> (vía excepción, que el loop de
-    /// <c>ClaudeClient</c> ya traduce), nunca como un permiso silencioso.
-    /// </summary>
     private async Task<string> ExecuteGatedToolAsync(
         ClaudeToolCall call,
         InboundChatMessage message,
@@ -503,8 +472,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         CancellationToken cancellationToken) {
         var decision = _toolPolicyManager.Evaluate(call.Name);
         if(call.Name == _runAgentTaskToolName && decision == ToolPolicyAction.Allow) {
-            // Nunca en automático, pase lo que pase en la config: correr código real en un repo
-            // SIEMPRE necesita un humano que apriete el botón. Un "deny" explícito sí se respeta.
             decision = ToolPolicyAction.Ask;
         }
 
@@ -780,8 +747,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             await progress.UpdateAsync(message.ConversationId, progressHandle, finalStatus, cancellationToken);
         }
 
-        // Al modelo le vuelve un resumen (texto final de Claude Code + archivos tocados + costo), nunca el log completo:
-        // si no, el contexto se llena de ruido en tareas largas.
         var summary = JsonSerializer.Serialize(new {
             repository,
             session_id = sessionId,
@@ -811,7 +776,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 return !string.IsNullOrEmpty(filePath);
             }
         } catch(JsonException) {
-            // input no-JSON o inesperado: no es crítico, simplemente no se registra el archivo tocado.
         }
 
         return false;
@@ -853,7 +817,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    /// <summary>Responde algo que no vino del modelo (comandos, rechazos) por el canal correspondiente.</summary>
     private async Task<OutboundChatMessage?> SendSimpleReplyAsync(InboundChatMessage message, string text, CancellationToken cancellationToken) {
         var outbound = new OutboundChatMessage {
             Channel = message.Channel,
@@ -930,7 +893,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 "Antes de responder, respeta el guion operativo inyectado más abajo (rol, accesos, límites y tono).";
         }
 
-        // Nombres de server distintos (config Mcp:Local) para no repetir "filesystem" si hay más de uno.
         var localServerNames = localMcpTools.Select(t => t.ServerName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         if(localServerNames.Count > 0) {
             prompt +=

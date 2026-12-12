@@ -12,7 +12,6 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
     private const string _typingAction = "typing";
     private const int _maxAlbumPhotos = 10;
 
-    /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
     public const string ApprovalCallbackPrefix = "approval:";
 
     private readonly ITelegramBotApi _botApi;
@@ -127,7 +126,6 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
             return;
         }
 
-        // Los avisos van en texto plano; solo si traen una tabla de caja se mandan con formato, para que la tabla se lea.
         var withTables = TelegramBoxTables.ToMarkdown(text, out var hadTables);
         var safeText = withTables.Length > _maxTelegramMessageLength ? withTables[..(_maxTelegramMessageLength - 1)] + "…" : withTables;
         var address = ChatAddress.Parse(conversationId);

@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Infra.Herdr;
 
 namespace IAConector.Tests.Infra.Herdr;

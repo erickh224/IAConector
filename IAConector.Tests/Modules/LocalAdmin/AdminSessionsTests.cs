@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.LocalAdmin;
 using IAConector.Application.Options;
 using MsOptions = Microsoft.Extensions.Options.Options;

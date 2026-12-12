@@ -7,10 +7,6 @@ using Microsoft.EntityFrameworkCore;
 
 namespace IAConector.Infra.EntityFramework.Repositories;
 
-/// <summary>
-/// Solo se toma el job más viejo de una conversación (un chat o un tema) que no tenga otro corriendo:
-/// conversaciones distintas avanzan en paralelo y dentro de una misma se respeta el orden.
-/// </summary>
 public sealed class AgentJobQueue : IAgentJobQueue {
 
     private static readonly JsonSerializerOptions _jsonOptions = new() {
@@ -51,7 +47,6 @@ public sealed class AgentJobQueue : IAgentJobQueue {
             message = JsonSerializer.Deserialize<InboundChatMessage>(job.PayloadJson, _jsonOptions)
                 ?? throw new InvalidOperationException("El payload deserializó a null.");
         } catch(Exception ex) {
-            // Un payload corrupto no debe trabar la cola reintentando indefinidamente lo mismo.
             await FailAsync(job.Id, workerId, $"Payload ilegible: {ex.Message}", cancellationToken);
             return null;
         }
@@ -83,8 +78,6 @@ public sealed class AgentJobQueue : IAgentJobQueue {
     public async Task<bool> FailAsync(Guid jobId, string workerId, string error, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
 
-        // Un solo UPDATE decide requeue vs. failed final según attempts/max_attempts ya persistidos,
-        // sin round-trip previo de lectura.
         var updated = await OwnedBy(jobId, workerId).ExecuteUpdateAsync(set => set
             .SetProperty(j => j.Status, j => j.Attempts < j.MaxAttempts ? AgentJobStatus.Queued : AgentJobStatus.Failed)
             .SetProperty(j => j.LockedBy, (string?)null)
@@ -97,8 +90,6 @@ public sealed class AgentJobQueue : IAgentJobQueue {
     public async Task<int> ReapExpiredLeasesAsync(string exceptLockedByPrefix, CancellationToken cancellationToken = default) {
         var now = DateTime.UtcNow;
 
-        // Worker caído a mitad de proceso: el job queda "running" con un lease vencido.
-        // Con reintentos disponibles vuelve a la cola; si no, se cierra como fallido.
         var expired = _dbContext.Set<AgentJob>().Where(j => j.Status == AgentJobStatus.Running
             && j.LockedUntil != null && j.LockedUntil < now
             && (j.LockedBy == null || !j.LockedBy.StartsWith(exceptLockedByPrefix)));

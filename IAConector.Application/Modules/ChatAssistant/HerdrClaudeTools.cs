@@ -289,7 +289,6 @@ internal static class HerdrClaudeTools {
         return JsonDocument.Parse(string.IsNullOrWhiteSpace(inputJson) ? "{}" : inputJson);
     }
 
-    /// <summary>La sesión pedida, completada o acotada por el tema de origen (ver <see cref="IConversationScope"/>).</summary>
     private static string RequireSession(IConversationScope scope, string toolName, JsonElement root) {
         var selector = root.TryGetProperty("session", out var sessionProp)
             ? sessionProp.ValueKind == JsonValueKind.Number ? sessionProp.GetRawText() : sessionProp.GetString()

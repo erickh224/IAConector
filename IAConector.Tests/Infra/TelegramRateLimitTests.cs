@@ -1,6 +1,6 @@
 using System.Net;
 using System.Text.Json;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Tests.Modules.Forum;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;

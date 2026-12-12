@@ -4,12 +4,6 @@ using System.Text;
 
 namespace IAConector.Application.Services.Hosting;
 
-/// <summary>
-/// Candado de instancia única: el archivo queda abierto, sin compartir la escritura, mientras viva el proceso. Lo
-/// suelta el sistema operativo aunque el proceso muera de golpe, así que nunca queda un candado huérfano.
-/// En Windows se comparte la lectura para que otra instancia (o una persona) pueda ver el PID del dueño; en Linux
-/// tiene que ser FileShare.None, porque .NET solo toma un flock exclusivo con ese modo.
-/// </summary>
 public sealed class SingleInstanceLock : IDisposable {
 
     public const int AnotherInstanceExitCode = 3;

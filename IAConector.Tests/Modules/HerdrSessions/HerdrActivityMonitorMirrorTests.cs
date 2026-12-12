@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;

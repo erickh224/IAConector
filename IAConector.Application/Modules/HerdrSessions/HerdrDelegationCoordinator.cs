@@ -1243,7 +1243,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-
     private async Task<HerdrSession> RequireWritableSessionAsync(string session, CancellationToken cancellationToken) {
         var target = await FindSessionAsync(session, cancellationToken)
             ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
@@ -1555,10 +1554,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return status.Equals("blocked", StringComparison.OrdinalIgnoreCase);
     }
 
-    /// <summary>
-    /// Lee "hd:&lt;id&gt;.&lt;versión&gt;:&lt;tecla&gt;". El formato viejo sin versión se acepta
-    /// pero sale con versión nula, así que nunca coincide y responde que venció.
-    /// </summary>
     private static DelegationButton? ParseButton(string callbackData) {
         if(!callbackData.StartsWith(_buttonPrefix, StringComparison.Ordinal)) {
             return null;

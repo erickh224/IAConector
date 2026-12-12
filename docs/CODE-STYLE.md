@@ -114,7 +114,7 @@ Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se pu
 | Tema | Regla |
 |------|-------|
 | Indentación | 4 espacios |
-| Campos privados | prefijo `_` (camelCase) |
+| Campos privados | prefijo `_` (camelCase), también las constantes y los `static readonly` privados: `private const int _maxRetries = 3;` |
 | Interfaces | prefijo `I` |
 | Comentarios | Ninguno en el código de producción (ni `//` ni `///`): los nombres y los métodos chicos dicen la intención. En las pruebas, solo comentarios breves sobre hechos estables |
 | `this.` | evitar (error si se usa) |
@@ -124,6 +124,21 @@ Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se pu
 | **Entidades Domain** | **Data Annotations** (`[Table]`, `[Key]`) |
 
 Detalle completo: revisar `.editorconfig` en la raíz.
+
+---
+
+## Reglas que rompen la compilación
+
+Para que nadie (persona o agente) rompa el estilo sin darse cuenta:
+
+| Regla | Dónde se controla | Qué pasa si se rompe |
+|---|---|---|
+| Nombres del `.editorconfig` (IDE1006: prefijo `_`, prefijo `I`, PascalCase) | `.editorconfig` con severidad `error` y `EnforceCodeStyleInBuild` en `Directory.Build.props` | `dotnet build` falla, igual que en Visual Studio |
+| Sin comentarios en el código de producción | Prueba `Architecture/ProductionCodeCommentsTests` (lee cada `.cs` con Roslyn, el compilador de C#, salvo pruebas y migraciones) | `dotnet test` falla y lista `archivo:línea` |
+
+`EnforceCodeStyleInBuild` hace que `dotnet build` (y el CI) apliquen las reglas de estilo del `.editorconfig`, no solo Visual Studio.
+
+Las demás sugerencias de estilo (por ejemplo IDE0046, «el `if` se puede simplificar») siguen como advertencias: se ven, pero no frenan la compilación.
 
 ---
 

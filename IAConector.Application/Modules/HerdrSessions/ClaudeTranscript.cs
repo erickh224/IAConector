@@ -4,11 +4,6 @@ using System.Text.RegularExpressions;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>Un turno del transcript: del prompt humano al siguiente.</summary>
-/// <param name="Prompt">Lo que escribió el humano; null si el turno empezó antes del byte desde el que se leyó.</param>
-/// <param name="Answer">Lo que escribió el agente después de su última herramienta; si no escribió nada después, su último texto.</param>
-/// <param name="Open">La última herramienta no terminó: sigue trabajando o espera un permiso.</param>
-/// <param name="Lead">Con <paramref name="Open"/>, lo que escribió desde la última herramienta que terminó.</param>
 internal sealed record ClaudeTranscriptTurn(
     string? Prompt,
     string Answer,
@@ -22,13 +17,8 @@ internal sealed record ClaudeTranscriptTurn(
     string LastStep = "",
     long End = 0);
 
-/// <param name="End">Byte siguiente a la última línea completa: desde ahí se retoma sin perder la que estaba a medio escribir.</param>
 internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> Turns, long End);
 
-/// <summary>
-/// Lee la respuesta de un agente Claude Code desde su transcript (~/.claude/projects/&lt;proyecto&gt;/&lt;sesión&gt;.jsonl)
-/// en vez de la pantalla: el texto llega entero, sin cortes de línea ni adornos de la terminal.
-/// </summary>
 internal static partial class ClaudeTranscript {
 
     private const int _maxEditedInFooter = 3;
@@ -129,7 +119,6 @@ internal static partial class ClaudeTranscript {
         return (turns, end);
     }
 
-    /// <summary>"⏱ 7 min · 23 pasos · ✏️ a.cs, b.cs +2".</summary>
     public static string Footer(ClaudeTranscriptTurn turn) {
         var parts = new List<string>();
         if(turn is { StartedAt: { } start, EndedAt: { } end } && end >= start) {

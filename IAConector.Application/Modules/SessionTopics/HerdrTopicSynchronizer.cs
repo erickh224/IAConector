@@ -7,21 +7,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.SessionTopics;
 
-/// <summary>
-/// Corre dentro del vigilante de actividad (cada ~5 s) y mantiene un tema por pestaña de herdr:
-/// <list type="bullet">
-/// <item>Sesión nueva: crea su tema. Pestaña renombrada: renombra el tema.</item>
-/// <item>Sesión que falta <see cref="TelegramForumOptions.EffectiveMissingTimeBeforeClose"/> (un minuto) y al menos
-/// <see cref="TelegramForumOptions.EffectiveMissingCyclesBeforeClose"/> ciclos seguidos: cierra su tema (o lo borra,
-/// según ForumOnSessionClosed). Una lista vacía o un fallo de herdr no cuentan como ciclo.</item>
-/// <item>La sesión se reconoce por su terminal (herdr recicla los pane_id). Tras reiniciar herdr las terminales cambian:
-/// una sesión en el mismo pane y con el mismo nombre que un tema sin dueño se queda con ese tema.</item>
-/// <item>Sesión que vuelve: reabre su tema; si lo borraron mientras estaba cerrado, crea otro.</item>
-/// <item>Tema borrado a mano con la sesión viva: no se recrea en el ciclo; se recrea una sola vez con la próxima
-/// actividad de la sesión (<see cref="RecoverDeletedTopicAsync"/>). Si lo vuelven a borrar, la sesión queda silenciada.</item>
-/// </list>
-/// Un fallo en un tema se registra y no frena a los demás. Nunca toca herdr.
-/// </summary>
 internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
     private static readonly string _channel = ChatChannel.Telegram.ToString();
@@ -72,7 +57,6 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                         claimed.Add(link.ThreadId);
                         _missing.Remove(link.ThreadId);
                         if(HerdrTopicNamer.WorkspaceNameUnknown(session, options.WorkspaceNames)) {
-                            // herdr no informó el nombre del workspace: se deja el nombre que el tema ya tiene.
                             name = link.Name;
                         }
                     }
@@ -90,7 +74,6 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                 }
             }
 
-            // Una lista vacía suele ser herdr reiniciándose, no que se cerró todo: no cuenta como ciclo.
             if(sessions.Count == 0) {
                 return topics;
             }
@@ -166,7 +149,6 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                     await gateway.ReopenTopicAsync(new ChatAddress(chatId, link.ThreadId), cancellationToken);
                     return await RenameIfNeededAsync(gateway, chatId, link with { State = SessionTopicState.Open }, name, cancellationToken);
                 } catch(ChatTopicNotFoundException) {
-                    // Lo borraron mientras estaba cerrado: la sesión vuelve con un tema nuevo.
                     return await CreateAsync(gateway, chatId, session, name, cancellationToken);
                 }
 
@@ -197,7 +179,6 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
         return new SessionTopicLink(session.Agent.PaneId, threadId, name, SessionTopicState.Open, TerminalId: session.Agent.TerminalId);
     }
 
-    /// <summary>La sesión se cerró: cierra o borra su tema. Si el tema ya no existía, solo se olvida.</summary>
     private static async Task RetireAsync(IChatTopicGateway gateway, ISessionTopicMap map, string chatId, SessionTopicLink link, ForumSessionClosedAction action, CancellationToken cancellationToken) {
         if(link.State is SessionTopicState.DeletedByUser or SessionTopicState.Silenced) {
             await map.RemoveAsync(_channel, chatId, link, cancellationToken);

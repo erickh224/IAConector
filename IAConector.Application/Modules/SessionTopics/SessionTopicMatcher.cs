@@ -3,15 +3,6 @@ using IAConector.Abstractions.Persistence;
 
 namespace IAConector.Application.Modules.SessionTopics;
 
-/// <summary>
-/// Decide qué tema guardado es de cada sesión viva, en tres pasadas y sin repetir temas:
-/// <list type="number">
-/// <item>Misma terminal.</item>
-/// <item>Tema sin terminal (guardado antes de conocerla) en el mismo pane.</item>
-/// <item>Tras reiniciar herdr todas las terminales son nuevas: tema cuya terminal ya no existe, en el mismo pane y con el mismo nombre.</item>
-/// </list>
-/// Un pane reciclado por otra pestaña no hereda el tema: su terminal es otra y su nombre también.
-/// </summary>
 internal static class SessionTopicMatcher {
 
     public static IReadOnlyDictionary<HerdrSession, SessionTopicLink> Match(

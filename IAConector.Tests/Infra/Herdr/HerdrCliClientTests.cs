@@ -1,5 +1,5 @@
 using System.ComponentModel;
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Abstractions.Herdr;
 using IAConector.Infra.Herdr;
 using IAConector.Infra.Herdr.Options;

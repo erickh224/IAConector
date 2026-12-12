@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using IAConector.Domain.Models;
 using IAConector.Infra.EntityFramework;
 

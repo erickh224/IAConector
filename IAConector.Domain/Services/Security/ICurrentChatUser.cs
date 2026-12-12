@@ -2,11 +2,6 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Domain.Services.Security;
 
-/// <summary>
-/// Quién pidió el trabajo que se está ejecutando en este scope. Análogo a <see cref="ICurrentUserContext"/>
-/// pero para los canales de chat. Lo publica la capa de acceso y lo consumen las herramientas
-/// para decidir permisos, en vez de ir pasando el remitente por parámetro.
-/// </summary>
 public interface ICurrentChatUser {
     bool IsAuthenticated { get; }
     string? Channel { get; }

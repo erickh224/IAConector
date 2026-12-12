@@ -1,6 +1,5 @@
 namespace IAConector.Application.Modules.Mcp.Dtos;
 
-/// <summary>Para listar servers por chat — nunca incluye el token.</summary>
 public sealed class McpServerSummary {
     public required string Name { get; init; }
     public required string Url { get; init; }

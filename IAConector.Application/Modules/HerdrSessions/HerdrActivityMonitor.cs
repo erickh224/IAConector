@@ -197,7 +197,6 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             return new HerdrActivityButtonOutcome("Botón inválido.", null);
         }
 
-        // Lo decide quién apretó, no dónde: en el grupo de temas el botón lo ve todo el grupo.
         if(!_router.IsOwner(channel, fromUserId)) {
             return new HerdrActivityButtonOutcome("Solo el owner puede ver las sesiones.", null);
         }
@@ -256,7 +255,6 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         return text.ToString();
     }
 
-    /// <summary>Si el tema de la sesión ya no existe, el aviso va al tema recreado; nunca cae al privado.</summary>
     private async Task NotifyAsync(HerdrSession session, ChatRecipient recipient, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken) {
         try {
             await SendAsync(recipient.Channel, recipient.ConversationId, text, buttons, cancellationToken);

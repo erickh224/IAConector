@@ -3,10 +3,8 @@ namespace IAConector.Application.Modules.Mcp;
 public enum McpServerReadiness {
     Ready,
 
-    /// <summary>Habilitado pero sin token: Anthropic lo rechazaría en cada turno.</summary>
     MissingCredentials,
 
-    /// <summary>Rechazó sus credenciales en un turno anterior; espera /mcp connect o un token nuevo.</summary>
     NeedsReconnect
 }
 

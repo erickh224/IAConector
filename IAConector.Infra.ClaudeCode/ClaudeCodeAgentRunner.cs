@@ -8,12 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.ClaudeCode;
 
-/// <summary>
-/// Lanza <c>claude -p "&lt;prompt&gt;" --output-format stream-json</c> como proceso hijo y traduce
-/// cada línea de stdout (JSON por línea, verificado a mano contra el CLI real — la doc pública no
-/// publica el schema completo) a <see cref="AgentEvent"/>. En Windows <c>claude</c> es un .exe nativo,
-/// así que a diferencia de npx no hace falta pasar por cmd.exe.
-/// </summary>
 internal sealed class ClaudeCodeAgentRunner : ILocalAgentRunner {
 
     private readonly IOptionsMonitor<ClaudeCodeOptions> _options;
@@ -110,7 +104,6 @@ internal sealed class ClaudeCodeAgentRunner : ILocalAgentRunner {
                 process.Kill(entireProcessTree: true);
             }
         } catch {
-            // best-effort
         }
     }
 
@@ -123,7 +116,6 @@ internal sealed class ClaudeCodeAgentRunner : ILocalAgentRunner {
                 }
             }
         } catch {
-            // best-effort: perder stderr no debe tumbar la tarea.
         }
     }
 
@@ -168,7 +160,6 @@ internal sealed class ClaudeCodeAgentRunner : ILocalAgentRunner {
             }
 
             default:
-                // rate_limit_event, system/post_turn_summary, system/task_summary, etc.: sólo narración, no hace falta modelarlos.
                 return null;
         }
     }
