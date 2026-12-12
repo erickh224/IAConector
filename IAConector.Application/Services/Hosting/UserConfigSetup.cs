@@ -7,6 +7,7 @@ namespace IAConector.Application.Services.Hosting;
 /// Lo que responde la persona en <c>IAConector setup</c>. <see cref="ForumChatId"/> null: solo chat privado.
 /// <see cref="WritableSessionNames"/> null: el bot puede escribir en todas las sesiones; vacía: en ninguna.
 /// <see cref="KeepWritableSessions"/>: deja las sesiones writable que ya estaban guardadas e ignora <see cref="WritableSessionNames"/>.
+/// <see cref="AssistantName"/>: nombre del asistente central (la sesión controlador); null la apaga.
 /// </summary>
 public sealed record UserConfigSetupAnswers(
     string BotToken,
@@ -19,7 +20,8 @@ public sealed record UserConfigSetupAnswers(
     string? HerdrExecutablePath,
     string? ClaudeExecutablePath,
     string? AnthropicApiKey,
-    bool KeepWritableSessions = false);
+    bool KeepWritableSessions = false,
+    string? AssistantName = null);
 
 /// <summary>Las sesiones writable guardadas: <see cref="All"/> o la lista de nombres (vacía: ninguna).</summary>
 public sealed record UserConfigWritableSessions(bool All, IReadOnlyList<string> Names);
@@ -53,6 +55,12 @@ public static class UserConfigSetup {
             herdr["ExecutablePath"] = answers.HerdrExecutablePath;
         }
 
+        var controller = Section(herdr, "Controller");
+        controller["Enabled"] = answers.AssistantName != null;
+        if(answers.AssistantName != null) {
+            controller["Name"] = answers.AssistantName.Trim();
+        }
+
         if(!string.IsNullOrWhiteSpace(answers.ClaudeExecutablePath)) {
             Section(config, "ClaudeCode")["ExecutablePath"] = answers.ClaudeExecutablePath;
         }
@@ -67,6 +75,16 @@ public static class UserConfigSetup {
     /// <summary>Un texto que ya tiene guardado el usuario (el token, la carpeta), para proponerlo al repetir el setup. Null si no hay.</summary>
     public static string? SavedValue(JsonObject config, string section, string key) {
         return config[section] is JsonObject values && Text(values[key]) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
+    }
+
+    /// <summary>El nombre del asistente central guardado; null si está apagado o nunca se configuró.</summary>
+    public static string? SavedAssistantName(JsonObject config) {
+        if(config["Herdr"] is not JsonObject herdr || herdr["Controller"] is not JsonObject controller) {
+            return null;
+        }
+
+        var enabled = controller["Enabled"] is JsonValue value && value.TryGetValue<bool>(out var on) && on;
+        return enabled ? Text(controller["Name"]) ?? "controlador" : null;
     }
 
     /// <summary>Las sesiones writable que ya tiene guardadas el usuario, para proponerlas al repetir el setup. Null si nunca se configuraron.</summary>

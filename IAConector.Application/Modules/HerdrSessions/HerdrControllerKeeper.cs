@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using IAConector.Abstractions.Herdr;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
@@ -16,7 +15,7 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// /nuevo. Una pestaña con ese nombre pero sin agente no se toca ni se duplica. Si Claude no arranca, cierra la pestaña
 /// que abrió. Ante fallos espera el doble cada vez y avisa en el log una vez por racha y una vez al recuperarse.
 /// </summary>
-internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
+internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
 
     internal const int MissingChecksBeforeCreate = 2;
 
@@ -197,7 +196,7 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
     /// <summary>La carpeta ya resuelta y dentro de la raíz permitida, o null con el motivo.</summary>
     private static string? Validate(HerdrSessionsOptions options, HerdrControllerOptions controller, out string? problem) {
         problem = null;
-        if(!NamePattern().IsMatch(controller.Name.Trim())) {
+        if(!HerdrControllerOptions.IsValidName(controller.Name)) {
             problem = $"Herdr:Controller:Name «{controller.Name}» debe tener de 1 a 30 letras, números, espacios, _ o -.";
             return null;
         }
@@ -235,7 +234,4 @@ internal sealed partial class HerdrControllerKeeper : IHerdrControllerKeeper {
         _identity.Active = false;
         _identity.TerminalId = string.Empty;
     }
-
-    [GeneratedRegex(@"^[\p{L}\p{Nd} _-]{1,30}$")]
-    private static partial Regex NamePattern();
 }

@@ -34,6 +34,26 @@ public sealed class UserConfigSetupTests {
     }
 
     [Fact]
+    public void The_assistant_name_turns_on_the_controller_with_that_name() {
+        var config = UserConfigSetup.Apply(new JsonObject(), Answers with { AssistantName = " Hermes " });
+
+        config["Herdr"]!["Controller"]!["Enabled"]!.GetValue<bool>().Should().BeTrue();
+        config["Herdr"]!["Controller"]!["Name"]!.GetValue<string>().Should().Be("Hermes");
+        UserConfigSetup.SavedAssistantName(config).Should().Be("Hermes");
+    }
+
+    [Fact]
+    public void Without_an_assistant_name_the_controller_is_off_and_keeps_its_other_keys() {
+        var config = JsonNode.Parse("""{"Herdr":{"Controller":{"Enabled":true,"Name":"Hermes","Folder":"repos"}}}""")!.AsObject();
+
+        UserConfigSetup.Apply(config, Answers with { AssistantName = null });
+
+        config["Herdr"]!["Controller"]!["Enabled"]!.GetValue<bool>().Should().BeFalse();
+        config["Herdr"]!["Controller"]!["Folder"]!.GetValue<string>().Should().Be("repos");
+        UserConfigSetup.SavedAssistantName(config).Should().BeNull();
+    }
+
+    [Fact]
     public void Herdr_gets_the_folder_the_writable_names_and_the_executables() {
         var config = UserConfigSetup.Apply(new JsonObject(), Answers);
 

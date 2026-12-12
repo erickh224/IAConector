@@ -63,7 +63,10 @@ una cuenta de Telegram.
 5. Te pregunta **a qué sesiones puede escribir** el bot (delegarles tareas, cerrarlas, cambiarles el modo): ninguna por
    ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede. Si repites el setup, Enter mantiene
    las que ya tenías y `-` las quita todas.
-6. Opcional: la **llave de la API de Anthropic**, para conversar con Claude en el chat sin pasar por una sesión de herdr.
+6. Te pregunta el **nombre de tu asistente central** (por ejemplo Hermes; `controlador` por defecto): una pestaña de
+   herdr con Claude Code que el bot mantiene siempre abierta en tu carpeta de trabajo, con su tema en Telegram, para
+   pedirle lo que no tiene comando. `-` lo deja apagado.
+7. Opcional: la **llave de la API de Anthropic**, para conversar con Claude en el chat sin pasar por una sesión de herdr.
 
 Guarda todo en tu archivo de configuración de usuario, que el bot lee al arrancar:
 

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
 using IAConector.Infra.Telegram.Setup;
 
@@ -68,6 +69,7 @@ internal sealed class SetupCommand {
         var (ownerId, ownerName, forum, nextOffset) = await DetectChatsAsync(token, bot, cancellationToken);
         var allowedRoot = AskAllowedRoot(config);
         var (keepWritable, writable) = AskWritableSessions(config);
+        var assistantName = AskAssistantName(config);
         var anthropicKey = AskAnthropicKey(config);
 
         var answers = new UserConfigSetupAnswers(
@@ -81,7 +83,8 @@ internal sealed class SetupCommand {
             herdrPath,
             claudePath,
             anthropicKey,
-            keepWritable);
+            keepWritable,
+            assistantName);
         UserConfigFile.Save(_configPath, UserConfigSetup.Apply(config, answers));
         await _telegram.GetUpdatesAsync(token, nextOffset, 0, cancellationToken);
 
@@ -295,8 +298,29 @@ internal sealed class SetupCommand {
         return sessions.Names.Count == 0 ? "ninguna" : string.Join(", ", sessions.Names);
     }
 
+    /// <summary>Null: sin asistente central.</summary>
+    private static string? AskAssistantName(JsonObject config) {
+        Section("5. Tu asistente central");
+        Console.WriteLine("   Es una pestaña de herdr con Claude Code que el bot mantiene siempre abierta: le hablas desde su tema");
+        Console.WriteLine("   en Telegram para todo lo que no tiene comando. Dale el nombre que quieras (por ejemplo Hermes).");
+        var suggested = UserConfigSetup.SavedAssistantName(config) ?? "controlador";
+        while(true) {
+            var text = Ask($"   Nombre [{suggested}] (-: sin asistente central): ").Trim();
+            if(text == "-") {
+                return null;
+            }
+
+            var name = text.Length == 0 ? suggested : text;
+            if(HerdrControllerOptions.IsValidName(name)) {
+                return name;
+            }
+
+            Console.WriteLine("   Usa de 1 a 30 letras, números, espacios, _ o -.");
+        }
+    }
+
     private static string? AskAnthropicKey(JsonObject config) {
-        Section("5. Llave de la API de Anthropic (opcional)");
+        Section("6. Llave de la API de Anthropic (opcional)");
         Console.WriteLine("   Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr.");
         var hasKey = UserConfigSetup.SavedValue(config, "Anthropic", "ApiKey") != null;
         var text = Ask(hasKey ? "   Llave (Enter para mantener la actual): " : "   Llave (Enter para omitir): ").Trim();

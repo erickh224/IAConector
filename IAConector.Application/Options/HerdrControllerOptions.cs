@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace IAConector.Application.Options;
 
 /// <summary>
@@ -5,7 +7,7 @@ namespace IAConector.Application.Options;
 /// comandos. Si falta (reinicio del PC, pestaña cerrada), la vuelve a abrir. Es independiente de AllowCreateSessions y
 /// siempre es writable, aun con WritableMode Names.
 /// </summary>
-public sealed class HerdrControllerOptions {
+public sealed partial class HerdrControllerOptions {
 
     public bool Enabled { get; set; }
 
@@ -20,4 +22,12 @@ public sealed class HerdrControllerOptions {
 
     /// <summary>Cada cuánto se revisa que siga abierta (mínimo 15). Tras un fallo la espera se duplica, hasta 30 min.</summary>
     public int CheckIntervalSeconds { get; set; } = 60;
+
+    /// <summary>De 1 a 30 letras, números, espacios, _ o -: así se puede pasar tal cual a herdr como nombre de pestaña y de agente.</summary>
+    public static bool IsValidName(string? name) {
+        return name != null && NamePattern().IsMatch(name.Trim());
+    }
+
+    [GeneratedRegex(@"^[\p{L}\p{Nd} _-]{1,30}$")]
+    private static partial Regex NamePattern();
 }
