@@ -23,18 +23,20 @@ dotnet test IAConector.Tests --filter "FullyQualifiedName~Forum"   # un grupo
 IAConector.Tests/
 ├── Domain/                 → reglas puras
 ├── Infra/                  → adaptador de Telegram: parser, Markdown, tablas, rate limit, errores de temas
-│   └── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
+│   ├── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
+│   └── LocalControl/       → canal local: límites del protocolo, nombre del canal y de punta a punta por una tubería o socket reales
 ├── Modules/
 │   ├── ChatAssistant/      → detección de fallas de conectores MCP
 │   ├── Forum/              → sincronización herdr ↔ temas, opciones del foro
 │   ├── HerdrSessions/      → lectura de pantallas, actividad, delegación, modo de permisos
-│   ├── Identity/           → acceso al grupo del foro
+│   ├── Identity/           → acceso al grupo del foro, reglas de administración del acceso
+│   ├── LocalAdmin/         → PIN (huella, pausa, reinicio), sesiones y autorización de los pedidos locales
 │   └── Mcp/                → alta y estado de servidores MCP
 └── Services/               → compuerta de aprobaciones
 ```
 
 El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
-probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`). Los `Manager` son `internal`; Application los expone con
+probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`, `IAConector.Infra.LocalControl`). Los `Manager` son `internal`; Application los expone con
 `<InternalsVisibleTo Include="IAConector.Tests" />`.
 
 ## Patrones

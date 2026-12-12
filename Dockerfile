@@ -22,6 +22,7 @@ COPY ["IAConector.Infra.Documents/IAConector.Infra.Documents.csproj", "IAConecto
 COPY ["IAConector.Infra.EntityFramework/IAConector.Infra.EntityFramework.csproj", "IAConector.Infra.EntityFramework/"]
 COPY ["IAConector.Infra.GoogleChat/IAConector.Infra.GoogleChat.csproj", "IAConector.Infra.GoogleChat/"]
 COPY ["IAConector.Infra.Herdr/IAConector.Infra.Herdr.csproj", "IAConector.Infra.Herdr/"]
+COPY ["IAConector.Infra.LocalControl/IAConector.Infra.LocalControl.csproj", "IAConector.Infra.LocalControl/"]
 COPY ["IAConector.Infra.Mcp/IAConector.Infra.Mcp.csproj", "IAConector.Infra.Mcp/"]
 COPY ["IAConector.Infra.OpenAi/IAConector.Infra.OpenAi.csproj", "IAConector.Infra.OpenAi/"]
 COPY ["IAConector.Infra.Telegram/IAConector.Infra.Telegram.csproj", "IAConector.Infra.Telegram/"]
