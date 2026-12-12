@@ -51,16 +51,22 @@ internal sealed class LocalControlBotChannel : IBotChannel {
 
     private readonly Func<LocalControlEndpoint?> _endpoint;
     private readonly Func<string?> _endpointProblem;
+    private readonly Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> _exchange;
 
-    public LocalControlBotChannel(IBotEnvironment environment) : this(() => environment.Current.Endpoint, () => environment.Current.EndpointProblem) {
+    public LocalControlBotChannel(IBotEnvironment environment) : this(() => environment.Current.Endpoint, () => environment.Current.EndpointProblem, ExchangeAsync) {
     }
 
-    public LocalControlBotChannel(LocalControlEndpoint endpoint) : this(() => endpoint, () => null) {
+    public LocalControlBotChannel(LocalControlEndpoint endpoint) : this(endpoint, ExchangeAsync) {
     }
 
-    private LocalControlBotChannel(Func<LocalControlEndpoint?> endpoint, Func<string?> endpointProblem) {
+    internal LocalControlBotChannel(LocalControlEndpoint endpoint, Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> exchange)
+        : this(() => endpoint, () => null, exchange) {
+    }
+
+    private LocalControlBotChannel(Func<LocalControlEndpoint?> endpoint, Func<string?> endpointProblem, Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> exchange) {
         _endpoint = endpoint;
         _endpointProblem = endpointProblem;
+        _exchange = exchange;
     }
 
     public async Task<ChannelResult<BotStatusInfo>> GetStatusAsync(CancellationToken cancellationToken = default) {
@@ -105,13 +111,17 @@ internal sealed class LocalControlBotChannel : IBotChannel {
         }
 
         try {
-            await using var client = await LocalControlClient.ConnectAsync(endpoint, ConnectTimeout, cancellationToken);
-            return ChannelResult<LocalControlResponse>.Success(await client.SendAsync(request, cancellationToken));
+            return ChannelResult<LocalControlResponse>.Success(await _exchange(endpoint, request, cancellationToken));
         } catch(LocalControlUnavailableException ex) {
             return ChannelResult<LocalControlResponse>.Failure(new LocalControlError(ChannelErrorCodes.BotUnavailable, ex.Message));
-        } catch(LocalControlProtocolException ex) {
+        } catch(Exception ex) when(ex is LocalControlProtocolException or IOException) {
             return ChannelResult<LocalControlResponse>.Failure(new LocalControlError(ChannelErrorCodes.ChannelBroken, $"La conversación con el bot se cortó: {ex.Message}"));
         }
+    }
+
+    private static async Task<LocalControlResponse> ExchangeAsync(LocalControlEndpoint endpoint, LocalControlRequest request, CancellationToken cancellationToken) {
+        await using var client = await LocalControlClient.ConnectAsync(endpoint, ConnectTimeout, cancellationToken);
+        return await client.SendAsync(request, cancellationToken);
     }
 
     private static ChannelResult<T> Pick<T>(ChannelResult<LocalControlResponse> sent, Func<LocalControlResponse, T?> select) where T : class {

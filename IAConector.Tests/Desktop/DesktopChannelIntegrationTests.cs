@@ -72,4 +72,19 @@ public sealed class DesktopChannelIntegrationTests : IAsyncLifetime {
         status.BotUnavailable.Should().BeTrue();
         status.Error!.Message.Should().NotBeNullOrWhiteSpace();
     }
+
+    [Fact]
+    public async Task A_connection_that_breaks_mid_request_is_reported_instead_of_thrown() {
+        // On Unix sockets a bot that dies mid-request surfaces as an IOException (connection reset) from the read.
+        var channel = new LocalControlBotChannel(_endpoint, (_, _, _) => throw new IOException("Connection reset by peer"));
+
+        var status = await channel.GetStatusAsync();
+        var people = await channel.ListPeopleAsync("tok");
+        var ending = () => channel.EndSessionAsync("tok");
+
+        status.Error!.Code.Should().Be(ChannelErrorCodes.ChannelBroken);
+        status.Error.Message.Should().StartWith("La conversación con el bot se cortó");
+        people.Error!.Code.Should().Be(ChannelErrorCodes.ChannelBroken);
+        await ending.Should().NotThrowAsync();
+    }
 }
