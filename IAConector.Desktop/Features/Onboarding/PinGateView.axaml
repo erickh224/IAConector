@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pin="using:IAConector.Desktop.Features.Pin"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.PinGateView"
+             x:DataType="pin:PinViewModel"
+             x:Name="Gate">
+
+    <StackPanel Spacing="16">
+        <StackPanel Spacing="16" IsVisible="{Binding IsCreating}">
+            <TextBlock Classes="Caption" Text="{x:Static pin:PinViewModel.PinRule}" />
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
+                <StackPanel>
+                    <TextBlock Name="NewPinLabel" Classes="FieldLabel" Text="PIN nuevo" />
+                    <TextBox Classes="Mono" PasswordChar="●" Text="{Binding Pin}" AutomationProperties.Name="PIN nuevo"
+                             AutomationProperties.LabeledBy="{Binding #NewPinLabel}" />
+                </StackPanel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Name="RepeatPinLabel" Classes="FieldLabel" Text="Repítelo" />
+                    <TextBox Classes="Mono" PasswordChar="●" Text="{Binding PinConfirmation}" AutomationProperties.Name="Repite el PIN"
+                             AutomationProperties.LabeledBy="{Binding #RepeatPinLabel}" />
+                </StackPanel>
+            </Grid>
+            <Button Classes="primary" Content="Crear el PIN" c:ButtonAssist.Icon="{StaticResource Icon.LockClosed}" Command="{Binding CreateCommand}"
+                    HorizontalAlignment="Left" IsVisible="{Binding #Gate.ShowsActions}" />
+        </StackPanel>
+
+        <StackPanel Spacing="16" IsVisible="{Binding IsUnlocking}">
+            <StackPanel>
+                <TextBlock Name="PinLabel" Classes="FieldLabel" Text="PIN de administración" />
+                <TextBox Classes="Mono" PasswordChar="●" Text="{Binding Pin}" MaxWidth="240" HorizontalAlignment="Left" MinWidth="200"
+                         AutomationProperties.Name="PIN de administración" AutomationProperties.LabeledBy="{Binding #PinLabel}" />
+            </StackPanel>
+            <Button Classes="primary" Content="Desbloquear" c:ButtonAssist.Icon="{StaticResource Icon.LockOpen}" Command="{Binding UnlockCommand}"
+                    HorizontalAlignment="Left" IsVisible="{Binding #Gate.ShowsActions}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding !IsReady}">
+            <c:ProgressRing IsActive="{Binding !IsReady}" />
+            <TextBlock Classes="Body Secondary" Text="Revisando el PIN…" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <c:InlineMessage Severity="Error" Message="{Binding LockoutMessage}" IsVisible="{Binding IsLockedOut}" AutomationProperties.LiveSetting="Assertive" />
+        <c:InlineMessage Severity="Warning" Message="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         AutomationProperties.LiveSetting="Polite" />
+        <TextBlock Classes="Caption" IsVisible="{Binding IsUnlocking}">
+            <Run Text="¿Lo olvidaste? En una terminal: " /><Run Text="iaconector admin pin --reset" FontFamily="{DynamicResource MonoFontFamily}" />
+        </TextBlock>
+    </StackPanel>
+</UserControl>

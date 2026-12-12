@@ -1,5 +1,5 @@
 using IAConector.Application.Services.Hosting;
-using IAConector.Desktop.Features.Pairing;
+using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Features.Setup;
@@ -18,7 +18,6 @@ public static class DesktopServices {
         services.AddSingleton<IUiTicker, DispatcherTicker>();
         services.AddSingleton<IFileLauncher, FileLauncher>();
         services.AddSingleton<ILinkLauncher, LinkLauncher>();
-        services.AddSingleton<IQrCodeRenderer, QrCodeRenderer>();
         services.AddSingleton<IThemePreferenceStore>(sp => new ThemePreferenceStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
         services.AddSingleton<ThemeService>();
         services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
@@ -31,12 +30,13 @@ public static class DesktopServices {
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
         services.AddSingleton(sp => new TelegramSetupClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IUserSetupService, UserSetupService>();
+        services.AddSingleton<ISetupProgressStore, SetupProgressStore>();
         services.AddSingleton<AdminSessionStore>();
         services.AddSingleton<StatusViewModel>();
         services.AddSingleton<SetupViewModel>();
         services.AddSingleton<PinViewModel>();
         services.AddSingleton<PeopleViewModel>();
-        services.AddSingleton<PairingViewModel>();
+        services.AddSingleton<OnboardingViewModel>();
         services.AddSingleton<ShellViewModel>();
         return services;
     }

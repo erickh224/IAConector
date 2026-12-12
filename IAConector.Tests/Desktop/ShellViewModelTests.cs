@@ -11,28 +11,50 @@ namespace IAConector.Tests.Desktop;
 public sealed class ShellViewModelTests {
 
     private readonly FakeSetupService _setupService = new();
+    private readonly FakeBotChannel _channel = new();
     private readonly ShellViewModel _shell;
 
     public ShellViewModelTests() {
-        var channel = new FakeBotChannel();
+        var channel = _channel;
         var ticker = new ManualTicker();
         var session = new AdminSessionStore(TimeProvider.System);
         var environment = new FakeEnvironment();
         _shell = new ShellViewModel(
             new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-            DesktopTestFactory.Pairing(channel, session, ticker),
+            DesktopTestFactory.Onboarding(channel, session, ticker),
             new SetupViewModel(_setupService, new FakeServiceController()),
             new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
             environment, new DialogService(), new ToastService(ticker));
     }
 
     [Fact]
-    public void The_sidebar_offers_pairing_before_the_manual_setup_and_the_status_screen_sends_there() {
-        _shell.Pages.Select(p => p.Title).Should().Equal("Estado", "Vincular con Telegram", "Configuración manual", "Personas");
+    public void The_sidebar_offers_the_guided_setup_before_the_manual_one_and_the_status_screen_sends_there() {
+        _shell.Pages.Select(p => p.Title).Should().Equal("Estado", "Configuración guiada", "Configuración manual", "Personas");
 
         _shell.Status.OpenSetupCommand.Execute(null);
 
-        _shell.SelectedPage.Should().Be(_shell.PairingPage);
+        _shell.SelectedPage.Should().Be(_shell.OnboardingPage);
+    }
+
+    [Fact]
+    public async Task The_guided_setup_hands_over_to_the_manual_setup_and_stays_where_it_was() {
+        _shell.SelectedPage = _shell.OnboardingPage;
+        await OnboardingViewModelTests.WaitForAsync(() => _shell.Onboarding.IsActive);
+
+        _shell.Onboarding.Group.UseManualSetupCommand.Execute(null);
+
+        _shell.SelectedPage.Should().Be(_shell.SetupPage);
+        _shell.Onboarding.IsActive.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Closing_the_guided_setup_returns_to_the_status_page() {
+        _shell.SelectedPage = _shell.OnboardingPage;
+        await OnboardingViewModelTests.WaitForAsync(() => _shell.Onboarding.IsActive);
+
+        await _shell.Onboarding.LeaveCommand.ExecuteAsync(null);
+
+        _shell.SelectedPage.Should().Be(_shell.StatusPage);
     }
 
     [Fact]

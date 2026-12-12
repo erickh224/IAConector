@@ -1,0 +1,54 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.OnboardingView"
+             x:DataType="onboarding:OnboardingViewModel">
+
+    <UserControl.Styles>
+        <StyleInclude Source="avares://iaconector-desktop/Features/Onboarding/OnboardingStyles.axaml" />
+    </UserControl.Styles>
+
+    <UserControl.DataTemplates>
+        <DataTemplate DataType="onboarding:WelcomeStepViewModel">
+            <onboarding:WelcomeStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:BotStepViewModel">
+            <onboarding:BotStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:StartBotStepViewModel">
+            <onboarding:StartBotStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:OwnerStepViewModel">
+            <onboarding:OwnerStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:GroupStepViewModel">
+            <onboarding:GroupStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:WorkspaceStepViewModel">
+            <onboarding:WorkspaceStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:ProtectStepViewModel">
+            <onboarding:ProtectStepView />
+        </DataTemplate>
+        <DataTemplate DataType="onboarding:DoneStepViewModel">
+            <onboarding:DoneStepView />
+        </DataTemplate>
+    </UserControl.DataTemplates>
+
+    <c:WizardFrame Title="{Binding Current.Title}"
+                   Description="{Binding Current.Description}"
+                   Steps="{Binding Steps}"
+                   BackText="{Binding BackText}"
+                   BackCommand="{Binding BackCommand}"
+                   PrimaryText="{Binding Current.PrimaryText}"
+                   PrimaryCommand="{Binding Current.PrimaryCommand}"
+                   IsBusy="{Binding Current.IsBusy}"
+                   ExitCommand="{Binding ExitCommand}"
+                   Content="{Binding Current}">
+        <c:WizardFrame.SecondaryContent>
+            <Button Classes="subtle" Content="{Binding Current.SecondaryText}" Command="{Binding Current.SecondaryCommand}"
+                    IsVisible="{Binding Current.SecondaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </c:WizardFrame.SecondaryContent>
+    </c:WizardFrame>
+</UserControl>

@@ -66,7 +66,7 @@ public sealed class ScreensRenderingTests {
         var session = new AdminSessionStore(TimeProvider.System);
         var shell = new ShellViewModel(
             new StatusViewModel(channel, new FakeServiceController { State = new(true, 4321) }, environment, new FakeLauncher(), ticker),
-            DesktopTestFactory.Pairing(channel, session, ticker),
+            DesktopTestFactory.Onboarding(channel, session, ticker),
             new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
             new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
             environment, new DialogService(), new ToastService(ticker));

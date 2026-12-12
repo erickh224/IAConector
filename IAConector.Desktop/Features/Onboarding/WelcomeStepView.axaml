@@ -1,0 +1,61 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.WelcomeStepView"
+             x:DataType="onboarding:WelcomeStepViewModel">
+
+    <StackPanel Spacing="16">
+        <c:InlineMessage Severity="Error" Title="No pude revisar la configuración" Message="{Binding Problem}" ActionText="Reintentar" ActionCommand="{Binding CheckCommand}"
+                         IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Assertive" />
+
+        <c:Card Header="Lo que necesitas" Icon="{StaticResource Icon.Sparkle}">
+            <StackPanel Spacing="16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="IconBadge">
+                        <PathIcon Data="{StaticResource Icon.Phone}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="BodyStrong" Text="Telegram en tu teléfono" />
+                        <TextBlock Classes="Caption" Text="Con él escaneas los códigos QR de los pasos siguientes." />
+                    </StackPanel>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="IconBadge">
+                        <PathIcon Data="{StaticResource Icon.Desktop}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="BodyStrong" Text="Unos 5 minutos en este PC" />
+                        <TextBlock Classes="Caption" Text="Si sales a la mitad, al volver sigues donde quedaste." />
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </c:Card>
+
+        <c:Card Header="Herramientas en este PC" Description="El bot abre tus sesiones con ellas." Icon="{StaticResource Icon.WindowConsole}">
+            <c:Card.HeaderActions>
+                <Button Classes="small subtle" Content="Volver a revisar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}" Command="{Binding CheckCommand}" />
+            </c:Card.HeaderActions>
+            <StackPanel Spacing="16">
+                <ItemsControl ItemsSource="{Binding Tools}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="onboarding:ToolCheck">
+                            <StackPanel Spacing="4">
+                                <c:ChecklistItem State="{Binding State}" Text="{Binding Name}" Hint="{Binding Detail}" />
+                                <Button Classes="link" Content="Cómo instalarla" Margin="28,0,0,0" HorizontalAlignment="Left"
+                                        Command="{Binding $parent[ItemsControl].((onboarding:WelcomeStepViewModel)DataContext).OpenHelpCommand}" CommandParameter="{Binding HelpUrl}"
+                                        IsVisible="{Binding HasHelp}" AutomationProperties.Name="{Binding Name, StringFormat='Cómo instalar {0}'}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <c:InlineMessage Severity="Warning" Title="Puedes seguir igual" Message="{Binding ToolsMissingNote}" IsVisible="{Binding ToolsMissing}" />
+            </StackPanel>
+        </c:Card>
+    </StackPanel>
+</UserControl>

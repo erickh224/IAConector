@@ -1,0 +1,90 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.GroupStepView"
+             x:DataType="onboarding:GroupStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card" IsVisible="{Binding IsSettled}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16">
+                <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="40" Height="40" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="BodyLarge" Text="{Binding SettledText}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Classes="Caption" Text="El bot ya es administrador y abre un tema por sesión." />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="small" Content="Conectar otro grupo" Command="{Binding PairAnotherCommand}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <StackPanel Spacing="16" IsVisible="{Binding NeedsPin}">
+            <c:InlineMessage Severity="Info" Title="{Binding PinTitle}" Message="{Binding PinReason}" />
+            <Border Classes="Card">
+                <onboarding:PinGateView DataContext="{Binding Pin}" />
+            </Border>
+        </StackPanel>
+
+        <c:InlineMessage Severity="Error" Title="{Binding ProblemTitle}" Message="{Binding ProblemMessage}"
+                         ActionText="{Binding ProblemActionText}" ActionCommand="{Binding ProblemAction}"
+                         IsVisible="{Binding HasProblem}" AutomationProperties.LiveSetting="Assertive" />
+
+        <c:AdaptivePanel SideBySideMinWidth="520" IsVisible="{Binding ShowsCode}">
+            <c:QrCard Link="{Binding Link}" State="{Binding QrState}" ExpiresAt="{Binding ExpiresAt}" QrSize="220" DoneText="{Binding DoneText}"
+                      CopyCommand="{Binding CopyLinkCommand}" OpenCommand="{Binding OpenLinkCommand}" RegenerateCommand="{Binding RegenerateCommand}"
+                      AutomationProperties.Name="Código QR para agregar el bot a tu grupo; también puedes copiar el enlace" />
+            <StackPanel Spacing="16">
+                <TextBlock Classes="Body Secondary" Text="{Binding Instructions}" IsVisible="{Binding !IsPaired}" />
+                <ItemsControl ItemsSource="{Binding Checks}" AutomationProperties.Name="Lo que falta para conectar el grupo">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Spacing="12" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="onboarding:GroupCheck">
+                            <c:ChecklistItem State="{Binding State}" Text="{Binding Text}" Hint="{Binding Hint}" />
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="Sunken" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Panel Width="20" Height="20" VerticalAlignment="Top">
+                            <c:ProgressRing IsActive="{Binding IsWaiting}" />
+                            <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="20" Height="20" Foreground="{DynamicResource SuccessBrush}"
+                                      IsVisible="{Binding IsPaired}" />
+                            <PathIcon Data="{StaticResource Icon.WarningFilled}" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}"
+                                      IsVisible="{Binding IsExpired}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1" Classes="Body" Text="{Binding StatusText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                </Border>
+                <c:InlineMessage Severity="Info" Message="{Binding DeleteHint}" IsVisible="{Binding DeleteHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </c:AdaptivePanel>
+
+        <Expander IsVisible="{Binding !IsPaired}">
+            <Expander.Header>
+                <TextBlock Classes="Body" Text="¿No puedes escanear? Otras formas de conectar el grupo" />
+            </Expander.Header>
+            <StackPanel Spacing="16">
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="BodyStrong" Text="Detectar el grupo con un mensaje" />
+                    <TextBlock Classes="Body Secondary"
+                               Text="Agregas el bot al grupo a mano, escribes un mensaje y la configuración manual lo encuentra. Es el método anterior: úsalo si el código no te funciona." />
+                    <Button Classes="small" Content="Abrir la configuración manual" c:ButtonAssist.Icon="{StaticResource Icon.Settings}"
+                            Command="{Binding UseManualSetupCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+                <Border Classes="Divider" />
+                <StackPanel Spacing="8">
+                    <TextBlock Classes="BodyStrong" Text="Seguir solo con el chat privado" />
+                    <TextBlock Classes="Body Secondary"
+                               Text="Le escribes al bot directo, sin grupo. Pierdes los temas por sesión, pero puedes conectar un grupo después desde Configuración." />
+                    <Button Classes="small" Content="Usar solo el chat privado" c:ButtonAssist.Icon="{StaticResource Icon.Chat}"
+                            Command="{Binding UsePrivateChatOnlyCommand}" HorizontalAlignment="Left" />
+                    <c:InlineMessage Severity="Error" Message="{Binding AlternativeProblem}"
+                                     IsVisible="{Binding AlternativeProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </StackPanel>
+        </Expander>
+    </StackPanel>
+</UserControl>

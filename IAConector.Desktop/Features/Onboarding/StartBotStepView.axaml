@@ -1,0 +1,36 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.StartBotStepView"
+             x:DataType="onboarding:StartBotStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card">
+            <StackPanel Spacing="20">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="BodyLarge" Text="{Binding PhaseText}" AutomationProperties.LiveSetting="Polite" />
+                    <ProgressBar IsVisible="{Binding !Failed}" Value="{Binding Progress}" Minimum="0" Maximum="100" Height="4" MinHeight="4"
+                                 AutomationProperties.Name="{Binding PhaseText}" />
+                </StackPanel>
+                <StackPanel Spacing="12">
+                    <c:ChecklistItem State="{Binding SaveState}" Text="Guardar el token" />
+                    <c:ChecklistItem State="{Binding StartState}" Text="Iniciar el bot" />
+                    <c:ChecklistItem State="{Binding ReplyState}" Text="Esperar a que responda" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <c:InlineMessage Severity="Error" Title="{Binding ErrorTitle}" Message="{Binding ErrorMessage}" IsVisible="{Binding Failed}"
+                         AutomationProperties.LiveSetting="Assertive">
+            <c:InlineMessage.Actions>
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                    <Button Classes="small" Content="Cómo instalarlo" c:ButtonAssist.Icon="{StaticResource Icon.Open}" Command="{Binding OpenInstallGuideCommand}"
+                            IsVisible="{Binding BotMissing}" />
+                    <Button Classes="small" Content="Abrir el log" c:ButtonAssist.Icon="{StaticResource Icon.DocumentText}" Command="{Binding OpenLogCommand}"
+                            IsVisible="{Binding !BotMissing}" />
+                </StackPanel>
+            </c:InlineMessage.Actions>
+        </c:InlineMessage>
+    </StackPanel>
+</UserControl>

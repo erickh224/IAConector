@@ -4,7 +4,7 @@
              xmlns:setup="using:IAConector.Desktop.Features.Setup"
              xmlns:people="using:IAConector.Desktop.Features.People"
              xmlns:pin="using:IAConector.Desktop.Features.Pin"
-             xmlns:pairing="using:IAConector.Desktop.Features.Pairing"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
              x:Class="IAConector.Desktop.App"
              Name="IAConector"
              RequestedThemeVariant="Default">
@@ -13,8 +13,8 @@
         <DataTemplate DataType="status:StatusViewModel">
             <status:StatusView />
         </DataTemplate>
-        <DataTemplate DataType="pairing:PairingViewModel">
-            <pairing:PairingView />
+        <DataTemplate DataType="onboarding:OnboardingViewModel">
+            <onboarding:OnboardingView />
         </DataTemplate>
         <DataTemplate DataType="setup:SetupViewModel">
             <setup:SetupView />

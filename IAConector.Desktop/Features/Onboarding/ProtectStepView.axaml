@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             x:Class="IAConector.Desktop.Features.Onboarding.ProtectStepView"
+             x:DataType="onboarding:ProtectStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card">
+            <StackPanel Spacing="20">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="IconBadge" Background="{DynamicResource AccentSubtleBrush}">
+                        <PathIcon Data="{StaticResource Icon.ShieldLock}" Foreground="{DynamicResource AccentSubtleTextBrush}" />
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                        <TextBlock Classes="BodyStrong" Text="Lo pide la app cada vez que administras el acceso" />
+                        <TextBlock Classes="Caption" Text="Por ejemplo, al aprobar o bloquear personas, o al vincular algo más con un código QR." />
+                    </StackPanel>
+                </Grid>
+                <Border Classes="Divider" />
+                <onboarding:PinGateView DataContext="{Binding Pin}" ShowsActions="False" />
+            </StackPanel>
+        </Border>
+        <TextBlock Classes="Caption" Text="Si lo omites, puedes crearlo después al entrar a Personas." />
+    </StackPanel>
+</UserControl>

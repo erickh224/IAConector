@@ -1,0 +1,64 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.BotStepView"
+             x:DataType="onboarding:BotStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card" IsVisible="{Binding ShowsSavedChoice}">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="BodyStrong" Text="Ya tienes un bot guardado" Margin="0,0,0,4" />
+                <RadioButton Classes="Choice" GroupName="BotChoice" IsChecked="{Binding UseSavedBot}" Content="{Binding KeepSavedBotText}" />
+                <RadioButton Classes="Choice" GroupName="BotChoice" IsChecked="{Binding UseAnotherBot}" Content="Usar otro bot" />
+            </StackPanel>
+        </Border>
+
+        <c:AdaptivePanel SideBySideMinWidth="500" IsVisible="{Binding AsksForToken}">
+            <c:QrCard Link="{Binding BotFatherUrl}" State="Active" QrSize="168" OpenText="Abrir @BotFather"
+                      OpenCommand="{Binding OpenBotFatherCommand}" CopyCommand="{Binding CopyBotFatherCommand}"
+                      AutomationProperties.Name="Código QR que abre @BotFather; también puedes abrirlo o copiar el enlace" />
+            <StackPanel Spacing="16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="1" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction">
+                        <Run Text="Abre " /><Run Text="@BotFather" FontWeight="SemiBold" /><Run Text=" en Telegram: escanea el código con tu teléfono o usa «Abrir @BotFather»." />
+                    </TextBlock>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="2" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction">
+                        <Run Text="Envíale " /><Run Text="/newbot" FontFamily="{DynamicResource MonoFontFamily}" FontWeight="SemiBold" /><Run Text=", elige un nombre y un usuario que termine en «bot»." />
+                    </TextBlock>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="3" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction" Text="Copia el token que te responde y pégalo aquí abajo. Es secreto: no lo compartas." />
+                </Grid>
+            </StackPanel>
+        </c:AdaptivePanel>
+
+        <StackPanel IsVisible="{Binding AsksForToken}">
+            <TextBlock Name="TokenLabel" Classes="FieldLabel" Text="Token del bot" />
+            <c:SecretBox Text="{Binding Token}" Validation="{Binding TokenValidation}" ValidationMessage="{Binding TokenMessage}"
+                         PlaceholderText="123456789:AA…" AutomationProperties.Name="Token del bot"
+                         AutomationProperties.LabeledBy="{Binding #TokenLabel}" />
+        </StackPanel>
+
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding BusyText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    AutomationProperties.LiveSetting="Polite">
+            <c:ProgressRing IsActive="{Binding IsBusy}" VerticalAlignment="Center" />
+            <TextBlock Classes="Body Secondary" Text="{Binding BusyText}" VerticalAlignment="Center" />
+        </StackPanel>
+
+        <c:InlineMessage Severity="Error" Title="No pude usar ese bot" Message="{Binding Problem}"
+                         IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Assertive" />
+
+        <c:InlineMessage Severity="Success" Title="{Binding ValidatedText}" Message="Token validado. Al continuar lo guardo y enciendo el bot."
+                         IsVisible="{Binding IsValidated}" AutomationProperties.LiveSetting="Polite">
+            <c:InlineMessage.Actions>
+                <Button Classes="small subtle" Content="Usar otro token" Command="{Binding UseAnotherTokenCommand}" />
+            </c:InlineMessage.Actions>
+        </c:InlineMessage>
+    </StackPanel>
+</UserControl>

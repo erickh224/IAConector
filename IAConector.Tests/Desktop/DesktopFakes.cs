@@ -1,7 +1,7 @@
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
-using IAConector.Desktop.Features.Pairing;
+using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Services;
 using IAConector.Infra.Telegram.Setup;
@@ -183,16 +183,6 @@ internal sealed class FakeBotChannel : IBotChannel {
     }
 }
 
-internal sealed class FakeQrRenderer : IQrCodeRenderer {
-
-    public List<string> Rendered { get; } = [];
-
-    public byte[] Png(string text) {
-        Rendered.Add(text);
-        return new QrCodeRenderer().Png(text);
-    }
-}
-
 internal sealed class FakeLinks : ILinkLauncher {
 
     public List<string> Opened { get; } = [];
@@ -264,8 +254,12 @@ internal sealed class FakeSetupService : IUserSetupService {
 }
 internal static class DesktopTestFactory {
 
-    public static PairingViewModel Pairing(IBotChannel channel, AdminSessionStore session, IUiTicker ticker, FakeSetupService? setup = null, FakeServiceController? controller = null, FakeLinks? links = null, IQrCodeRenderer? qr = null) {
-        return new PairingViewModel(setup ?? new FakeSetupService(), controller ?? new FakeServiceController(), channel, session,
-            new PinViewModel(channel, session, TimeProvider.System, ticker), qr ?? new FakeQrRenderer(), links ?? new FakeLinks(), ticker);
+    public static OnboardingViewModel Onboarding(IBotChannel channel, AdminSessionStore session, IUiTicker ticker, FakeSetupService? setup = null, FakeSetupProgressStore? progress = null,
+        FakeServiceController? controller = null, FakeLinks? links = null, FakeToasts? toasts = null, IBotEnvironment? environment = null, FakeLauncher? files = null) {
+        var onboarding = new OnboardingViewModel(setup ?? new FakeSetupService(), progress ?? new FakeSetupProgressStore(), controller ?? new FakeServiceController(), channel, session,
+            environment ?? new FakeEnvironment(), links ?? new FakeLinks(), files ?? new FakeLauncher(), toasts ?? new FakeToasts(), ticker, TimeProvider.System);
+        onboarding.StartBot.ReplyInterval = TimeSpan.Zero;
+        onboarding.Workspace.FolderExists = path => !path.Contains("no-existe", StringComparison.Ordinal);
+        return onboarding;
     }
 }

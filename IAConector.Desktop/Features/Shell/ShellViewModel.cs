@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using IAConector.Application.Services.Hosting;
 using IAConector.Desktop.Controls;
-using IAConector.Desktop.Features.Pairing;
+using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Status;
@@ -24,22 +24,24 @@ public sealed partial class ShellViewModel : ObservableObject {
 
     private readonly IBotEnvironment _environment;
 
-    public ShellViewModel(StatusViewModel status, PairingViewModel pairing, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment, DialogService dialogs, ToastService toasts) {
+    public ShellViewModel(StatusViewModel status, OnboardingViewModel onboarding, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment, DialogService dialogs, ToastService toasts) {
         _environment = environment;
         Dialogs = dialogs;
         Toasts = toasts;
         Status = status;
-        Pairing = pairing;
+        Onboarding = onboarding;
         Setup = setup;
         PeopleAdmin = people;
         StatusPage = new ShellPage("Estado", "Icon.Home", status);
-        PairingPage = new ShellPage("Vincular con Telegram", "Icon.QrCode", pairing);
+        OnboardingPage = new ShellPage("Configuración guiada", "Icon.QrCode", onboarding);
         SetupPage = new ShellPage("Configuración manual", "Icon.Settings", setup);
         PeoplePage = new ShellPage("Personas", "Icon.People", people);
-        Pages = [StatusPage, PairingPage, SetupPage, PeoplePage];
-        status.SetupRequested += (_, _) => SelectedPage = PairingPage;
+        Pages = [StatusPage, OnboardingPage, SetupPage, PeoplePage];
+        status.SetupRequested += (_, _) => SelectedPage = OnboardingPage;
         setup.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
-        pairing.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
+        onboarding.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
+        onboarding.ManualSetupRequested += (_, _) => SelectedPage = SetupPage;
+        onboarding.Closed += (_, _) => SelectedPage = StatusPage;
         UpdateTitle(environment.Current);
         SelectedPage = StatusPage;
     }
@@ -50,7 +52,7 @@ public sealed partial class ShellViewModel : ObservableObject {
 
     public StatusViewModel Status { get; }
 
-    public PairingViewModel Pairing { get; }
+    public OnboardingViewModel Onboarding { get; }
 
     public SetupViewModel Setup { get; }
 
@@ -58,7 +60,7 @@ public sealed partial class ShellViewModel : ObservableObject {
 
     public ShellPage StatusPage { get; }
 
-    public ShellPage PairingPage { get; }
+    public ShellPage OnboardingPage { get; }
 
     public ShellPage SetupPage { get; }
 
@@ -78,9 +80,15 @@ public sealed partial class ShellViewModel : ObservableObject {
         return Status.RefreshAsync();
     }
 
+    partial void OnSelectedPageChanged(ShellPage oldValue, ShellPage newValue) {
+        if(oldValue == OnboardingPage && newValue != OnboardingPage) {
+            _ = Onboarding.PauseAsync();
+        }
+    }
+
     partial void OnSelectedPageChanged(ShellPage value) {
-        if(value == PairingPage) {
-            Pairing.Activate();
+        if(value == OnboardingPage) {
+            _ = Onboarding.ResumeAsync();
         } else if(value == SetupPage) {
             Setup.Resume();
         } else if(value == PeoplePage) {

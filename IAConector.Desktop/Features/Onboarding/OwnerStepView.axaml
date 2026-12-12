@@ -1,0 +1,63 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.OwnerStepView"
+             x:DataType="onboarding:OwnerStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card" IsVisible="{Binding IsSettled}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="40" Height="40" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Top" />
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                    <TextBlock Classes="BodyLarge" Text="{Binding OwnersText}" AutomationProperties.LiveSetting="Polite" />
+                    <TextBlock Classes="Caption" Text="Puedes agregar más dueños después, desde Configuración." />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <StackPanel Spacing="16" IsVisible="{Binding NeedsPin}">
+            <c:InlineMessage Severity="Info" Title="{Binding PinTitle}" Message="{Binding PinReason}" />
+            <Border Classes="Card">
+                <onboarding:PinGateView DataContext="{Binding Pin}" />
+            </Border>
+        </StackPanel>
+
+        <c:InlineMessage Severity="Error" Title="{Binding ProblemTitle}" Message="{Binding ProblemMessage}"
+                         ActionText="{Binding ProblemActionText}" ActionCommand="{Binding ProblemAction}"
+                         IsVisible="{Binding HasProblem}" AutomationProperties.LiveSetting="Assertive" />
+
+        <c:AdaptivePanel SideBySideMinWidth="520" IsVisible="{Binding ShowsCode}">
+            <c:QrCard Link="{Binding Link}" State="{Binding QrState}" ExpiresAt="{Binding ExpiresAt}" QrSize="220" DoneText="{Binding DoneText}"
+                      CopyCommand="{Binding CopyLinkCommand}" OpenCommand="{Binding OpenLinkCommand}" RegenerateCommand="{Binding RegenerateCommand}"
+                      AutomationProperties.Name="Código QR para vincular; también puedes copiar el enlace" />
+            <StackPanel Spacing="16">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="1" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction" Text="Escanea el código con la cámara del teléfono donde usas Telegram." />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="2" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction" Text="Se abre el chat con tu bot: toca «Iniciar»." />
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <Border Classes="StepNumber"><TextBlock Text="3" /></Border>
+                    <TextBlock Grid.Column="1" Classes="Instruction" Text="Vuelve aquí: lo detecto solo en unos segundos." />
+                </Grid>
+                <Border Classes="Sunken" IsVisible="{Binding StatusText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                        <Panel Width="20" Height="20" VerticalAlignment="Top">
+                            <c:ProgressRing IsActive="{Binding IsWaiting}" />
+                            <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="20" Height="20" Foreground="{DynamicResource SuccessBrush}"
+                                      IsVisible="{Binding IsPaired}" />
+                            <PathIcon Data="{StaticResource Icon.WarningFilled}" Width="20" Height="20" Foreground="{DynamicResource WarningBrush}"
+                                      IsVisible="{Binding IsExpired}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1" Classes="Body" Text="{Binding StatusText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </c:AdaptivePanel>
+
+    </StackPanel>
+</UserControl>

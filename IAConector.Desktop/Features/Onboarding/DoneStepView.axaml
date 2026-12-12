@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.DoneStepView"
+             x:DataType="onboarding:DoneStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card" IsVisible="{Binding IsSaved}" Background="{DynamicResource SuccessBgBrush}" BorderBrush="{DynamicResource SuccessBgBrush}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="48" Height="48" Foreground="{DynamicResource SuccessBrush}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite">
+                    <TextBlock Classes="BodyLarge" Text="Guardé todo y reinicié el bot" />
+                    <TextBlock Classes="Body Secondary" Text="Tu configuración nueva ya está activa." />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <c:InlineMessage Severity="Error" Title="No pude guardar la configuración" Message="{Binding Problem}" ActionText="Reintentar" ActionCommand="{Binding PrimaryCommand}"
+                         IsVisible="{Binding IsSaveFailed}" AutomationProperties.LiveSetting="Assertive" />
+        <c:InlineMessage Severity="Warning" Title="Guardé la configuración, pero no pude reiniciar el bot" Message="{Binding Problem}" ActionText="Reintentar"
+                         ActionCommand="{Binding RetryRestartCommand}" IsVisible="{Binding IsRestartFailed}"
+                         AutomationProperties.LiveSetting="Assertive" />
+
+        <Border Classes="Card" Padding="20,8">
+            <ItemsControl ItemsSource="{Binding Rows}" AutomationProperties.Name="Resumen de la configuración">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="onboarding:SummaryRow">
+                        <Border Classes="SummaryRow">
+                            <Grid ColumnDefinitions="112,*,Auto" ColumnSpacing="16" MinHeight="44">
+                                <TextBlock Classes="Body Secondary" Text="{Binding Label}" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Classes="Body" Classes.Mono="{Binding IsMono}" Text="{Binding Value}" VerticalAlignment="Center"
+                                           TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+                                <Button Grid.Column="2" Classes="link" Content="Cambiar" VerticalAlignment="Center"
+                                        Command="{Binding Change}" CommandParameter="{Binding Step}" AutomationProperties.Name="{Binding ChangeName}"
+                                        IsVisible="{Binding $parent[ItemsControl].((onboarding:DoneStepViewModel)DataContext).IsReviewing}" />
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </Border>
+
+        <StackPanel Orientation="Horizontal" Spacing="10" IsVisible="{Binding ProgressText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                    AutomationProperties.LiveSetting="Polite">
+            <c:ProgressRing IsActive="{Binding IsBusy}" VerticalAlignment="Center" />
+            <TextBlock Classes="Body Secondary" Text="{Binding ProgressText}" VerticalAlignment="Center" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

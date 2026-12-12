@@ -26,7 +26,7 @@ public sealed class DesktopShellHeadlessTests {
             var session = new AdminSessionStore(TimeProvider.System);
             var shell = new ShellViewModel(
                 new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-                DesktopTestFactory.Pairing(channel, session, ticker),
+                DesktopTestFactory.Onboarding(channel, session, ticker),
                 new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
                 new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
                 environment, new DialogService(), new ToastService(ticker));
@@ -56,8 +56,8 @@ public sealed class DesktopShellHeadlessTests {
         texts.Should().Contain("El bot no está corriendo");
         texts.Should().Contain("Iniciar");
         texts.Should().Contain("Configuración guiada");
-        texts.Should().Contain("Vincular con Telegram");
-        texts.Should().Contain("Validar y guardar");
+        texts.Should().Contain("Conecta tus sesiones de Claude Code con Telegram");
+        texts.Should().Contain("Comenzar");
         texts.Should().Contain("Validar");
         texts.Should().Contain("Ana");
         texts.Should().Contain("Aprobar como lector");
@@ -72,7 +72,7 @@ public sealed class DesktopShellHeadlessTests {
             var session = new AdminSessionStore(TimeProvider.System);
             var shell = new ShellViewModel(
                 new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
-                DesktopTestFactory.Pairing(channel, session, ticker),
+                DesktopTestFactory.Onboarding(channel, session, ticker),
                 new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
                 new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
                 environment, new DialogService(), new ToastService(ticker));

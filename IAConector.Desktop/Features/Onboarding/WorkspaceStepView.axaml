@@ -1,0 +1,70 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
+             xmlns:c="using:IAConector.Desktop.Controls"
+             x:Class="IAConector.Desktop.Features.Onboarding.WorkspaceStepView"
+             x:DataType="onboarding:WorkspaceStepViewModel">
+
+    <StackPanel Spacing="20">
+        <Border Classes="Card">
+            <StackPanel Spacing="20">
+                <StackPanel>
+                    <TextBlock Name="FolderLabel" Classes="FieldLabel" Text="Carpeta de trabajo" />
+                    <c:FolderField Path="{Binding Folder}" Validation="{Binding FolderValidation}" ValidationMessage="{Binding FolderMessage}"
+                                   PlaceholderText="C:\repos" AutomationProperties.Name="Carpeta de trabajo"
+                                   AutomationProperties.LabeledBy="{Binding #FolderLabel}" AutomationProperties.HelpText="{Binding FolderMessage}" />
+                </StackPanel>
+
+                <Border Classes="Divider" />
+
+                <StackPanel Spacing="12">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <StackPanel Spacing="2">
+                            <TextBlock Name="AssistantLabel" Classes="BodyStrong" Text="Tener un asistente central" />
+                            <TextBlock Classes="Caption"
+                                       Text="Una sesión de Claude Code que el bot mantiene siempre abierta, con su propio tema, para pedirle cosas sin elegir carpeta." />
+                        </StackPanel>
+                        <ToggleSwitch Grid.Column="1" IsChecked="{Binding HasAssistant}" OnContent="Sí" OffContent="No" VerticalAlignment="Top"
+                                      AutomationProperties.LabeledBy="{Binding #AssistantLabel}" />
+                    </Grid>
+                    <StackPanel IsVisible="{Binding HasAssistant}">
+                        <TextBlock Name="AssistantNameLabel" Classes="FieldLabel" Text="Nombre del asistente" />
+                        <TextBox Text="{Binding AssistantName}" Classes.invalid="{Binding AssistantProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 PlaceholderText="controlador" MaxWidth="320" HorizontalAlignment="Left" MinWidth="240"
+                                 AutomationProperties.LabeledBy="{Binding #AssistantNameLabel}" AutomationProperties.HelpText="{Binding AssistantProblem}" />
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
+                                    IsVisible="{Binding AssistantProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <PathIcon Classes="Small" Data="{StaticResource Icon.ErrorCircleFilled}" Foreground="{DynamicResource DangerBrush}" VerticalAlignment="Top" />
+                            <TextBlock Classes="Caption Danger" Text="{Binding AssistantProblem}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <Expander IsExpanded="{Binding ShowAdvanced}">
+            <Expander.Header>
+                <StackPanel Spacing="2" Margin="0,4">
+                    <TextBlock Classes="BodyStrong" Text="Opciones avanzadas" />
+                    <TextBlock Classes="Caption" Text="Sesiones con escritura y llave de Anthropic. Puedes dejarlas como están." />
+                </StackPanel>
+            </Expander.Header>
+            <StackPanel Spacing="20">
+                <StackPanel>
+                    <TextBlock Name="WritableLabel" Classes="FieldLabel" Text="Sesiones a las que el bot puede escribir" />
+                    <TextBox Classes="Mono" Text="{Binding WritableSessions}" PlaceholderText="api, web" AutomationProperties.LabeledBy="{Binding #WritableLabel}"
+                             AutomationProperties.HelpText="{Binding WritableHint}" />
+                    <TextBlock Classes="FieldHelp" Text="{Binding WritableHint}" />
+                </StackPanel>
+                <StackPanel>
+                    <TextBlock Name="AnthropicLabel" Classes="FieldLabel" Text="Llave de la API de Anthropic (opcional)" />
+                    <c:SecretBox Text="{Binding AnthropicKey}" PlaceholderText="sk-ant-…" ValidationMessage="{Binding AnthropicHint}"
+                                 AutomationProperties.Name="Llave de la API de Anthropic" AutomationProperties.LabeledBy="{Binding #AnthropicLabel}" />
+                </StackPanel>
+            </StackPanel>
+        </Expander>
+
+        <c:InlineMessage Severity="Error" Title="No pude guardar la configuración" Message="{Binding SaveProblem}"
+                         IsVisible="{Binding SaveProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Assertive" />
+    </StackPanel>
+</UserControl>
