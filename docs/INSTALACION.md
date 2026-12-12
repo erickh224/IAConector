@@ -66,6 +66,7 @@ la línea de ese archivo).
 3. Te pide crear un **grupo con temas**: crea un grupo, agrega al bot, activa **Temas** en la configuración del grupo,
    haz al bot administrador con el permiso **Gestionar temas** y escribe cualquier mensaje en el grupo. De ese mensaje
    saca tu id de usuario (quedas como owner) y el del grupo. Si prefieres solo el chat privado, escríbele directo al bot.
+   Sin escribir ids ni mensajes de prueba: [Vincular con Telegram](#vincular-con-telegram-con-códigos-qr).
 4. Te pregunta la **carpeta de trabajo**: el bot solo ve y abre sesiones de herdr dentro de ella.
 5. Te pregunta **a qué sesiones puede escribir** el bot (delegarles tareas, cerrarlas, cambiarles el modo): ninguna por
    ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede. Si repites el setup, Enter mantiene
@@ -90,6 +91,65 @@ borra las claves que hayas agregado a mano. La variable `IACONECTOR_CONFIG` apun
 
 > Si el setup dice que otro programa está leyendo los mensajes del bot, es que IAConector ya está corriendo (o el bot
 > tiene un webhook): detenlo y reintenta.
+
+## Vincular con Telegram (con códigos QR)
+
+Es la otra forma de configurar lo de Telegram, sin escribir ningún id: escaneas códigos con el teléfono y el bot se
+entera solo de quién eres y cuál es tu grupo. Está en la [app de escritorio](DESKTOP.md) («Vincular con Telegram») y
+en la terminal (`iaconector vincular`). La configuración guiada de arriba sigue igual, y en la app queda como
+«Configuración manual».
+
+Dos palabras que conviene tener claras:
+
+- Un **deep link** es un enlace de Telegram que abre el bot con un dato adentro. `https://t.me/TuBot?start=<código>`
+  abre el chat privado con el bot y, cuando tocas **Iniciar**, el bot recibe `/start <código>`.
+  `https://t.me/TuBot?startgroup=<código>&admin=manage_topics+delete_messages` te deja elegir un grupo, agrega el bot y
+  le propone ser administrador con esos dos permisos; el bot recibe el mismo código en el grupo. Es el mecanismo que
+  documenta Telegram ([deep linking](https://core.telegram.org/bots/features#deep-linking),
+  [enlaces con permisos de administrador](https://core.telegram.org/api/links#bot-links)).
+- Un **código QR** es ese mismo enlace dibujado como un cuadrado de puntos: la cámara del teléfono lo lee y abre
+  Telegram. Si estás en el mismo equipo donde usas Telegram, usa «Copiar enlace» o ábrelo directo.
+
+El código del enlace es un valor al azar que sirve **una sola vez** y vence a los **10 minutos**. El bot lo guarda solo
+en memoria (si se reinicia, el código deja de servir) y nunca lo escribe en el log. Un enlace usado, vencido o falso
+recibe en Telegram una respuesta neutra («Este enlace no es válido o ya venció…») y no cambia nada.
+
+### Paso a paso en la app
+
+1. **Tu bot.** La app muestra un QR que abre **@BotFather** en el teléfono (o el botón «Abrir @BotFather»). Envíale
+   `/newbot`, elige un nombre y un @usuario que termine en `bot`, y pega aquí el token que te responde (se escribe
+   oculto). La app lo valida con Telegram (`getMe`), lo guarda en tu `config.json` e inicia o reinicia el bot. Si ya
+   tenías un bot guardado, «Seguir con el bot actual» se salta este paso.
+2. **Tú como dueño.** Aparece un QR: escanéalo, toca **Iniciar** en el chat con el bot y la app muestra
+   «Vinculado: tu nombre (@usuario)». El bot te guarda en `ChatAccess:Owners` y te da la bienvenida en el chat.
+3. **El grupo con temas.** Otro QR: elige un grupo (o crea uno nuevo) y acepta que el bot sea administrador. La app te
+   va diciendo qué falta: si el grupo no tiene **Temas** activados, actívalos en Telegram (nombre del grupo → Editar →
+   Temas) y la app lo detecta sola en unos segundos; si al bot le falta el permiso **Gestionar temas**, te lo dice.
+   Cuando todo está bien, guarda el grupo en `Telegram:ForumChatId` con el modo Forum. Si prefieres solo el chat
+   privado, «Omitir el grupo».
+4. **Carpeta y asistente.** La carpeta de trabajo y el nombre de tu asistente central, como en la configuración
+   guiada. «Guardar y reiniciar el bot» cierra el proceso.
+
+**Por qué se reinicia.** El bot lee `config.json` al arrancar. Al vincularte quedas como owner en la base de inmediato
+(ya puedes escribirle por privado), pero los avisos a owners y el modo Forum con el grupo nuevo se aplican cuando el bot
+vuelve a arrancar. La app lo reinicia en el último paso y `iaconector vincular` al terminar.
+
+**Quién puede vincular.** Si hay un PIN de administración, vincular lo pide (abre una sesión, igual que «Personas»). Si
+no hay PIN y el bot arrancó sin owners, es la primera instalación: se puede vincular sin PIN, porque el canal local ya
+es solo de tu usuario del PC, que de todos modos puede editar `config.json`. Si el bot ya tiene owners y no hay PIN, se
+niega y te pide crear el PIN primero, para que nadie más que use el PC con tu sesión se agregue como dueño.
+
+### Desde la terminal
+
+```sh
+iaconector vincular          # tú como dueño y después el grupo
+iaconector vincular dueño    # solo el dueño
+iaconector vincular grupo    # solo el grupo
+```
+
+Con el bot corriendo, muestra el QR dibujado con caracteres, el enlace y la hora en que vence, y va escribiendo lo que
+pasa («Vinculado: …», «le faltan los temas…»). Si hay PIN, lo pide. Ctrl+C cancela el código. Al terminar, si cambió la
+configuración, reinicia el bot. Usa los mismos códigos de salida que `iaconector admin`.
 
 ## Arranque automático (opcional)
 

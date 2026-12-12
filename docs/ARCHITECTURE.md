@@ -146,6 +146,7 @@ sequenceDiagram
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
 | `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |
+| `Pairing` | Vincular con Telegram por deep link: códigos de un solo uso (`PairingCodes`), el estado de cada vinculación en memoria y lo que hace el bot al recibir `/start <código>` o al entrar a un grupo (`PairingCoordinator`), y la escritura de owners y grupo en `config.json` (`PairingConfigWriter`) |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
 | `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram |
@@ -191,6 +192,7 @@ prueba y la instalada, nunca comparten canal. `LocalControl:Endpoint` cambia el 
 | `session.end` | Cierra la sesión | No |
 | `people.list`, `people.pending` | Personas (hasta 100), con nombre, @usuario, canal, id del canal, rol, estado, última vez y si es owner | Sí |
 | `access.approve`, `access.role`, `access.block`, `access.unblock` | Los cambios de acceso, con las reglas de `AccessAdministrationManager` | Sí |
+| `pairing.start`, `pairing.status`, `pairing.cancel` | Vincular con Telegram: `kind` `owner` o `group` devuelve el deep link y cuándo vence; el estado (`waiting`, `needs_topics`, `needs_rights`, `done`, `expired`, `cancelled`, `error`) con el dueño o el grupo vinculado, si tiene temas y qué permisos faltan; cancelar | Con PIN, sí; sin PIN, solo si el bot arrancó sin owners |
 
 Límites: un pedido de más de 64 KB se responde con `too_large` y se cierra la conexión; un JSON roto, sin versión o con
 tipos equivocados recibe `bad_request` y la conexión sigue; una operación desconocida, `unknown_operation`; un error
@@ -215,6 +217,21 @@ hizo (`local admin` desde el PC, el id del owner desde Telegram); los que se hac
 owner de Telegram en su chat privado. Los cambios se aplican de a uno dentro del bot: si un botón de `/acceso` y el PC
 tocan a la misma persona a la vez, el segundo ve lo que hizo el primero (el botón responde «Esto ya cambió») en vez de
 pisarlo.
+
+**Vincular con Telegram.** `pairing.start` crea un código de 24 bytes al azar (`RandomNumberGenerator`, en base64url
+con el prefijo `iac`, 35 caracteres de los 64 que permite Telegram) y el enlace `t.me/<bot>?start=<código>` o
+`?startgroup=<código>&admin=manage_topics+delete_messages`. El bot guarda solo su SHA-256, en memoria, lo compara en
+tiempo constante, lo consume una sola vez y lo olvida a los 10 minutos; hay como máximo un código vivo por tipo (uno
+nuevo cancela el anterior) y ninguno llega al log. El sondeo de Telegram (`TelegramUpdatePoller`) y el webhook le pasan
+primero cada update a `ITelegramPairingInbox`: `/start <código>` en un privado registra al owner con
+`IChatIdentityManager.EnsureOwnerAsync` (activo de inmediato) y en `ChatAccess:Owners`; en un grupo, consulta
+`getChat` (`is_forum`) y `getChatMember` del bot (`can_manage_topics`, `can_delete_messages`) y, cuando el grupo tiene
+temas, lo guarda como `Telegram:ForumChatId` con el modo Forum. Telegram no avisa cuando alguien activa los temas, así
+que el cliente pregunta el estado cada 2 segundos y el bot vuelve a consultar `getChat` como mucho cada 3; también sigue
+`migrate_to_chat_id` (un grupo básico que pasa a supergrupo al activar los temas cambia de id) y `my_chat_member` (el
+bot sube a administrador o lo sacan), que por eso entra en `allowed_updates`. `config.json` se lee al arrancar, así que
+lo que depende de él (avisos a owners, modo Forum) se aplica con el reinicio que hacen la app y `iaconector vincular`
+al terminar (`restart_required`).
 
 **Por qué no HTTP.** Un servidor HTTP en `127.0.0.1` lo puede abrir cualquier programa del PC, de cualquier usuario, y
 también una página web que tu navegador visite (con trucos como el *DNS rebinding*); habría que agregarle
