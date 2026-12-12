@@ -1,4 +1,5 @@
 using System.Text;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Abstractions.Chat;
@@ -13,7 +14,7 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <item>"escribiendo…" mientras trabaja (<see cref="IChatTypingKeeper"/>); se corta al quedar quieto o esperando un permiso.</item>
 /// <item>Si el turno pasa de <see cref="HerdrSessionsOptions.ProgressAfterSeconds"/>, un solo mensaje de avance con el
 /// tiempo, los pasos y el último paso del transcript, que se edita cada <see cref="EditInterval"/> sin mandar otros.
-/// Al terminar el turno queda con el resumen final.</item>
+/// Al terminar el turno queda con el resumen final. Un tema lo apaga con /monitor avance off.</item>
 /// <item>Mientras espera un permiso se edita una sola vez ("Esperando tu respuesta") y se retoma al volver a trabajar:
 /// una sesión que espera horas no gasta el cupo de mensajes del grupo.</item>
 /// <item>El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> quieto: el idle de un instante
@@ -30,6 +31,7 @@ internal sealed class HerdrTurnProgress {
     private readonly IEnumerable<IChatProgressReporter> _reporters;
     private readonly IEnumerable<IChatTypingKeeper> _typingKeepers;
     private readonly ClaudeTranscriptLocator _transcripts;
+    private readonly TopicScreenSettings _topicSettings;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrTurnProgress> _logger;
@@ -39,12 +41,14 @@ internal sealed class HerdrTurnProgress {
         IEnumerable<IChatProgressReporter> reporters,
         IEnumerable<IChatTypingKeeper> typingKeepers,
         ClaudeTranscriptLocator transcripts,
+        TopicScreenSettings topicSettings,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<HerdrTurnProgress> logger) {
         _reporters = reporters;
         _typingKeepers = typingKeepers;
         _transcripts = transcripts;
+        _topicSettings = topicSettings;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -113,7 +117,8 @@ internal sealed class HerdrTurnProgress {
     private async Task ReportAsync(HerdrSession session, Turn turn, string status, DateTimeOffset now, CancellationToken cancellationToken) {
         var after = _options.CurrentValue.ProgressAfterSeconds;
         var blocked = status == HerdrAgentStatus.Blocked;
-        if(after <= 0 || now - turn.StartedAt < TimeSpan.FromSeconds(after) || (blocked ? turn.ShowsWaiting : now < turn.NextReportAt)) {
+        if(after <= 0 || !_topicSettings.ProgressOn(turn.Topic.ConversationId) || now - turn.StartedAt < TimeSpan.FromSeconds(after)
+            || (blocked ? turn.ShowsWaiting : now < turn.NextReportAt)) {
             return;
         }
 

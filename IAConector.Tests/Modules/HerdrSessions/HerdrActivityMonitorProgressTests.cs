@@ -96,6 +96,36 @@ public partial class HerdrActivityMonitorTests {
     }
 
     [Fact]
+    public async Task A_topic_with_progress_off_gets_no_progress_message() {
+        UseForum();
+        var sut = CreateSut();
+        await TickAsync(sut);
+        _screenSettings.SetProgress(TopicOf("w1:p1"), false);
+
+        await TicksAsync(sut, 20);
+
+        _progressReporter.Calls.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Turning_progress_off_mid_turn_stops_the_edits_and_still_closes_the_message() {
+        UseForum();
+        ScreenSaysDone();
+        var sut = CreateSut();
+        await TicksAsync(sut, 10);
+        _progressReporter.Calls.Should().ContainSingle();
+
+        _screenSettings.SetProgress(TopicOf("w1:p1"), false);
+        await TicksAsync(sut, 15);
+        _agent = _agent with { Status = "idle", StateSeq = 6 };
+        await TicksAsync(sut, 2);
+
+        _progressReporter.Calls.Should().Equal(
+            $"start {TopicOf("w1:p1")} ⏳ Trabajando · 1 min",
+            $"edit {TopicOf("w1:p1")} 1 ✅ Terminó tras 4 min");
+    }
+
+    [Fact]
     public async Task While_waiting_for_a_permission_the_progress_message_is_edited_once_and_resumes_with_the_work() {
         UseForum();
         _delegationsMock.Setup(x => x.PresentBlockedAsync(It.IsAny<HerdrSession>(), It.IsAny<ChatChannel>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);

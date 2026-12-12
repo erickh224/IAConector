@@ -58,7 +58,7 @@ public static class BotCommandCatalog {
         new(Skills, "[filtro]", "Las skills de Claude Code, con un botón para mandar cada una", BotCommandPlace.Both),
         new(Limpiar, "", "Manda /clear al agente (te pide confirmación)", BotCommandPlace.Both),
         new(Resumir, "", "Manda /compact al agente para resumir su contexto", BotCommandPlace.Both),
-        new(Monitor, "[10-200]", "Cuántas líneas muestran /pantalla y /leer en este tema", BotCommandPlace.Topic),
+        new(Monitor, "[10-200 | avance on|off]", "En este tema: cuántas líneas muestran /pantalla y /leer, y si llega el avance cada minuto mientras la sesión trabaja", BotCommandPlace.Topic),
         new(Modo, "[auto|manual]", "Ve o cambia el modo de permisos de la sesión", BotCommandPlace.Both),
         new(Estado, "", "Mensajes y tokens de la conversación con el asistente", BotCommandPlace.General),
         new(QuienSoy, "", "Tu identidad y rol", BotCommandPlace.Both),
