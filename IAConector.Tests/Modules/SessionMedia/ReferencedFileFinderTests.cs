@@ -6,9 +6,9 @@ namespace IAConector.Tests.Modules.SessionMedia;
 
 public sealed class ReferencedFileFinderTests : IDisposable {
 
-    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
-    private static readonly byte[] Jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0];
-    private static readonly byte[] Pdf = "%PDF-1.7\n"u8.ToArray();
+    private static readonly byte[] _png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    private static readonly byte[] _jpeg = [0xFF, 0xD8, 0xFF, 0xE0, 0, 0];
+    private static readonly byte[] _pdf = "%PDF-1.7\n"u8.ToArray();
 
     private readonly string _workspace = Path.Combine(Path.GetTempPath(), "iaconector-media-tests", Guid.NewGuid().ToString("N"));
     private readonly string _root;
@@ -34,7 +34,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Markdown_image_relative_to_the_session_is_found_as_a_photo() {
-        var image = Create(_session, @"docs\grafico.png", Png);
+        var image = Create(_session, @"docs\grafico.png", _png);
 
         var files = Find("Listo, quedó así:\n\n![gráfico](docs/grafico.png)");
 
@@ -46,8 +46,8 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Bare_absolute_and_relative_paths_are_found_in_the_order_they_appear() {
-        var report = Create(_session, @"out\informe.pdf", Pdf);
-        var shot = Create(_root, @"otro\captura.jpg", Jpeg);
+        var report = Create(_session, @"out\informe.pdf", _pdf);
+        var shot = Create(_root, @"otro\captura.jpg", _jpeg);
 
         var files = Find($"El informe está en out/informe.pdf y la captura en {shot}.");
 
@@ -57,14 +57,14 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Quoted_absolute_path_with_spaces_is_found() {
-        var image = Create(_session, @"mis capturas\final 1.png", Png);
+        var image = Create(_session, @"mis capturas\final 1.png", _png);
 
         Find($"Mira `{image}`").Should().ContainSingle().Which.Path.Should().Be(image);
     }
 
     [Fact]
     public void File_uri_and_git_bash_paths_are_understood() {
-        var image = Create(_session, "a.png", Png);
+        var image = Create(_session, "a.png", _png);
         var gitBash = "/" + char.ToLowerInvariant(image[0]) + image[2..].Replace('\\', '/');
 
         Find($"[ver](file:///{image.Replace('\\', '/')})").Should().ContainSingle();
@@ -73,14 +73,14 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Bare_absolute_path_with_spaces_is_found() {
-        var image = Create(_root, @"repos personal\app\docs\shot.png", Png);
+        var image = Create(_root, @"repos personal\app\docs\shot.png", _png);
 
         Find($"Guardé la captura en {image}, revísala.").Should().ContainSingle().Which.Path.Should().Be(image);
     }
 
     [Fact]
     public void Markdown_link_with_an_encoded_path_is_found() {
-        var image = Create(_session, @"docs\my shot.png", Png);
+        var image = Create(_session, @"docs\my shot.png", _png);
 
         Find("![x](docs/my%20shot.png)").Should().ContainSingle().Which.Path.Should().Be(image);
     }
@@ -109,14 +109,14 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Files_outside_the_allowed_folder_and_the_session_are_never_sent() {
-        var secret = Create(_outside, "llave.png", Png);
+        var secret = Create(_outside, "llave.png", _png);
 
         Find($"Revisa {secret} y ../../secret/llave.png").Should().BeEmpty();
     }
 
     [Fact]
     public void Link_inside_the_session_that_points_outside_is_not_followed() {
-        Create(_outside, "llave.png", Png);
+        Create(_outside, "llave.png", _png);
         if(!DirectoryLinks.TryCreate(Path.Combine(_session, "atajo"), _outside)) {
             return;
         }
@@ -126,7 +126,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Link_inside_the_session_that_points_inside_the_allowed_folder_is_followed() {
-        var image = Create(_root, @"compartido\grafico.png", Png);
+        var image = Create(_root, @"compartido\grafico.png", _png);
         if(!DirectoryLinks.TryCreate(Path.Combine(_session, "atajo"), Path.GetDirectoryName(image)!)) {
             return;
         }
@@ -164,7 +164,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
     [Fact]
     public void File_over_10_MB_is_skipped() {
         var big = new byte[ReferencedFileFinder.MaxFileBytes + 1];
-        Png.CopyTo(big, 0);
+        _png.CopyTo(big, 0);
         Create(_session, "grande.png", big);
 
         Find("grande.png").Should().BeEmpty();
@@ -174,7 +174,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
     public void Same_file_twice_goes_once_and_never_more_than_five() {
         var names = Enumerable.Range(1, 7).Select(i => $"f{i}.png").ToList();
         foreach(var name in names) {
-            Create(_session, name, Png);
+            Create(_session, name, _png);
         }
 
         Find("f1.png " + string.Join(" ", names)).Select(f => Path.GetFileName(f.Path)).Should().Equal("f1.png", "f2.png", "f3.png", "f4.png", "f5.png");
@@ -186,7 +186,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
             return;
         }
 
-        var image = Create(_session, @"capturas\a.png", Png);
+        var image = Create(_session, @"capturas\a.png", _png);
         var gitBash = "/" + char.ToLowerInvariant(image[0]) + image[2..].Replace('\\', '/');
 
         Find($"Quedó en {gitBash}, revísala.").Should().ContainSingle().Which.Path.Should().BeEquivalentTo(image);
@@ -198,14 +198,14 @@ public sealed class ReferencedFileFinderTests : IDisposable {
             return;
         }
 
-        var image = Create(_root, "repos personal/a:b.png", Png);
+        var image = Create(_root, "repos personal/a:b.png", _png);
 
         Find($"Guardé la captura en {image}, revísala.").Should().ContainSingle().Which.Path.Should().Be(image);
     }
 
     [Fact]
     public void Slash_inside_a_word_or_a_url_is_not_an_absolute_path() {
-        Create(_session, "a.png", Png);
+        Create(_session, "a.png", _png);
 
         Find("Usa y/o a.png").Select(f => Path.GetFileName(f.Path)).Should().Equal("a.png");
         Find("https://example.com/a.png").Should().BeEmpty();
@@ -213,7 +213,7 @@ public sealed class ReferencedFileFinderTests : IDisposable {
 
     [Fact]
     public void Relative_paths_need_a_session_folder() {
-        Create(_session, "a.png", Png);
+        Create(_session, "a.png", _png);
 
         ReferencedFileFinder.Find("a.png", null, _root).Should().BeEmpty();
     }

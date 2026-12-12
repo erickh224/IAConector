@@ -10,13 +10,13 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
 
-    internal const int MissingChecksBeforeCreate = 2;
+    internal const int _missingChecksBeforeCreate = 2;
 
-    private const int MinCheckSeconds = 15;
-    private const int MaxBackoffDoublings = 10;
-    private const int SessionWaitAttempts = 20;
+    private const int _minCheckSeconds = 15;
+    private const int _maxBackoffDoublings = 10;
+    private const int _sessionWaitAttempts = 20;
 
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan _maxBackoff = TimeSpan.FromMinutes(30);
 
     private readonly IHerdrClient _herdrClient;
     private readonly ClaudeSessionLauncher _launcher;
@@ -55,7 +55,7 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
     public async Task<TimeSpan> CheckAsync(CancellationToken cancellationToken = default) {
         var options = _options.CurrentValue;
         var controller = options.Controller;
-        var interval = TimeSpan.FromSeconds(Math.Max(MinCheckSeconds, controller.CheckIntervalSeconds));
+        var interval = TimeSpan.FromSeconds(Math.Max(_minCheckSeconds, controller.CheckIntervalSeconds));
         if(!options.Enabled || !controller.Enabled) {
             Reset();
             return interval;
@@ -125,7 +125,7 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
         }
 
         _idleTabReported = false;
-        if(++_missingChecks < MissingChecksBeforeCreate) {
+        if(++_missingChecks < _missingChecksBeforeCreate) {
             return;
         }
 
@@ -158,7 +158,7 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
     }
 
     private async Task LinkTopicAsync(string paneId, CancellationToken cancellationToken) {
-        for(var attempt = 0; attempt < SessionWaitAttempts; attempt++) {
+        for(var attempt = 0; attempt < _sessionWaitAttempts; attempt++) {
             IReadOnlyList<HerdrSession> sessions;
             try {
                 using var scope = _scopeFactory.CreateScope();
@@ -211,8 +211,8 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
     }
 
     private TimeSpan Backoff(TimeSpan interval) {
-        var delay = interval * Math.Pow(2, Math.Min(_failures, MaxBackoffDoublings));
-        var capped = delay < MaxBackoff ? delay : MaxBackoff;
+        var delay = interval * Math.Pow(2, Math.Min(_failures, _maxBackoffDoublings));
+        var capped = delay < _maxBackoff ? delay : _maxBackoff;
         return capped > interval ? capped : interval;
     }
 

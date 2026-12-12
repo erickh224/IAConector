@@ -8,7 +8,7 @@ namespace IAConector.Tests.Services.Http;
 
 public class InboundHttpTests {
 
-    private static readonly DateTimeOffset Now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public void Polling_without_webhook_channels_needs_no_permanent_port() {
@@ -64,32 +64,32 @@ public class InboundHttpTests {
     [Fact]
     public void Lease_is_active_until_it_expires() {
         var leases = new InboundHttpLeases();
-        leases.Hold("a", Now.AddMinutes(10));
+        leases.Hold("a", _now.AddMinutes(10));
 
-        leases.AnyActive(Now.AddMinutes(9)).Should().BeTrue();
-        leases.AnyActive(Now.AddMinutes(10)).Should().BeFalse();
+        leases.AnyActive(_now.AddMinutes(9)).Should().BeTrue();
+        leases.AnyActive(_now.AddMinutes(10)).Should().BeFalse();
     }
 
     [Fact]
     public void Released_lease_stops_counting() {
         var leases = new InboundHttpLeases();
-        leases.Hold("a", Now.AddMinutes(10));
-        leases.Hold("b", Now.AddMinutes(10));
+        leases.Hold("a", _now.AddMinutes(10));
+        leases.Hold("b", _now.AddMinutes(10));
 
         leases.Release("a");
 
-        leases.AnyActive(Now).Should().BeTrue();
+        leases.AnyActive(_now).Should().BeTrue();
         leases.Release("b");
-        leases.AnyActive(Now).Should().BeFalse();
+        leases.AnyActive(_now).Should().BeFalse();
     }
 
     [Fact]
     public void Holding_again_never_shortens_a_lease() {
         var leases = new InboundHttpLeases();
-        leases.Hold("a", Now.AddMinutes(10));
-        leases.Hold("a", Now.AddMinutes(1));
+        leases.Hold("a", _now.AddMinutes(10));
+        leases.Hold("a", _now.AddMinutes(1));
 
-        leases.AnyActive(Now.AddMinutes(5)).Should().BeTrue();
+        leases.AnyActive(_now.AddMinutes(5)).Should().BeTrue();
     }
 
     private static IConfiguration Config(params (string Key, string Value)[] values) {

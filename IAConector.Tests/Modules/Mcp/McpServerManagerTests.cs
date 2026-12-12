@@ -13,7 +13,7 @@ namespace IAConector.Tests.Modules.Mcp;
 
 public class McpServerManagerTests {
 
-    private const string ProtectionPurpose = "IAConector.McpServerConfig.AuthorizationToken.v1";
+    private const string _protectionPurpose = "IAConector.McpServerConfig.AuthorizationToken.v1";
 
     private readonly List<McpServerConfig> _servers = [];
     private readonly Mock<IUnitOfWork> _unitOfWork = new();
@@ -106,7 +106,7 @@ public class McpServerManagerTests {
             Enabled = enabled,
             AuthKind = McpAuthKind.Static,
             NeedsReconnect = needsReconnect,
-            ProtectedAuthorizationToken = token == null ? null : _dataProtection.CreateProtector(ProtectionPurpose).Protect(token)
+            ProtectedAuthorizationToken = token == null ? null : _dataProtection.CreateProtector(_protectionPurpose).Protect(token)
         };
     }
 

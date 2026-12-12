@@ -17,11 +17,11 @@ internal static class HerdrClaudeTools {
     public const string CreateSession = "herdr_create_session";
     public const string SetPermissionMode = "herdr_set_permission_mode";
 
-    private static readonly JsonSerializerOptions JsonOptions = new() {
+    private static readonly JsonSerializerOptions _jsonOptions = new() {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
 
-    private static readonly ClaudeToolDefinition ListSessionsTool = new() {
+    private static readonly ClaudeToolDefinition _listSessionsTool = new() {
         Name = ListSessions,
         Description =
             "Radar de las sesiones de agentes que el usuario tiene abiertas en herdr (pestañas de su terminal). " +
@@ -33,7 +33,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition ReadSessionTool = new() {
+    private static readonly ClaudeToolDefinition _readSessionTool = new() {
         Name = ReadSession,
         Description =
             "Lee lo último que muestra la pantalla de una sesión de herdr, sin escribirle nada. " +
@@ -51,7 +51,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition DelegateTaskTool = new() {
+    private static readonly ClaudeToolDefinition _delegateTaskTool = new() {
         Name = DelegateTask,
         Description =
             "Escribe una instrucción en una sesión de herdr para que su agente la ejecute, como si el usuario la tecleara. " +
@@ -71,7 +71,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition ListDelegationsTool = new() {
+    private static readonly ClaudeToolDefinition _listDelegationsTool = new() {
         Name = ListDelegations,
         Description = "Lista las instrucciones que enviaste a sesiones de herdr y que siguen en curso: en cola, trabajando o esperando un permiso.",
         InputSchema = new Dictionary<string, object> {
@@ -80,7 +80,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition CloseSessionTool = new() {
+    private static readonly ClaudeToolDefinition _closeSessionTool = new() {
         Name = CloseSession,
         Description =
             "Cierra la pestaña de herdr de una sesión (su terminal y su agente). Solo funciona en sesiones writable " +
@@ -94,7 +94,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition SetPermissionModeTool = new() {
+    private static readonly ClaudeToolDefinition _setPermissionModeTool = new() {
         Name = SetPermissionMode,
         Description =
             "Cambia el modo de permisos del Claude Code de una sesión writable: 'auto' (el agente aprueba solo sus acciones y no llegan botones) " +
@@ -114,7 +114,7 @@ internal static class HerdrClaudeTools {
         }
     };
 
-    private static readonly ClaudeToolDefinition CreateSessionTool = new() {
+    private static readonly ClaudeToolDefinition _createSessionTool = new() {
         Name = CreateSession,
         Description =
             "Abre una pestaña nueva en herdr con un agente Claude, opcionalmente con una primera instrucción. " +
@@ -140,9 +140,9 @@ internal static class HerdrClaudeTools {
     };
 
     public static IReadOnlyList<ClaudeToolDefinition> For(bool allowCreateSessions) {
-        List<ClaudeToolDefinition> tools = [ListSessionsTool, ReadSessionTool, DelegateTaskTool, ListDelegationsTool, CloseSessionTool, SetPermissionModeTool];
+        List<ClaudeToolDefinition> tools = [_listSessionsTool, _readSessionTool, _delegateTaskTool, _listDelegationsTool, _closeSessionTool, _setPermissionModeTool];
         if(allowCreateSessions) {
-            tools.Add(CreateSessionTool);
+            tools.Add(_createSessionTool);
         }
 
         return tools;
@@ -198,7 +198,7 @@ internal static class HerdrClaudeTools {
             tail = entry.Tail
         });
 
-        return JsonSerializer.Serialize(new { count = radar.Count, sessions }, JsonOptions);
+        return JsonSerializer.Serialize(new { count = radar.Count, sessions }, _jsonOptions);
     }
 
     private static async Task<string> ReadAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
@@ -219,7 +219,7 @@ internal static class HerdrClaudeTools {
             lines = reading.Lines,
             truncated = reading.Truncated,
             text = reading.Text
-        }, JsonOptions);
+        }, _jsonOptions);
     }
 
     private static async Task<string> DelegateAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
@@ -233,7 +233,7 @@ internal static class HerdrClaudeTools {
             status = ticket.Queued ? "en cola" : "enviada",
             queue_position = ticket.Queued ? ticket.QueuePosition : 0,
             note = "El usuario recibirá un aviso cuando el agente termine o pida un permiso."
-        }, JsonOptions);
+        }, _jsonOptions);
     }
 
     private static string ListPending(IHerdrDelegationCoordinator coordinator) {
@@ -245,7 +245,7 @@ internal static class HerdrClaudeTools {
             minutes = (int)d.Age.TotalMinutes,
             instruction = d.Instruction
         }).ToList();
-        return JsonSerializer.Serialize(new { count = pending.Count, delegations = pending }, JsonOptions);
+        return JsonSerializer.Serialize(new { count = pending.Count, delegations = pending }, _jsonOptions);
     }
 
     private static async Task<string> CloseAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {
@@ -263,7 +263,7 @@ internal static class HerdrClaudeTools {
             label = created.Label,
             cwd = created.Cwd,
             instruction_queued = created.QueuedDelegationId != null
-        }, JsonOptions);
+        }, _jsonOptions);
     }
 
     private static async Task<string> SetModeAsync(HerdrToolContext context, string? inputJson, CancellationToken cancellationToken) {

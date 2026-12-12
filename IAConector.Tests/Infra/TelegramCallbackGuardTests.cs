@@ -14,15 +14,15 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramCallbackGuardTests {
 
-    private const string OwnerId = "1001";
-    private const string ForumChatId = "-1009876543210";
+    private const string _ownerId = "1001";
+    private const string _forumChatId = "-1009876543210";
 
     private readonly Mock<IChatIdentityManager> _identities = new();
-    private readonly TelegramForumOptions _forum = new() { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+    private readonly TelegramForumOptions _forum = new() { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
 
     public TelegramCallbackGuardTests() {
-        _identities.Setup(x => x.EnsureOwnerAsync("Telegram", OwnerId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Identity(OwnerId, ChatRoles.Owner, ChatIdentityStatus.Active));
+        _identities.Setup(x => x.EnsureOwnerAsync("Telegram", _ownerId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Identity(_ownerId, ChatRoles.Owner, ChatIdentityStatus.Active));
     }
 
     [Theory]
@@ -30,42 +30,42 @@ public class TelegramCallbackGuardTests {
     [InlineData("hd:1:w1:p1")]
     [InlineData("ha:v:w1:p1")]
     public async Task Owner_button_in_the_forum_passes(string data) {
-        var verdict = await Guard().AuthorizeAsync(Callback(OwnerId, ForumChatId, data, threadId: 45), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback(_ownerId, _forumChatId, data, threadId: 45), CancellationToken.None);
 
         verdict.Allowed.Should().BeTrue();
     }
 
     [Fact]
     public async Task Owner_button_in_the_private_chat_passes() {
-        var verdict = await Guard().AuthorizeAsync(Callback(OwnerId, OwnerId, "ha:v:w1:p1"), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback(_ownerId, _ownerId, "ha:v:w1:p1"), CancellationToken.None);
 
         verdict.Allowed.Should().BeTrue();
     }
 
     [Fact]
     public async Task Unknown_prefix_is_rejected_even_for_the_owner() {
-        var verdict = await Guard().AuthorizeAsync(Callback(OwnerId, OwnerId, "nuevo:algo"), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback(_ownerId, _ownerId, "nuevo:algo"), CancellationToken.None);
 
         verdict.Should().Be(TelegramCallbackVerdict.Deny(TelegramCallbackGuard.UnknownButtonAck));
     }
 
     [Fact]
     public async Task Button_in_another_group_is_rejected() {
-        var verdict = await Guard().AuthorizeAsync(Callback(OwnerId, "-1005555", "ha:v:w1:p1"), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback(_ownerId, "-1005555", "ha:v:w1:p1"), CancellationToken.None);
 
         verdict.Should().Be(TelegramCallbackVerdict.Deny(TelegramCallbackGuard.WrongChatAck));
     }
 
     [Fact]
     public async Task Button_in_someone_elses_private_chat_is_rejected() {
-        var verdict = await Guard().AuthorizeAsync(Callback(OwnerId, "2002", "ha:v:w1:p1"), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback(_ownerId, "2002", "ha:v:w1:p1"), CancellationToken.None);
 
         verdict.Allowed.Should().BeFalse();
     }
 
     [Fact]
     public async Task Stranger_in_the_forum_is_rejected() {
-        var verdict = await Guard().AuthorizeAsync(Callback("2002", ForumChatId, "ha:v:w1:p1", threadId: 45), CancellationToken.None);
+        var verdict = await Guard().AuthorizeAsync(Callback("2002", _forumChatId, "ha:v:w1:p1", threadId: 45), CancellationToken.None);
 
         verdict.Should().Be(TelegramCallbackVerdict.Deny(TelegramCallbackGuard.NotAllowedAck));
     }
@@ -82,12 +82,12 @@ public class TelegramCallbackGuardTests {
 
     [Fact]
     public void Probe_carries_the_chat_topic_and_who_pressed() {
-        var probe = Guard().ToAccessProbe(Callback(OwnerId, ForumChatId, "ha:v:w1:p1", threadId: 45));
+        var probe = Guard().ToAccessProbe(Callback(_ownerId, _forumChatId, "ha:v:w1:p1", threadId: 45));
 
         probe.Channel.Should().Be(ChatChannel.Telegram);
-        probe.ConversationId.Should().Be(ForumChatId + ":45");
+        probe.ConversationId.Should().Be(_forumChatId + ":45");
         probe.ThreadId.Should().Be(45);
-        probe.Sender.Id.Should().Be(OwnerId);
+        probe.Sender.Id.Should().Be(_ownerId);
         probe.IsGroupConversation.Should().BeTrue();
     }
 
@@ -96,7 +96,7 @@ public class TelegramCallbackGuardTests {
             _identities.Object,
             Mock.Of<IAccessRequestNotifier>(),
             new Mock<ICurrentChatUser>().Object,
-            Options.Create(new ChatAccessOptions { Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OwnerId }] }),
+            Options.Create(new ChatAccessOptions { Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = _ownerId }] }),
             Options.Create(_forum),
             NullLogger<ChatAccessAppService>.Instance);
         var forumMonitor = new Mock<IOptionsMonitor<TelegramForumOptions>>();

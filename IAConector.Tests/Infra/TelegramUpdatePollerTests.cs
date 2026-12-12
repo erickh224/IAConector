@@ -12,12 +12,12 @@ namespace IAConector.Tests.Infra;
 
 public sealed class TelegramUpdatePollerTests : IDisposable {
 
-    private const string BotToken = "123456:secret";
+    private const string _botToken = "123456:secret";
 
     private readonly string _offsetPath = Path.Combine(Path.GetTempPath(), $"iaconector-offset-{Guid.NewGuid():N}");
     private readonly Mock<ITelegramBotApi> _botApi = new();
     private readonly RecordingSink _sink = new();
-    private readonly TelegramOptions _options = new() { Enabled = true, UsePolling = true, BotToken = BotToken };
+    private readonly TelegramOptions _options = new() { Enabled = true, UsePolling = true, BotToken = _botToken };
 
     public void Dispose() {
         File.Delete(_offsetPath);

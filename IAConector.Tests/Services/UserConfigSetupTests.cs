@@ -6,7 +6,7 @@ namespace IAConector.Tests.Services;
 
 public sealed class UserConfigSetupTests {
 
-    private static readonly UserConfigSetupAnswers Answers = new(
+    private static readonly UserConfigSetupAnswers _answers = new(
         "123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw0",
         "MiConectorBot",
         111222333,
@@ -20,10 +20,10 @@ public sealed class UserConfigSetupTests {
 
     [Fact]
     public void Forum_answers_enable_telegram_in_forum_mode_with_the_owner() {
-        var config = UserConfigSetup.Apply(new JsonObject(), Answers);
+        var config = UserConfigSetup.Apply(new JsonObject(), _answers);
 
         config["Telegram"]!["Enabled"]!.GetValue<bool>().Should().BeTrue();
-        config["Telegram"]!["BotToken"]!.GetValue<string>().Should().Be(Answers.BotToken);
+        config["Telegram"]!["BotToken"]!.GetValue<string>().Should().Be(_answers.BotToken);
         config["Telegram"]!["BotUsername"]!.GetValue<string>().Should().Be("MiConectorBot");
         config["Telegram"]!["Mode"]!.GetValue<string>().Should().Be("Forum");
         config["Telegram"]!["ForumChatId"]!.GetValue<string>().Should().Be("-1001234567890");
@@ -35,7 +35,7 @@ public sealed class UserConfigSetupTests {
 
     [Fact]
     public void The_assistant_name_turns_on_the_controller_with_that_name() {
-        var config = UserConfigSetup.Apply(new JsonObject(), Answers with { AssistantName = " Hermes " });
+        var config = UserConfigSetup.Apply(new JsonObject(), _answers with { AssistantName = " Hermes " });
 
         config["Herdr"]!["Controller"]!["Enabled"]!.GetValue<bool>().Should().BeTrue();
         config["Herdr"]!["Controller"]!["Name"]!.GetValue<string>().Should().Be("Hermes");
@@ -46,7 +46,7 @@ public sealed class UserConfigSetupTests {
     public void Without_an_assistant_name_the_controller_is_off_and_keeps_its_other_keys() {
         var config = JsonNode.Parse("""{"Herdr":{"Controller":{"Enabled":true,"Name":"Hermes","Folder":"repos"}}}""")!.AsObject();
 
-        UserConfigSetup.Apply(config, Answers with { AssistantName = null });
+        UserConfigSetup.Apply(config, _answers with { AssistantName = null });
 
         config["Herdr"]!["Controller"]!["Enabled"]!.GetValue<bool>().Should().BeFalse();
         config["Herdr"]!["Controller"]!["Folder"]!.GetValue<string>().Should().Be("repos");
@@ -55,7 +55,7 @@ public sealed class UserConfigSetupTests {
 
     [Fact]
     public void Herdr_gets_the_folder_the_writable_names_and_the_executables() {
-        var config = UserConfigSetup.Apply(new JsonObject(), Answers);
+        var config = UserConfigSetup.Apply(new JsonObject(), _answers);
 
         config["Herdr"]!["Enabled"]!.GetValue<bool>().Should().BeTrue();
         config["Herdr"]!["AllowedRootPath"]!.GetValue<string>().Should().Be("/home/ana/repos");
@@ -68,7 +68,7 @@ public sealed class UserConfigSetupTests {
 
     [Fact]
     public void All_sessions_writable_and_private_mode() {
-        var config = UserConfigSetup.Apply(new JsonObject(), Answers with { ForumChatId = null, WritableSessionNames = null });
+        var config = UserConfigSetup.Apply(new JsonObject(), _answers with { ForumChatId = null, WritableSessionNames = null });
 
         config["Telegram"]!["Mode"]!.GetValue<string>().Should().Be("Private");
         config["Telegram"]!["ForumChatId"]!.GetValue<string>().Should().BeEmpty();
@@ -80,7 +80,7 @@ public sealed class UserConfigSetupTests {
     public void Missing_executables_keep_whatever_was_configured() {
         var config = JsonNode.Parse("""{"Herdr":{"ExecutablePath":"D:/herdr/herdr.exe"}}""")!.AsObject();
 
-        UserConfigSetup.Apply(config, Answers with { HerdrExecutablePath = null, ClaudeExecutablePath = null });
+        UserConfigSetup.Apply(config, _answers with { HerdrExecutablePath = null, ClaudeExecutablePath = null });
 
         config["Herdr"]!["ExecutablePath"]!.GetValue<string>().Should().Be("D:/herdr/herdr.exe");
         config.ContainsKey("ClaudeCode").Should().BeFalse();
@@ -100,9 +100,9 @@ public sealed class UserConfigSetupTests {
             }
             """)!.AsObject();
 
-        UserConfigSetup.Apply(config, Answers);
+        UserConfigSetup.Apply(config, _answers);
 
-        config["Telegram"]!["BotToken"]!.GetValue<string>().Should().Be(Answers.BotToken);
+        config["Telegram"]!["BotToken"]!.GetValue<string>().Should().Be(_answers.BotToken);
         config["Telegram"]!["TopicStatusIcons"]!["Enabled"]!.GetValue<bool>().Should().BeFalse();
         var owners = config["ChatAccess"]!["Owners"]!.AsArray();
         owners.Should().HaveCount(2);
@@ -115,7 +115,7 @@ public sealed class UserConfigSetupTests {
     public void New_anthropic_key_replaces_the_saved_one() {
         var config = JsonNode.Parse("""{"Anthropic":{"ApiKey":"guardada","Model":"x"}}""")!.AsObject();
 
-        UserConfigSetup.Apply(config, Answers with { AnthropicApiKey = "nueva" });
+        UserConfigSetup.Apply(config, _answers with { AnthropicApiKey = "nueva" });
 
         config["Anthropic"]!["ApiKey"]!.GetValue<string>().Should().Be("nueva");
         config["Anthropic"]!["Model"]!.GetValue<string>().Should().Be("x");
@@ -125,7 +125,7 @@ public sealed class UserConfigSetupTests {
     public void Keeping_the_writable_sessions_leaves_the_saved_ones() {
         var config = JsonNode.Parse("""{"Herdr":{"WritableMode":"Names","WritableSessionNames":["api","controlador"]}}""")!.AsObject();
 
-        UserConfigSetup.Apply(config, Answers with { WritableSessionNames = [], KeepWritableSessions = true });
+        UserConfigSetup.Apply(config, _answers with { WritableSessionNames = [], KeepWritableSessions = true });
 
         config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
         config["Herdr"]!["WritableSessionNames"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("api", "controlador");
@@ -133,7 +133,7 @@ public sealed class UserConfigSetupTests {
 
     [Fact]
     public void Keeping_without_saved_writable_sessions_writes_the_answer() {
-        var config = UserConfigSetup.Apply(new JsonObject(), Answers with { KeepWritableSessions = true });
+        var config = UserConfigSetup.Apply(new JsonObject(), _answers with { KeepWritableSessions = true });
 
         config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
         config["Herdr"]!["WritableSessionNames"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("api", "web");

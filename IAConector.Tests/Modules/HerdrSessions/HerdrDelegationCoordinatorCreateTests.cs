@@ -24,7 +24,7 @@ public partial class HerdrDelegationCoordinatorTests {
             var sut = CreateSut();
 
             sut.DescribeCreate("nueva", "repo", null).Should().Contain("el workspace de la sesión enfocada");
-            var created = await sut.CreateSessionAsync("nueva", "repo", null, Requester);
+            var created = await sut.CreateSessionAsync("nueva", "repo", null, _requester);
 
             created.PaneId.Should().Be("w1:p9");
             _herdrClientMock.Verify(x => x.CreateTabAsync("w1", Path.Combine(root, "repo"), "nueva", It.IsAny<CancellationToken>()), Times.Once);

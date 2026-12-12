@@ -32,7 +32,7 @@ namespace IAConector.Application.Modules.ChatAssistant;
 
 internal class ChatAssistantAppService : IChatAssistantAppService {
 
-    private const string RunAgentTaskToolName = "run_agent_task";
+    private const string _runAgentTaskToolName = "run_agent_task";
 
     private readonly IChatAssistantManager _manager;
     private readonly IChatAccessAppService _accessService;
@@ -502,7 +502,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         List<PendingLocalDocumentSend> pendingSends,
         CancellationToken cancellationToken) {
         var decision = _toolPolicyManager.Evaluate(call.Name);
-        if(call.Name == RunAgentTaskToolName && decision == ToolPolicyAction.Allow) {
+        if(call.Name == _runAgentTaskToolName && decision == ToolPolicyAction.Allow) {
             // Nunca en automático, pase lo que pase en la config: correr código real en un repo
             // SIEMPRE necesita un humano que apriete el botón. Un "deny" explícito sí se respeta.
             decision = ToolPolicyAction.Ask;
@@ -564,7 +564,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 return result.Text;
             }
 
-            if(call.Name == RunAgentTaskToolName) {
+            if(call.Name == _runAgentTaskToolName) {
                 resultText = await ExecuteRunAgentTaskAsync(call, message, cancellationToken);
                 return resultText;
             }
@@ -688,7 +688,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     private static ClaudeToolDefinition BuildRunAgentTaskToolDefinition(IReadOnlyList<WorkspaceRepositorySummary> repositories) {
         var names = string.Join(", ", repositories.Select(r => r.Name));
         return new ClaudeToolDefinition {
-            Name = RunAgentTaskToolName,
+            Name = _runAgentTaskToolName,
             Description =
                 "Ejecuta una tarea de programación real en un repositorio local usando Claude Code (lee, edita, corre builds y tests). " +
                 "Úsala cuando el pedido implique modificar archivos, ejecutar comandos, o iterar hasta que algo compile o pasen los tests. " +
@@ -960,7 +960,7 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
                 (string.IsNullOrWhiteSpace(_herdrOptions.BotMaintenanceSessionName)
                     ? string.Empty
                     : $" Para compilar, probar, reiniciar o cambiar este mismo bot (IAConector), delega en la sesión «{_herdrOptions.BotMaintenanceSessionName}» " +
-                      $"con {HerdrClaudeTools.DelegateTask} y no uses {RunAgentTaskToolName}: el agente de código corre dentro del bot y reiniciar la API lo corta a mitad de la tarea.") +
+                      $"con {HerdrClaudeTools.DelegateTask} y no uses {_runAgentTaskToolName}: el agente de código corre dentro del bot y reiniciar la API lo corta a mitad de la tarea.") +
                 (_herdrOptions.AllowCreateSessions ? $" Para abrir una sesión nueva usa {HerdrClaudeTools.CreateSession}." : string.Empty) +
                 scope.PromptAddendum;
         }

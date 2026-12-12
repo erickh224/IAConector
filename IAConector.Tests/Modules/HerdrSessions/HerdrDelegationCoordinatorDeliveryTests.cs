@@ -7,7 +7,7 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public partial class HerdrDelegationCoordinatorTests {
 
-    private static HerdrRequester FromMessage => Requester with { MessageId = "77" };
+    private static HerdrRequester FromMessage => _requester with { MessageId = "77" };
 
     [Fact]
     public async Task A_retried_job_with_the_same_message_is_not_typed_again() {
@@ -27,7 +27,7 @@ public partial class HerdrDelegationCoordinatorTests {
         var sut = CreateSut();
 
         var first = await sut.DelegateDirectAsync("2", "explica", FromMessage);
-        var second = await sut.DelegateDirectAsync("2", "explica", Requester with { MessageId = "78" });
+        var second = await sut.DelegateDirectAsync("2", "explica", _requester with { MessageId = "78" });
 
         second.Id.Should().NotBe(first.Id);
         second.Queued.Should().BeTrue();

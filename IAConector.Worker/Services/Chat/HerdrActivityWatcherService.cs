@@ -6,7 +6,7 @@ namespace IAConector.Worker.Services.Chat;
 
 public sealed class HerdrActivityWatcherService : BackgroundService {
 
-    private const int MinPollSeconds = 5;
+    private const int _minPollSeconds = 5;
 
     private readonly IHerdrActivityMonitor _monitor;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
@@ -34,7 +34,7 @@ public sealed class HerdrActivityWatcherService : BackgroundService {
                 _logger.LogError(ex, "Falló la vigilancia de actividad de las sesiones de herdr.");
             }
 
-            await Task.Delay(TimeSpan.FromSeconds(Math.Max(MinPollSeconds, options.ActivityPollSeconds)), stoppingToken);
+            await Task.Delay(TimeSpan.FromSeconds(Math.Max(_minPollSeconds, options.ActivityPollSeconds)), stoppingToken);
         }
     }
 }

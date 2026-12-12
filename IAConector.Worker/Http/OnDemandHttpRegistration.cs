@@ -9,13 +9,13 @@ namespace IAConector.Worker.Http;
 
 internal static class OnDemandHttpRegistration {
 
-    private const string AspNetCoreDiagnosticsName = "Microsoft.AspNetCore";
+    private const string _aspNetCoreDiagnosticsName = "Microsoft.AspNetCore";
 
     public static IServiceCollection AddOnDemandHttp(this IServiceCollection services, IConfiguration configuration) {
         services.Configure<InboundHttpOptions>(configuration.GetSection(InboundHttpOptions.SectionName));
         services.AddRouting();
         services.TryAddSingleton<IHttpContextFactory, DefaultHttpContextFactory>();
-        var diagnostics = new DiagnosticListener(AspNetCoreDiagnosticsName);
+        var diagnostics = new DiagnosticListener(_aspNetCoreDiagnosticsName);
         services.TryAddSingleton(diagnostics);
         services.TryAddSingleton<DiagnosticSource>(diagnostics);
         services.ConfigureHttpJsonOptions(options => AppJsonSerializerOptions.Configure(options.SerializerOptions));

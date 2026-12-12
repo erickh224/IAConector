@@ -3,11 +3,11 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 /// <summary>Pantallas de AskUserQuestion de Claude Code como las devuelve herdr (texto visible, sin colores).</summary>
 internal static class AgentAskScreens {
 
-    private const string Rule = "────────────────────────────────────────────────────────────────────────────────";
+    private const string _rule = "────────────────────────────────────────────────────────────────────────────────";
 
     public const string SingleQuestion = "● Voy a preparar el informe.\n"
         + "\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + " ☐ Formato\n"
         + "\n"
         + "¿En qué formato quieres el informe?\n"
@@ -17,13 +17,13 @@ internal static class AgentAskScreens {
         + "  2. Markdown\n"
         + "     Fácil de editar\n"
         + "  3. Type something.\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + "  4. Chat about this\n"
         + "\n"
         + "Enter to select · ↑/↓ to navigate · Esc to cancel";
 
     public const string FirstOfTwo = "❯ Esto es una prueba de UI con 1. un paso y 2. otro\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + "←  ☐ Color  ☐ Frutas  ✔ Submit  →\n"
         + "\n"
         + "¿Qué color?\n"
@@ -33,12 +33,12 @@ internal static class AgentAskScreens {
         + "  2. Verde\n"
         + "     Color verde\n"
         + "  3. Type something.\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + "  4. Chat about this\n"
         + "\n"
         + "Enter to select · Tab/Arrow keys to navigate · Esc to cancel";
 
-    public const string SecondOfTwoMulti = Rule + "\n"
+    public const string SecondOfTwoMulti = _rule + "\n"
         + "←  ☒ Color  ☐ Frutas  ✔ Submit  →\n"
         + "\n"
         + "¿Qué frutas?\n"
@@ -50,12 +50,12 @@ internal static class AgentAskScreens {
         + "  3. [✔] Uva\n"
         + "  4. [ ] Type something\n"
         + "     Submit\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + "  5. Chat about this\n"
         + "\n"
         + "Enter to select · Tab/Arrow keys to navigate · Esc to cancel";
 
-    public const string WithRealOther = Rule + "\n"
+    public const string WithRealOther = _rule + "\n"
         + " ☐ Color\n"
         + "\n"
         + "¿Qué color?\n"
@@ -65,12 +65,12 @@ internal static class AgentAskScreens {
         + "  3. Otro\n"
         + "     Uno que no esté en la lista\n"
         + "  4. Type something.\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + "  5. Chat about this\n"
         + "\n"
         + "Enter to select · ↑/↓ to navigate · Esc to cancel";
 
-    public const string Review = Rule + "\n"
+    public const string Review = _rule + "\n"
         + "←  ☒ Color  ☒ Frutas  ✔ Submit  →\n"
         + "\n"
         + "Review your answers\n"
@@ -89,7 +89,7 @@ internal static class AgentAskScreens {
         + "  ⎿  ☒ Revisar el login\n"
         + "     ☐ Correr los tests\n"
         + "\n"
-        + Rule + "\n"
+        + _rule + "\n"
         + " Bash command\n"
         + "   dotnet test\n"
         + " Do you want to proceed?\n"

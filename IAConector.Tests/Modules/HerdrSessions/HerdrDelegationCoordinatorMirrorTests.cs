@@ -10,14 +10,14 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 /// <summary>Lo que una delegación avisa no lo repite el espejo del tema: lo reclama al enviar y lo libera al avisar.</summary>
 public partial class HerdrDelegationCoordinatorTests {
 
-    private const string PruebaKey = "w1:p2";
-    private static readonly TimeSpan NeverStale = TimeSpan.FromDays(1);
+    private const string _pruebaKey = "w1:p2";
+    private static readonly TimeSpan _neverStale = TimeSpan.FromDays(1);
 
     private readonly InMemoryHerdrTranscriptMarkStore _markStore = new();
 
     private async Task<HerdrMirrorWindow?> MirrorWindowAsync() {
         await Marks.EnsureLoadedAsync(TimeSpan.FromSeconds(5), CancellationToken.None);
-        return Marks.Window(PruebaKey, _transcriptFile!, () => -1, NeverStale);
+        return Marks.Window(_pruebaKey, _transcriptFile!, () => -1, _neverStale);
     }
 
     [Fact]
@@ -45,7 +45,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task A_watch_never_claims_the_transcript() {
         _transcriptFile = NewTranscript();
         SetPrueba("blocked", 11);
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(ProceedScreen);
+        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(_proceedScreen);
 
         await CreateSut().PresentBlockedAsync(new HerdrSession(2, _pruebaAgent, "prueba", Writable: true), ChatChannel.Telegram, "-100200:77");
 
@@ -55,7 +55,7 @@ public partial class HerdrDelegationCoordinatorTests {
     [Fact]
     public async Task A_new_session_without_a_transcript_when_prompted_reads_it_when_the_turn_ends() {
         var sut = CreateSut();
-        await sut.DelegateDirectAsync("2", "hola", Requester);
+        await sut.DelegateDirectAsync("2", "hola", _requester);
         _transcriptFile = NewTranscript(
             """{"type":"user","message":{"content":"hola"}}""",
             """{"type":"assistant","message":{"content":[{"type":"text","text":"Hola, ¿en qué te ayudo?"}]}}""");
@@ -75,7 +75,7 @@ public partial class HerdrDelegationCoordinatorTests {
 
         await FinishTurnAsync(sut);
 
-        var stored = _markStore.Rows[PruebaKey];
+        var stored = _markStore.Rows[_pruebaKey];
         stored.ClaimFrom.Should().BeNull();
         stored.Mark.Should().Be(ClaudeTranscript.Size(_transcriptFile));
     }
@@ -89,12 +89,12 @@ public partial class HerdrDelegationCoordinatorTests {
         AppendTranscript(
             """{"type":"user","message":{"content":"y ahora en la terminal"}}""",
             """{"type":"assistant","message":{"content":[{"type":"text","text":"Hecho."}]}}""");
-        await _markStore.SaveAsync(new StoredTranscriptMark { TerminalId = PruebaKey, TranscriptFile = _transcriptFile, Mark = 0, ClaimFrom = 0, ClaimedAt = _time.GetUtcNow(), UpdatedAt = _time.GetUtcNow() });
+        await _markStore.SaveAsync(new StoredTranscriptMark { TerminalId = _pruebaKey, TranscriptFile = _transcriptFile, Mark = 0, ClaimFrom = 0, ClaimedAt = _time.GetUtcNow(), UpdatedAt = _time.GetUtcNow() });
 
         await CreateSut().TickAsync();
 
         (await MirrorWindowAsync()).Should().Be(new HerdrMirrorWindow(terminalTurnStart, null, false));
-        _markStore.Rows[PruebaKey].ClaimFrom.Should().BeNull();
+        _markStore.Rows[_pruebaKey].ClaimFrom.Should().BeNull();
     }
 
     [Fact]

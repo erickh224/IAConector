@@ -16,7 +16,7 @@ namespace IAConector.Worker.Services.Chat;
 
 public sealed class TelegramPollingHostedService : BackgroundService, ITelegramUpdateSink {
 
-    private const int CallbackWorkers = 4;
+    private const int _callbackWorkers = 4;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IOptionsMonitor<TelegramOptions> _options;
@@ -64,7 +64,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _callbackGuard = new TelegramCallbackGuard(
             [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
-        _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
+        _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, _callbackWorkers);
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken) {

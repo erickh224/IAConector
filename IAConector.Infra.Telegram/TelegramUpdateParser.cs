@@ -8,7 +8,7 @@ namespace IAConector.Infra.Telegram;
 public static class TelegramUpdateParser {
 
     /// <summary>Mensajes de servicio del grupo (tema creado, cerrado, renombrado, miembros, fijados): no son pedidos para el asistente.</summary>
-    private static readonly string[] ServiceMessageKeys = [
+    private static readonly string[] _serviceMessageKeys = [
         "forum_topic_created", "forum_topic_edited", "forum_topic_closed", "forum_topic_reopened",
         "general_forum_topic_hidden", "general_forum_topic_unhidden",
         "new_chat_members", "left_chat_member", "new_chat_title", "new_chat_photo", "delete_chat_photo",
@@ -233,7 +233,7 @@ public static class TelegramUpdateParser {
     }
 
     private static bool IsServiceMessage(JsonElement messageElement) {
-        return ServiceMessageKeys.Any(key => messageElement.TryGetProperty(key, out _));
+        return _serviceMessageKeys.Any(key => messageElement.TryGetProperty(key, out _));
     }
 
     private static bool IsBotMentioned(JsonElement messageElement, string? text, TelegramOptions options, bool isPrivate) {

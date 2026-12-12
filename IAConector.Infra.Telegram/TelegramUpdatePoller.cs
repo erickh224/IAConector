@@ -13,7 +13,7 @@ public sealed class TelegramUpdatePoller {
 
     public const string NotProcessedNotice = "⚠️ No pude procesar tu mensaje: el bot no logró guardarlo después de varios intentos. Envíalo de nuevo en un momento.";
 
-    private static readonly TimeSpan MaxBackoff = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _maxBackoff = TimeSpan.FromSeconds(30);
 
     private readonly ITelegramBotApi _botApi;
     private readonly TelegramUpdateOffsetStore _offsetStore;
@@ -54,7 +54,7 @@ public sealed class TelegramUpdatePoller {
 
     public static TimeSpan DefaultBackoff(int consecutiveFailures) {
         var seconds = Math.Pow(2, Math.Clamp(consecutiveFailures - 1, 0, 10));
-        return TimeSpan.FromSeconds(Math.Min(seconds, MaxBackoff.TotalSeconds));
+        return TimeSpan.FromSeconds(Math.Min(seconds, _maxBackoff.TotalSeconds));
     }
 
     public async Task RunAsync(CancellationToken cancellationToken) {

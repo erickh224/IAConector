@@ -13,9 +13,9 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
 
-    private const string AppFolder = ".iaconector";
-    private const string InboxFolder = "inbox";
-    private const int MaxNameAttempts = 100;
+    private const string _appFolder = ".iaconector";
+    private const string _inboxFolder = "inbox";
+    private const int _maxNameAttempts = 100;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrDelegationCoordinator _coordinator;
@@ -143,14 +143,14 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
         var realCwd = SessionFilePaths.ResolveReal(cwd);
         var realRoot = SessionFilePaths.ResolveReal(allowedRoot);
-        var realAppFolder = SessionFilePaths.ResolveReal(Path.Combine(cwd, AppFolder));
+        var realAppFolder = SessionFilePaths.ResolveReal(Path.Combine(cwd, _appFolder));
         if(realCwd == null || realRoot == null || realAppFolder == null
             || !SessionFilePaths.IsUnder(realCwd, realRoot) || !SessionFilePaths.IsUnder(realAppFolder, realCwd)) {
             return null;
         }
 
         try {
-            var inbox = Directory.CreateDirectory(Path.Combine(realAppFolder, InboxFolder)).FullName;
+            var inbox = Directory.CreateDirectory(Path.Combine(realAppFolder, _inboxFolder)).FullName;
             var realInbox = SessionFilePaths.ResolveReal(inbox);
             if(realInbox == null || !SessionFilePaths.IsUnder(realInbox, realCwd)) {
                 return null;
@@ -173,7 +173,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         var stamp = _timeProvider.GetLocalNow().ToString("yyyyMMdd-HHmmss", CultureInfo.InvariantCulture);
         var stem = Path.GetFileNameWithoutExtension(safeName);
         var extension = Path.GetExtension(safeName);
-        for(var attempt = 1; attempt <= MaxNameAttempts; attempt++) {
+        for(var attempt = 1; attempt <= _maxNameAttempts; attempt++) {
             var candidate = Path.Combine(folder, attempt == 1 ? $"{stamp}-{safeName}" : $"{stamp}-{stem}-{attempt}{extension}");
             FileStream stream;
             try {

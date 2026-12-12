@@ -11,10 +11,10 @@ public sealed record TelegramTopicChoice(long? ThreadId, string Name, string? Er
 public static class TelegramTopicResolver {
 
     public const string General = "general";
-    private const string Separator = " · ";
-    private const int MaxListed = 10;
-    private static readonly CompareInfo Compare = CultureInfo.InvariantCulture.CompareInfo;
-    private const CompareOptions Loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
+    private const string _separator = " · ";
+    private const int _maxListed = 10;
+    private static readonly CompareInfo _compare = CultureInfo.InvariantCulture.CompareInfo;
+    private const CompareOptions _loose = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
 
     public static TelegramTopicChoice Resolve(string query, IReadOnlyList<TelegramTopic> topics) {
         var wanted = query.Trim();
@@ -29,7 +29,7 @@ public static class TelegramTopicResolver {
         var rules = new Func<TelegramTopic, bool>[] {
             t => Same(t.Name, wanted),
             t => Same(TabOf(t.Name), wanted),
-            t => Compare.IndexOf(t.Name, wanted, Loose) >= 0
+            t => _compare.IndexOf(t.Name, wanted, _loose) >= 0
         };
         foreach(var rule in rules) {
             var matches = topics.Where(rule).ToList();
@@ -48,16 +48,16 @@ public static class TelegramTopicResolver {
     }
 
     private static string TabOf(string name) {
-        var separator = name.LastIndexOf(Separator, StringComparison.Ordinal);
-        return separator < 0 ? name : name[(separator + Separator.Length)..];
+        var separator = name.LastIndexOf(_separator, StringComparison.Ordinal);
+        return separator < 0 ? name : name[(separator + _separator.Length)..];
     }
 
     private static bool Same(string a, string b) {
-        return Compare.Compare(a.Trim(), b, Loose) == 0;
+        return _compare.Compare(a.Trim(), b, _loose) == 0;
     }
 
     private static string List(IEnumerable<TelegramTopic> topics) {
         var names = topics.Select(t => $"«{t.Name}»").ToList();
-        return names.Count <= MaxListed ? string.Join(", ", names) : $"{string.Join(", ", names.Take(MaxListed))} y {names.Count - MaxListed} más";
+        return names.Count <= _maxListed ? string.Join(", ", names) : $"{string.Join(", ", names.Take(_maxListed))} y {names.Count - _maxListed} más";
     }
 }

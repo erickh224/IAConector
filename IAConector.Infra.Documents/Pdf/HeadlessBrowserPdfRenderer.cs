@@ -11,8 +11,8 @@ public sealed class HeadlessBrowserPdfRenderer : IMarkdownPdfRenderer {
 
     public const string TruncatedNote = "\n\n*(respuesta recortada para el PDF)*";
 
-    private const int CleanupAttempts = 5;
-    private static readonly TimeSpan CleanupPause = TimeSpan.FromMilliseconds(300);
+    private const int _cleanupAttempts = 5;
+    private static readonly TimeSpan _cleanupPause = TimeSpan.FromMilliseconds(300);
 
     private readonly IOptionsMonitor<PdfOptions> _options;
     private readonly ILogger<HeadlessBrowserPdfRenderer> _logger;
@@ -164,12 +164,12 @@ public sealed class HeadlessBrowserPdfRenderer : IMarkdownPdfRenderer {
 
                 return;
             } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-                if(attempt >= CleanupAttempts) {
+                if(attempt >= _cleanupAttempts) {
                     _logger.LogWarning("No pude borrar la carpeta temporal del PDF {Folder}: {Error}", workDir, ex.Message);
                     return;
                 }
 
-                await Task.Delay(CleanupPause);
+                await Task.Delay(_cleanupPause);
             }
         }
     }

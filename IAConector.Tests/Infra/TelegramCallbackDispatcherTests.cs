@@ -8,7 +8,7 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramCallbackDispatcherTests {
 
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _wait = TimeSpan.FromSeconds(5);
 
     private readonly Mock<ITelegramBotApi> _botApi = new();
     private readonly ConcurrentQueue<(string Id, string? Text)> _answers = new();
@@ -45,7 +45,7 @@ public class TelegramCallbackDispatcherTests {
         var workers = dispatcher.RunAsync(cts.Token);
 
         await dispatcher.DispatchAsync(Callback("cb1"), CancellationToken.None);
-        await handled.Task.WaitAsync(Wait);
+        await handled.Task.WaitAsync(_wait);
         await StopAsync(cts, workers);
 
         _answers.Should().Equal(("cb1", "Permitido."));
@@ -66,7 +66,7 @@ public class TelegramCallbackDispatcherTests {
         await dispatcher.DispatchAsync(Callback("cb1"), CancellationToken.None);
         await WaitUntilAsync(() => !_answers.IsEmpty);
         release.SetResult();
-        await handled.Task.WaitAsync(Wait);
+        await handled.Task.WaitAsync(_wait);
         await StopAsync(cts, workers);
 
         _answers.Should().Equal(("cb1", TelegramCallbackDispatcher.SlowAck));
@@ -122,7 +122,7 @@ public class TelegramCallbackDispatcherTests {
 
         await dispatcher.DispatchAsync(Callback("cb1"), CancellationToken.None);
         await dispatcher.DispatchAsync(Callback("cb2"), CancellationToken.None);
-        await second.Task.WaitAsync(Wait);
+        await second.Task.WaitAsync(_wait);
         await WaitUntilAsync(() => _answers.Count == 2);
         await StopAsync(cts, workers);
 
@@ -142,7 +142,7 @@ public class TelegramCallbackDispatcherTests {
         var workers = dispatcher.RunAsync(cts.Token);
 
         await dispatcher.DispatchAsync(Callback("running"), CancellationToken.None);
-        await started.Task.WaitAsync(Wait);
+        await started.Task.WaitAsync(_wait);
         await dispatcher.DispatchAsync(Callback("queued"), CancellationToken.None);
         await dispatcher.DispatchAsync(Callback("rejected"), CancellationToken.None);
 
@@ -182,11 +182,11 @@ public class TelegramCallbackDispatcherTests {
 
     private static async Task StopAsync(CancellationTokenSource cts, Task workers) {
         cts.Cancel();
-        await workers.WaitAsync(Wait);
+        await workers.WaitAsync(_wait);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition) {
-        var until = DateTime.UtcNow + Wait;
+        var until = DateTime.UtcNow + _wait;
         while(!condition()) {
             if(DateTime.UtcNow > until) {
                 throw new TimeoutException("La condición no se cumplió a tiempo.");

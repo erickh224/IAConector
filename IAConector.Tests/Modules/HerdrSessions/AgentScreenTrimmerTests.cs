@@ -5,11 +5,11 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public class AgentScreenTrimmerTests {
 
-    private const string Rule = "──────────────────────────────";
+    private const string _rule = "──────────────────────────────";
 
     // Forma real de una pantalla de Claude Code en reposo: conversación, recap, caja de entrada entre
     // dos reglas y barra de estado debajo.
-    private static readonly string ClaudeScreen = string.Join("\n", [
+    private static readonly string _claudeScreen = string.Join("\n", [
         "  La nota llega vigente y entra por el camino normal.",
         "",
         "✻ Crunched for 37s · done 17:14",
@@ -17,16 +17,16 @@ public class AgentScreenTrimmerTests {
         "※ recap: Estamos cerrando las pruebas BNPL con Toku en producción,",
         "  la cierras con el endpoint keep.",
         "                                        new task?",
-        Rule,
+        _rule,
         "❯ ",
-        Rule,
+        _rule,
         "  Opus 5.5  ·  contexto ░░░░ 0%",
         "  ⏵⏵ auto mode on (shift+tab to cycle)"
     ]);
 
     [Fact]
     public void StripChrome_RemovesInputBoxAndStatusBar() {
-        var content = AgentScreenTrimmer.StripChrome(ClaudeScreen);
+        var content = AgentScreenTrimmer.StripChrome(_claudeScreen);
 
         content.Should().EndWith("la cierras con el endpoint keep.");
         content.Should().NotContain("❯").And.NotContain("auto mode").And.NotContain("─").And.NotContain("new task?");
@@ -39,14 +39,14 @@ public class AgentScreenTrimmerTests {
 
     [Fact]
     public void StripChrome_KeepsRulesThatBelongToTheConversation() {
-        var screen = string.Join("\n", ["tabla", Rule, "fila", Rule, "❯ ", Rule, "estado"]);
+        var screen = string.Join("\n", ["tabla", _rule, "fila", _rule, "❯ ", _rule, "estado"]);
 
-        AgentScreenTrimmer.StripChrome(screen).Should().Be($"tabla\n{Rule}\nfila");
+        AgentScreenTrimmer.StripChrome(screen).Should().Be($"tabla\n{_rule}\nfila");
     }
 
     [Fact]
     public void ExtractRecap_JoinsIndentedContinuationLines() {
-        var recap = AgentScreenTrimmer.ExtractRecap(AgentScreenTrimmer.StripChrome(ClaudeScreen));
+        var recap = AgentScreenTrimmer.ExtractRecap(AgentScreenTrimmer.StripChrome(_claudeScreen));
 
         recap.Should().Be("Estamos cerrando las pruebas BNPL con Toku en producción, la cierras con el endpoint keep.");
     }
@@ -63,7 +63,7 @@ public class AgentScreenTrimmerTests {
 
     [Fact]
     public void StripChrome_RecognizesRulesCutMidCharacter() {
-        var cutRule = Rule + (char)0xFFFD;
+        var cutRule = _rule + (char)0xFFFD;
         var screen = string.Join("\n", ["respuesta", cutRule, "❯ ", cutRule, "estado"]);
 
         AgentScreenTrimmer.StripChrome(screen).Should().Be("respuesta");
@@ -71,7 +71,7 @@ public class AgentScreenTrimmerTests {
 
     [Fact]
     public void StripChrome_RecognizesRulesWithSessionLabelAndStatus() {
-        var screen = string.Join("\n", ["respuesta", Rule + " Pestañas en herdr ─❯", Rule + " Opus 5.5 · 13%", "  ⏵⏵ auto mode on"]);
+        var screen = string.Join("\n", ["respuesta", _rule + " Pestañas en herdr ─❯", _rule + " Opus 5.5 · 13%", "  ⏵⏵ auto mode on"]);
 
         AgentScreenTrimmer.StripChrome(screen).Should().Be("respuesta");
     }

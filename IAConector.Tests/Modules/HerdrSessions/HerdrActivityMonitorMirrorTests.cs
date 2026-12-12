@@ -259,7 +259,7 @@ public partial class HerdrActivityMonitorTests {
         await ReplyFiles.Sent;
 
         events.Should().Equal("text", "files");
-        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", Root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", _root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public partial class HerdrActivityMonitorTests {
         await TickAsync(sut);
         await ReplyFiles.Sent;
 
-        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", Root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
+        _mediaSenderMock.Verify(x => x.SendReferencedFilesAsync("Quedó en docs/g.png", _root, ChatChannel.Telegram, TopicOf("term_1"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

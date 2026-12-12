@@ -17,12 +17,12 @@ namespace IAConector.Application.Modules.ChatCommands;
 
 internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandManager {
 
-    private const int PermissionScreenLines = 40;
-    private const long TranscriptTailBytes = 8 * 1024 * 1024;
-    private const int MaxLastAnswerChars = 44_000;
-    private const int MaxSkillButtons = 20;
-    private const int SkillButtonsPerRow = 2;
-    private const int MaxSkillButtonChars = 32;
+    private const int _permissionScreenLines = 40;
+    private const long _transcriptTailBytes = 8 * 1024 * 1024;
+    private const int _maxLastAnswerChars = 44_000;
+    private const int _maxSkillButtons = 20;
+    private const int _skillButtonsPerRow = 2;
+    private const int _maxSkillButtonChars = 32;
 
     private readonly IHerdrSessionManager _sessions;
     private readonly IHerdrClient _herdrClient;
@@ -218,7 +218,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             return $"«{session.DisplayName}» no está esperando una respuesta.";
         }
 
-        var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+        var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, _permissionScreenLines, HerdrReadSource.Visible, cancellationToken);
         if(AgentAskReader.Read(screen) != null) {
             return $"«{session.DisplayName}» te está haciendo una pregunta, no pidiendo un permiso: respóndela con sus botones o elige con /k.";
         }
@@ -370,10 +370,10 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
                 : "No encontré skills en ~/.claude ni en la carpeta del proyecto. Igual puedes escribir cualquier /comando en el tema.");
         }
 
-        var shown = skills.Take(MaxSkillButtons).ToList();
+        var shown = skills.Take(_maxSkillButtons).ToList();
         var rows = shown
             .Select(skill => new ChatButton(ButtonLabel(skill.Name), _buttons.Register(ButtonAction(ChatCommandButtons.Skill, session, message, skill.Name))))
-            .Chunk(SkillButtonsPerRow)
+            .Chunk(_skillButtonsPerRow)
             .Select(row => (IReadOnlyList<ChatButton>)row)
             .ToList();
         var more = skills.Count > shown.Count ? $" Muestro {shown.Count}; filtra con /skills <texto>." : string.Empty;
@@ -386,7 +386,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
     }
 
     private static string ButtonLabel(string skillName) {
-        return Shorten("/" + skillName, MaxSkillButtonChars);
+        return Shorten("/" + skillName, _maxSkillButtonChars);
     }
 
     private static string Shorten(string text, int max) {
@@ -412,7 +412,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
             return $"No encontré la última respuesta en el transcript; te muestro la pantalla.\n\n{await ReadScreenAsync(session, conversationId, cancellationToken)}";
         }
 
-        var answer = turn.Answer.Length > MaxLastAnswerChars ? $"{turn.Answer[..MaxLastAnswerChars].TrimEnd()}\n\n(respuesta truncada)" : turn.Answer;
+        var answer = turn.Answer.Length > _maxLastAnswerChars ? $"{turn.Answer[.._maxLastAnswerChars].TrimEnd()}\n\n(respuesta truncada)" : turn.Answer;
         var footer = ClaudeTranscript.Footer(turn);
         var header = inTopic ? string.Empty : $"🔁 Última respuesta de «{session.DisplayName}»\n\n";
         return footer.Length > 0 ? $"{header}{answer}\n\n{footer}" : $"{header}{answer}";
@@ -429,7 +429,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
                 return null;
             }
 
-            var start = Math.Max(0, ClaudeTranscript.Size(file) - TranscriptTailBytes);
+            var start = Math.Max(0, ClaudeTranscript.Size(file) - _transcriptTailBytes);
             return ClaudeTranscript.ReadTurnsAfter(file, start).Turns.LastOrDefault(t => !t.Open && t.Answer.Length > 0);
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
             _logger.LogWarning(ex, "/ultimo: no se pudo leer el transcript de {Session}", session.Key);

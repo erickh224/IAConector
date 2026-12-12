@@ -20,9 +20,9 @@ namespace IAConector.Application.Modules.SessionTopics;
 /// </summary>
 internal sealed class HerdrTopicIcons {
 
-    private static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
-    private static readonly TimeSpan RetryIconListAfterFailure = TimeSpan.FromMinutes(5);
-    private static readonly string VariationSelector = char.ConvertFromUtf32(0xFE0F);
+    private static readonly TimeSpan _retryAfterFailure = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _retryIconListAfterFailure = TimeSpan.FromMinutes(5);
+    private static readonly string _variationSelector = char.ConvertFromUtf32(0xFE0F);
 
     private readonly IEnumerable<IChatTopicGateway> _gateways;
     private readonly IServiceScopeFactory _scopeFactory;
@@ -136,7 +136,7 @@ internal sealed class HerdrTopicIcons {
     }
 
     private bool FailedRecently(long threadId, DateTimeOffset now) {
-        return _failedAt.TryGetValue(threadId, out var failedAt) && now - failedAt < RetryAfterFailure;
+        return _failedAt.TryGetValue(threadId, out var failedAt) && now - failedAt < _retryAfterFailure;
     }
 
     private async Task SetAsync(IChatTopicGateway gateway, ChatAddress topic, string iconId, DateTimeOffset now, CancellationToken cancellationToken) {
@@ -205,7 +205,7 @@ internal sealed class HerdrTopicIcons {
 
             _chatIcons = icons;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
-            _nextIconListAttempt = now + RetryIconListAfterFailure;
+            _nextIconListAttempt = now + _retryIconListAfterFailure;
             _logger.LogWarning(ex, "No se pudo leer los íconos de tema que ofrece Telegram; se reintenta en 5 minutos.");
         }
 
@@ -214,6 +214,6 @@ internal sealed class HerdrTopicIcons {
 
     /// <summary>Telegram manda algunos emoji con U+FE0F y otros sin él: se comparan sin.</summary>
     private static string WithoutVariationSelector(string emoji) {
-        return emoji.Replace(VariationSelector, string.Empty, StringComparison.Ordinal);
+        return emoji.Replace(_variationSelector, string.Empty, StringComparison.Ordinal);
     }
 }

@@ -7,7 +7,7 @@ public static class AppVersion {
 
     public const string Unknown = "desconocida";
 
-    private const int CommitChars = 7;
+    private const int _commitChars = 7;
 
     public static string Current { get; } = Describe(Assembly.GetEntryAssembly()?.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion);
 
@@ -25,6 +25,6 @@ public static class AppVersion {
         }
 
         var commit = version[(plus + 1)..];
-        return commit.Length == 0 ? version[..plus] : $"{version[..plus]}+{(commit.Length > CommitChars ? commit[..CommitChars] : commit)}";
+        return commit.Length == 0 ? version[..plus] : $"{version[..plus]}+{(commit.Length > _commitChars ? commit[.._commitChars] : commit)}";
     }
 }

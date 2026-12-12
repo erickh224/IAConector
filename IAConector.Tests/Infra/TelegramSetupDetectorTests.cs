@@ -6,20 +6,20 @@ namespace IAConector.Tests.Infra;
 
 public sealed class TelegramSetupDetectorTests {
 
-    private const string ForumMessage = """
+    private const string _forumMessage = """
         {"update_id": 500, "message": {"message_id": 7, "date": 1765400000,
           "from": {"id": 111222333, "is_bot": false, "first_name": "Ana", "last_name": "Pérez", "username": "anap"},
           "chat": {"id": -1001234567890, "title": "Mis agentes", "type": "supergroup", "is_forum": true},
           "message_thread_id": 1, "text": "hola"}}
         """;
 
-    private const string PrivateMessage = """
+    private const string _privateMessage = """
         {"update_id": 498, "message": {"message_id": 3, "date": 1765399000,
           "from": {"id": 444555666, "is_bot": false, "first_name": "Luis"},
           "chat": {"id": 444555666, "first_name": "Luis", "type": "private"}, "text": "/start"}}
         """;
 
-    private const string PlainGroupMessage = """
+    private const string _plainGroupMessage = """
         {"update_id": 499, "message": {"message_id": 4, "date": 1765399500,
           "from": {"id": 111222333, "is_bot": false, "first_name": "Ana"},
           "chat": {"id": -4001112223, "title": "Grupo sin temas", "type": "group"}, "text": "hola"}}
@@ -27,7 +27,7 @@ public sealed class TelegramSetupDetectorTests {
 
     [Fact]
     public void Message_in_a_forum_gives_the_group_and_its_sender_as_owner() {
-        var detection = Detect(ForumMessage);
+        var detection = Detect(_forumMessage);
 
         detection.ForumGroup.Should().Be(new TelegramSetupChat(-1001234567890, "Mis agentes"));
         detection.OwnerUserId.Should().Be(111222333);
@@ -38,7 +38,7 @@ public sealed class TelegramSetupDetectorTests {
 
     [Fact]
     public void Forum_sender_wins_over_an_older_private_message() {
-        var detection = Detect(PrivateMessage, ForumMessage);
+        var detection = Detect(_privateMessage, _forumMessage);
 
         detection.OwnerUserId.Should().Be(111222333);
         detection.PrivateMessageSeen.Should().BeTrue();
@@ -46,7 +46,7 @@ public sealed class TelegramSetupDetectorTests {
 
     [Fact]
     public void Only_a_private_message_gives_the_owner_without_a_group() {
-        var detection = Detect(PrivateMessage);
+        var detection = Detect(_privateMessage);
 
         detection.ForumGroup.Should().BeNull();
         detection.OwnerUserId.Should().Be(444555666);
@@ -56,7 +56,7 @@ public sealed class TelegramSetupDetectorTests {
 
     [Fact]
     public void Group_without_topics_is_reported_so_the_user_can_enable_them() {
-        var detection = Detect(PlainGroupMessage);
+        var detection = Detect(_plainGroupMessage);
 
         detection.ForumGroup.Should().BeNull();
         detection.GroupWithoutTopics.Should().Be(new TelegramSetupChat(-4001112223, "Grupo sin temas"));
@@ -65,7 +65,7 @@ public sealed class TelegramSetupDetectorTests {
 
     [Fact]
     public void Group_that_became_a_forum_reports_only_the_forum() {
-        var detection = Detect(PlainGroupMessage, ForumMessage);
+        var detection = Detect(_plainGroupMessage, _forumMessage);
 
         detection.ForumGroup!.ChatId.Should().Be(-1001234567890);
         detection.GroupWithoutTopics.Should().BeNull();

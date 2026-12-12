@@ -12,8 +12,8 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramReactionsAndTypingTests {
 
-    private const string Group = "-1009876543210";
-    private static readonly TimeSpan Wait = TimeSpan.FromSeconds(5);
+    private const string _group = "-1009876543210";
+    private static readonly TimeSpan _wait = TimeSpan.FromSeconds(5);
 
     private readonly ConcurrentQueue<(string ChatId, long? ThreadId)> _typing = new();
     private readonly Mock<ITelegramBotApi> _botApi = new();
@@ -28,18 +28,18 @@ public class TelegramReactionsAndTypingTests {
     public async Task Reaction_is_sent_as_a_single_emoji_on_the_message() {
         var handler = new RecordingHandler(HttpStatusCode.OK, """{"ok":true,"result":true}""");
 
-        var applied = await Api(handler).SetMessageReactionAsync(Group, 77, ChatReactionEmojis.Seen);
+        var applied = await Api(handler).SetMessageReactionAsync(_group, 77, ChatReactionEmojis.Seen);
 
         applied.Should().BeTrue();
         handler.LastPath.Should().EndWith("/setMessageReaction");
-        handler.LastBody.Should().Contain("\"message_id\":77").And.Contain("\"type\":\"emoji\"").And.Contain("\"chat_id\":\"" + Group + "\"");
+        handler.LastBody.Should().Contain("\"message_id\":77").And.Contain("\"type\":\"emoji\"").And.Contain("\"chat_id\":\"" + _group + "\"");
     }
 
     [Fact]
     public async Task Empty_emoji_clears_the_reaction() {
         var handler = new RecordingHandler(HttpStatusCode.OK, """{"ok":true,"result":true}""");
 
-        await Api(handler).SetMessageReactionAsync(Group, 77, null);
+        await Api(handler).SetMessageReactionAsync(_group, 77, null);
 
         handler.LastBody.Should().Contain("\"reaction\":[]");
     }
@@ -48,17 +48,17 @@ public class TelegramReactionsAndTypingTests {
     public async Task Rejected_reaction_returns_false_instead_of_throwing() {
         var handler = new RecordingHandler(HttpStatusCode.BadRequest, """{"ok":false,"description":"Bad Request: REACTION_INVALID"}""");
 
-        var applied = await Api(handler).SetMessageReactionAsync(Group, 77, "🦄");
+        var applied = await Api(handler).SetMessageReactionAsync(_group, 77, "🦄");
 
         applied.Should().BeFalse();
     }
 
     [Fact]
     public async Task Outbound_client_reacts_on_the_chat_of_a_topic_conversation() {
-        _botApi.Setup(x => x.SetMessageReactionAsync(Group, 77, ChatReactionEmojis.Done, It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        _botApi.Setup(x => x.SetMessageReactionAsync(_group, 77, ChatReactionEmojis.Done, It.IsAny<CancellationToken>())).ReturnsAsync(true);
         var client = new TelegramOutboundClient(_botApi.Object, Options.Create(new TelegramOptions { Enabled = true }));
 
-        var applied = await client.ReactAsync(Group + ":45", "77", ChatReactionEmojis.Done);
+        var applied = await client.ReactAsync(_group + ":45", "77", ChatReactionEmojis.Done);
 
         applied.Should().BeTrue();
     }
@@ -69,7 +69,7 @@ public class TelegramReactionsAndTypingTests {
             .ThrowsAsync(new HttpRequestException("red caída"));
         var client = new TelegramOutboundClient(_botApi.Object, Options.Create(new TelegramOptions { Enabled = true }));
 
-        var applied = await client.ReactAsync(Group, "77", ChatReactionEmojis.Seen);
+        var applied = await client.ReactAsync(_group, "77", ChatReactionEmojis.Seen);
 
         applied.Should().BeFalse();
     }
@@ -78,7 +78,7 @@ public class TelegramReactionsAndTypingTests {
     public async Task Typing_is_repeated_in_the_topic_until_the_handle_is_released() {
         var keeper = Keeper();
 
-        var handle = keeper.Start(Group + ":45");
+        var handle = keeper.Start(_group + ":45");
         await WaitUntilAsync(() => _typing.Count >= 3);
         handle.Dispose();
         await Task.Delay(100);
@@ -86,15 +86,15 @@ public class TelegramReactionsAndTypingTests {
         await Task.Delay(100);
 
         _typing.Count.Should().Be(afterRelease);
-        _typing.Should().OnlyContain(x => x.ChatId == Group && x.ThreadId == 45);
+        _typing.Should().OnlyContain(x => x.ChatId == _group && x.ThreadId == 45);
     }
 
     [Fact]
     public async Task Two_holders_of_the_same_topic_share_one_indicator() {
         var keeper = Keeper(interval: TimeSpan.FromMilliseconds(200));
 
-        var first = keeper.Start(Group + ":45");
-        var second = keeper.Start(Group + ":45");
+        var first = keeper.Start(_group + ":45");
+        var second = keeper.Start(_group + ":45");
         await WaitUntilAsync(() => _typing.Count >= 1);
         await Task.Delay(50);
         _typing.Count.Should().Be(1);
@@ -108,7 +108,7 @@ public class TelegramReactionsAndTypingTests {
     public async Task Typing_stops_by_itself_after_the_maximum_duration() {
         var keeper = Keeper(maxDuration: TimeSpan.FromMilliseconds(60));
 
-        using var handle = keeper.Start(Group);
+        using var handle = keeper.Start(_group);
         await Task.Delay(300);
         var count = _typing.Count;
         await Task.Delay(150);
@@ -123,7 +123,7 @@ public class TelegramReactionsAndTypingTests {
             .Returns(() => Interlocked.Increment(ref calls) == 1 ? throw new HttpRequestException("red caída") : Task.CompletedTask);
         var keeper = Keeper();
 
-        using var handle = keeper.Start(Group);
+        using var handle = keeper.Start(_group);
 
         await WaitUntilAsync(() => Volatile.Read(ref calls) >= 3);
     }
@@ -132,7 +132,7 @@ public class TelegramReactionsAndTypingTests {
     public void Disabled_telegram_does_not_type() {
         var keeper = new TelegramTypingKeeper(_botApi.Object, Monitor(new TelegramOptions { Enabled = false }), TimeProvider.System, NullLogger<TelegramTypingKeeper>.Instance);
 
-        keeper.Start(Group).Dispose();
+        keeper.Start(_group).Dispose();
 
         _botApi.Verify(x => x.SendChatActionAsync(It.IsAny<string>(), It.IsAny<long?>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
@@ -155,7 +155,7 @@ public class TelegramReactionsAndTypingTests {
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition) {
-        var until = DateTime.UtcNow + Wait;
+        var until = DateTime.UtcNow + _wait;
         while(!condition()) {
             if(DateTime.UtcNow > until) {
                 throw new TimeoutException("La condición no se cumplió a tiempo.");

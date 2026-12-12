@@ -4,12 +4,12 @@ namespace IAConector.Application.Modules.ChatCommands;
 
 public static class ChatCommandHelp {
 
-    private static readonly HashSet<string> SessionCommands = new(StringComparer.Ordinal) {
+    private static readonly HashSet<string> _sessionCommands = new(StringComparer.Ordinal) {
         BotCommandCatalog.Si, BotCommandCatalog.No, BotCommandCatalog.Parar, BotCommandCatalog.Teclas, BotCommandCatalog.Pantalla,
         BotCommandCatalog.Ultimo, BotCommandCatalog.Skills, BotCommandCatalog.Limpiar, BotCommandCatalog.Resumir, BotCommandCatalog.Modo
     };
 
-    private static readonly HashSet<string> AssistantCommands = new(StringComparer.Ordinal) {
+    private static readonly HashSet<string> _assistantCommands = new(StringComparer.Ordinal) {
         BotCommandCatalog.Estado, BotCommandCatalog.QuienSoy, BotCommandCatalog.Mcp, BotCommandCatalog.Agente, BotCommandCatalog.Version, BotCommandCatalog.Ayuda
     };
 
@@ -34,10 +34,10 @@ public static class ChatCommandHelp {
     private static string ForGeneral(bool isOwner) {
         var general = BotCommandCatalog.All.Where(c => c.AppliesTo(false) && !c.OwnerOnly).ToList();
         var lines = new List<string> { "*Sesiones de Claude Code (herdr, solo owner)*" };
-        lines.AddRange(general.Where(c => !AssistantCommands.Contains(c.Name)).Select(c => BotCommandCatalog.HelpLine(SessionCommands.Contains(c.Name) ? WithNumber(c) : c)));
+        lines.AddRange(general.Where(c => !_assistantCommands.Contains(c.Name)).Select(c => BotCommandCatalog.HelpLine(_sessionCommands.Contains(c.Name) ? WithNumber(c) : c)));
         lines.Add("");
         lines.Add("*Asistente*");
-        lines.AddRange(general.Where(c => AssistantCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
+        lines.AddRange(general.Where(c => _assistantCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
         if(isOwner) {
             lines.Add("");
             lines.Add("*Acceso (solo owner)*");

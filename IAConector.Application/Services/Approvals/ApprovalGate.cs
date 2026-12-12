@@ -6,7 +6,7 @@ namespace IAConector.Application.Services.Approvals;
 
 internal sealed class ApprovalGate : IApprovalGate {
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(10);
 
     private readonly IEnumerable<IChatApprovalPrompt> _prompts;
     private readonly ILogger<ApprovalGate> _logger;
@@ -37,7 +37,7 @@ internal sealed class ApprovalGate : IApprovalGate {
         }
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(Timeout);
+        timeoutCts.CancelAfter(_timeout);
         await using var registration = timeoutCts.Token.Register(() => tcs.TrySetResult(ApprovalDecision.TimedOut));
 
         try {

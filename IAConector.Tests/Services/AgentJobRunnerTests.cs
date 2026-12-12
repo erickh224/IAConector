@@ -13,14 +13,14 @@ namespace IAConector.Tests.Services;
 
 public class AgentJobRunnerTests {
 
-    private const string Worker = "PC:100:1";
+    private const string _worker = "PC:100:1";
 
     private readonly FakeQueue _queue = new();
     private readonly Mock<IChatAssistantAppService> _chatAssistant = new();
 
     [Fact]
     public async Task Successful_job_is_completed_and_never_failed() {
-        await Runner().RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await Runner().RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         _queue.Completed.Should().ContainSingle();
         _queue.Failed.Should().BeEmpty();
@@ -31,7 +31,7 @@ public class AgentJobRunnerTests {
         _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("base caída", new TimeoutException("timeout")));
 
-        await Runner().RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await Runner().RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         _queue.Failed.Should().ContainSingle().Which.Error.Should().Be("base caída | timeout");
         _queue.Completed.Should().BeEmpty();
@@ -43,7 +43,7 @@ public class AgentJobRunnerTests {
         var job = Job();
         var runner = Runner();
 
-        await runner.RunAsync(job, Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(job, _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         _queue.Failed.Should().BeEmpty();
         _queue.CompleteCalls.Should().Be(3);
@@ -55,7 +55,7 @@ public class AgentJobRunnerTests {
         _queue.CompleteFailures = 1;
         var runner = Runner();
 
-        await runner.RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         _queue.Completed.Should().ContainSingle();
         runner.PendingCompletions.Should().BeEmpty();
@@ -66,7 +66,7 @@ public class AgentJobRunnerTests {
         _queue.CompleteFailures = 3;
         var job = Job();
         var runner = Runner();
-        await runner.RunAsync(job, Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(job, _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         var flushed = await runner.FlushPendingAsync(CancellationToken.None);
 
@@ -79,7 +79,7 @@ public class AgentJobRunnerTests {
     public async Task Flush_reports_when_the_queue_is_still_down() {
         _queue.CompleteFailures = 10;
         var runner = Runner();
-        await runner.RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         var flushed = await runner.FlushPendingAsync(CancellationToken.None);
 
@@ -96,7 +96,7 @@ public class AgentJobRunnerTests {
             });
         var job = Job();
 
-        var run = Runner().RunAsync(job, Worker, TimeSpan.FromMilliseconds(60), CancellationToken.None);
+        var run = Runner().RunAsync(job, _worker, TimeSpan.FromMilliseconds(60), CancellationToken.None);
         await WaitUntilAsync(() => _queue.Renewals.Count >= 3);
         release.SetResult();
         await run;
@@ -104,7 +104,7 @@ public class AgentJobRunnerTests {
         await Task.Delay(100);
 
         _queue.Renewals.Count.Should().Be(renewalsAtEnd);
-        _queue.Renewals.Should().OnlyContain(r => r.JobId == job.Id && r.WorkerId == Worker);
+        _queue.Renewals.Should().OnlyContain(r => r.JobId == job.Id && r.WorkerId == _worker);
     }
 
     [Fact]
@@ -117,7 +117,7 @@ public class AgentJobRunnerTests {
                 return null;
             });
 
-        var run = Runner().RunAsync(Job(), Worker, TimeSpan.FromMilliseconds(30), CancellationToken.None);
+        var run = Runner().RunAsync(Job(), _worker, TimeSpan.FromMilliseconds(30), CancellationToken.None);
         await WaitUntilAsync(() => _queue.Renewals.Count >= 1);
         await Task.Delay(100);
         release.SetResult();
@@ -144,7 +144,7 @@ public class AgentJobRunnerTests {
                 return null;
             });
 
-        await Runner().RunAsync(Job(), Worker, TimeSpan.FromMilliseconds(30), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
+        await Runner().RunAsync(Job(), _worker, TimeSpan.FromMilliseconds(30), CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(5));
 
         turnCancelled.Should().BeTrue();
         _queue.Completed.Should().BeEmpty();
@@ -161,7 +161,7 @@ public class AgentJobRunnerTests {
                 return null;
             });
 
-        var run = Runner(renewalRetryDelay: TimeSpan.FromMilliseconds(10)).RunAsync(Job(), Worker, TimeSpan.FromSeconds(3), CancellationToken.None);
+        var run = Runner(renewalRetryDelay: TimeSpan.FromMilliseconds(10)).RunAsync(Job(), _worker, TimeSpan.FromSeconds(3), CancellationToken.None);
         await WaitUntilAsync(() => _queue.RenewalTimes.Count >= 2);
         release.SetResult();
         await run;
@@ -181,7 +181,7 @@ public class AgentJobRunnerTests {
             });
         var job = Job();
 
-        await Runner().RunAsync(job, Worker, TimeSpan.FromMinutes(15), cts.Token);
+        await Runner().RunAsync(job, _worker, TimeSpan.FromMinutes(15), cts.Token);
 
         _queue.Completed.Should().Equal(job.Id);
     }
@@ -191,7 +191,7 @@ public class AgentJobRunnerTests {
         _queue.StillOwnedOnSettle = false;
         var runner = Runner();
 
-        await runner.RunAsync(Job(), Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
 
         _queue.Completed.Should().BeEmpty();
         runner.PendingCompletions.Should().BeEmpty();
@@ -204,14 +204,14 @@ public class AgentJobRunnerTests {
             .ThrowsAsync(new InvalidOperationException("Claude no responde"));
         var job = Job();
         var runner = Runner();
-        await runner.RunAsync(job, Worker, TimeSpan.FromMinutes(15), CancellationToken.None);
+        await runner.RunAsync(job, _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
         runner.PendingFailures.Should().Equal(job.Id);
 
         var flushed = await runner.FlushPendingAsync(CancellationToken.None);
 
         flushed.Should().BeTrue();
         _queue.Failed.Should().ContainSingle().Which.Should().Be((job.Id, "Claude no responde"));
-        _queue.SettledBy.Should().OnlyContain(w => w == Worker);
+        _queue.SettledBy.Should().OnlyContain(w => w == _worker);
     }
 
     private AgentJobRunner Runner(TimeSpan? renewalRetryDelay = null) {

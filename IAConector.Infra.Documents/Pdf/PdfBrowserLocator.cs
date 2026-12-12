@@ -8,18 +8,18 @@ public enum PdfPlatform {
 
 public static class PdfBrowserLocator {
 
-    private static readonly string[] WindowsInstalls = [
+    private static readonly string[] _windowsInstalls = [
         Path.Combine("Microsoft", "Edge", "Application", "msedge.exe"),
         Path.Combine("Google", "Chrome", "Application", "chrome.exe")
     ];
 
-    private static readonly string[] MacApplications = [
+    private static readonly string[] _macApplications = [
         "Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
         "Google Chrome.app/Contents/MacOS/Google Chrome",
         "Chromium.app/Contents/MacOS/Chromium"
     ];
 
-    private static readonly string[] LinuxCommands = ["microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
+    private static readonly string[] _linuxCommands = ["microsoft-edge", "microsoft-edge-stable", "google-chrome", "google-chrome-stable", "chromium", "chromium-browser"];
 
     public static string? Find(string? configured) {
         return Find(configured, CurrentPlatform(), File.Exists, Environment.GetEnvironmentVariable);
@@ -37,7 +37,7 @@ public static class PdfBrowserLocator {
     private static IEnumerable<string> Candidates(PdfPlatform platform, Func<string, string?> environment) {
         switch(platform) {
             case PdfPlatform.Windows:
-                foreach(var install in WindowsInstalls) {
+                foreach(var install in _windowsInstalls) {
                     foreach(var root in new[] { "ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA" }.Select(environment).OfType<string>().Where(r => r.Length > 0)) {
                         yield return Path.Combine(root, install);
                     }
@@ -50,7 +50,7 @@ public static class PdfBrowserLocator {
                 break;
             case PdfPlatform.MacOs:
                 var home = environment("HOME");
-                foreach(var app in MacApplications) {
+                foreach(var app in _macApplications) {
                     yield return "/Applications/" + app;
                     if(!string.IsNullOrEmpty(home)) {
                         yield return $"{home.TrimEnd('/')}/Applications/{app}";
@@ -59,7 +59,7 @@ public static class PdfBrowserLocator {
 
                 break;
             default:
-                foreach(var found in OnPath(LinuxCommands, platform, environment)) {
+                foreach(var found in OnPath(_linuxCommands, platform, environment)) {
                     yield return found;
                 }
 

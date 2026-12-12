@@ -5,7 +5,7 @@ namespace IAConector.Tests.Infra.Documents;
 
 public class PdfBrowserLocatorTests {
 
-    private static readonly Dictionary<string, string?> WindowsEnvironment = new() {
+    private static readonly Dictionary<string, string?> _windowsEnvironment = new() {
         ["ProgramFiles(x86)"] = @"C:\Program Files (x86)",
         ["ProgramFiles"] = @"C:\Program Files",
         ["LOCALAPPDATA"] = @"C:\Users\dev\AppData\Local",
@@ -16,14 +16,14 @@ public class PdfBrowserLocatorTests {
     public void On_windows_edge_wins_over_chrome() {
         var installed = new HashSet<string> { @"C:\Program Files\Google\Chrome\Application\chrome.exe", @"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe" };
 
-        Find(null, PdfPlatform.Windows, installed, WindowsEnvironment).Should().Be(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe");
+        Find(null, PdfPlatform.Windows, installed, _windowsEnvironment).Should().Be(@"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe");
     }
 
     [Fact]
     public void On_windows_a_per_user_chrome_or_one_on_the_path_is_found() {
-        Find(null, PdfPlatform.Windows, [@"C:\Users\dev\AppData\Local\Google\Chrome\Application\chrome.exe"], WindowsEnvironment)
+        Find(null, PdfPlatform.Windows, [@"C:\Users\dev\AppData\Local\Google\Chrome\Application\chrome.exe"], _windowsEnvironment)
             .Should().Be(@"C:\Users\dev\AppData\Local\Google\Chrome\Application\chrome.exe");
-        Find(null, PdfPlatform.Windows, [@"C:\Tools\chrome.exe", @"relativo\chrome.exe"], WindowsEnvironment).Should().Be(@"C:\Tools\chrome.exe");
+        Find(null, PdfPlatform.Windows, [@"C:\Tools\chrome.exe", @"relativo\chrome.exe"], _windowsEnvironment).Should().Be(@"C:\Tools\chrome.exe");
     }
 
     [Fact]
@@ -43,14 +43,14 @@ public class PdfBrowserLocatorTests {
 
     [Fact]
     public void A_configured_path_is_used_only_if_it_is_absolute_and_exists() {
-        Find(@"""C:\Apps\chrome.exe""", PdfPlatform.Windows, [@"C:\Apps\chrome.exe"], WindowsEnvironment).Should().Be(@"C:\Apps\chrome.exe");
-        Find("chrome.exe", PdfPlatform.Windows, ["chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe"], WindowsEnvironment).Should().BeNull();
-        Find(@"C:\Apps\falta.exe", PdfPlatform.Windows, [@"C:\Program Files\Google\Chrome\Application\chrome.exe"], WindowsEnvironment).Should().BeNull();
+        Find(@"""C:\Apps\chrome.exe""", PdfPlatform.Windows, [@"C:\Apps\chrome.exe"], _windowsEnvironment).Should().Be(@"C:\Apps\chrome.exe");
+        Find("chrome.exe", PdfPlatform.Windows, ["chrome.exe", @"C:\Program Files\Google\Chrome\Application\chrome.exe"], _windowsEnvironment).Should().BeNull();
+        Find(@"C:\Apps\falta.exe", PdfPlatform.Windows, [@"C:\Program Files\Google\Chrome\Application\chrome.exe"], _windowsEnvironment).Should().BeNull();
     }
 
     [Fact]
     public void Nothing_installed_means_no_browser() {
-        Find(null, PdfPlatform.Windows, [], WindowsEnvironment).Should().BeNull();
+        Find(null, PdfPlatform.Windows, [], _windowsEnvironment).Should().BeNull();
         Find(null, PdfPlatform.Linux, [], new Dictionary<string, string?>()).Should().BeNull();
     }
 

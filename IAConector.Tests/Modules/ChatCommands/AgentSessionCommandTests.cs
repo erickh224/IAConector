@@ -18,8 +18,8 @@ namespace IAConector.Tests.Modules.ChatCommands;
 
 public class AgentSessionCommandTests : IDisposable {
 
-    private const string Conversation = "-1009876543210:45";
-    private const string PermissionScreen = "Bash command\n  rm hola.txt\nDo you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again\n  3. No, and tell Claude what to do differently (esc)";
+    private const string _conversation = "-1009876543210:45";
+    private const string _permissionScreen = "Bash command\n  rm hola.txt\nDo you want to proceed?\n❯ 1. Yes\n  2. Yes, and don't ask again\n  3. No, and tell Claude what to do differently (esc)";
 
     private readonly Mock<IHerdrSessionManager> _sessions = new();
     private readonly Mock<IHerdrClient> _herdr = new();
@@ -45,7 +45,7 @@ public class AgentSessionCommandTests : IDisposable {
     [Fact]
     public async Task Si_in_a_topic_rereads_the_screen_and_presses_the_yes_option() {
         Live(Session(status: "blocked"));
-        Screen(PermissionScreen);
+        Screen(_permissionScreen);
 
         var reply = await Run(BotCommandCatalog.Si, "", Topic());
 
@@ -57,7 +57,7 @@ public class AgentSessionCommandTests : IDisposable {
     [Fact]
     public async Task No_presses_the_option_that_says_no_even_when_it_is_not_the_second() {
         Live(Session(status: "blocked"));
-        Screen(PermissionScreen);
+        Screen(_permissionScreen);
 
         await Run(BotCommandCatalog.No, "", Topic());
 
@@ -230,7 +230,7 @@ public class AgentSessionCommandTests : IDisposable {
         var reply = await Run(BotCommandCatalog.Monitor, value, Topic());
 
         reply.Should().Contain("entre 10 y 200");
-        _screenSettings.LinesFor(Conversation).Should().BeNull();
+        _screenSettings.LinesFor(_conversation).Should().BeNull();
     }
 
     [Theory]
@@ -240,11 +240,11 @@ public class AgentSessionCommandTests : IDisposable {
     [InlineData("avance on", true)]
     [InlineData("sí", true)]
     public async Task Monitor_turns_the_topic_progress_on_or_off(string arguments, bool expected) {
-        _screenSettings.SetProgress(Conversation, !expected);
+        _screenSettings.SetProgress(_conversation, !expected);
 
         var reply = await Run(BotCommandCatalog.Monitor, arguments, Topic());
 
-        _screenSettings.ProgressOn(Conversation).Should().Be(expected);
+        _screenSettings.ProgressOn(_conversation).Should().Be(expected);
         reply.Should().StartWith("Listo");
     }
 
@@ -256,7 +256,7 @@ public class AgentSessionCommandTests : IDisposable {
         var reply = await Run(BotCommandCatalog.Monitor, arguments, Topic());
 
         reply.Should().Be("Usa /monitor avance on o /monitor avance off.");
-        _screenSettings.ProgressOn(Conversation).Should().BeTrue();
+        _screenSettings.ProgressOn(_conversation).Should().BeTrue();
     }
 
     [Fact]
@@ -412,7 +412,7 @@ public class AgentSessionCommandTests : IDisposable {
         listed.Keyboard!.First().Should().HaveCount(2);
         listed.Reply.Should().Contain("/deploy — Publica la app en dev");
         outcome.Ack.Should().Be("Mandé /revisor:pr.");
-        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "/revisor:pr", It.Is<HerdrRequester>(r => r.ConversationId == Conversation && r.UserId == "1001"), It.IsAny<CancellationToken>()), Times.Once);
+        _coordinator.Verify(x => x.DelegateDirectAsync("term_a", "/revisor:pr", It.Is<HerdrRequester>(r => r.ConversationId == _conversation && r.UserId == "1001"), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -561,7 +561,7 @@ public class AgentSessionCommandTests : IDisposable {
         return new InboundChatMessage {
             MessageId = "7",
             Channel = ChatChannel.Telegram,
-            ConversationId = Conversation,
+            ConversationId = _conversation,
             ThreadId = 45,
             Sender = new ChatUser { Id = userId },
             Text = text

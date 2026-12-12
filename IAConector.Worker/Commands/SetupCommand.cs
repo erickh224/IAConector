@@ -12,9 +12,9 @@ internal sealed class SetupCommand {
 
     public const string Name = "setup";
 
-    private const int PollTimeoutSeconds = 5;
-    private const int PollsPerAttempt = 12;
-    private const string ExitWord = "salir";
+    private const int _pollTimeoutSeconds = 5;
+    private const int _pollsPerAttempt = 12;
+    private const string _exitWord = "salir";
 
     private readonly string _configPath;
     private readonly TelegramSetupClient _telegram;
@@ -28,7 +28,7 @@ internal sealed class SetupCommand {
         var previousEncoding = Console.OutputEncoding;
         Console.OutputEncoding = Encoding.UTF8;
         var configPath = OptionValue(args, "--config") is { } custom ? Path.GetFullPath(custom) : UserConfigFile.ResolvePath();
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(PollTimeoutSeconds + 30) };
+        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(_pollTimeoutSeconds + 30) };
         try {
             return await new SetupCommand(configPath, new TelegramSetupClient(http)).RunAsync(CancellationToken.None);
         } catch(SetupAbortedException ex) {
@@ -158,7 +158,7 @@ internal sealed class SetupCommand {
         long offset = 0;
         var prompt = "   Cuando lo hayas enviado, presiona Enter (o escribe «salir»)... ";
         while(true) {
-            if(string.Equals(Ask(prompt).Trim(), ExitWord, StringComparison.OrdinalIgnoreCase)) {
+            if(string.Equals(Ask(prompt).Trim(), _exitWord, StringComparison.OrdinalIgnoreCase)) {
                 throw new SetupAbortedException("Setup cancelado: no guardé nada.");
             }
 
@@ -203,8 +203,8 @@ internal sealed class SetupCommand {
 
     private async Task<TelegramSetupDetection?> PollAsync(string token, List<JsonElement> updates, long offset, CancellationToken cancellationToken) {
         var detection = TelegramSetupDetector.Detect(updates, offset);
-        for(var attempt = 0; attempt < PollsPerAttempt; attempt++) {
-            var response = await _telegram.GetUpdatesAsync(token, detection.NextOffset, PollTimeoutSeconds, cancellationToken);
+        for(var attempt = 0; attempt < _pollsPerAttempt; attempt++) {
+            var response = await _telegram.GetUpdatesAsync(token, detection.NextOffset, _pollTimeoutSeconds, cancellationToken);
             if(!response.Ok) {
                 Console.WriteLine();
                 Console.WriteLine(response.IsConflict

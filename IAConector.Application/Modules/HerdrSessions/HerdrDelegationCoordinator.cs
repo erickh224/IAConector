@@ -20,46 +20,46 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoordinator {
 
-    private const string ButtonPrefix = HerdrDelegationButtons.Prefix;
+    private const string _buttonPrefix = HerdrDelegationButtons.Prefix;
 
-    private const string EscapeChoice = "esc";
-    private const string EnterChoice = "enter";
-    private const int MaxInstructionChars = 16000;
-    private const int PermissionScreenLines = 40;
-    private const int PromptMatchChars = 40;
-    private const int ResumeGraceSeconds = 5;
-    private const int MaxListedActions = 6;
-    private const int MaxButtonLabelChars = 48;
-    private const int InstructionPreviewChars = 160;
-    private const int MaxModeCycleSteps = 6;
-    private const int ModeFooterReadLines = 12;
-    private const string CycleModeKey = "shift+tab";
-    private const int MaxDeliveryAttempts = 8;
-    private const int MaxEmptyAnswerReads = 3;
-    private const int MaxEndedRemembered = 500;
+    private const string _escapeChoice = "esc";
+    private const string _enterChoice = "enter";
+    private const int _maxInstructionChars = 16000;
+    private const int _permissionScreenLines = 40;
+    private const int _promptMatchChars = 40;
+    private const int _resumeGraceSeconds = 5;
+    private const int _maxListedActions = 6;
+    private const int _maxButtonLabelChars = 48;
+    private const int _instructionPreviewChars = 160;
+    private const int _maxModeCycleSteps = 6;
+    private const int _modeFooterReadLines = 12;
+    private const string _cycleModeKey = "shift+tab";
+    private const int _maxDeliveryAttempts = 8;
+    private const int _maxEmptyAnswerReads = 3;
+    private const int _maxEndedRemembered = 500;
 
-    private const int MaxReplyChars = 44_000;
-    private const string TruncatedReplyNote = "(respuesta truncada: usa /leer)";
+    private const int _maxReplyChars = 44_000;
+    private const string _truncatedReplyNote = "(respuesta truncada: usa /leer)";
 
-    private static readonly TimeSpan MaxOpenTurnWait = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _maxOpenTurnWait = TimeSpan.FromMinutes(1);
 
-    private static readonly TimeSpan InteractiveStoreBudget = TimeSpan.FromSeconds(2);
-    private static readonly TimeSpan BackgroundStoreBudget = TimeSpan.FromSeconds(10);
-    private static readonly TimeSpan LoadRetryDelay = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan DeliveryRetryBase = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan MaxDeliveryRetryDelay = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan PresentRetryBase = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan MaxPresentRetryDelay = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _interactiveStoreBudget = TimeSpan.FromSeconds(2);
+    private static readonly TimeSpan _backgroundStoreBudget = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan _loadRetryDelay = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _deliveryRetryBase = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _maxDeliveryRetryDelay = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _presentRetryBase = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _maxPresentRetryDelay = TimeSpan.FromMinutes(1);
 
-    private static readonly HerdrButtonOutcome NotWaitingOutcome = new("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta.");
-    private static readonly HerdrButtonOutcome EndedOutcome = new("Esta solicitud ya terminó.", "⏱️ Esta solicitud ya terminó o venció.");
-    private static readonly HerdrButtonOutcome NotYoursOutcome = new("Solo quien pidió la tarea puede responder.", null);
-    private static readonly HerdrButtonOutcome NotAllowedOutcome = new("Solo quien puede escribirle a la sesión puede responder.", null);
-    private const string WatchLabel = "(permiso pedido en la terminal)";
-    private static readonly HerdrButtonOutcome ReshownOutcome = new("Te mandé la pregunta actual.", "⏱️ Ese botón ya no servía, pero la sesión sigue esperando: te mandé la pregunta actual con botones nuevos.");
-    private static readonly HerdrButtonOutcome NotReshownOutcome = new("No pude mandarte la pregunta actual.", "⚠️ La sesión sigue esperando y no pude mandarte la pregunta actual: la reintento en unos segundos.");
-    private static readonly HerdrButtonOutcome ResumingOutcome = new("Estoy retomando las delegaciones: intenta en unos segundos.", null);
-    private static readonly HerdrButtonOutcome HerdrUnavailableOutcome = new("herdr no respondió: intenta de nuevo en unos segundos.", null);
+    private static readonly HerdrButtonOutcome _notWaitingOutcome = new("El agente ya no está esperando esa respuesta.", "⏱️ El agente ya no está esperando esa respuesta.");
+    private static readonly HerdrButtonOutcome _endedOutcome = new("Esta solicitud ya terminó.", "⏱️ Esta solicitud ya terminó o venció.");
+    private static readonly HerdrButtonOutcome _notYoursOutcome = new("Solo quien pidió la tarea puede responder.", null);
+    private static readonly HerdrButtonOutcome _notAllowedOutcome = new("Solo quien puede escribirle a la sesión puede responder.", null);
+    private const string _watchLabel = "(permiso pedido en la terminal)";
+    private static readonly HerdrButtonOutcome _reshownOutcome = new("Te mandé la pregunta actual.", "⏱️ Ese botón ya no servía, pero la sesión sigue esperando: te mandé la pregunta actual con botones nuevos.");
+    private static readonly HerdrButtonOutcome _notReshownOutcome = new("No pude mandarte la pregunta actual.", "⚠️ La sesión sigue esperando y no pude mandarte la pregunta actual: la reintento en unos segundos.");
+    private static readonly HerdrButtonOutcome _resumingOutcome = new("Estoy retomando las delegaciones: intenta en unos segundos.", null);
+    private static readonly HerdrButtonOutcome _herdrUnavailableOutcome = new("herdr no respondió: intenta de nuevo en unos segundos.", null);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
@@ -136,7 +136,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<HerdrDelegationTicket> EnqueueAsync(string session, string instruction, HerdrRequester requester, bool direct, CancellationToken cancellationToken) {
         var text = NormalizeInstruction(instruction);
-        await EnsureLoadedAsync(InteractiveStoreBudget, cancellationToken);
+        await EnsureLoadedAsync(_interactiveStoreBudget, cancellationToken);
         var target = await RequireWritableSessionAsync(session, cancellationToken);
         HerdrDelegationTicket ticket;
         using(await EnterLaneAsync(target.Key, cancellationToken)) {
@@ -267,7 +267,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     public async Task<bool> PresentBlockedAsync(HerdrSession session, ChatChannel channel, string conversationId, CancellationToken cancellationToken = default) {
-        await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        await EnsureLoadedAsync(_backgroundStoreBudget, cancellationToken);
         if(!_loaded || !session.Writable || !IsBlocked(session.Agent.Status)) {
             return false;
         }
@@ -285,7 +285,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         }
 
-        await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_backgroundStoreBudget, cancellationToken);
         return shown;
     }
 
@@ -328,8 +328,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     public async Task PersistPendingAsync(CancellationToken cancellationToken = default) {
-        await _journal.FlushAsync(BackgroundStoreBudget, cancellationToken);
-        await _marks.FlushAsync(BackgroundStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_backgroundStoreBudget, cancellationToken);
+        await _marks.FlushAsync(_backgroundStoreBudget, cancellationToken);
     }
 
     public IReadOnlyList<HerdrDelegationSnapshot> ListActive() {
@@ -342,7 +342,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     d.SessionName,
                     d.PaneId,
                     StateLabel(d.State),
-                    d.IsWatch ? WatchLabel : d.Instruction,
+                    d.IsWatch ? _watchLabel : d.Instruction,
                     now - d.CreatedAt,
                     d.TerminalId,
                     d.State is HerdrDelegationState.Typing or HerdrDelegationState.Sent or HerdrDelegationState.Blocked,
@@ -361,9 +361,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task AdvanceAllAsync(CancellationToken cancellationToken) {
-        await EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        await EnsureLoadedAsync(_backgroundStoreBudget, cancellationToken);
         await SettleStoredClaimsAsync(cancellationToken);
-        await _journal.PurgeIfDueAsync(BackgroundStoreBudget, cancellationToken);
+        await _journal.PurgeIfDueAsync(_backgroundStoreBudget, cancellationToken);
         await DeliverDueNoticesAsync(cancellationToken);
         await PersistPendingAsync(cancellationToken);
 
@@ -393,7 +393,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task SettleStoredClaimsAsync(CancellationToken cancellationToken) {
-        await _marks.EnsureLoadedAsync(BackgroundStoreBudget, cancellationToken);
+        await _marks.EnsureLoadedAsync(_backgroundStoreBudget, cancellationToken);
         if(_storedClaimsSettled || !_loaded || !_marks.IsLoaded) {
             return;
         }
@@ -484,13 +484,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         delegation.DeliveryAttempts++;
-        if(delegation.DeliveryAttempts >= MaxDeliveryAttempts) {
+        if(delegation.DeliveryAttempts >= _maxDeliveryAttempts) {
             Forget(delegation);
             _logger.LogError("No pude entregar el aviso final de la delegación {Id} ({Session}) tras {Attempts} intentos; lo descarto.", delegation.Id, delegation.SessionName, delegation.DeliveryAttempts);
             return;
         }
 
-        delegation.NextDeliveryAt = _timeProvider.GetUtcNow() + Backoff(DeliveryRetryBase, delegation.DeliveryAttempts, MaxDeliveryRetryDelay);
+        delegation.NextDeliveryAt = _timeProvider.GetUtcNow() + Backoff(_deliveryRetryBase, delegation.DeliveryAttempts, _maxDeliveryRetryDelay);
     }
 
     private void QueueReplyFiles(HerdrDelegation delegation) {
@@ -542,12 +542,12 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             return new HerdrButtonOutcome("Botón inválido.", null);
         }
 
-        await EnsureLoadedAsync(InteractiveStoreBudget, cancellationToken);
+        await EnsureLoadedAsync(_interactiveStoreBudget, cancellationToken);
         var delegation = Find(button.DelegationId);
         if(delegation == null) {
             return _loaded || _ended.ContainsKey(button.DelegationId)
                 ? await ReopenEndedAsync(button, fromUserId, cancellationToken)
-                : ResumingOutcome;
+                : _resumingOutcome;
         }
 
         if(!await CanAnswerAsync(delegation.Requester, fromUserId, cancellationToken)) {
@@ -566,7 +566,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<HerdrButtonOutcome> AnswerAsync(HerdrDelegation delegation, DelegationButton button, HerdrButtonPress press, CancellationToken cancellationToken) {
         if(!IsTracked(delegation) || delegation.State is HerdrDelegationState.Finished or HerdrDelegationState.Queued) {
-            return EndedOutcome;
+            return _endedOutcome;
         }
 
         var label = string.Empty;
@@ -576,16 +576,16 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
 
             if(!delegation.PermissionChoices.TryGetValue(button.Key, out var choice)) {
-                return NotWaitingOutcome;
+                return _notWaitingOutcome;
             }
 
             label = choice;
         } else if(ResumedRecently(delegation, _timeProvider.GetUtcNow())) {
-            return NotWaitingOutcome;
+            return _notWaitingOutcome;
         }
 
         if(await TryListSessionsForButtonAsync(cancellationToken) is not { } sessions) {
-            return HerdrUnavailableOutcome;
+            return _herdrUnavailableOutcome;
         }
 
         var session = FindTracked(sessions, delegation);
@@ -595,11 +595,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         Track(delegation, session);
         if(!IsBlocked(session.Agent.Status)) {
-            return NotWaitingOutcome;
+            return _notWaitingOutcome;
         }
 
         if(delegation.State != HerdrDelegationState.Blocked) {
-            return await NotifyPermissionAsync(delegation, session, cancellationToken) ? ReshownOutcome : NotReshownOutcome;
+            return await NotifyPermissionAsync(delegation, session, cancellationToken) ? _reshownOutcome : _notReshownOutcome;
         }
 
         string screen;
@@ -624,7 +624,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             await _herdrClient.SendKeysAsync(delegation.PaneId, [button.Key], cancellationToken);
         } catch(InvalidOperationException ex) {
             _logger.LogWarning("No pude enviar la respuesta del permiso a {PaneId}: {Error}", delegation.PaneId, ex.Message);
-            return HerdrUnavailableOutcome;
+            return _herdrUnavailableOutcome;
         }
 
         Resume(delegation);
@@ -633,7 +633,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<HerdrButtonOutcome> ReopenEndedAsync(DelegationButton button, string fromUserId, CancellationToken cancellationToken) {
         if(!_ended.TryGetValue(button.DelegationId, out var ended)) {
-            return EndedOutcome;
+            return _endedOutcome;
         }
 
         if(!await CanAnswerAsync(ended.Requester, fromUserId, cancellationToken)) {
@@ -641,19 +641,19 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         if(await TryListSessionsForButtonAsync(cancellationToken) is not { } sessions) {
-            return HerdrUnavailableOutcome;
+            return _herdrUnavailableOutcome;
         }
 
         var session = FindTracked(sessions, ended.TerminalId, ended.PaneId);
         if(session is not { Writable: true } || !IsBlocked(session.Agent.Status)) {
-            return EndedOutcome;
+            return _endedOutcome;
         }
 
         bool shown;
         using(await EnterLaneAsync(session.Key, cancellationToken)) {
             var follower = PendingFor(session.Key).FirstOrDefault(d => d.State != HerdrDelegationState.Queued);
             if(follower != null && !await CanAnswerAsync(follower.Requester, fromUserId, cancellationToken)) {
-                return EndedOutcome;
+                return _endedOutcome;
             }
 
             if(follower is { State: HerdrDelegationState.Blocked }) {
@@ -666,7 +666,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         await SaveFromChatAsync(cancellationToken);
-        return shown ? ReshownOutcome : NotReshownOutcome;
+        return shown ? _reshownOutcome : _notReshownOutcome;
     }
 
     private HerdrDelegation Adopt(EndedHerdrDelegation ended, HerdrSession session) {
@@ -762,8 +762,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
 
             var current = initial;
-            for(var step = 0; step < MaxModeCycleSteps; step++) {
-                await _herdrClient.SendKeysAsync(found.Agent.PaneId, [CycleModeKey], cancellationToken);
+            for(var step = 0; step < _maxModeCycleSteps; step++) {
+                await _herdrClient.SendKeysAsync(found.Agent.PaneId, [_cycleModeKey], cancellationToken);
                 await Task.Delay(TimeSpan.FromMilliseconds(Math.Max(0, Options.PermissionModeStepMilliseconds)), cancellationToken);
                 current = await ReadPermissionModeAsync(found.Agent.PaneId, cancellationToken);
                 if(current == target) {
@@ -882,11 +882,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         var (turn, readTo) = ReadTranscriptTurn(delegation);
-        if(turn is { Open: true } && idleFor < MaxOpenTurnWait) {
+        if(turn is { Open: true } && idleFor < _maxOpenTurnWait) {
             return;
         }
 
-        if(delegation.TranscriptFile != null && turn is not { Answer.Length: > 0 } && delegation.EmptyAnswerReads < MaxEmptyAnswerReads) {
+        if(delegation.TranscriptFile != null && turn is not { Answer.Length: > 0 } && delegation.EmptyAnswerReads < _maxEmptyAnswerReads) {
             delegation.EmptyAnswerReads++;
             return;
         }
@@ -908,8 +908,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         _journal.Stage([delegation], IsTracked);
-        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
-        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(_interactiveStoreBudget, cancellationToken);
 
         if(delegation.Direct && await ReactAsync(delegation.Requester, ChatReactionEmojis.Seen, cancellationToken)) {
             return;
@@ -931,7 +931,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         delegation.State = HerdrDelegationState.Typing;
         delegation.SentAt = _timeProvider.GetUtcNow();
         _journal.Stage([delegation], IsTracked);
-        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
         try {
             await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
         } catch(InvalidOperationException) {
@@ -991,8 +991,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         _journal.Stage([delegation], IsTracked);
-        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
-        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(_interactiveStoreBudget, cancellationToken);
     }
 
     private bool TranscriptHasPrompt(HerdrDelegation delegation) {
@@ -1017,7 +1017,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private static string PromptStart(string instruction) {
         var collapsed = CollapseSpaces(instruction);
-        return collapsed.Length > PromptMatchChars ? collapsed[..PromptMatchChars] : collapsed;
+        return collapsed.Length > _promptMatchChars ? collapsed[.._promptMatchChars] : collapsed;
     }
 
     private static string CollapseSpaces(string text) {
@@ -1053,7 +1053,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private Task<string> ReadPermissionScreenAsync(string paneId, CancellationToken cancellationToken) {
-        return _herdrClient.ReadAsync(paneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+        return _herdrClient.ReadAsync(paneId, _permissionScreenLines, HerdrReadSource.Visible, cancellationToken);
     }
 
     private async Task<bool> PresentPermissionAsync(HerdrDelegation delegation, HerdrSession session, string screen, CancellationToken cancellationToken, HerdrRequester? alsoTo = null) {
@@ -1065,7 +1065,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             delegation.State = HerdrDelegationState.Sent;
             delegation.PermissionChoices.Clear();
             delegation.PresentAttempts++;
-            delegation.NextPresentAt = _timeProvider.GetUtcNow() + Backoff(PresentRetryBase, delegation.PresentAttempts, MaxPresentRetryDelay);
+            delegation.NextPresentAt = _timeProvider.GetUtcNow() + Backoff(_presentRetryBase, delegation.PresentAttempts, _maxPresentRetryDelay);
             _logger.LogWarning("No pude mandar la pregunta de permiso de la delegación {Id} ({Session}); la reintento en {Delay}.", delegation.Id, delegation.SessionName, delegation.NextPresentAt - _timeProvider.GetUtcNow());
             return false;
         }
@@ -1098,16 +1098,16 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         } else {
             text.Append(AgentTurnReader.PermissionFallbackText(screen));
-            choices[EnterChoice] = "Enter (opción marcada)";
+            choices[_enterChoice] = "Enter (opción marcada)";
         }
 
-        choices[EscapeChoice] = "Esc (cancelar)";
+        choices[_escapeChoice] = "Esc (cancelar)";
         return (text.ToString(), choices);
     }
 
     private static List<ChatButton> Buttons(HerdrDelegation delegation, IReadOnlyDictionary<string, string> choices) {
         return choices
-            .Select(choice => new ChatButton(Shorten(choice.Value, MaxButtonLabelChars), $"{ButtonPrefix}{delegation.Id}.{delegation.PromptVersion}:{choice.Key}"))
+            .Select(choice => new ChatButton(Shorten(choice.Value, _maxButtonLabelChars), $"{_buttonPrefix}{delegation.Id}.{delegation.PromptVersion}:{choice.Key}"))
             .ToList();
     }
 
@@ -1129,8 +1129,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó · {FormatElapsed(elapsed)}\n");
         text.Append($"📝 {Preview(delegation.Instruction)}\n");
         if(turn.Actions.Count > 0) {
-            var listed = string.Join(", ", turn.Actions.Take(MaxListedActions).Select(a => Shorten(a, 60)));
-            var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
+            var listed = string.Join(", ", turn.Actions.Take(_maxListedActions).Select(a => Shorten(a, 60)));
+            var extra = turn.Actions.Count > _maxListedActions ? $" y {turn.Actions.Count - _maxListedActions} más" : string.Empty;
             text.Append($"🔧 {listed}{extra}\n");
         }
 
@@ -1161,8 +1161,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private string FinishedFromTranscript(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn turn, TimeSpan elapsed) {
-        var maxChars = delegation.Requester.Channel == ChatChannel.Telegram ? MaxReplyChars : Math.Max(100, Options.DelegationReplyChars);
-        var answer = turn.Answer.Length > maxChars ? $"{turn.Answer[..maxChars].TrimEnd()}\n\n{TruncatedReplyNote}" : turn.Answer;
+        var maxChars = delegation.Requester.Channel == ChatChannel.Telegram ? _maxReplyChars : Math.Max(100, Options.DelegationReplyChars);
+        var answer = turn.Answer.Length > maxChars ? $"{turn.Answer[..maxChars].TrimEnd()}\n\n{_truncatedReplyNote}" : turn.Answer;
         var footer = ClaudeTranscript.Footer(turn);
         if(delegation.Direct) {
             return footer.Length > 0 ? $"{answer}\n\n{footer}" : answer;
@@ -1276,7 +1276,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task<AgentPermissionMode> ReadPermissionModeAsync(string paneId, CancellationToken cancellationToken) {
-        var screen = await _herdrClient.ReadAsync(paneId, ModeFooterReadLines, HerdrReadSource.Visible, cancellationToken);
+        var screen = await _herdrClient.ReadAsync(paneId, _modeFooterReadLines, HerdrReadSource.Visible, cancellationToken);
         return AgentPermissionModeReader.Detect(screen);
     }
 
@@ -1357,7 +1357,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
             var stored = await _journal.LoadAsync(limit.Token);
             if(stored == null) {
-                _nextLoadAttemptAt = _timeProvider.GetUtcNow() + LoadRetryDelay;
+                _nextLoadAttemptAt = _timeProvider.GetUtcNow() + _loadRetryDelay;
                 return;
             }
 
@@ -1399,15 +1399,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 _logger.LogInformation("Descarté {Count} instrucción(es) en cola que repetían un mensaje ya delegado antes del reinicio.", repeated.Count);
             }
         } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
-            _nextLoadAttemptAt = _timeProvider.GetUtcNow() + LoadRetryDelay;
+            _nextLoadAttemptAt = _timeProvider.GetUtcNow() + _loadRetryDelay;
         } finally {
             _loadGate.Release();
         }
     }
 
     private async Task SaveFromChatAsync(CancellationToken cancellationToken) {
-        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
-        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(_interactiveStoreBudget, cancellationToken);
     }
 
     private bool HasPendingFor(string key) {
@@ -1477,7 +1477,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private void Remember(EndedHerdrDelegation ended) {
         _ended[ended.Id] = ended;
-        if(_ended.Count <= MaxEndedRemembered) {
+        if(_ended.Count <= _maxEndedRemembered) {
             return;
         }
 
@@ -1486,13 +1486,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             _ended.TryRemove(stale.Id, out _);
         }
 
-        foreach(var oldest in _ended.Values.OrderBy(e => e.EndedAt).Take(_ended.Count - MaxEndedRemembered).ToList()) {
+        foreach(var oldest in _ended.Values.OrderBy(e => e.EndedAt).Take(_ended.Count - _maxEndedRemembered).ToList()) {
             _ended.TryRemove(oldest.Id, out _);
         }
     }
 
     private static bool ResumedRecently(HerdrDelegation delegation, DateTimeOffset now) {
-        return delegation.ResumedAt is { } resumed && now - resumed < TimeSpan.FromSeconds(ResumeGraceSeconds);
+        return delegation.ResumedAt is { } resumed && now - resumed < TimeSpan.FromSeconds(_resumeGraceSeconds);
     }
 
     private async Task<bool> CanAnswerAsync(HerdrRequester requester, string userId, CancellationToken cancellationToken) {
@@ -1522,7 +1522,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private static HerdrButtonOutcome NotYoursFor(HerdrRequester requester) {
-        return requester.UserId.Length > 0 ? NotYoursOutcome : NotAllowedOutcome;
+        return requester.UserId.Length > 0 ? _notYoursOutcome : _notAllowedOutcome;
     }
 
     private string WritableNamesLabel() {
@@ -1540,8 +1540,8 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             throw new InvalidOperationException("La instrucción está vacía.");
         }
 
-        if(text.Length > MaxInstructionChars) {
-            throw new InvalidOperationException($"La instrucción es demasiado larga ({text.Length} caracteres; máximo {MaxInstructionChars}).");
+        if(text.Length > _maxInstructionChars) {
+            throw new InvalidOperationException($"La instrucción es demasiado larga ({text.Length} caracteres; máximo {_maxInstructionChars}).");
         }
 
         return text;
@@ -1560,11 +1560,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     /// pero sale con versión nula, así que nunca coincide y responde que venció.
     /// </summary>
     private static DelegationButton? ParseButton(string callbackData) {
-        if(!callbackData.StartsWith(ButtonPrefix, StringComparison.Ordinal)) {
+        if(!callbackData.StartsWith(_buttonPrefix, StringComparison.Ordinal)) {
             return null;
         }
 
-        var parts = callbackData[ButtonPrefix.Length..].Split(':', 2);
+        var parts = callbackData[_buttonPrefix.Length..].Split(':', 2);
         if(parts.Length != 2) {
             return null;
         }
@@ -1595,7 +1595,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private static string Preview(string text) {
         var singleLine = text.ReplaceLineEndings(" ");
-        return Shorten(singleLine, InstructionPreviewChars);
+        return Shorten(singleLine, _instructionPreviewChars);
     }
 
     private static string Shorten(string text, int maxChars) {

@@ -17,17 +17,17 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public partial class HerdrActivityMonitorTests {
 
-    private const string Root = @"C:\Users\dev\source";
-    private const string Owner = "1001";
-    private const string ForumChatId = "-1009876543210";
+    private const string _root = @"C:\Users\dev\source";
+    private const string _owner = "1001";
+    private const string _forumChatId = "-1009876543210";
 
     private readonly Mock<IHerdrClient> _herdrClientMock = new();
     private readonly Mock<IHerdrDelegationCoordinator> _delegationsMock = new();
     private readonly Mock<IChatButtonPrompt> _buttonsMock = new();
-    private readonly HerdrSessionsOptions _options = new() { Enabled = true, AllowedRootPath = Root, WritableMode = HerdrWritableMode.All };
+    private readonly HerdrSessionsOptions _options = new() { Enabled = true, AllowedRootPath = _root, WritableMode = HerdrWritableMode.All };
     private readonly TopicScreenSettings _screenSettings = new();
     private readonly ChatAccessOptions _accessOptions = new() {
-        Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = Owner }]
+        Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = _owner }]
     };
 
     private readonly TelegramForumOptions _forum = new();
@@ -35,7 +35,7 @@ public partial class HerdrActivityMonitorTests {
     private readonly FakeTopicGateway _gateway = new();
     private readonly ManualTimeProvider _time = new();
     private readonly List<(string ConversationId, string Text, IReadOnlyList<ChatButton> Buttons)> _sent = [];
-    private HerdrAgent _agent = new("w1:p1", "w1", "w1:t1", "claude", "working", "Claude Code", Root, false, "", 5);
+    private HerdrAgent _agent = new("w1:p1", "w1", "w1:t1", "claude", "working", "Claude Code", _root, false, "", 5);
 
     public HerdrActivityMonitorTests() {
         _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_agent]);
@@ -114,7 +114,7 @@ public partial class HerdrActivityMonitorTests {
         await FinishAsync(sut, 6);
 
         var sent = _sent.Should().ContainSingle().Subject;
-        sent.ConversationId.Should().Be(Owner);
+        sent.ConversationId.Should().Be(_owner);
         sent.Text.Should().StartWith("✅ Soportes (#1) terminó").And.Contain("el ticket quedó en Diagnóstico");
         sent.Buttons.Should().ContainSingle().Which.CallbackData.Should().Be("ha:v:w1:p1");
     }
@@ -135,11 +135,11 @@ public partial class HerdrActivityMonitorTests {
 
     private void UseForum() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
     }
 
     private string TopicOf(string key) {
-        return $"{ForumChatId}:{_topicMap.Links[key].ThreadId}";
+        return $"{_forumChatId}:{_topicMap.Links[key].ThreadId}";
     }
 
     [Fact]
@@ -246,7 +246,7 @@ public partial class HerdrActivityMonitorTests {
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("● Listo: el ticket quedó en Diagnóstico.");
 
-        var outcome = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, Owner);
+        var outcome = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, _owner);
 
         outcome.Reply.Should().StartWith("👀 Soportes (#1)").And.Contain("el ticket quedó en Diagnóstico");
     }
@@ -266,7 +266,7 @@ public partial class HerdrActivityMonitorTests {
         _agent = _agent with { Status = "idle", StateSeq = 7 };
         await TickAsync(sut);
         await TickAsync(sut);
-        await sut.HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, Owner, TopicOf("term_1"));
+        await sut.HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, _owner, TopicOf("term_1"));
 
         _sent.Should().ContainSingle().Which.Text.Should().StartWith("✅ Soportes (#1) terminó");
         _herdrClientMock.Verify(x => x.ReadAsync("w1:p1", 150, It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
@@ -283,7 +283,7 @@ public partial class HerdrActivityMonitorTests {
 
     [Fact]
     public async Task HandleButtonAsync_SessionAlreadyClosed_SaysSo() {
-        var outcome = await CreateSut().HandleButtonAsync("ha:v:w9:p9", ChatChannel.Telegram, Owner);
+        var outcome = await CreateSut().HandleButtonAsync("ha:v:w9:p9", ChatChannel.Telegram, _owner);
 
         outcome.Reply.Should().Contain("ya no está abierta");
     }
@@ -291,7 +291,7 @@ public partial class HerdrActivityMonitorTests {
     [Fact]
     public async Task TickAsync_InForumMode_SendsTheNoticeToTheSessionTopicOnly() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
         _forum.WorkspaceNames["w1"] = "Soportes WS";
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
@@ -301,13 +301,13 @@ public partial class HerdrActivityMonitorTests {
 
         var topic = _topicMap.Links["w1:p1"];
         topic.Name.Should().Be("Soportes WS · Soportes");
-        _sent.Should().ContainSingle().Which.ConversationId.Should().Be($"{ForumChatId}:{topic.ThreadId}");
+        _sent.Should().ContainSingle().Which.ConversationId.Should().Be($"{_forumChatId}:{topic.ThreadId}");
     }
 
     [Fact]
     public async Task TickAsync_InForumModeWithoutTopic_FallsBackToTheOwnerPrivateChat() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
         _gateway.FailCreates = true;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
@@ -315,13 +315,13 @@ public partial class HerdrActivityMonitorTests {
 
         await FinishAsync(sut, 6);
 
-        _sent.Should().ContainSingle().Which.ConversationId.Should().Be(Owner);
+        _sent.Should().ContainSingle().Which.ConversationId.Should().Be(_owner);
     }
 
     [Fact]
     public async Task TickAsync_TopicDeletedByHand_RecreatesItOnceAndNeverFallsBackToPrivate() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
         await TickAsync(sut);
@@ -333,13 +333,13 @@ public partial class HerdrActivityMonitorTests {
         var recreated = _topicMap.Links["w1:p1"];
         recreated.ThreadId.Should().NotBe(original);
         recreated.RecreatedAfterDeletion.Should().BeTrue();
-        _sent.Should().ContainSingle().Which.ConversationId.Should().Be($"{ForumChatId}:{recreated.ThreadId}");
+        _sent.Should().ContainSingle().Which.ConversationId.Should().Be($"{_forumChatId}:{recreated.ThreadId}");
     }
 
     [Fact]
     public async Task TickAsync_TopicDeletedAgainAfterRecreation_SilencesTheSession() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
         await TickAsync(sut);
@@ -363,7 +363,7 @@ public partial class HerdrActivityMonitorTests {
     [Fact]
     public async Task TickAsync_InForumMode_ShowsTheSessionStatusAsItsTopicIcon() {
         _forum.Mode = TelegramMode.Forum;
-        _forum.ForumChatId = ForumChatId;
+        _forum.ForumChatId = _forumChatId;
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>())).ReturnsAsync("● Listo.");
         var sut = CreateSut();
         await TickAsync(sut);
@@ -397,8 +397,8 @@ public partial class HerdrActivityMonitorTests {
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), It.IsAny<HerdrReadSource>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("● Listo.");
 
-        var fromOwner = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, Owner);
-        var fromOtherChannel = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.WhatsApp, Owner);
+        var fromOwner = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, _owner);
+        var fromOtherChannel = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.WhatsApp, _owner);
 
         fromOwner.Reply.Should().NotBeNull();
         fromOtherChannel.Reply.Should().BeNull();

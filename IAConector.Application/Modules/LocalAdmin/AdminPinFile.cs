@@ -42,12 +42,12 @@ public sealed class AdminPinFile {
 
     public static readonly TimeSpan MaxLockout = TimeSpan.FromHours(24);
 
-    private const int SaltBytes = 16;
-    private const int HashBytes = 32;
-    private const int StampBytes = 16;
-    private const int MaxLockoutDoublings = 20;
-    private const UnixFileMode OwnerOnlyFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-    private const UnixFileMode OwnerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const int _saltBytes = 16;
+    private const int _hashBytes = 32;
+    private const int _stampBytes = 16;
+    private const int _maxLockoutDoublings = 20;
+    private const UnixFileMode _ownerOnlyFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode _ownerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     private readonly Lock _gate = new();
     private readonly TimeProvider _timeProvider;
@@ -73,7 +73,7 @@ public sealed class AdminPinFile {
     }
 
     public static TimeSpan LockoutAfter(int previousLockouts) {
-        var doublings = Math.Clamp(previousLockouts, 0, MaxLockoutDoublings);
+        var doublings = Math.Clamp(previousLockouts, 0, _maxLockoutDoublings);
         var lockout = FirstLockout * Math.Pow(2, doublings);
         return lockout < MaxLockout ? lockout : MaxLockout;
     }
@@ -191,19 +191,19 @@ public sealed class AdminPinFile {
     }
 
     private AdminPinRecord NewRecord(string pin) {
-        var salt = RandomNumberGenerator.GetBytes(SaltBytes);
+        var salt = RandomNumberGenerator.GetBytes(_saltBytes);
         return new AdminPinRecord {
             Algorithm = Algorithm,
             Iterations = _iterations,
             Salt = Convert.ToBase64String(salt),
             Hash = Convert.ToBase64String(Hash(pin, salt, _iterations)),
-            Stamp = Convert.ToHexString(RandomNumberGenerator.GetBytes(StampBytes)).ToLowerInvariant(),
+            Stamp = Convert.ToHexString(RandomNumberGenerator.GetBytes(_stampBytes)).ToLowerInvariant(),
             CreatedAt = _timeProvider.GetUtcNow()
         };
     }
 
     private static byte[] Hash(string pin, byte[] salt, int iterations) {
-        return Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(pin), salt, iterations, HashAlgorithmName.SHA256, HashBytes);
+        return Rfc2898DeriveBytes.Pbkdf2(Encoding.UTF8.GetBytes(pin), salt, iterations, HashAlgorithmName.SHA256, _hashBytes);
     }
 
     private AdminPinRecord? Load(out bool unreadable) {
@@ -231,8 +231,8 @@ public sealed class AdminPinFile {
         return record.Algorithm == Algorithm
             && record.Iterations is > 0 and <= MaxIterations
             && !string.IsNullOrEmpty(record.Stamp)
-            && Convert.TryFromBase64String(record.Salt, new byte[SaltBytes], out var saltLength) && saltLength == SaltBytes
-            && Convert.TryFromBase64String(record.Hash, new byte[HashBytes], out var hashLength) && hashLength == HashBytes;
+            && Convert.TryFromBase64String(record.Salt, new byte[_saltBytes], out var saltLength) && saltLength == _saltBytes
+            && Convert.TryFromBase64String(record.Hash, new byte[_hashBytes], out var hashLength) && hashLength == _hashBytes;
     }
 
     private void Save(AdminPinRecord record) {
@@ -240,7 +240,7 @@ public sealed class AdminPinFile {
         var temp = TempPath();
         var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write, Share = FileShare.None };
         if(!OperatingSystem.IsWindows()) {
-            options.UnixCreateMode = OwnerOnlyFile;
+            options.UnixCreateMode = _ownerOnlyFile;
         }
 
         using(var stream = new FileStream(temp, options)) {
@@ -251,7 +251,7 @@ public sealed class AdminPinFile {
         if(OperatingSystem.IsWindows()) {
             RestrictToCurrentUser(temp);
         } else {
-            File.SetUnixFileMode(temp, OwnerOnlyFile);
+            File.SetUnixFileMode(temp, _ownerOnlyFile);
         }
 
         File.Move(temp, FilePath, overwrite: true);
@@ -268,7 +268,7 @@ public sealed class AdminPinFile {
         }
 
         if(!Directory.Exists(directory)) {
-            Directory.CreateDirectory(directory, OwnerOnlyDirectory);
+            Directory.CreateDirectory(directory, _ownerOnlyDirectory);
         }
     }
 

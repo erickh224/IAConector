@@ -2,11 +2,11 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal static class AgentScreenTrimmer {
 
-    private const string RecapMarker = "recap:";
-    private const string JumpToBottomOverlay = "Jump to bottom (ctrl+End) ↓";
-    private const string IdleCompactionNotice = "Compacted while idle";
-    private const int RightAlignedHintIndent = 40;
-    private const int MinRuleLength = 10;
+    private const string _recapMarker = "recap:";
+    private const string _jumpToBottomOverlay = "Jump to bottom (ctrl+End) ↓";
+    private const string _idleCompactionNotice = "Compacted while idle";
+    private const int _rightAlignedHintIndent = 40;
+    private const int _minRuleLength = 10;
 
     public static string StripChrome(string text) {
         var lines = SplitLines(text);
@@ -25,21 +25,21 @@ internal static class AgentScreenTrimmer {
 
         var kept = lines
             .Take(end)
-            .Select(line => line.Replace(JumpToBottomOverlay, string.Empty, StringComparison.Ordinal).TrimEnd())
-            .Where(line => !IsRightAlignedHint(line) && !line.Contains(IdleCompactionNotice, StringComparison.Ordinal));
+            .Select(line => line.Replace(_jumpToBottomOverlay, string.Empty, StringComparison.Ordinal).TrimEnd())
+            .Where(line => !IsRightAlignedHint(line) && !line.Contains(_idleCompactionNotice, StringComparison.Ordinal));
         return string.Join('\n', kept).TrimEnd();
     }
 
     public static string? ExtractRecap(string text) {
         var lines = SplitLines(text);
-        var index = Array.FindLastIndex(lines, line => line.Contains(RecapMarker, StringComparison.OrdinalIgnoreCase));
+        var index = Array.FindLastIndex(lines, line => line.Contains(_recapMarker, StringComparison.OrdinalIgnoreCase));
         if(index < 0) {
             return null;
         }
 
         var first = lines[index];
         var parts = new List<string> {
-            first[(first.IndexOf(RecapMarker, StringComparison.OrdinalIgnoreCase) + RecapMarker.Length)..].Trim()
+            first[(first.IndexOf(_recapMarker, StringComparison.OrdinalIgnoreCase) + _recapMarker.Length)..].Trim()
         };
         for(var i = index + 1; i < lines.Length && IsRecapContinuation(lines[i]); i++) {
             parts.Add(lines[i].Trim());
@@ -72,7 +72,7 @@ internal static class AgentScreenTrimmer {
     }
 
     private static bool IsRightAlignedHint(string line) {
-        return Indent(line) >= RightAlignedHintIndent;
+        return Indent(line) >= _rightAlignedHintIndent;
     }
 
     private static bool IsToolResultLine(string line) {
@@ -80,6 +80,6 @@ internal static class AgentScreenTrimmer {
     }
 
     private static bool IsRule(string line) {
-        return line.TrimStart().TakeWhile(c => c is '─' or '━' or '═').Count() >= MinRuleLength;
+        return line.TrimStart().TakeWhile(c => c is '─' or '━' or '═').Count() >= _minRuleLength;
     }
 }

@@ -24,7 +24,7 @@ namespace IAConector.Application.Modules.SessionTopics;
 /// </summary>
 internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
-    private static readonly string Channel = ChatChannel.Telegram.ToString();
+    private static readonly string _channel = ChatChannel.Telegram.ToString();
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IEnumerable<IChatTopicGateway> _gateways;
@@ -59,7 +59,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
         try {
             using var scope = _scopeFactory.CreateScope();
             var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
-            var links = await map.ListAsync(Channel, chatId, cancellationToken);
+            var links = await map.ListAsync(_channel, chatId, cancellationToken);
             var matches = SessionTopicMatcher.Match(sessions, links, session => HerdrTopicNamer.Name(session, options.WorkspaceNames));
             var claimed = new HashSet<long>();
             var topics = new List<HerdrSessionTopic>();
@@ -80,7 +80,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                     var current = link == null ? null : link with { PaneId = session.Agent.PaneId, TerminalId = session.Agent.TerminalId };
                     var updated = await SyncPresentAsync(gateway, chatId, session, current, name, cancellationToken);
                     if(updated != link) {
-                        await map.SaveAsync(Channel, chatId, updated, cancellationToken);
+                        await map.SaveAsync(_channel, chatId, updated, cancellationToken);
                     }
 
                     claimed.Add(updated.ThreadId);
@@ -128,14 +128,14 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
         try {
             using var scope = _scopeFactory.CreateScope();
             var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
-            var link = await map.FindBySessionAsync(Channel, chatId, session.Agent.TerminalId, session.Agent.PaneId, cancellationToken);
+            var link = await map.FindBySessionAsync(_channel, chatId, session.Agent.TerminalId, session.Agent.PaneId, cancellationToken);
             if(link == null || link.State == SessionTopicState.Silenced) {
                 return null;
             }
 
             if(link.State != SessionTopicState.DeletedByUser) {
                 link = link.AsDeletedByUser();
-                await map.SaveAsync(Channel, chatId, link, cancellationToken);
+                await map.SaveAsync(_channel, chatId, link, cancellationToken);
                 if(link.State == SessionTopicState.Silenced) {
                     _logger.LogInformation("El tema de la sesión {PaneId} se borró otra vez: la sesión queda sin tema ni avisos hasta que se cierre.", link.PaneId);
                     return null;
@@ -144,7 +144,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
 
             var name = HerdrTopicNamer.Name(session, options.WorkspaceNames);
             var threadId = await gateway.CreateTopicAsync(chatId, name, cancellationToken);
-            await map.SaveAsync(Channel, chatId, new SessionTopicLink(session.Agent.PaneId, threadId, name, SessionTopicState.Open, RecreatedAfterDeletion: true, session.Agent.TerminalId), cancellationToken);
+            await map.SaveAsync(_channel, chatId, new SessionTopicLink(session.Agent.PaneId, threadId, name, SessionTopicState.Open, RecreatedAfterDeletion: true, session.Agent.TerminalId), cancellationToken);
             _logger.LogInformation("Se recreó el tema borrado de la sesión {PaneId} por actividad nueva ({ThreadId}).", link.PaneId, threadId);
             return new ChatAddress(chatId, threadId);
         } finally {
@@ -200,7 +200,7 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
     /// <summary>La sesión se cerró: cierra o borra su tema. Si el tema ya no existía, solo se olvida.</summary>
     private static async Task RetireAsync(IChatTopicGateway gateway, ISessionTopicMap map, string chatId, SessionTopicLink link, ForumSessionClosedAction action, CancellationToken cancellationToken) {
         if(link.State is SessionTopicState.DeletedByUser or SessionTopicState.Silenced) {
-            await map.RemoveAsync(Channel, chatId, link, cancellationToken);
+            await map.RemoveAsync(_channel, chatId, link, cancellationToken);
             return;
         }
 
@@ -212,14 +212,14 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
                 await gateway.CloseTopicAsync(topic, cancellationToken);
             }
         } catch(ChatTopicNotFoundException) {
-            await map.RemoveAsync(Channel, chatId, link, cancellationToken);
+            await map.RemoveAsync(_channel, chatId, link, cancellationToken);
             return;
         }
 
         if(action == ForumSessionClosedAction.Delete) {
-            await map.RemoveAsync(Channel, chatId, link, cancellationToken);
+            await map.RemoveAsync(_channel, chatId, link, cancellationToken);
         } else {
-            await map.SaveAsync(Channel, chatId, link with { State = SessionTopicState.Closed }, cancellationToken);
+            await map.SaveAsync(_channel, chatId, link with { State = SessionTopicState.Closed }, cancellationToken);
         }
     }
 }

@@ -10,10 +10,10 @@ namespace IAConector.Worker.Commands;
 
 internal sealed class AdminSession {
 
-    private const int MinShortIdLength = 4;
-    private const int ShortIdLength = 8;
-    private const int NameWidth = 24;
-    private const int MaxPinKeys = 32;
+    private const int _minShortIdLength = 4;
+    private const int _shortIdLength = 8;
+    private const int _nameWidth = 24;
+    private const int _maxPinKeys = 32;
 
     private readonly LocalControlClient _client;
 
@@ -140,12 +140,12 @@ internal sealed class AdminSession {
         }
 
         Console.WriteLine(pendingOnly ? $"Solicitudes pendientes ({people.Count}):" : $"Personas registradas ({people.Count}):");
-        Console.WriteLine($"  {"ID",-ShortIdLength}  {"NOMBRE",-NameWidth}  {"CANAL",-9}  {"ID DEL CANAL",-14}  {"ROL",-9}  {"ESTADO",-10}  ÚLTIMA VEZ");
+        Console.WriteLine($"  {"ID",-_shortIdLength}  {"NOMBRE",-_nameWidth}  {"CANAL",-9}  {"ID DEL CANAL",-14}  {"ROL",-9}  {"ESTADO",-10}  ÚLTIMA VEZ");
         foreach(var person in people) {
-            var name = Fit(Display(person), NameWidth);
+            var name = Fit(Display(person), _nameWidth);
             var seen = person.LastSeenAt is { } at ? DateTime.SpecifyKind(at, DateTimeKind.Utc).ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture) : "nunca";
             var role = person.IsOwner ? "owner" : RoleName(person.Role);
-            Console.WriteLine($"  {ShortId(person)}  {name,-NameWidth}  {Fit(person.Channel, 9),-9}  {Fit(person.ExternalUserId, 14),-14}  {role,-9}  {StateName(person.State),-10}  {seen}");
+            Console.WriteLine($"  {ShortId(person)}  {name,-_nameWidth}  {Fit(person.Channel, 9),-9}  {Fit(person.ExternalUserId, 14),-14}  {role,-9}  {StateName(person.State),-10}  {seen}");
         }
 
         if(people.Any(p => p.IsOwner)) {
@@ -209,7 +209,7 @@ internal sealed class AdminSession {
         }
 
         var byChannelId = people.Where(p => string.Equals(p.ExternalUserId, text, StringComparison.Ordinal)).ToList();
-        if(byChannelId.Count > 0 || text.Length < MinShortIdLength) {
+        if(byChannelId.Count > 0 || text.Length < _minShortIdLength) {
             return byChannelId;
         }
 
@@ -273,7 +273,7 @@ internal sealed class AdminSession {
 
                     break;
                 default:
-                    if(!char.IsControl(key.KeyChar) && pin.Length < MaxPinKeys) {
+                    if(!char.IsControl(key.KeyChar) && pin.Length < _maxPinKeys) {
                         pin.Append(key.KeyChar);
                     }
 
@@ -348,7 +348,7 @@ internal sealed class AdminSession {
     }
 
     private static string ShortId(AccessPersonInfo person) {
-        return person.Id.ToString("N")[..ShortIdLength];
+        return person.Id.ToString("N")[.._shortIdLength];
     }
 
     private static string Fit(string value, int width) {

@@ -9,7 +9,7 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramWebhookSecretTests {
 
-    private const string Body = """{"update_id":1,"message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"hola"}}""";
+    private const string _body = """{"update_id":1,"message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"hola"}}""";
 
     [Fact]
     public async Task Webhook_without_a_configured_secret_rejects_every_update() {
@@ -113,7 +113,7 @@ public class TelegramWebhookSecretTests {
         return new TelegramInboundAdapter(Options.Create(options), Options.Create(new TelegramForumOptions()));
     }
 
-    private static InboundWebhookRequest Request(string? header, string body = Body) {
+    private static InboundWebhookRequest Request(string? header, string body = _body) {
         var headers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if(header != null) {
             headers[TelegramInboundAdapter.SecretTokenHeaderName] = header;

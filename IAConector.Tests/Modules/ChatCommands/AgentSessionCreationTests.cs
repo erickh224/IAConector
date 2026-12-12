@@ -17,10 +17,10 @@ namespace IAConector.Tests.Modules.ChatCommands;
 
 public class AgentSessionCreationTests : IDisposable {
 
-    private const string ForumChatId = "-1009876543210";
-    private const string Pane = "w2:p9";
-    private const string DialogOnNo = "Do you trust the files in this folder?\n\n   1. Yes, I trust this folder\n ❯ 2. No, exit";
-    private const string DialogOnYes = "Do you trust the files in this folder?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit";
+    private const string _forumChatId = "-1009876543210";
+    private const string _pane = "w2:p9";
+    private const string _dialogOnNo = "Do you trust the files in this folder?\n\n   1. Yes, I trust this folder\n ❯ 2. No, exit";
+    private const string _dialogOnYes = "Do you trust the files in this folder?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"iac-nuevo-{Guid.NewGuid():N}");
     private readonly Mock<IHerdrClient> _herdr = new();
@@ -43,11 +43,11 @@ public class AgentSessionCreationTests : IDisposable {
             new HerdrAgent("w1:p1", "w1", "w1:t1", "claude", "idle", "", _root, false, StateSeq: 90),
             new HerdrAgent("w2:p1", "w2", "w2:t1", "claude", "idle", "", _root, true, StateSeq: 10)
         ]);
-        _herdr.Setup(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Pane);
-        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
-        _herdr.Setup(x => x.ReadAsync(Pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
+        _herdr.Setup(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(_pane);
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
+        _herdr.Setup(x => x.ReadAsync(_pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _screens.Count == 0 ? string.Empty : _screens[Math.Min(_screenIndex++, _screens.Count - 1)]);
-        _herdr.Setup(x => x.SendKeysAsync(Pane, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+        _herdr.Setup(x => x.SendKeysAsync(_pane, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .Callback<string, IReadOnlyList<string>, CancellationToken>((_, keys, _) => {
                 _keys.AddRange(keys);
                 if(keys.Contains("enter")) {
@@ -57,26 +57,26 @@ public class AgentSessionCreationTests : IDisposable {
             .Returns(Task.CompletedTask);
         _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([NewSession()]);
         _topics.Setup(x => x.SyncAsync(It.IsAny<IReadOnlyList<HerdrSession>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((IReadOnlyList<HerdrSession> sessions, CancellationToken _) => [new HerdrSessionTopic(sessions[0], new SessionTopicLink(Pane, 77, "repo", SessionTopicState.Open))]);
+            .ReturnsAsync((IReadOnlyList<HerdrSession> sessions, CancellationToken _) => [new HerdrSessionTopic(sessions[0], new SessionTopicLink(_pane, 77, "repo", SessionTopicState.Open))]);
     }
 
     [Fact]
     public async Task Opens_claude_in_the_folder_accepts_the_trust_prompt_and_links_the_topic() {
-        _screens.AddRange(["arrancando…", DialogOnNo, DialogOnYes]);
+        _screens.AddRange(["arrancando…", _dialogOnNo, _dialogOnYes]);
 
         var result = await CreateSut().CreateAsync("repo Mi repo", Message());
 
         _herdr.Verify(x => x.CreateTabAsync("w2", Path.Combine(_root, "repo"), "Mi repo", It.IsAny<CancellationToken>()), Times.Once);
         _keys.Should().Equal("up", "enter");
-        _created.Contains(Pane).Should().BeTrue();
+        _created.Contains(_pane).Should().BeTrue();
         result.Reply.Should().Contain("Abrí «Mi repo» (#5)").And.Contain("https://t.me/c/9876543210/77");
         result.Keyboard!.Single().Single().Url.Should().Be("https://t.me/c/9876543210/77");
     }
 
     [Fact]
     public async Task The_trust_prompt_is_not_answered_when_the_cursor_cannot_be_put_on_yes() {
-        _screens.AddRange([DialogOnNo]);
-        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no quedó listo"));
+        _screens.AddRange([_dialogOnNo]);
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("no quedó listo"));
 
         var result = await CreateSut().CreateAsync("repo", Message());
 
@@ -184,8 +184,8 @@ public class AgentSessionCreationTests : IDisposable {
     }
 
     [Theory]
-    [InlineData(DialogOnYes, true, 0)]
-    [InlineData(DialogOnNo, false, 1)]
+    [InlineData(_dialogOnYes, true, 0)]
+    [InlineData(_dialogOnNo, false, 1)]
     [InlineData("Do you want to proceed?\n❯ 1. Yes\n  2. No", null, 0)]
     [InlineData(" ❯ 1. Yes, I trust this folder\n   2. No, exit", null, 0)]
     public void The_trust_dialog_is_recognized_only_with_its_question(string screen, bool? onYes, int moves) {
@@ -202,7 +202,7 @@ public class AgentSessionCreationTests : IDisposable {
     }
 
     private AgentSessionCreationManager CreateSut() {
-        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         return new AgentSessionCreationManager(
             _herdr.Object,
             new ClaudeSessionLauncher(_herdr.Object, TimeProvider.System, NullLogger<ClaudeSessionLauncher>.Instance) { PollInterval = TimeSpan.FromMilliseconds(5) },
@@ -218,14 +218,14 @@ public class AgentSessionCreationTests : IDisposable {
     }
 
     private HerdrSession NewSession() {
-        return new HerdrSession(5, new HerdrAgent(Pane, "w2", "w2:t9", "claude", "idle", "Claude Code", Path.Combine(_root, "repo"), false, TerminalId: "term_n"), "Mi repo", true);
+        return new HerdrSession(5, new HerdrAgent(_pane, "w2", "w2:t9", "claude", "idle", "Claude Code", Path.Combine(_root, "repo"), false, TerminalId: "term_n"), "Mi repo", true);
     }
 
     private static InboundChatMessage Message() {
         return new InboundChatMessage {
             MessageId = "7",
             Channel = ChatChannel.Telegram,
-            ConversationId = ForumChatId,
+            ConversationId = _forumChatId,
             Sender = new ChatUser { Id = "1001" },
             Text = "/nuevo"
         };

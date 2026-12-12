@@ -7,7 +7,7 @@ public class TelegramBoxTablesTests {
 
     // Así dibuja Claude Code en la terminal una tabla de 2 columnas y 6 filas: celdas partidas en varias líneas
     // y un separador entre cada fila.
-    private const string RealTable = """
+    private const string _realTable = """
         ┌──────────────────────┬──────────────────────────────┐
         │         Caso         │       Qué hace el bot        │
         ├──────────────────────┼──────────────────────────────┤
@@ -34,7 +34,7 @@ public class TelegramBoxTablesTests {
         └──────────────────────┴──────────────────────────────┘
         """;
 
-    private static readonly string RealTableAsMarkdown = """
+    private static readonly string _realTableAsMarkdown = """
         | Caso | Qué hace el bot |
         |---|---|
         | Cierras una pestaña | Si falta 2 ciclos seguidos (~1 min), cierra su tema |
@@ -47,23 +47,23 @@ public class TelegramBoxTablesTests {
 
     [Fact]
     public void Real_two_column_table_becomes_a_markdown_table_with_its_wrapped_cells_joined() {
-        var markdown = TelegramBoxTables.ToMarkdown(RealTable, out var converted);
+        var markdown = TelegramBoxTables.ToMarkdown(_realTable, out var converted);
 
         converted.Should().BeTrue();
-        markdown.Should().Be(RealTableAsMarkdown);
+        markdown.Should().Be(_realTableAsMarkdown);
     }
 
     [Fact]
     public void Real_table_as_the_herdr_screen_reader_leaves_it_is_converted_the_same() {
         // El lector de pantalla quita el borde exterior de cada línea: line.Trim().Trim('│').TrimEnd().
-        var read = string.Join('\n', RealTable.Split('\n').Select(line => line.Trim().Trim('│').TrimEnd()));
+        var read = string.Join('\n', _realTable.Split('\n').Select(line => line.Trim().Trim('│').TrimEnd()));
 
-        TelegramBoxTables.ToMarkdown(read, out _).Should().Be(RealTableAsMarkdown);
+        TelegramBoxTables.ToMarkdown(read, out _).Should().Be(_realTableAsMarkdown);
     }
 
     [Fact]
     public void Finish_notice_keeps_its_text_and_shows_the_table_as_cards_on_the_phone() {
-        var notice = $"✅ Hermes (#16) terminó\n\nQuedó así:\n{RealTable}\nListo para reiniciar.";
+        var notice = $"✅ Hermes (#16) terminó\n\nQuedó así:\n{_realTable}\nListo para reiniciar.";
 
         var markdown = TelegramBoxTables.ToMarkdown(notice, out _);
         var html = TelegramMarkdown.ToHtml(markdown);

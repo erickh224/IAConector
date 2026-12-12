@@ -13,7 +13,7 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
 
     public const int MaxListed = 100;
 
-    private static readonly SemaphoreSlim ChangeGate = new(1, 1);
+    private static readonly SemaphoreSlim _changeGate = new(1, 1);
 
     private readonly IChatIdentityManager _identityManager;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
@@ -38,11 +38,11 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
 
     public async Task<AccessChange> ApplyAsync(AccessCommand command, AccessActor actor, CancellationToken cancellationToken = default) {
         AccessChange change;
-        await ChangeGate.WaitAsync(cancellationToken);
+        await _changeGate.WaitAsync(cancellationToken);
         try {
             change = await ChangeAsync(command, actor, cancellationToken);
         } finally {
-            ChangeGate.Release();
+            _changeGate.Release();
         }
 
         if(change.Outcome != AccessChangeOutcome.Changed) {

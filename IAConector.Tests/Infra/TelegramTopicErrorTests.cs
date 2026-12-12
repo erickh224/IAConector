@@ -8,47 +8,47 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramTopicErrorTests {
 
-    private const string Group = "-1009876543210";
-    private const string ThreadNotFound = """{"ok":false,"error_code":400,"description":"Bad Request: message thread not found"}""";
+    private const string _group = "-1009876543210";
+    private const string _threadNotFound = """{"ok":false,"error_code":400,"description":"Bad Request: message thread not found"}""";
 
     [Fact]
     public async Task Send_to_a_deleted_topic_throws_topic_not_found() {
-        var act = () => Api(ThreadNotFound).SendTextAsync(Group, 45, "hola", null);
+        var act = () => Api(_threadNotFound).SendTextAsync(_group, 45, "hola", null);
 
         await act.Should().ThrowAsync<ChatTopicNotFoundException>();
     }
 
     [Fact]
     public async Task Send_with_buttons_to_a_deleted_topic_throws_topic_not_found() {
-        var act = () => Api(ThreadNotFound).SendTextWithButtonsAsync(Group, 45, "hola", [("Ver", "ha:v:w1:p1")]);
+        var act = () => Api(_threadNotFound).SendTextWithButtonsAsync(_group, 45, "hola", [("Ver", "ha:v:w1:p1")]);
 
         await act.Should().ThrowAsync<ChatTopicNotFoundException>();
     }
 
     [Fact]
     public async Task Other_send_failures_stay_generic() {
-        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}""").SendTextAsync(Group, 45, "hola", null);
+        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: chat not found"}""").SendTextAsync(_group, 45, "hola", null);
 
         await act.Should().ThrowAsync<InvalidOperationException>();
     }
 
     [Fact]
     public async Task Deleting_a_topic_that_no_longer_exists_throws_topic_not_found() {
-        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_ID_INVALID"}""").DeleteForumTopicAsync(Group, 45);
+        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_ID_INVALID"}""").DeleteForumTopicAsync(_group, 45);
 
         await act.Should().ThrowAsync<ChatTopicNotFoundException>();
     }
 
     [Fact]
     public async Task Setting_the_icon_a_topic_already_has_is_not_an_error() {
-        var applied = await Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_NOT_MODIFIED"}""").EditForumTopicIconAsync(Group, 45, "5001");
+        var applied = await Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_NOT_MODIFIED"}""").EditForumTopicIconAsync(_group, 45, "5001");
 
         applied.Should().BeTrue();
     }
 
     [Fact]
     public async Task Setting_the_icon_of_a_deleted_topic_throws_topic_not_found() {
-        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_ID_INVALID"}""").EditForumTopicIconAsync(Group, 45, "5001");
+        var act = () => Api("""{"ok":false,"error_code":400,"description":"Bad Request: TOPIC_ID_INVALID"}""").EditForumTopicIconAsync(_group, 45, "5001");
 
         await act.Should().ThrowAsync<ChatTopicNotFoundException>();
     }
@@ -57,7 +57,7 @@ public class TelegramTopicErrorTests {
     public async Task Setting_the_icon_sends_only_the_icon_so_the_topic_keeps_its_name() {
         var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":true}""");
 
-        await Api(handler).EditForumTopicIconAsync(Group, 45, "5001");
+        await Api(handler).EditForumTopicIconAsync(_group, 45, "5001");
 
         handler.LastPath.Should().EndWith("/editForumTopic");
         handler.LastBody.Should().Contain("\"icon_custom_emoji_id\":\"5001\"").And.Contain("\"message_thread_id\":45").And.NotContain("\"name\"");

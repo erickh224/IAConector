@@ -10,7 +10,7 @@ namespace IAConector.Infra.Telegram;
 /// </summary>
 public sealed class TelegramRateLimiter {
 
-    private static readonly TimeSpan GroupWindow = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _groupWindow = TimeSpan.FromMinutes(1);
 
     private readonly IOptionsMonitor<TelegramOptions> _options;
     private readonly TimeProvider _timeProvider;
@@ -44,7 +44,7 @@ public sealed class TelegramRateLimiter {
             // el próximo libre es cuando sale el más viejo de los últimos `limit`.
             var slot = now;
             if(slots.Count >= limit) {
-                slot = Max(slot, slots.ElementAt(slots.Count - limit) + GroupWindow);
+                slot = Max(slot, slots.ElementAt(slots.Count - limit) + _groupWindow);
             }
 
             if(slots.Count > 0) {
@@ -94,7 +94,7 @@ public sealed class TelegramRateLimiter {
             _slots[chatId] = slots;
         }
 
-        while(slots.Count > 0 && slots.Peek() <= now - GroupWindow) {
+        while(slots.Count > 0 && slots.Peek() <= now - _groupWindow) {
             slots.Dequeue();
         }
 

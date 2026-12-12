@@ -11,7 +11,7 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
 
     public const int MaxListed = AccessAdministrationManager.MaxListed;
 
-    private const string ResetHint = "Si lo olvidaste, el dueño del PC puede borrarlo con «iaconector admin pin --reset».";
+    private const string _resetHint = "Si lo olvidaste, el dueño del PC puede borrarlo con «iaconector admin pin --reset».";
 
     private readonly AdminPinFile _pin;
     private readonly AdminSessions _sessions;
@@ -185,7 +185,7 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
     private LocalControlResponse PinFailure(LocalControlRequest request, PinCheck check) {
         return check.Kind switch {
             PinCheckKind.NotSet => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinNotSet, "Todavía no hay PIN de administración: créalo primero."),
-            PinCheckKind.AlreadySet => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinAlreadySet, "Ya hay un PIN de administración: para cambiarlo necesitas el actual. " + ResetHint),
+            PinCheckKind.AlreadySet => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinAlreadySet, "Ya hay un PIN de administración: para cambiarlo necesitas el actual. " + _resetHint),
             PinCheckKind.Invalid => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinInvalid, InvalidPinMessage(string.Empty)),
             PinCheckKind.Wrong => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinWrong,
                 $"PIN incorrecto. Te quedan {check.AttemptsLeft} intentos antes de una pausa.", attemptsLeft: check.AttemptsLeft),
@@ -197,11 +197,11 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
     private LocalControlResponse Locked(LocalControlRequest request, DateTimeOffset until) {
         var seconds = (int)Math.Ceiling(Math.Max(1, (until - _timeProvider.GetUtcNow()).TotalSeconds));
         return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinLocked,
-            $"Demasiados intentos fallidos: espera {DescribeWait(seconds)} antes de probar otra vez. " + ResetHint, retryAfterSeconds: seconds);
+            $"Demasiados intentos fallidos: espera {DescribeWait(seconds)} antes de probar otra vez. " + _resetHint, retryAfterSeconds: seconds);
     }
 
     private static LocalControlResponse Unreadable(LocalControlRequest request) {
-        return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinUnreadable, "No pude leer el archivo del PIN de administración. " + ResetHint);
+        return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinUnreadable, "No pude leer el archivo del PIN de administración. " + _resetHint);
     }
 
     private void LogFailedCheck(PinCheck check) {

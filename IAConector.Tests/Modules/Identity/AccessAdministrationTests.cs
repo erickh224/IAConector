@@ -16,15 +16,15 @@ namespace IAConector.Tests.Modules.Identity;
 
 public class AccessAdministrationTests : IDisposable {
 
-    private const string Owner = "1001";
-    private const string OtherOwner = "1002";
+    private const string _owner = "1001";
+    private const string _otherOwner = "1002";
 
     private readonly SqliteTestDatabase _database = new();
     private readonly RecordingOutbound _outbound = new();
     private readonly ChatAccessOptions _options = new() {
         Owners = [
-            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = Owner },
-            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OtherOwner }
+            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = _owner },
+            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = _otherOwner }
         ]
     };
 
@@ -42,15 +42,15 @@ public class AccessAdministrationTests : IDisposable {
         change.Person.Role.Should().Be(ChatRoles.Reader);
         (await PrincipalOfAsync("5005")).ApprovedBy.Should().Be("local admin");
         _outbound.Sent.Should().Contain(x => x.ConversationId == "5005" && x.Text.Contains("Ya tienes acceso"));
-        _outbound.Sent.Where(x => x.Text.StartsWith("🖥️")).Select(x => x.ConversationId).Should().Equal(Owner, OtherOwner);
-        _outbound.Sent.Single(x => x.ConversationId == Owner).Text.Should().Contain("Ana").And.Contain("lector");
+        _outbound.Sent.Where(x => x.Text.StartsWith("🖥️")).Select(x => x.ConversationId).Should().Equal(_owner, _otherOwner);
+        _outbound.Sent.Single(x => x.ConversationId == _owner).Text.Should().Contain("Ana").And.Contain("lector");
     }
 
     [Fact]
     public async Task A_change_made_from_a_chat_does_not_send_the_PC_notice() {
         var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
 
-        await ApplyAsync(new AccessCommand(ana, AccessOperation.SetRole, ChatRoles.Operator), AccessActor.ChatOwner("Telegram", Owner, null));
+        await ApplyAsync(new AccessCommand(ana, AccessOperation.SetRole, ChatRoles.Operator), AccessActor.ChatOwner("Telegram", _owner, null));
 
         _outbound.Sent.Should().OnlyContain(x => x.ConversationId == "5005");
     }
@@ -114,7 +114,7 @@ public class AccessAdministrationTests : IDisposable {
 
     [Fact]
     public async Task Configured_owners_are_read_only_for_everyone() {
-        var owner = await AddOwnerAsync(OtherOwner);
+        var owner = await AddOwnerAsync(_otherOwner);
 
         foreach(var command in new[] {
             new AccessCommand(owner, AccessOperation.Block),
@@ -122,16 +122,16 @@ public class AccessAdministrationTests : IDisposable {
             new AccessCommand(owner, AccessOperation.SetRole, ChatRoles.Reader)
         }) {
             (await ApplyAsync(command, AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.Protected);
-            (await ApplyAsync(command, AccessActor.ChatOwner("Telegram", Owner, null))).Outcome.Should().Be(AccessChangeOutcome.Protected);
+            (await ApplyAsync(command, AccessActor.ChatOwner("Telegram", _owner, null))).Outcome.Should().Be(AccessChangeOutcome.Protected);
         }
 
-        (await IdentityAsync(OtherOwner)).Status.Should().Be(ChatIdentityStatus.Active);
+        (await IdentityAsync(_otherOwner)).Status.Should().Be(ChatIdentityStatus.Active);
         _outbound.Sent.Should().BeEmpty();
     }
 
     [Fact]
     public async Task A_configured_owner_still_shows_as_owner_even_if_the_database_says_otherwise() {
-        var id = await AddAsync(OtherOwner, "Otro", ChatIdentityStatus.Pending);
+        var id = await AddAsync(_otherOwner, "Otro", ChatIdentityStatus.Pending);
 
         var people = await AdministrationAsync(admin => admin.ListAsync(pendingOnly: false, 10));
 
@@ -196,7 +196,7 @@ public class AccessAdministrationTests : IDisposable {
         var fromPc = Manager(paused).ApplyAsync(new AccessCommand(ana.Id, AccessOperation.Block), AccessActor.LocalAdmin);
         await paused.Reached.WaitAsync(TimeSpan.FromSeconds(10));
         var fromButton = Manager(new ChatIdentityManager(new UnitOfWork(file.CreateContext())))
-            .ApplyAsync(new AccessCommand(ana.Id, AccessOperation.SetRole, ChatRoles.Operator, shownVersion), AccessActor.ChatOwner("Telegram", Owner, null));
+            .ApplyAsync(new AccessCommand(ana.Id, AccessOperation.SetRole, ChatRoles.Operator, shownVersion), AccessActor.ChatOwner("Telegram", _owner, null));
         await Task.WhenAny(fromButton, Task.Delay(300));
         paused.Release.SetResult();
 

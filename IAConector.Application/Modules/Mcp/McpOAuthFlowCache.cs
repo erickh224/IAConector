@@ -25,7 +25,7 @@ public interface IMcpOAuthFlowCache {
 
 internal class McpOAuthFlowCache : IMcpOAuthFlowCache {
 
-    private const string KeyPrefix = "mcp-oauth-flow:";
+    private const string _keyPrefix = "mcp-oauth-flow:";
 
     private readonly IMemoryCache _cache;
 
@@ -43,11 +43,11 @@ internal class McpOAuthFlowCache : IMcpOAuthFlowCache {
             CodeVerifier = codeVerifier,
             RedirectUri = redirectUri
         };
-        _cache.Set(KeyPrefix + flowId, flow, IMcpOAuthFlowCache.FlowTtl);
+        _cache.Set(_keyPrefix + flowId, flow, IMcpOAuthFlowCache.FlowTtl);
     }
 
     public PendingMcpOAuthFlow? Consume(string flowId) {
-        var key = KeyPrefix + flowId;
+        var key = _keyPrefix + flowId;
         if(!_cache.TryGetValue(key, out PendingMcpOAuthFlow? flow)) {
             return null;
         }

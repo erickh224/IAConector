@@ -73,8 +73,8 @@ internal sealed class NamedPipeListener : IConnectionListener {
 [UnsupportedOSPlatform("windows")]
 internal sealed class UnixSocketListener : IConnectionListener {
 
-    private const UnixFileMode OwnerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-    private const UnixFileMode OwnerOnlySocket = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode _ownerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const UnixFileMode _ownerOnlySocket = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     private readonly string _path;
     private readonly Socket _socket;
@@ -87,16 +87,16 @@ internal sealed class UnixSocketListener : IConnectionListener {
         _path = path;
         var directory = Path.GetDirectoryName(path)!;
         if(Directory.Exists(directory)) {
-            File.SetUnixFileMode(directory, OwnerOnlyDirectory);
+            File.SetUnixFileMode(directory, _ownerOnlyDirectory);
         } else {
-            Directory.CreateDirectory(directory, OwnerOnlyDirectory);
+            Directory.CreateDirectory(directory, _ownerOnlyDirectory);
         }
 
         File.Delete(path);
         _socket = new Socket(AddressFamily.Unix, SocketType.Stream, ProtocolType.Unspecified);
         try {
             _socket.Bind(new UnixDomainSocketEndPoint(path));
-            File.SetUnixFileMode(path, OwnerOnlySocket);
+            File.SetUnixFileMode(path, _ownerOnlySocket);
             _socket.Listen(backlog);
         } catch {
             _socket.Dispose();

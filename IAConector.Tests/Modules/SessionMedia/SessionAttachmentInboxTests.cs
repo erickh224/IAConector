@@ -15,8 +15,8 @@ namespace IAConector.Tests.Modules.SessionMedia;
 
 public sealed class SessionAttachmentInboxTests : IDisposable {
 
-    private const string Conversation = "-1009876543210:45";
-    private const string Terminal = "term_a";
+    private const string _conversation = "-1009876543210:45";
+    private const string _terminal = "term_a";
 
     private readonly string _workspace = Path.Combine(Path.GetTempPath(), "iaconector-inbox-tests", Guid.NewGuid().ToString("N"));
     private readonly string _root;
@@ -40,8 +40,8 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         _fallback = Path.Combine(_workspace, "fallback");
         _session = Session(_sessionFolder);
 
-        _sessions.Setup(x => x.FindAsync(Terminal, It.IsAny<CancellationToken>())).ReturnsAsync(() => _session);
-        _coordinator.Setup(x => x.DelegateDirectAsync(Terminal, It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+        _sessions.Setup(x => x.FindAsync(_terminal, It.IsAny<CancellationToken>())).ReturnsAsync(() => _session);
+        _coordinator.Setup(x => x.DelegateDirectAsync(_terminal, It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
             .Callback<string, string, HerdrRequester, CancellationToken>((_, prompt, requester, _) => {
                 lock(_prompts) {
                     _prompts.Add(prompt);
@@ -76,7 +76,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
 
     [Fact]
     public async Task File_with_caption_is_saved_in_the_session_inbox_and_its_path_goes_to_the_agent() {
-        var reply = await CreateSut().AcceptAsync(Message("7", "revisa esto", Document("informe.pdf")), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", "revisa esto", Document("informe.pdf")), _terminal);
 
         reply.Should().Be("📤 Enviado.");
         var saved = Directory.GetFiles(Path.Combine(_sessionFolder, ".iaconector", "inbox")).Should().ContainSingle().Subject;
@@ -87,14 +87,14 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
 
     [Fact]
     public async Task File_without_caption_gets_a_default_text() {
-        await CreateSut().AcceptAsync(Message("7", null, Photo()), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, Photo()), _terminal);
 
         _prompts.Should().ContainSingle().Which.Should().StartWith("Te envié un archivo\n\nArchivo adjunto: ").And.EndWith(".jpg");
     }
 
     [Fact]
     public async Task Only_the_received_file_is_written_in_the_session_folder() {
-        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), _terminal);
 
         Directory.GetFiles(_sessionFolder, "*", SearchOption.AllDirectories)
             .Select(path => Path.GetRelativePath(_sessionFolder, path))
@@ -105,8 +105,8 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task Same_name_twice_never_overwrites() {
         var sut = CreateSut();
 
-        await sut.AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
-        await sut.AcceptAsync(Message("8", null, Document("a.txt")), Terminal);
+        await sut.AcceptAsync(Message("7", null, Document("a.txt")), _terminal);
+        await sut.AcceptAsync(Message("8", null, Document("a.txt")), _terminal);
 
         var names = Directory.GetFiles(Path.Combine(_sessionFolder, ".iaconector", "inbox")).Select(Path.GetFileName).ToList();
         names.Should().HaveCount(2);
@@ -118,7 +118,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     [InlineData("../../secret/x:y?.pdf", "x_y_.pdf")]
     [InlineData("...", "-archivo")]
     public async Task Hostile_file_names_stay_inside_the_inbox(string name, string expectedSuffix) {
-        await CreateSut().AcceptAsync(Message("7", null, new ChatAttachment { ExternalMediaId = "f", MimeType = "application/octet-stream", FileName = name }), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, new ChatAttachment { ExternalMediaId = "f", MimeType = "application/octet-stream", FileName = name }), _terminal);
 
         var inbox = Path.Combine(_sessionFolder, ".iaconector", "inbox");
         var saved = Directory.GetFiles(inbox).Should().ContainSingle().Subject;
@@ -131,10 +131,10 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         var outside = Directory.CreateDirectory(Path.Combine(_workspace, "outside")).FullName;
         _session = Session(outside);
 
-        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), _terminal);
 
         Directory.Exists(Path.Combine(outside, ".iaconector")).Should().BeFalse();
-        Directory.GetFiles(Path.Combine(_fallback, Terminal)).Should().ContainSingle();
+        Directory.GetFiles(Path.Combine(_fallback, _terminal)).Should().ContainSingle();
     }
 
     [Fact]
@@ -144,17 +144,17 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
             return;
         }
 
-        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), _terminal);
 
         Directory.GetFileSystemEntries(outside).Should().BeEmpty();
-        Directory.GetFiles(Path.Combine(_fallback, Terminal)).Should().ContainSingle();
+        Directory.GetFiles(Path.Combine(_fallback, _terminal)).Should().ContainSingle();
     }
 
     [Fact]
     public async Task Read_only_session_gets_nothing_written_nor_sent() {
         _session = _session with { Writable = false };
 
-        var reply = await CreateSut().AcceptAsync(Message("7", "mira", Document("a.txt")), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", "mira", Document("a.txt")), _terminal);
 
         reply.Should().Contain("solo lectura");
         Directory.Exists(Path.Combine(_sessionFolder, ".iaconector")).Should().BeFalse();
@@ -164,7 +164,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
 
     [Fact]
     public async Task File_over_20_MB_is_not_downloaded_and_the_reply_says_why() {
-        var reply = await CreateSut().AcceptAsync(Message("7", "mira", Document("video.mp4", 25L * 1024 * 1024)), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", "mira", Document("video.mp4", 25L * 1024 * 1024)), _terminal);
 
         reply.Should().Be("⚠️ «video.mp4» pesa 25,0 MB y Telegram solo me deja bajar hasta 20 MB: no se lo envié al agente.");
         _downloader.Verify(x => x.DownloadAsync(It.IsAny<ChatAttachment>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -175,7 +175,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task File_that_telegram_refuses_for_its_size_gets_the_same_explanation() {
         _downloader.Setup(x => x.DownloadAsync(It.IsAny<ChatAttachment>(), It.IsAny<CancellationToken>())).ThrowsAsync(new ChatAttachmentTooLargeException(null, 20L * 1024 * 1024));
 
-        var reply = await CreateSut().AcceptAsync(Message("7", null, Photo()), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", null, Photo()), _terminal);
 
         reply.Should().Be("⚠️ La foto pesa demasiado y Telegram solo me deja bajar hasta 20 MB: no se lo envié al agente.");
     }
@@ -184,7 +184,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task Busy_session_queues_the_file_like_a_text() {
         _queued = true;
 
-        var reply = await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", null, Document("a.txt")), _terminal);
 
         reply.Should().Be("⏳ Soportes está ocupada: le envío tu archivo apenas se libere.");
         _prompts.Should().ContainSingle();
@@ -194,8 +194,8 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task Album_is_sent_as_one_prompt_with_every_path_once_it_goes_quiet() {
         var sut = CreateSut(TimeProvider.System, TimeSpan.FromMilliseconds(150));
 
-        var first = await sut.AcceptAsync(Message("8", null, Document("b.png"), group: "g1"), Terminal);
-        var second = await sut.AcceptAsync(Message("7", "compara estas", Document("a.png"), group: "g1"), Terminal);
+        var first = await sut.AcceptAsync(Message("8", null, Document("b.png"), group: "g1"), _terminal);
+        var second = await sut.AcceptAsync(Message("7", "compara estas", Document("a.png"), group: "g1"), _terminal);
 
         first.Should().BeNull();
         second.Should().BeNull();
@@ -210,17 +210,17 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         var reply = _replies.Should().ContainSingle().Subject;
         reply.Text.Should().Be("📤 Envié 2 archivos.");
         reply.ReplyToMessageId.Should().Be("7");
-        reply.ConversationId.Should().Be(Conversation);
+        reply.ConversationId.Should().Be(_conversation);
     }
 
     [Fact]
     public async Task Text_written_after_an_album_flushes_it_first_and_only_once() {
         var time = new ManualTimeProvider();
         var sut = CreateSut(time, TimeSpan.FromMilliseconds(50));
-        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), Terminal);
-        await sut.AcceptAsync(Message("8", null, Document("b.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), _terminal);
+        await sut.AcceptAsync(Message("8", null, Document("b.png"), group: "g1"), _terminal);
 
-        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+        await sut.FlushPendingAsync(ChatChannel.Telegram, _conversation);
 
         _prompts.Should().ContainSingle().Which.Should().StartWith("Te envié unos archivos");
         _replies.Should().ContainSingle().Which.Text.Should().Be("📤 Envié 2 archivos.");
@@ -234,12 +234,12 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     [Fact]
     public async Task Album_of_another_conversation_is_not_flushed() {
         var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
-        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("7", null, Document("a.png"), group: "g1"), _terminal);
 
         await sut.FlushPendingAsync(ChatChannel.Telegram, "-1009876543210:46");
 
         _prompts.Should().BeEmpty();
-        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+        await sut.FlushPendingAsync(ChatChannel.Telegram, _conversation);
         _prompts.Should().ContainSingle();
     }
 
@@ -247,10 +247,10 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task A_file_is_acknowledged_with_a_reaction_and_the_answer_goes_as_a_reply_to_it() {
         var reactions = AcceptingReactions();
 
-        var reply = await CreateSut().AcceptAsync(Message("7", "revisa esto", Document("informe.pdf")), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("7", "revisa esto", Document("informe.pdf")), _terminal);
 
         reply.Should().BeNull();
-        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
         _requesters.Should().ContainSingle().Which.MessageId.Should().Be("7");
     }
 
@@ -259,12 +259,12 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         _queued = true;
         _queuedStatus = "blocked";
         var reactions = AcceptingReactions();
-        await CreateSut().AcceptAsync(Message("7", null, Document("informe.pdf")), Terminal);
+        await CreateSut().AcceptAsync(Message("7", null, Document("informe.pdf")), _terminal);
         _reactions.Clear();
 
-        var reply = await CreateSut().AcceptAsync(Message("8", null, Document("otro.pdf")), Terminal);
+        var reply = await CreateSut().AcceptAsync(Message("8", null, Document("otro.pdf")), _terminal);
 
-        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
         reply.Should().Contain("está esperando un permiso: respóndelo (/si, /no) y le envío tu archivo");
     }
 
@@ -272,13 +272,13 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     public async Task An_album_is_acknowledged_on_its_first_message_and_answered_as_a_reply_to_it() {
         var reactions = AcceptingReactions();
         var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
-        await sut.AcceptAsync(Message("9", null, Document("b.png"), group: "g1"), Terminal);
-        await sut.AcceptAsync(Message("8", "compara", Document("a.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("9", null, Document("b.png"), group: "g1"), _terminal);
+        await sut.AcceptAsync(Message("8", "compara", Document("a.png"), group: "g1"), _terminal);
 
-        await sut.FlushPendingAsync(ChatChannel.Telegram, Conversation);
+        await sut.FlushPendingAsync(ChatChannel.Telegram, _conversation);
 
         _requesters.Should().ContainSingle().Which.MessageId.Should().Be("8");
-        reactions.Verify(x => x.ReactAsync(Conversation, "8", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "8", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
         _replies.Should().BeEmpty();
     }
 
@@ -293,9 +293,9 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     [Fact]
     public async Task Single_file_after_an_album_reaches_the_agent_after_it() {
         var sut = CreateSut(new ManualTimeProvider(), TimeSpan.FromMilliseconds(50));
-        await sut.AcceptAsync(Message("7", "las fotos", Document("a.png"), group: "g1"), Terminal);
+        await sut.AcceptAsync(Message("7", "las fotos", Document("a.png"), group: "g1"), _terminal);
 
-        await sut.AcceptAsync(Message("9", "y el informe", Document("informe.pdf")), Terminal);
+        await sut.AcceptAsync(Message("9", "y el informe", Document("informe.pdf")), _terminal);
 
         _prompts.Should().HaveCount(2);
         _prompts[0].Should().StartWith("las fotos");
@@ -333,7 +333,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     }
 
     private static HerdrSession Session(string cwd) {
-        return new HerdrSession(4, new HerdrAgent("w3:pD", "w3", "w3:t1", "claude", "idle", "Claude Code", cwd, false, TerminalId: Terminal), "Soportes", true);
+        return new HerdrSession(4, new HerdrAgent("w3:pD", "w3", "w3:t1", "claude", "idle", "Claude Code", cwd, false, TerminalId: _terminal), "Soportes", true);
     }
 
     private static ChatAttachment Document(string name, long? size = 3) {
@@ -348,7 +348,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         return new InboundChatMessage {
             MessageId = id,
             Channel = ChatChannel.Telegram,
-            ConversationId = Conversation,
+            ConversationId = _conversation,
             ThreadId = 45,
             Sender = new ChatUser { Id = "1001" },
             Text = caption,

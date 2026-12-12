@@ -9,14 +9,14 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public class HerdrSessionManagerTests {
 
-    private const string Root = @"C:\Users\dev\source";
+    private const string _root = @"C:\Users\dev\source";
 
     private readonly Mock<IHerdrClient> _herdrClientMock = new();
     private readonly HerdrCreatedSessionRegistry _createdSessions = new();
     private readonly HerdrControllerIdentity _controller = new();
 
     private HerdrSessionManager CreateSut(Action<HerdrSessionsOptions>? configure = null) {
-        var options = new HerdrSessionsOptions { Enabled = true, AllowedRootPath = Root, DefaultReadLines = 40, MaxReadLines = 200, MaxReadChars = 3500 };
+        var options = new HerdrSessionsOptions { Enabled = true, AllowedRootPath = _root, DefaultReadLines = 40, MaxReadLines = 200, MaxReadChars = 3500 };
         configure?.Invoke(options);
         return new HerdrSessionManager(_herdrClientMock.Object, Microsoft.Extensions.Options.Options.Create(options), _createdSessions, _controller);
     }
@@ -35,7 +35,7 @@ public class HerdrSessionManagerTests {
             Agent("w1:p1", @"C:\Users\dev\source\repos"),
             Agent("w1:p2", @"C:\Users\dev"),
             Agent("w1:p3", @"C:\Users\dev\sourcecode"),
-            Agent("w1:p4", Root));
+            Agent("w1:p4", _root));
 
         var sessions = await CreateSut().ListAsync();
 
@@ -45,7 +45,7 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ListAsync_AsksForTabsAndWorkspacesTogetherOnceAgentsAreListed() {
         var tabs = new TaskCompletionSource<IReadOnlyList<HerdrTab>>();
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).Returns(tabs.Task);
         _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrWorkspace("w1", "Generic")]);
 
@@ -73,9 +73,9 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ListAsync_OrdersByWorkspaceAndTabAndNumbersFromOne() {
         SetupAgents(
-            Agent("w5:p1", Root, "w5", "w5:t1"),
-            Agent("w3:p2", Root, "w3", "w3:t2"),
-            Agent("w3:p1", Root, "w3", "w3:t1"));
+            Agent("w5:p1", _root, "w5", "w5:t1"),
+            Agent("w3:p2", _root, "w3", "w3:t2"),
+            Agent("w3:p1", _root, "w3", "w3:t1"));
 
         var sessions = await CreateSut().ListAsync();
 
@@ -85,10 +85,10 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ListAsync_MarksWritableByTabLabelAgentNameOrCreatedSession() {
         SetupAgents(
-            Agent("w1:p1", Root, tabId: "w1:t1"),
-            Agent("w1:p2", Root, tabId: "w1:t2") with { Name = "prueba" },
-            Agent("w1:p3", Root, tabId: "w1:t3"),
-            Agent("w1:p4", Root, tabId: "w1:t4"));
+            Agent("w1:p1", _root, tabId: "w1:t1"),
+            Agent("w1:p2", _root, tabId: "w1:t2") with { Name = "prueba" },
+            Agent("w1:p3", _root, tabId: "w1:t3"),
+            Agent("w1:p4", _root, tabId: "w1:t4"));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
             new HerdrTab("w1:t1", "w1", "Prueba"),
             new HerdrTab("w1:t2", "w1", "Trabajo"),
@@ -109,10 +109,10 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ListAsync_InNamesModeWithNoNames_OnlyTheControllerIsWritable_ByNameOrByItsTerminal() {
         SetupAgents(
-            Agent("w1:p1", Root, tabId: "w1:t1"),
-            Agent("w1:p2", Root, tabId: "w1:t2") with { TerminalId = "term_c" },
-            Agent("w1:p3", Root, tabId: "w1:t3"),
-            Agent("w1:p4", Root, tabId: "w1:t4") with { Name = "controlador" });
+            Agent("w1:p1", _root, tabId: "w1:t1"),
+            Agent("w1:p2", _root, tabId: "w1:t2") with { TerminalId = "term_c" },
+            Agent("w1:p3", _root, tabId: "w1:t3"),
+            Agent("w1:p4", _root, tabId: "w1:t4") with { Name = "controlador" });
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
             new HerdrTab("w1:t1", "w1", " Controlador "),
             new HerdrTab("w1:t2", "w1", "renombrada"),
@@ -129,7 +129,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_WhileTheControllerIsNotActive_ATabWithItsNameIsNotWritableInNamesMode() {
-        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1") with { Name = "controlador" });
+        SetupAgents(Agent("w1:p1", _root, tabId: "w1:t1") with { Name = "controlador" });
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "controlador")]);
 
         var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.Controller = new HerdrControllerOptions { Enabled = true }; }).ListAsync();
@@ -139,7 +139,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_WithTheControllerOff_ATabWithItsNameIsNotWritableInNamesMode() {
-        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1"));
+        SetupAgents(Agent("w1:p1", _root, tabId: "w1:t1"));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrTab("w1:t1", "w1", "controlador")]);
 
         var sessions = await CreateSut(o => o.WritableMode = HerdrWritableMode.Names).ListAsync();
@@ -149,7 +149,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_InNamesMode_WhenTabsCannotBeRead_StillListsSessionsAsReadOnly() {
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("sin tabs"));
 
         var sessions = await CreateSut(o => { o.WritableMode = HerdrWritableMode.Names; o.WritableSessionNames = ["prueba"]; }).ListAsync();
@@ -160,9 +160,9 @@ public class HerdrSessionManagerTests {
     [Fact]
     public async Task ListAsync_InAllMode_MarksEveryClaudeSessionWritableRegardlessOfTabName() {
         SetupAgents(
-            Agent("w1:p1", Root, tabId: "w1:t1"),
-            Agent("w6:p1", Root, "w6", "w6:t1"),
-            Agent("w1:p3", Root, tabId: "w1:t3") with { Agent = "codex" });
+            Agent("w1:p1", _root, tabId: "w1:t1"),
+            Agent("w6:p1", _root, "w6", "w6:t1"),
+            Agent("w1:p3", _root, tabId: "w1:t3") with { Agent = "codex" });
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
             new HerdrTab("w1:t1", "w1", "Soportes"),
             new HerdrTab("w6:t1", "w6", "1"),
@@ -179,7 +179,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_InAllMode_WhenTabsCannotBeRead_ClaudeSessionsStayWritable() {
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("sin tabs"));
 
         var sessions = await CreateSut(o => o.WritableMode = HerdrWritableMode.All).ListAsync();
@@ -189,7 +189,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_ByDefault_NoSessionIsWritableUntilItIsNamed() {
-        SetupAgents(Agent("w1:p1", Root, tabId: "w1:t1"), Agent("w1:p2", Root, tabId: "w1:t2"));
+        SetupAgents(Agent("w1:p1", _root, tabId: "w1:t1"), Agent("w1:p2", _root, tabId: "w1:t2"));
         _herdrClientMock.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync([
             new HerdrTab("w1:t1", "w1", "Soportes"),
             new HerdrTab("w1:t2", "w1", "controlador")
@@ -212,7 +212,7 @@ public class HerdrSessionManagerTests {
     [InlineData("2")]
     [InlineData("W1:P2")]
     public async Task ReadAsync_FindsSessionByNumberOrPaneId(string selector) {
-        SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
+        SetupAgents(Agent("w1:p1", _root), Agent("w1:p2", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 40, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("pantalla\n\n");
 
         var reading = await CreateSut().ReadAsync(selector, null);
@@ -225,7 +225,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ReadAsync_ClampsRequestedLinesToMax() {
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 200, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("ok");
 
         var reading = await CreateSut().ReadAsync("1", 5000);
@@ -235,7 +235,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ReadAsync_WhenTextTooLong_KeepsTheEnd() {
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.History, It.IsAny<CancellationToken>())).ReturnsAsync("inicio-final");
 
         var reading = await CreateSut(o => o.MaxReadChars = 5).ReadAsync("1", null);
@@ -246,7 +246,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ReadAsync_StripsAgentChrome() {
-        SetupAgents(Agent("w1:p1", Root));
+        SetupAgents(Agent("w1:p1", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ReturnsAsync("respuesta\n──────────────\n❯ \n──────────────\nbarra de estado");
 
@@ -258,7 +258,7 @@ public class HerdrSessionManagerTests {
     // herdr rechaza leer historial de un agente que está trabajando; solo deja leer lo visible.
     [Fact]
     public async Task ReadAsync_WhenAgentIsWorking_ReadsVisibleScreen() {
-        SetupAgents(Agent("w1:p1", Root, status: "working"));
+        SetupAgents(Agent("w1:p1", _root, status: "working"));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 40, HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync("en curso");
 
         var reading = await CreateSut().ReadAsync("1", null);
@@ -268,7 +268,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task BuildRadarAsync_ReturnsRecapAndShortTailPerSession() {
-        SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
+        SetupAgents(Agent("w1:p1", _root), Agent("w1:p2", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ReturnsAsync("l1\nl2\nl3\n※ recap: Arreglando el webhook de saldo\n──────────────\n❯ \n──────────────\nestado");
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
@@ -285,7 +285,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task BuildRadarAsync_WhenOneSessionFails_KeepsTheRest() {
-        SetupAgents(Agent("w1:p1", Root), Agent("w1:p2", Root));
+        SetupAgents(Agent("w1:p1", _root), Agent("w1:p2", _root));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("herdr no respondió"));
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
@@ -309,7 +309,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_TakesTheWorkspaceNameFromHerdr() {
-        SetupAgents(Agent("w3:p1", Root, "w3", "w3:t1"), Agent("w8:p1", Root, "w8", "w8:t1"));
+        SetupAgents(Agent("w3:p1", _root, "w3", "w3:t1"), Agent("w8:p1", _root, "w8", "w8:t1"));
         _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ReturnsAsync([new HerdrWorkspace("w3", "Generic")]);
 
         var sessions = await CreateSut().ListAsync();
@@ -319,7 +319,7 @@ public class HerdrSessionManagerTests {
 
     [Fact]
     public async Task ListAsync_WhenHerdrCannotListWorkspaces_LeavesTheWorkspaceNameUnknown() {
-        SetupAgents(Agent("w3:p1", Root, "w3", "w3:t1"));
+        SetupAgents(Agent("w3:p1", _root, "w3", "w3:t1"));
         _herdrClientMock.Setup(x => x.ListWorkspacesAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no responde"));
 
         var sessions = await CreateSut().ListAsync();

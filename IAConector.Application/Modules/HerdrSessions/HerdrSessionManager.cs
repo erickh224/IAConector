@@ -8,9 +8,9 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
-    private const int RadarParallelReads = 4;
-    private const string WorkingStatus = "working";
-    private const string ClaudeAgentKind = "claude";
+    private const int _radarParallelReads = 4;
+    private const string _workingStatus = "working";
+    private const string _claudeAgentKind = "claude";
 
     private readonly IHerdrClient _herdrClient;
     private readonly HerdrSessionsOptions _options;
@@ -64,7 +64,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
         }
 
         if(_options.WritableMode == HerdrWritableMode.All) {
-            return string.Equals(agent.Agent, ClaudeAgentKind, StringComparison.OrdinalIgnoreCase);
+            return string.Equals(agent.Agent, _claudeAgentKind, StringComparison.OrdinalIgnoreCase);
         }
 
         return _options.WritableSessionNames.Any(name =>
@@ -112,7 +112,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
 
     public async Task<IReadOnlyList<HerdrRadarEntry>> BuildRadarAsync(CancellationToken cancellationToken = default) {
         var sessions = await ListAsync(cancellationToken);
-        using var throttle = new SemaphoreSlim(RadarParallelReads);
+        using var throttle = new SemaphoreSlim(_radarParallelReads);
         var entries = await Task.WhenAll(sessions.Select(async session => {
             await throttle.WaitAsync(cancellationToken);
             try {
@@ -137,7 +137,7 @@ internal sealed class HerdrSessionManager : IHerdrSessionManager {
     }
 
     private Task<string> ReadScreenAsync(HerdrSession session, int lines, CancellationToken cancellationToken) {
-        var source = string.Equals(session.Agent.Status, WorkingStatus, StringComparison.OrdinalIgnoreCase)
+        var source = string.Equals(session.Agent.Status, _workingStatus, StringComparison.OrdinalIgnoreCase)
             ? HerdrReadSource.Visible
             : HerdrReadSource.History;
         return _herdrClient.ReadAsync(session.Agent.PaneId, lines, source, cancellationToken);

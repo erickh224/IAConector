@@ -14,7 +14,7 @@ public sealed partial record LocalControlEndpoint(string Name, string? SocketPat
 
     public const int MaxSocketPathBytes = 103;
 
-    private const int FingerprintChars = 16;
+    private const int _fingerprintChars = 16;
 
     public bool UsesNamedPipe => SocketPath == null;
 
@@ -41,7 +41,7 @@ public sealed partial record LocalControlEndpoint(string Name, string? SocketPat
 
     private static string Fingerprint(string directory) {
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(directory.ToUpperInvariant()));
-        return Convert.ToHexString(hash)[..FingerprintChars].ToLowerInvariant();
+        return Convert.ToHexString(hash)[.._fingerprintChars].ToLowerInvariant();
     }
 
     [GeneratedRegex("^[A-Za-z0-9._-]{1,64}$")]

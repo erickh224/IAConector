@@ -7,7 +7,7 @@ namespace IAConector.Infra.LocalControl;
 
 public sealed class LocalControlServer {
 
-    private static readonly TimeSpan AcceptRetryDelay = TimeSpan.FromMilliseconds(200);
+    private static readonly TimeSpan _acceptRetryDelay = TimeSpan.FromMilliseconds(200);
 
     private readonly LocalControlEndpoint _endpoint;
     private readonly ILocalControlHandler _handler;
@@ -65,7 +65,7 @@ public sealed class LocalControlServer {
                 slots.Release();
                 _logger.LogWarning("El canal local de administración no pudo aceptar una conexión: {Error}", ex.Message);
                 try {
-                    await Task.Delay(AcceptRetryDelay, cancellationToken);
+                    await Task.Delay(_acceptRetryDelay, cancellationToken);
                 } catch(OperationCanceledException) {
                     return;
                 }

@@ -33,8 +33,8 @@ namespace IAConector.Tests.Modules.ChatAssistant;
 
 public class SessionTopicDeliveryTests {
 
-    private const string ForumChatId = "-1009876543210";
-    private const string Conversation = ForumChatId + ":45";
+    private const string _forumChatId = "-1009876543210";
+    private const string _conversation = _forumChatId + ":45";
 
     private readonly InMemorySessionTopicMap _map = new();
     private readonly Mock<IHerdrSessionManager> _sessions = new();
@@ -56,7 +56,7 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Text_in_an_open_session_topic_goes_to_the_session_by_its_terminal() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         var session = Session("w3:pF", "term_a");
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
         _coordinator.Setup(x => x.DelegateDirectAsync("term_a", "corre los tests", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
@@ -70,9 +70,9 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Text_awaited_by_an_agent_question_answers_it_instead_of_reaching_the_agent() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
-        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Excel", It.IsAny<CancellationToken>()))
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, _conversation, "1001", "Excel", It.IsAny<CancellationToken>()))
             .ReturnsAsync("✍️ Respondí «Excel» en Soportes.");
 
         await CreateSut().HandleInboundAsync(Message("Excel"));
@@ -83,9 +83,9 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Text_awaited_by_an_agent_question_answers_it_even_when_topic_messages_do_not_reach_the_agent() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
-        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, _conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
             .ReturnsAsync("✍️ Respondí «Azul» en Soportes.");
 
         await CreateSut(directTopicMessages: false).HandleInboundAsync(Message("Azul"));
@@ -95,7 +95,7 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Text_awaited_by_an_agent_question_answers_it_in_a_topic_without_a_session() {
-        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
+        _coordinator.Setup(x => x.AnswerWithTextAsync(ChatChannel.Telegram, _conversation, "1001", "Azul", It.IsAny<CancellationToken>()))
             .ReturnsAsync("✍️ Respondí «Azul» en Soportes.");
 
         await CreateSut().HandleInboundAsync(Message("Azul"));
@@ -109,7 +109,7 @@ public class SessionTopicDeliveryTests {
     [InlineData("/compact@mi_bot", "/compact")]
     [InlineData("/review el PR 12", "/review el PR 12")]
     public async Task Slash_commands_reach_the_agent_with_one_slash_and_without_the_bot_suffix(string text, string expected) {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         var session = Session("w3:pF", "term_a");
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
         _coordinator.Setup(x => x.DelegateDirectAsync("term_a", It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
@@ -130,7 +130,7 @@ public class SessionTopicDeliveryTests {
 
         reply.Should().BeNull();
         _replies.Should().BeEmpty();
-        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -146,7 +146,7 @@ public class SessionTopicDeliveryTests {
         await CreateSut().HandleInboundAsync(Message("/limpiar"));
 
         _replies.Should().Equal("¿Limpio?");
-        keyboard.Verify(x => x.SendKeyboardAsync(Conversation, "¿Limpio?", It.Is<IReadOnlyList<IReadOnlyList<ChatButton>>>(r => r.Single().Count == 2), "7", It.IsAny<CancellationToken>()), Times.Once);
+        keyboard.Verify(x => x.SendKeyboardAsync(_conversation, "¿Limpio?", It.Is<IReadOnlyList<IReadOnlyList<ChatButton>>>(r => r.Single().Count == 2), "7", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -173,7 +173,7 @@ public class SessionTopicDeliveryTests {
         await CreateSut().HandleInboundAsync(Message("y después esto"));
 
         _replies.Should().BeEmpty();
-        reactions.Verify(x => x.ReactAsync(Conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "7", ChatReactionEmojis.Queued, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -205,7 +205,7 @@ public class SessionTopicDeliveryTests {
     }
 
     private HerdrSession OpenTopic(string status) {
-        _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
+        _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
         var session = Session("w3:pF", "term_a") is var s ? s with { Agent = s.Agent with { Status = status } } : null!;
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
         return session;
@@ -229,31 +229,31 @@ public class SessionTopicDeliveryTests {
     [InlineData(SessionTopicState.DeletedByUser)]
     [InlineData(SessionTopicState.Silenced)]
     public async Task Text_in_a_topic_that_is_not_open_is_not_delivered_to_any_session(SessionTopicState state) {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", state, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", state, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pD", "term_z"));
 
         await CreateSut().HandleInboundAsync(Message("borra todo"));
 
-        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
+        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, _conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
         _coordinator.VerifyNoOtherCalls();
         _replies.Should().ContainSingle().Which.Should().Contain("está cerrada");
     }
 
     [Fact]
     public async Task Text_in_the_topic_of_a_terminal_that_is_gone_is_not_delivered_to_whoever_reuses_its_pane() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pD", "term_z"));
 
         await CreateSut().HandleInboundAsync(Message("borra todo"));
 
-        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, Conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
+        _coordinator.Verify(x => x.AnswerWithTextAsync(ChatChannel.Telegram, _conversation, "1001", "borra todo", It.IsAny<CancellationToken>()), Times.Once);
         _coordinator.VerifyNoOtherCalls();
         _replies.Should().ContainSingle().Which.Should().Contain("No encuentro abierta");
     }
 
     [Fact]
     public async Task File_in_an_open_session_topic_goes_to_the_session_inbox_by_its_terminal() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
         var message = WithAttachment(null);
         _attachments.Setup(x => x.AcceptAsync(message, "term_a", It.IsAny<CancellationToken>())).ReturnsAsync("📤 Enviado.");
@@ -266,11 +266,11 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Text_after_an_album_reaches_the_agent_after_the_album() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         var session = Session("w3:pF", "term_a");
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(session);
         var order = new List<string>();
-        _attachments.Setup(x => x.FlushPendingAsync(ChatChannel.Telegram, Conversation, It.IsAny<CancellationToken>()))
+        _attachments.Setup(x => x.FlushPendingAsync(ChatChannel.Telegram, _conversation, It.IsAny<CancellationToken>()))
             .Callback(() => order.Add("album"))
             .Returns(Task.CompletedTask);
         _coordinator.Setup(x => x.DelegateDirectAsync("term_a", "¿qué ves?", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
@@ -284,7 +284,7 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task Album_item_waiting_for_the_rest_gets_no_reply_yet() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session("w3:pF", "term_a"));
         _attachments.Setup(x => x.AcceptAsync(It.IsAny<InboundChatMessage>(), "term_a", It.IsAny<CancellationToken>())).ReturnsAsync((string?)null);
 
@@ -296,7 +296,7 @@ public class SessionTopicDeliveryTests {
 
     [Fact]
     public async Task File_in_a_closed_topic_is_not_saved_for_any_session() {
-        await _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Closed, TerminalId: "term_a"));
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Closed, TerminalId: "term_a"));
 
         await CreateSut().HandleInboundAsync(WithAttachment("revisa"));
 
@@ -308,7 +308,7 @@ public class SessionTopicDeliveryTests {
         return new InboundChatMessage {
             MessageId = "7",
             Channel = ChatChannel.Telegram,
-            ConversationId = Conversation,
+            ConversationId = _conversation,
             ThreadId = 45,
             Sender = new ChatUser { Id = "1001" },
             Text = caption,
@@ -324,7 +324,7 @@ public class SessionTopicDeliveryTests {
             .ReturnsAsync(ChatAccessDecision.Allow(ChatRoles.Owner, Guid.NewGuid()));
         var user = new Mock<ICurrentChatUser>();
         user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
-        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         var resolver = new ConversationScopeResolver(_map, _sessions.Object, new StaticOptions<TelegramForumOptions>(forum), NullLogger<ConversationScopeResolver>.Instance);
 
         return new ChatAssistantAppService(
@@ -367,7 +367,7 @@ public class SessionTopicDeliveryTests {
             QuotedText = quoted,
             MessageId = "7",
             Channel = ChatChannel.Telegram,
-            ConversationId = Conversation,
+            ConversationId = _conversation,
             ThreadId = 45,
             Sender = new ChatUser { Id = "1001" },
             Text = text

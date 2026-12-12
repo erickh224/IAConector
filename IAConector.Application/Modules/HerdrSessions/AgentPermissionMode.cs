@@ -10,9 +10,9 @@ public enum AgentPermissionMode {
 
 public static class AgentPermissionModeReader {
 
-    private const int FooterLines = 6;
+    private const int _footerLines = 6;
 
-    private static readonly (string Marker, AgentPermissionMode Mode)[] Markers = [
+    private static readonly (string Marker, AgentPermissionMode Mode)[] _markers = [
         ("auto mode on", AgentPermissionMode.Auto),
         ("accept edits on", AgentPermissionMode.AcceptEdits),
         ("plan mode on", AgentPermissionMode.Plan),
@@ -24,10 +24,10 @@ public static class AgentPermissionModeReader {
             .ReplaceLineEndings("\n")
             .Split('\n')
             .Where(line => !string.IsNullOrWhiteSpace(line))
-            .TakeLast(FooterLines);
+            .TakeLast(_footerLines);
 
         foreach(var line in footer) {
-            foreach(var (marker, mode) in Markers) {
+            foreach(var (marker, mode) in _markers) {
                 if(line.Contains(marker, StringComparison.OrdinalIgnoreCase)) {
                     return mode;
                 }

@@ -14,7 +14,7 @@ namespace IAConector.Tests.Modules.Forum;
 
 public class ConversationScopeTests {
 
-    private const string ForumChatId = "-1009876543210";
+    private const string _forumChatId = "-1009876543210";
 
     private readonly SessionConversationScope _session = new("w3:pD", "term_a", "w3 · Soportes", number: 4);
 
@@ -87,7 +87,7 @@ public class ConversationScopeTests {
     [Fact]
     public async Task Delegating_from_a_session_topic_goes_to_that_session_without_asking_its_number() {
         var coordinator = new Mock<IHerdrDelegationCoordinator>();
-        var requester = new HerdrRequester(ChatChannel.Telegram, ForumChatId + ":45", "1001");
+        var requester = new HerdrRequester(ChatChannel.Telegram, _forumChatId + ":45", "1001");
         coordinator.Setup(x => x.DelegateAsync("term_a", "corre los tests", requester, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new HerdrDelegationTicket("d1", Session(4, "w3:pD"), false, 0));
         var context = new HerdrToolContext(Mock.Of<IHerdrSessionManager>(), coordinator.Object, requester, _session);
@@ -100,11 +100,11 @@ public class ConversationScopeTests {
     [Fact]
     public async Task Resolver_picks_the_session_of_a_mapped_topic() {
         var map = new InMemorySessionTopicMap();
-        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open));
+        await map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open));
         var sessions = new Mock<IHerdrSessionManager>();
         sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD"));
 
-        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(_forumChatId + ":45", 45));
 
         scope.Should().BeOfType<SessionConversationScope>().Which.PaneId.Should().Be("w3:pD");
     }
@@ -112,12 +112,12 @@ public class ConversationScopeTests {
     [Fact]
     public async Task Resolver_finds_the_session_of_a_topic_by_its_terminal_wherever_its_pane_is_now() {
         var map = new InMemorySessionTopicMap();
-        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         var sessions = new Mock<IHerdrSessionManager>();
         sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session(2, "w3:pF", "term_a"));
         sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD", "term_z"));
 
-        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(_forumChatId + ":45", 45));
 
         var session = scope.Should().BeOfType<SessionConversationScope>().Subject;
         session.Selector.Should().Be("term_a");
@@ -128,11 +128,11 @@ public class ConversationScopeTests {
     [Fact]
     public async Task Resolver_never_hands_a_recycled_pane_to_the_topic_of_a_gone_terminal() {
         var map = new InMemorySessionTopicMap();
-        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+        await map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
         var sessions = new Mock<IHerdrSessionManager>();
         sessions.Setup(x => x.FindAsync("w3:pD", It.IsAny<CancellationToken>())).ReturnsAsync(Session(4, "w3:pD", "term_z"));
 
-        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(_forumChatId + ":45", 45));
 
         var session = scope.Should().BeOfType<SessionConversationScope>().Subject;
         session.Number.Should().BeNull();
@@ -145,17 +145,17 @@ public class ConversationScopeTests {
     [InlineData(SessionTopicState.Silenced)]
     public async Task Resolver_marks_a_topic_that_is_not_open_as_closed_without_asking_herdr(SessionTopicState state) {
         var map = new InMemorySessionTopicMap();
-        await map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", state, TerminalId: "term_a"));
+        await map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "w3 · Soportes", state, TerminalId: "term_a"));
         var sessions = new Mock<IHerdrSessionManager>(MockBehavior.Strict);
 
-        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(ForumChatId + ":45", 45));
+        var scope = await Resolver(map, sessions.Object).ResolveAsync(Message(_forumChatId + ":45", 45));
 
         scope.Should().BeOfType<SessionConversationScope>().Which.IsClosed.Should().BeTrue();
     }
 
     [Theory]
-    [InlineData(ForumChatId, null)]
-    [InlineData(ForumChatId + ":99", 99L)]
+    [InlineData(_forumChatId, null)]
+    [InlineData(_forumChatId + ":99", 99L)]
     [InlineData("1001", null)]
     public async Task Resolver_falls_back_to_general(string conversationId, long? threadId) {
         var scope = await Resolver(new InMemorySessionTopicMap(), Mock.Of<IHerdrSessionManager>()).ResolveAsync(Message(conversationId, threadId));
@@ -164,7 +164,7 @@ public class ConversationScopeTests {
     }
 
     private static ConversationScopeResolver Resolver(ISessionTopicMap map, IHerdrSessionManager sessions) {
-        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         return new ConversationScopeResolver(map, sessions, new StaticOptions<TelegramForumOptions>(forum), NullLogger<ConversationScopeResolver>.Instance);
     }
 

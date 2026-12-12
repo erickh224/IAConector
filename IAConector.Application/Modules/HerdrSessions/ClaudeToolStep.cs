@@ -7,9 +7,9 @@ internal sealed record ClaudeToolStep(string Tool, string Argument, string Icon)
 
     public const int MaxArgumentChars = 80;
 
-    private static readonly HashSet<string> FileTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit", "Read" };
-    private static readonly HashSet<string> CommandTools = new(StringComparer.Ordinal) { "Bash", "PowerShell" };
-    private static readonly string[] FallbackKeys = ["description", "file_path", "path", "pattern", "url", "query", "command", "skill"];
+    private static readonly HashSet<string> _fileTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit", "Read" };
+    private static readonly HashSet<string> _commandTools = new(StringComparer.Ordinal) { "Bash", "PowerShell" };
+    private static readonly string[] _fallbackKeys = ["description", "file_path", "path", "pattern", "url", "query", "command", "skill"];
 
     public string Label(int maxArgumentChars = MaxArgumentChars) {
         return Argument.Length > 0 ? $"{Tool} {ShortArgument(maxArgumentChars)}" : Tool;
@@ -33,12 +33,12 @@ internal sealed record ClaudeToolStep(string Tool, string Argument, string Icon)
             return string.Empty;
         }
 
-        if(FileTools.Contains(name)) {
+        if(_fileTools.Contains(name)) {
             return FileName(Text(input, "file_path") is { Length: > 0 } file ? file : Text(input, "notebook_path"));
         }
 
         var argument = name switch {
-            _ when CommandTools.Contains(name) => Text(input, "command"),
+            _ when _commandTools.Contains(name) => Text(input, "command"),
             "Grep" or "Glob" => Text(input, "pattern"),
             "WebFetch" => Text(input, "url"),
             "WebSearch" => Text(input, "query"),
@@ -50,7 +50,7 @@ internal sealed record ClaudeToolStep(string Tool, string Argument, string Icon)
             return argument;
         }
 
-        foreach(var key in FallbackKeys) {
+        foreach(var key in _fallbackKeys) {
             if(Text(input, key) is { Length: > 0 } found) {
                 return key == "file_path" ? FileName(found) : found;
             }
@@ -61,7 +61,7 @@ internal sealed record ClaudeToolStep(string Tool, string Argument, string Icon)
 
     private static string IconOf(string name) {
         return name switch {
-            _ when CommandTools.Contains(name) => "🖥️",
+            _ when _commandTools.Contains(name) => "🖥️",
             "Read" => "📖",
             "Edit" or "Write" or "MultiEdit" or "NotebookEdit" => "✏️",
             "Grep" or "Glob" => "🔎",

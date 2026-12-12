@@ -11,7 +11,7 @@ internal sealed class HerdrDelegationJournal {
     public static readonly TimeSpan EndedRetention = TimeSpan.FromDays(1);
     public static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(1);
 
-    private const int MaxRowRejections = 5;
+    private const int _maxRowRejections = 5;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
@@ -168,7 +168,7 @@ internal sealed class HerdrDelegationJournal {
             _logger.LogWarning("La base rechazó la delegación {Id} ({Error}); la reintento.", id, error.Message);
         }
 
-        if(attempts < MaxRowRejections) {
+        if(attempts < _maxRowRejections) {
             return;
         }
 

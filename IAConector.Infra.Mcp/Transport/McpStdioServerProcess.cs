@@ -13,9 +13,9 @@ namespace IAConector.Infra.Mcp.Transport;
 /// </summary>
 internal sealed class McpStdioServerProcess : IAsyncDisposable {
 
-    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
-    private static readonly TimeSpan MinRestartInterval = TimeSpan.FromSeconds(3);
-    private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(30);
+    private static readonly JsonSerializerOptions _jsonOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+    private static readonly TimeSpan _minRestartInterval = TimeSpan.FromSeconds(3);
+    private static readonly TimeSpan _requestTimeout = TimeSpan.FromSeconds(30);
 
     private readonly string _serverName;
     private readonly string _command;
@@ -64,7 +64,7 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
             }
 
             var sinceLastAttempt = DateTime.UtcNow - _lastStartAttemptUtc;
-            if(sinceLastAttempt < MinRestartInterval) {
+            if(sinceLastAttempt < _minRestartInterval) {
                 throw new InvalidOperationException($"El MCP local '{_serverName}' se reinició hace muy poco; esperá unos segundos y reintentá.");
             }
             _lastStartAttemptUtc = DateTime.UtcNow;
@@ -135,7 +135,7 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
         }, cancellationToken);
 
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        timeoutCts.CancelAfter(RequestTimeout);
+        timeoutCts.CancelAfter(_requestTimeout);
         await using var registration = timeoutCts.Token.Register(() =>
             tcs.TrySetException(new TimeoutException($"El MCP local '{_serverName}' no respondió a '{method}' a tiempo.")));
 
@@ -151,7 +151,7 @@ internal sealed class McpStdioServerProcess : IAsyncDisposable {
             throw new InvalidOperationException($"El MCP local '{_serverName}' no está corriendo.");
         }
 
-        var json = JsonSerializer.Serialize(message, JsonOptions);
+        var json = JsonSerializer.Serialize(message, _jsonOptions);
         await _writeLock.WaitAsync(cancellationToken);
         try {
             await _process.StandardInput.WriteLineAsync(json);

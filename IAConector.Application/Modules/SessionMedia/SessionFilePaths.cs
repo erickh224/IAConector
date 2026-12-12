@@ -5,16 +5,16 @@ namespace IAConector.Application.Modules.SessionMedia;
 
 internal static partial class SessionFilePaths {
 
-    private const int MaxLinkDepth = 8;
-    private const int MaxBaseNameChars = 60;
-    private const int MaxExtensionChars = 12;
+    private const int _maxLinkDepth = 8;
+    private const int _maxBaseNameChars = 60;
+    private const int _maxExtensionChars = 12;
 
     public static string? ResolveReal(string path) {
         return ResolveReal(path, 0);
     }
 
     private static string? ResolveReal(string path, int depth) {
-        if(depth > MaxLinkDepth || string.IsNullOrWhiteSpace(path)) {
+        if(depth > _maxLinkDepth || string.IsNullOrWhiteSpace(path)) {
             return null;
         }
 
@@ -64,11 +64,11 @@ internal static partial class SessionFilePaths {
         var lastSegment = raw[(raw.LastIndexOf('\\') + 1)..];
         var cleaned = ReservedChars().Replace(lastSegment, "_").Trim().Trim('.', ' ');
         var extension = Path.GetExtension(cleaned);
-        if(extension.Length > MaxExtensionChars || extension.Length == 1) {
+        if(extension.Length > _maxExtensionChars || extension.Length == 1) {
             extension = string.Empty;
         }
 
-        var baseName = Cut(Path.GetFileNameWithoutExtension(cleaned).Trim().Trim('.', ' '), MaxBaseNameChars);
+        var baseName = Cut(Path.GetFileNameWithoutExtension(cleaned).Trim().Trim('.', ' '), _maxBaseNameChars);
         if(baseName.Length == 0) {
             baseName = fallback;
         }

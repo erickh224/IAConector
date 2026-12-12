@@ -10,23 +10,23 @@ public sealed record AgentPermissionPrompt(string Question, IReadOnlyList<AgentP
 
 internal static partial class AgentTurnReader {
 
-    private const string BlockMarker = "● ";
-    private const string PromptMarker = "❯ ";
-    private const int MaxQuestionLines = 8;
-    private const int PermissionScanLines = 40;
-    private const int PermissionFallbackLines = 12;
+    private const string _blockMarker = "● ";
+    private const string _promptMarker = "❯ ";
+    private const int _maxQuestionLines = 8;
+    private const int _permissionScanLines = 40;
+    private const int _permissionFallbackLines = 12;
 
     public static AgentTurn ReadLastTurn(string content, int maxReplyChars) {
         var lines = SplitLines(content);
-        var start = Array.FindLastIndex(lines, line => line.StartsWith(PromptMarker, StringComparison.Ordinal) && line[PromptMarker.Length..].Trim().Length > 0);
+        var start = Array.FindLastIndex(lines, line => line.StartsWith(_promptMarker, StringComparison.Ordinal) && line[_promptMarker.Length..].Trim().Length > 0);
 
         var actions = new List<string>();
         var blocks = new List<List<string>>();
         List<string>? current = null;
         for(var i = start + 1; i < lines.Length; i++) {
             var line = lines[i].TrimEnd();
-            if(line.StartsWith(BlockMarker, StringComparison.Ordinal)) {
-                var body = line[BlockMarker.Length..].Trim();
+            if(line.StartsWith(_blockMarker, StringComparison.Ordinal)) {
+                var body = line[_blockMarker.Length..].Trim();
                 if(IsAction(body)) {
                     actions.Add(body);
                     current = null;
@@ -55,7 +55,7 @@ internal static partial class AgentTurnReader {
 
     public static AgentPermissionPrompt? ReadPermissionPrompt(string screen) {
         var lines = SplitLines(screen).Select(StripBoxBorder).ToList();
-        var scanStart = Math.Max(0, lines.Count - PermissionScanLines);
+        var scanStart = Math.Max(0, lines.Count - _permissionScanLines);
 
         var options = new List<(int Index, AgentPermissionOption Option)>();
         for(var i = lines.Count - 1; i >= scanStart; i--) {
@@ -79,7 +79,7 @@ internal static partial class AgentTurnReader {
         }
 
         var question = new List<string>();
-        for(var i = options[0].Index - 1; i >= scanStart && question.Count < MaxQuestionLines; i--) {
+        for(var i = options[0].Index - 1; i >= scanStart && question.Count < _maxQuestionLines; i--) {
             var line = lines[i].Trim();
             if(IsFrameLine(line)) {
                 break;
@@ -94,7 +94,7 @@ internal static partial class AgentTurnReader {
     }
 
     public static string PermissionFallbackText(string screen) {
-        return AgentScreenTrimmer.Tail(screen, PermissionFallbackLines);
+        return AgentScreenTrimmer.Tail(screen, _permissionFallbackLines);
     }
 
     public static string PermissionSignature(string screen) {

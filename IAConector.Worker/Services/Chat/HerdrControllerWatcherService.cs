@@ -4,7 +4,7 @@ namespace IAConector.Worker.Services.Chat;
 
 public sealed class HerdrControllerWatcherService : BackgroundService {
 
-    private static readonly TimeSpan RetryAfterError = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan _retryAfterError = TimeSpan.FromMinutes(1);
 
     private readonly IHerdrControllerKeeper _keeper;
     private readonly ILogger<HerdrControllerWatcherService> _logger;
@@ -23,7 +23,7 @@ public sealed class HerdrControllerWatcherService : BackgroundService {
                 break;
             } catch(Exception ex) {
                 _logger.LogError(ex, "Falló la revisión de la sesión controlador de herdr.");
-                delay = RetryAfterError;
+                delay = _retryAfterError;
             }
 
             await Task.Delay(delay, stoppingToken);

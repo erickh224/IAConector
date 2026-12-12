@@ -18,7 +18,7 @@ internal sealed record AgentAskDialog(
     bool ConfirmGoesNext = false) {
 
     public const string SignaturePrefix = "ask ";
-    private const string FreeTextSignature = "✍️";
+    private const string _freeTextSignature = "✍️";
 
     public AgentAskOption? FreeText => Options.LastOrDefault(o => o.IsFreeText);
 
@@ -30,7 +30,7 @@ internal sealed record AgentAskDialog(
                 parts.Add(AgentAskReader.Collapse(ReviewSummary));
             }
 
-            parts.AddRange(Options.Select(o => $"{o.Number}. {(o.IsFreeText ? FreeTextSignature : AgentAskReader.Collapse(o.Label))}"));
+            parts.AddRange(Options.Select(o => $"{o.Number}. {(o.IsFreeText ? _freeTextSignature : AgentAskReader.Collapse(o.Label))}"));
             return string.Join('\n', parts);
         }
     }
@@ -42,16 +42,16 @@ internal sealed record AgentAskDialog(
 
 internal static partial class AgentAskReader {
 
-    private const int ScanLines = 40;
-    private const int MaxQuestionLines = 8;
-    private const string ReviewTitle = "Review your answers";
-    private const string SubmitAnswersOption = "Submit answers";
-    private const string CancelOption = "Cancel";
-    private const string SubmitTab = "Submit";
+    private const int _scanLines = 40;
+    private const int _maxQuestionLines = 8;
+    private const string _reviewTitle = "Review your answers";
+    private const string _submitAnswersOption = "Submit answers";
+    private const string _cancelOption = "Cancel";
+    private const string _submitTab = "Submit";
 
     public static AgentAskDialog? Read(string screen) {
         var lines = screen.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n').Select(Clean).ToList();
-        var scanStart = Math.Max(0, lines.Count - ScanLines);
+        var scanStart = Math.Max(0, lines.Count - _scanLines);
         var bar = -1;
         for(var i = lines.Count - 1; i >= scanStart; i--) {
             if(TabBarPattern().IsMatch(lines[i]) || AskHeaderPattern().IsMatch(lines[i])) {
@@ -128,7 +128,7 @@ internal static partial class AgentAskReader {
             }
         }
 
-        var review = region.Any(l => l.Contains(ReviewTitle, StringComparison.OrdinalIgnoreCase)) || (askHeader.Success && questionCount > 1 && IsReviewChoice(options));
+        var review = region.Any(l => l.Contains(_reviewTitle, StringComparison.OrdinalIgnoreCase)) || (askHeader.Success && questionCount > 1 && IsReviewChoice(options));
         var multiSelect = !review && (hasSubmit || options.Any(o => o.Checked != null));
         if(!review && options.Count > 0) {
             var last = options[^1];
@@ -142,7 +142,7 @@ internal static partial class AgentAskReader {
             return null;
         }
 
-        var (question, summary) = review ? SplitReview(heading) : (string.Join('\n', heading.TakeLast(MaxQuestionLines)), string.Empty);
+        var (question, summary) = review ? SplitReview(heading) : (string.Join('\n', heading.TakeLast(_maxQuestionLines)), string.Empty);
         var answeredRun = firstOpen >= 0 ? firstOpen : tabs.Count;
         var questionIndex = review ? questionCount
             : askHeader.Success && multiSelect && answeredRun > 0 && options.Any(o => o.Checked == true) ? answeredRun
@@ -155,11 +155,11 @@ internal static partial class AgentAskReader {
     }
 
     private static (string Question, string Summary) SplitReview(List<string> heading) {
-        var body = heading.Where(l => !l.Contains(ReviewTitle, StringComparison.OrdinalIgnoreCase)).ToList();
+        var body = heading.Where(l => !l.Contains(_reviewTitle, StringComparison.OrdinalIgnoreCase)).ToList();
         var titled = body.Count < heading.Count;
-        var question = titled && body.Count > 0 && body[^1].EndsWith('?') ? body[^1] : ReviewTitle;
-        var summary = question == ReviewTitle ? body : body.Take(body.Count - 1).ToList();
-        return (question, string.Join('\n', summary.TakeLast(MaxQuestionLines * 2).Select(Collapse)));
+        var question = titled && body.Count > 0 && body[^1].EndsWith('?') ? body[^1] : _reviewTitle;
+        var summary = question == _reviewTitle ? body : body.Take(body.Count - 1).ToList();
+        return (question, string.Join('\n', summary.TakeLast(_maxQuestionLines * 2).Select(Collapse)));
     }
 
     private static List<(string Label, bool Answered)> AskTabs(Match header) {
@@ -168,7 +168,7 @@ internal static partial class AgentAskReader {
         }
 
         return TabGapPattern().Split(header.Groups["tabs"].Value.Trim())
-            .Where(t => t.Length > 0 && !t.Equals(SubmitTab, StringComparison.OrdinalIgnoreCase))
+            .Where(t => t.Length > 0 && !t.Equals(_submitTab, StringComparison.OrdinalIgnoreCase))
             .Select(t => (t.TrimEnd('✔').Trim(), t.EndsWith('✔')))
             .ToList();
     }
@@ -176,15 +176,15 @@ internal static partial class AgentAskReader {
     private static List<(string Label, bool Answered)> LegacyTabs(string bar) {
         return TabPattern().Matches(bar)
             .Select(m => (Mark: m.Groups["mark"].Value, Label: m.Groups["label"].Value.Trim()))
-            .Where(t => !(t.Mark == "✔" && t.Label.Equals(SubmitTab, StringComparison.OrdinalIgnoreCase)))
+            .Where(t => !(t.Mark == "✔" && t.Label.Equals(_submitTab, StringComparison.OrdinalIgnoreCase)))
             .Select(t => (t.Label, t.Mark != "☐"))
             .ToList();
     }
 
     private static bool IsReviewChoice(List<AgentAskOption> options) {
         return options.Count == 2
-            && options[0].Label.Equals(SubmitAnswersOption, StringComparison.OrdinalIgnoreCase)
-            && options[1].Label.Equals(CancelOption, StringComparison.OrdinalIgnoreCase);
+            && options[0].Label.Equals(_submitAnswersOption, StringComparison.OrdinalIgnoreCase)
+            && options[1].Label.Equals(_cancelOption, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool OpensDialog(List<string> lines, int bar) {

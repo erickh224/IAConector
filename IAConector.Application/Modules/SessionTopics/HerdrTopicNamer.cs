@@ -11,13 +11,13 @@ namespace IAConector.Application.Modules.SessionTopics;
 internal static class HerdrTopicNamer {
 
     public const int MaxLength = 128;
-    private const string Separator = " · ";
+    private const string _separator = " · ";
 
     public static string Name(HerdrSession session, IReadOnlyDictionary<string, string> workspaceNames) {
         var workspaceId = session.Agent.WorkspaceId;
         var workspace = FirstNonEmpty(workspaceNames.GetValueOrDefault(workspaceId), session.WorkspaceLabel, workspaceId);
         var label = FirstNonEmpty(session.TabLabel, session.Agent.Name, session.Agent.PaneId) ?? "sesión";
-        var name = workspace == null ? label : workspace + Separator + label;
+        var name = workspace == null ? label : workspace + _separator + label;
         return name.Length <= MaxLength ? name : name[..(MaxLength - 1)].TrimEnd() + "…";
     }
 

@@ -13,11 +13,11 @@ internal static class ServiceCommand {
     public const string Restart = "restart";
     public const string Stop = "stop";
 
-    private const int LogLines = 15;
-    private const string BotProcessName = "iaconector";
-    private const string CommandName = "iaconector";
-    private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(30);
-    private static readonly TimeSpan ExitWait = TimeSpan.FromSeconds(15);
+    private const int _logLines = 15;
+    private const string _botProcessName = "iaconector";
+    private const string _commandName = "iaconector";
+    private static readonly TimeSpan _commandTimeout = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan _exitWait = TimeSpan.FromSeconds(15);
 
     public static async Task<int> RunAsync(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
@@ -85,7 +85,7 @@ internal static class ServiceCommand {
             UserConfigPlatform.MacOS => Path.Combine(home, "Library", "LaunchAgents", $"{AutostartNames.LaunchdLabel}.plist"),
             _ => Path.Combine(XdgConfigHome(home), "systemd", "user", AutostartNames.SystemdUnit)
         };
-        return new ServiceHost(platform, Environment.SystemDirectory, Environment.ProcessPath ?? BotProcessName, definition, platform == UserConfigPlatform.MacOS ? GetEffectiveUserId() : 0);
+        return new ServiceHost(platform, Environment.SystemDirectory, Environment.ProcessPath ?? _botProcessName, definition, platform == UserConfigPlatform.MacOS ? GetEffectiveUserId() : 0);
     }
 
     private static string XdgConfigHome(string home) {
@@ -104,7 +104,7 @@ internal static class ServiceCommand {
             return true;
         }
 
-        var candidates = new[] { BotProcessName, CommandName }
+        var candidates = new[] { _botProcessName, _commandName }
             .SelectMany(Process.GetProcessesByName)
             .Select(p => {
                 using(p) {
@@ -141,7 +141,7 @@ internal static class ServiceCommand {
         Console.WriteLine($"Log: {log}");
         Console.WriteLine();
         try {
-            foreach(var line in AppLogFile.Tail(log, LogLines)) {
+            foreach(var line in AppLogFile.Tail(log, _logLines)) {
                 Console.WriteLine($"  {line}");
             }
         } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
@@ -192,8 +192,8 @@ internal static class ServiceCommand {
                 return false;
             }
 
-            if(!process.WaitForExit(ExitWait)) {
-                Console.WriteLine($"  Sigue corriendo después de {ExitWait.TotalSeconds} s.");
+            if(!process.WaitForExit(_exitWait)) {
+                Console.WriteLine($"  Sigue corriendo después de {_exitWait.TotalSeconds} s.");
                 return false;
             }
         }
@@ -214,7 +214,7 @@ internal static class ServiceCommand {
                 return (-1, $"No pude ejecutar {fileName}.");
             }
 
-            using var timeout = new CancellationTokenSource(CommandTimeout);
+            using var timeout = new CancellationTokenSource(_commandTimeout);
             var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
             var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
             await process.WaitForExitAsync(timeout.Token);
@@ -222,7 +222,7 @@ internal static class ServiceCommand {
         } catch(Win32Exception ex) {
             return (-1, $"No pude ejecutar {fileName}: {ex.Message}");
         } catch(OperationCanceledException) {
-            return (-1, $"{fileName} no terminó en {CommandTimeout.TotalSeconds} s.");
+            return (-1, $"{fileName} no terminó en {_commandTimeout.TotalSeconds} s.");
         }
     }
 

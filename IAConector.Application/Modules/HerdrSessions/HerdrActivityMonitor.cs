@@ -13,9 +13,9 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
 
-    private const int PermissionScreenLines = 40;
-    private const int FallbackTailLines = 12;
-    private const int MaxListedActions = 4;
+    private const int _permissionScreenLines = 40;
+    private const int _fallbackTailLines = 12;
+    private const int _maxListedActions = 4;
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
@@ -224,8 +224,8 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
             var raw = await _herdrClient.ReadAsync(session.Agent.PaneId, lines, HerdrReadSource.History, cancellationToken);
             var turn = AgentTurnReader.ReadLastTurn(AgentScreenTrimmer.StripChrome(raw), Math.Max(100, Options.ActivityReplyChars));
             if(turn.Actions.Count > 0) {
-                var extra = turn.Actions.Count > MaxListedActions ? $" y {turn.Actions.Count - MaxListedActions} más" : string.Empty;
-                text.Append($"🔧 {string.Join(", ", turn.Actions.Take(MaxListedActions).Select(a => Shorten(a, 50)))}{extra}\n");
+                var extra = turn.Actions.Count > _maxListedActions ? $" y {turn.Actions.Count - _maxListedActions} más" : string.Empty;
+                text.Append($"🔧 {string.Join(", ", turn.Actions.Take(_maxListedActions).Select(a => Shorten(a, 50)))}{extra}\n");
             }
 
             text.Append('\n').Append(turn.Reply ?? "(no encontré la respuesta en pantalla; tócale Ver)");
@@ -239,7 +239,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
     private async Task<string> DescribeWaitingAsync(HerdrSession session, CancellationToken cancellationToken) {
         var text = new StringBuilder($"⏸️ {session.DisplayName} (#{session.Number}) espera tu respuesta\n\n");
         try {
-            var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, PermissionScreenLines, HerdrReadSource.Visible, cancellationToken);
+            var screen = await _herdrClient.ReadAsync(session.Agent.PaneId, _permissionScreenLines, HerdrReadSource.Visible, cancellationToken);
             var prompt = AgentTurnReader.ReadPermissionPrompt(screen);
             if(prompt != null) {
                 text.Append(prompt.Question.Length > 0 ? prompt.Question : "(sin texto de pregunta)");
@@ -247,7 +247,7 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
                     text.Append($"\n{option.Key}. {option.Label}");
                 }
             } else {
-                text.Append(AgentScreenTrimmer.Tail(AgentScreenTrimmer.StripChrome(screen), FallbackTailLines));
+                text.Append(AgentScreenTrimmer.Tail(AgentScreenTrimmer.StripChrome(screen), _fallbackTailLines));
             }
         } catch(InvalidOperationException ex) {
             text.Append($"(no pude leer la pantalla: {ex.Message})");

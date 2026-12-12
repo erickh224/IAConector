@@ -13,20 +13,20 @@ namespace IAConector.Tests.Modules.Identity;
 
 public class ChatAccessForumTests {
 
-    private const string OwnerId = "1001";
-    private const string ForumChatId = "-1009876543210";
+    private const string _ownerId = "1001";
+    private const string _forumChatId = "-1009876543210";
 
     private readonly Mock<IChatIdentityManager> _identities = new();
     private readonly Mock<ICurrentChatUser> _currentUser = new();
 
     public ChatAccessForumTests() {
-        _identities.Setup(x => x.EnsureOwnerAsync("Telegram", OwnerId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(ActiveIdentity(OwnerId, ChatRoles.Owner));
+        _identities.Setup(x => x.EnsureOwnerAsync("Telegram", _ownerId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ActiveIdentity(_ownerId, ChatRoles.Owner));
     }
 
     [Fact]
     public async Task Forum_owner_is_allowed_without_a_conversation_entry() {
-        var decision = await Service(Forum()).AuthorizeAsync(Message(OwnerId, ForumChatId, isGroup: true));
+        var decision = await Service(Forum()).AuthorizeAsync(Message(_ownerId, _forumChatId, isGroup: true));
 
         decision.Allowed.Should().BeTrue();
         _identities.Verify(x => x.GetConversationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -34,7 +34,7 @@ public class ChatAccessForumTests {
 
     [Fact]
     public async Task Forum_topic_is_authorized_by_its_chat_id() {
-        var message = Message(OwnerId, ForumChatId + ":45", isGroup: true, threadId: 45);
+        var message = Message(_ownerId, _forumChatId + ":45", isGroup: true, threadId: 45);
 
         var decision = await Service(Forum()).AuthorizeAsync(message);
 
@@ -46,14 +46,14 @@ public class ChatAccessForumTests {
         _identities.Setup(x => x.GetConversationAsync("Telegram", "-1005555", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ChatConversation { Channel = "Telegram", ExternalConversationId = "-1005555", Status = ChatConversationStatus.Allowed });
 
-        var decision = await Service(new TelegramForumOptions()).AuthorizeAsync(Message(OwnerId, "-1005555:9", isGroup: true, threadId: 9));
+        var decision = await Service(new TelegramForumOptions()).AuthorizeAsync(Message(_ownerId, "-1005555:9", isGroup: true, threadId: 9));
 
         decision.Allowed.Should().BeTrue();
     }
 
     [Fact]
     public async Task Forum_stranger_is_denied_silently_and_not_registered() {
-        var decision = await Service(Forum()).AuthorizeAsync(Message("2002", ForumChatId, isGroup: true));
+        var decision = await Service(Forum()).AuthorizeAsync(Message("2002", _forumChatId, isGroup: true));
 
         decision.Allowed.Should().BeFalse();
         decision.ReplyText.Should().BeNull();
@@ -67,14 +67,14 @@ public class ChatAccessForumTests {
         _identities.Setup(x => x.FindIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveIdentity("3003", ChatRoles.Reader));
 
-        var decision = await Service(forum).AuthorizeAsync(Message("3003", ForumChatId, isGroup: true));
+        var decision = await Service(forum).AuthorizeAsync(Message("3003", _forumChatId, isGroup: true));
 
         decision.Allowed.Should().BeTrue();
     }
 
     [Fact]
     public async Task Private_mode_keeps_requiring_the_group_in_the_conversation_list() {
-        var decision = await Service(new TelegramForumOptions { ForumChatId = ForumChatId }).AuthorizeAsync(Message(OwnerId, ForumChatId, isGroup: true));
+        var decision = await Service(new TelegramForumOptions { ForumChatId = _forumChatId }).AuthorizeAsync(Message(_ownerId, _forumChatId, isGroup: true));
 
         decision.Allowed.Should().BeFalse();
         decision.Outcome.Should().Be(ChatAccessOutcome.ConversationNotAllowed);
@@ -82,14 +82,14 @@ public class ChatAccessForumTests {
 
     [Fact]
     public async Task Private_chat_of_the_owner_is_unchanged() {
-        var decision = await Service(Forum()).AuthorizeAsync(Message(OwnerId, OwnerId, isGroup: false));
+        var decision = await Service(Forum()).AuthorizeAsync(Message(_ownerId, _ownerId, isGroup: false));
 
         decision.Allowed.Should().BeTrue();
     }
 
     private ChatAccessAppService Service(TelegramForumOptions forum) {
         var access = new ChatAccessOptions {
-            Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OwnerId }]
+            Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = _ownerId }]
         };
         return new ChatAccessAppService(
             _identities.Object,
@@ -101,7 +101,7 @@ public class ChatAccessForumTests {
     }
 
     private static TelegramForumOptions Forum() {
-        return new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        return new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
     }
 
     private static InboundChatMessage Message(string senderId, string conversationId, bool isGroup, long? threadId = null) {

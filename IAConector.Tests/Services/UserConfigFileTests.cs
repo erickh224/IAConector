@@ -7,7 +7,7 @@ namespace IAConector.Tests.Services;
 
 public sealed class UserConfigFileTests : IDisposable {
 
-    private static readonly string Home = Path.Combine(Path.GetTempPath(), "home-ana");
+    private static readonly string _home = Path.Combine(Path.GetTempPath(), "home-ana");
 
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "iaconector-userconfig-tests", Guid.NewGuid().ToString("N"));
 
@@ -22,28 +22,28 @@ public sealed class UserConfigFileTests : IDisposable {
 
     [Fact]
     public void Windows_uses_the_roaming_app_data_folder() {
-        var appData = Path.Combine(Home, "AppData", "Roaming");
+        var appData = Path.Combine(_home, "AppData", "Roaming");
 
-        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.Windows, Home, appData)
+        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.Windows, _home, appData)
             .Should().Be(Path.Combine(appData, "IAConector", "config.json"));
     }
 
     [Fact]
     public void MacOS_uses_application_support() {
-        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.MacOS, Home, string.Empty)
-            .Should().Be(Path.Combine(Home, "Library", "Application Support", "IAConector", "config.json"));
+        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.MacOS, _home, string.Empty)
+            .Should().Be(Path.Combine(_home, "Library", "Application Support", "IAConector", "config.json"));
     }
 
     [Fact]
     public void Linux_uses_dot_config_unless_xdg_config_home_is_set() {
         var xdg = Path.Combine(Path.GetTempPath(), "xdg");
 
-        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.Linux, Home, string.Empty)
-            .Should().Be(Path.Combine(Home, ".config", "IAConector", "config.json"));
-        UserConfigFile.ResolvePath(name => name == "XDG_CONFIG_HOME" ? xdg : null, UserConfigPlatform.Linux, Home, string.Empty)
+        UserConfigFile.ResolvePath(NoVariables, UserConfigPlatform.Linux, _home, string.Empty)
+            .Should().Be(Path.Combine(_home, ".config", "IAConector", "config.json"));
+        UserConfigFile.ResolvePath(name => name == "XDG_CONFIG_HOME" ? xdg : null, UserConfigPlatform.Linux, _home, string.Empty)
             .Should().Be(Path.Combine(xdg, "IAConector", "config.json"));
-        UserConfigFile.ResolvePath(name => name == "XDG_CONFIG_HOME" ? "relativa" : null, UserConfigPlatform.Linux, Home, string.Empty)
-            .Should().Be(Path.Combine(Home, ".config", "IAConector", "config.json"));
+        UserConfigFile.ResolvePath(name => name == "XDG_CONFIG_HOME" ? "relativa" : null, UserConfigPlatform.Linux, _home, string.Empty)
+            .Should().Be(Path.Combine(_home, ".config", "IAConector", "config.json"));
     }
 
     [Fact]
@@ -51,7 +51,7 @@ public sealed class UserConfigFileTests : IDisposable {
         var custom = Path.Combine(_dir, "otro.json");
 
         foreach(var platform in Enum.GetValues<UserConfigPlatform>()) {
-            UserConfigFile.ResolvePath(name => name == UserConfigFile.PathVariable ? custom : null, platform, Home, Home).Should().Be(custom);
+            UserConfigFile.ResolvePath(name => name == UserConfigFile.PathVariable ? custom : null, platform, _home, _home).Should().Be(custom);
         }
     }
 

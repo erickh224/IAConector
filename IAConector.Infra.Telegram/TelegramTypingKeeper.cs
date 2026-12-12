@@ -7,7 +7,7 @@ namespace IAConector.Infra.Telegram;
 
 public sealed class TelegramTypingKeeper : IChatTypingKeeper {
 
-    private const string TypingAction = "typing";
+    private const string _typingAction = "typing";
 
     private readonly ITelegramBotApi _botApi;
     private readonly IOptionsMonitor<TelegramOptions> _options;
@@ -68,7 +68,7 @@ public sealed class TelegramTypingKeeper : IChatTypingKeeper {
         try {
             while(!token.IsCancellationRequested && _timeProvider.GetUtcNow() < deadline) {
                 try {
-                    await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, TypingAction, token);
+                    await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, _typingAction, token);
                 } catch(OperationCanceledException) when(token.IsCancellationRequested) {
                     return;
                 } catch(Exception ex) {

@@ -14,13 +14,13 @@ public sealed class SingleInstanceLock : IDisposable {
 
     public const int AnotherInstanceExitCode = 3;
 
-    private const string PidKey = "pid=";
+    private const string _pidKey = "pid=";
 
-    private const int ErrorSharingViolation = 32;
+    private const int _errorSharingViolation = 32;
 
-    private const int ErrorLockViolation = 33;
+    private const int _errorLockViolation = 33;
 
-    private static readonly FileShare HolderShare = OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None;
+    private static readonly FileShare _holderShare = OperatingSystem.IsWindows() ? FileShare.Read : FileShare.None;
 
     private readonly FileStream _stream;
 
@@ -44,7 +44,7 @@ public sealed class SingleInstanceLock : IDisposable {
         Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
         FileStream stream;
         try {
-            stream = new FileStream(fullPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, HolderShare);
+            stream = new FileStream(fullPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, _holderShare);
         } catch(IOException ex) when(IsHeldByAnotherProcess(ex)) {
             instanceLock = null;
             ownerProcessId = ReadOwnerProcessId(fullPath);
@@ -79,7 +79,7 @@ public sealed class SingleInstanceLock : IDisposable {
 
     internal static bool IsHeldByAnotherProcess(IOException exception) {
         if(OperatingSystem.IsWindows()) {
-            return (exception.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;
+            return (exception.HResult & 0xFFFF) is _errorSharingViolation or _errorLockViolation;
         }
 
         return exception is not (DirectoryNotFoundException or PathTooLongException or FileNotFoundException);
@@ -93,7 +93,7 @@ public sealed class SingleInstanceLock : IDisposable {
 
     private static void WriteOwner(FileStream stream) {
         var started = DateTimeOffset.Now.ToString("O", CultureInfo.InvariantCulture);
-        var content = Encoding.UTF8.GetBytes($"{PidKey}{Environment.ProcessId}\nstarted={started}\n");
+        var content = Encoding.UTF8.GetBytes($"{_pidKey}{Environment.ProcessId}\nstarted={started}\n");
         stream.SetLength(0);
         stream.Write(content);
         stream.Flush(true);
@@ -103,7 +103,7 @@ public sealed class SingleInstanceLock : IDisposable {
         try {
             using var reader = new StreamReader(new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
             while(reader.ReadLine() is { } line) {
-                if(line.StartsWith(PidKey, StringComparison.Ordinal) && int.TryParse(line[PidKey.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var pid)) {
+                if(line.StartsWith(_pidKey, StringComparison.Ordinal) && int.TryParse(line[_pidKey.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var pid)) {
                     return pid;
                 }
             }

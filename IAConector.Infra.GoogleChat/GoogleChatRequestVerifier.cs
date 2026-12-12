@@ -12,8 +12,8 @@ public interface IGoogleChatRequestVerifier {
 public sealed class GoogleChatRequestVerifier : IGoogleChatRequestVerifier {
 
     public const string ChatServiceAccount = "chat@system.gserviceaccount.com";
-    private const string ChatCertificatesUrl = "https://www.googleapis.com/service_accounts/v1/jwk/" + ChatServiceAccount;
-    private const string BearerPrefix = "Bearer ";
+    private const string _chatCertificatesUrl = "https://www.googleapis.com/service_accounts/v1/jwk/" + ChatServiceAccount;
+    private const string _bearerPrefix = "Bearer ";
 
     private readonly IOptionsMonitor<GoogleChatOptions> _options;
     private readonly ILogger<GoogleChatRequestVerifier> _logger;
@@ -30,11 +30,11 @@ public sealed class GoogleChatRequestVerifier : IGoogleChatRequestVerifier {
             return false;
         }
 
-        if(authorizationHeader == null || !authorizationHeader.StartsWith(BearerPrefix, StringComparison.OrdinalIgnoreCase)) {
+        if(authorizationHeader == null || !authorizationHeader.StartsWith(_bearerPrefix, StringComparison.OrdinalIgnoreCase)) {
             return false;
         }
 
-        var token = authorizationHeader[BearerPrefix.Length..].Trim();
+        var token = authorizationHeader[_bearerPrefix.Length..].Trim();
         try {
             return IsEndpointUrl(audience)
                 ? await IsIdTokenForAsync(token, audience)
@@ -55,7 +55,7 @@ public sealed class GoogleChatRequestVerifier : IGoogleChatRequestVerifier {
     }
 
     private static async Task<bool> IsServiceAccountTokenForAsync(string token, string audience, CancellationToken cancellationToken) {
-        var options = new SignedTokenVerificationOptions { CertificatesUrl = ChatCertificatesUrl };
+        var options = new SignedTokenVerificationOptions { CertificatesUrl = _chatCertificatesUrl };
         options.TrustedAudiences.Add(audience);
         options.TrustedIssuers.Add(ChatServiceAccount);
         await JsonWebSignature.VerifySignedTokenAsync(token, options, cancellationToken);

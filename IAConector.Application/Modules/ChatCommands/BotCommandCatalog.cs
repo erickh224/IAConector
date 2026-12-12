@@ -65,10 +65,10 @@ public static class BotCommandCatalog {
         new(Ayuda, "", "Esta ayuda", BotCommandPlace.Both, "help", "start")
     ];
 
-    private static readonly HashSet<string> AgentNamesInTopic = new(StringComparer.Ordinal) { "help", "start" };
+    private static readonly HashSet<string> _agentNamesInTopic = new(StringComparer.Ordinal) { "help", "start" };
 
     public static BotCommand? Find(string name, bool inSessionTopic) {
-        if(inSessionTopic && AgentNamesInTopic.Contains(name)) {
+        if(inSessionTopic && _agentNamesInTopic.Contains(name)) {
             return null;
         }
 

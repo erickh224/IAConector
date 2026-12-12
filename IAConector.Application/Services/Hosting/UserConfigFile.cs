@@ -18,11 +18,11 @@ public static class UserConfigFile {
 
     public const string PathVariable = "IACONECTOR_CONFIG";
 
-    private const string FolderName = "IAConector";
+    private const string _folderName = "IAConector";
 
-    private const string BaseAppSettingsFile = "appsettings.json";
+    private const string _baseAppSettingsFile = "appsettings.json";
 
-    private static readonly JsonSerializerOptions WriteOptions = new() {
+    private static readonly JsonSerializerOptions _writeOptions = new() {
         WriteIndented = true,
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
     };
@@ -52,13 +52,13 @@ public static class UserConfigFile {
     private static string ResolveDirectory(Func<string, string?> environment, UserConfigPlatform platform, string home, string appData) {
         switch(platform) {
             case UserConfigPlatform.Windows:
-                return Path.Combine(string.IsNullOrEmpty(appData) ? Path.Combine(home, "AppData", "Roaming") : appData, FolderName);
+                return Path.Combine(string.IsNullOrEmpty(appData) ? Path.Combine(home, "AppData", "Roaming") : appData, _folderName);
             case UserConfigPlatform.MacOS:
-                return Path.Combine(home, "Library", "Application Support", FolderName);
+                return Path.Combine(home, "Library", "Application Support", _folderName);
             default:
                 var xdg = environment("XDG_CONFIG_HOME");
                 var configHome = !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config");
-                return Path.Combine(configHome, FolderName);
+                return Path.Combine(configHome, _folderName);
         }
     }
 
@@ -93,7 +93,7 @@ public static class UserConfigFile {
         }
 
         using(var stream = new FileStream(temp, options)) {
-            JsonSerializer.Serialize(stream, content, WriteOptions);
+            JsonSerializer.Serialize(stream, content, _writeOptions);
         }
 
         if(!OperatingSystem.IsWindows()) {
@@ -109,7 +109,7 @@ public static class UserConfigFile {
         var sources = configuration.Sources;
         var baseIndex = -1;
         for(var i = 0; i < sources.Count; i++) {
-            if(sources[i] is JsonConfigurationSource { Path: BaseAppSettingsFile }) {
+            if(sources[i] is JsonConfigurationSource { Path: _baseAppSettingsFile }) {
                 baseIndex = i;
             }
         }

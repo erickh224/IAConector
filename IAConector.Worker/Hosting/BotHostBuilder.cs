@@ -4,7 +4,7 @@ namespace IAConector.Worker.Hosting;
 
 internal static class BotHostBuilder {
 
-    private const string AspNetCoreVariablePrefix = "ASPNETCORE_";
+    private const string _aspNetCoreVariablePrefix = "ASPNETCORE_";
 
     public static HostApplicationBuilder Create(string[] args) {
         var builder = Host.CreateApplicationBuilder(new HostApplicationBuilderSettings {
@@ -18,7 +18,7 @@ internal static class BotHostBuilder {
 
     private static ConfigurationManager AspNetCoreVariablesBelowDotnetOnes() {
         var configuration = new ConfigurationManager();
-        configuration.AddEnvironmentVariables(AspNetCoreVariablePrefix);
+        configuration.AddEnvironmentVariables(_aspNetCoreVariablePrefix);
         return configuration;
     }
 }

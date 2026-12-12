@@ -31,11 +31,11 @@ internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> 
 /// </summary>
 internal static partial class ClaudeTranscript {
 
-    private const int MaxEditedInFooter = 3;
-    private const int LastStepArgumentChars = 50;
-    private const long LastTurnScanBytes = 2 * 1024 * 1024;
+    private const int _maxEditedInFooter = 3;
+    private const int _lastStepArgumentChars = 50;
+    private const long _lastTurnScanBytes = 2 * 1024 * 1024;
 
-    private static readonly HashSet<string> EditTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit" };
+    private static readonly HashSet<string> _editTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit" };
 
     public static string DefaultProjectsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
 
@@ -64,7 +64,7 @@ internal static partial class ClaudeTranscript {
 
     public static long LastTurnStart(string file) {
         var size = Size(file);
-        var turns = ReadTurnsAfter(file, Math.Max(0, size - LastTurnScanBytes)).Turns;
+        var turns = ReadTurnsAfter(file, Math.Max(0, size - _lastTurnScanBytes)).Turns;
         return turns.Count > 0 ? turns[^1].Start : size;
     }
 
@@ -141,8 +141,8 @@ internal static partial class ClaudeTranscript {
         }
 
         if(turn.Edited.Count > 0) {
-            var more = turn.Edited.Count > MaxEditedInFooter ? $" +{turn.Edited.Count - MaxEditedInFooter}" : string.Empty;
-            parts.Add($"✏️ {string.Join(", ", turn.Edited.Take(MaxEditedInFooter))}{more}");
+            var more = turn.Edited.Count > _maxEditedInFooter ? $" +{turn.Edited.Count - _maxEditedInFooter}" : string.Empty;
+            parts.Add($"✏️ {string.Join(", ", turn.Edited.Take(_maxEditedInFooter))}{more}");
         }
 
         return string.Join(" · ", parts);
@@ -261,7 +261,7 @@ internal static partial class ClaudeTranscript {
     }
 
     private static string? EditedFile(JsonElement tool) {
-        if(!EditTools.Contains(GetString(tool, "name")) || !tool.TryGetProperty("input", out var input)) {
+        if(!_editTools.Contains(GetString(tool, "name")) || !tool.TryGetProperty("input", out var input)) {
             return null;
         }
 
@@ -270,7 +270,7 @@ internal static partial class ClaudeTranscript {
     }
 
     private static string StepLabel(JsonElement tool) {
-        return ClaudeToolStep.From(tool).Label(LastStepArgumentChars);
+        return ClaudeToolStep.From(tool).Label(_lastStepArgumentChars);
     }
 
     private static List<string> TextsFrom(TurnBuilder turn, int index) {

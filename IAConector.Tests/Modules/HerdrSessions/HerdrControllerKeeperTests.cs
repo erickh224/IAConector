@@ -14,10 +14,10 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public class HerdrControllerKeeperTests : IDisposable {
 
-    private const string Pane = "w2:p7";
-    private const string TrustOnYes = "Do you trust the files in this folder?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit";
+    private const string _pane = "w2:p7";
+    private const string _trustOnYes = "Do you trust the files in this folder?\n\n ❯ 1. Yes, I trust this folder\n   2. No, exit";
 
-    private static readonly TimeSpan Interval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan _interval = TimeSpan.FromSeconds(60);
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"iac-controlador-{Guid.NewGuid():N}");
     private readonly Mock<IHerdrClient> _herdr = new();
@@ -29,7 +29,7 @@ public class HerdrControllerKeeperTests : IDisposable {
     private readonly List<HerdrAgent> _agents = [];
     private readonly List<HerdrTab> _tabs = [];
     private readonly List<string> _keys = [];
-    private string _screen = TrustOnYes;
+    private string _screen = _trustOnYes;
     private TaskCompletionSource _agentReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
     public HerdrControllerKeeperTests() {
@@ -44,10 +44,10 @@ public class HerdrControllerKeeperTests : IDisposable {
         _herdr.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _tabs.ToList());
         _herdr.Setup(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .Callback<string, string, string, CancellationToken>((workspace, _, label, _) => _tabs.Add(new HerdrTab("w2:t7", workspace, label)))
-            .ReturnsAsync(Pane);
-        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
-        _herdr.Setup(x => x.ReadAsync(Pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(() => _screen);
-        _herdr.Setup(x => x.SendKeysAsync(Pane, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(_pane);
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
+        _herdr.Setup(x => x.ReadAsync(_pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(() => _screen);
+        _herdr.Setup(x => x.SendKeysAsync(_pane, It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .Callback<string, IReadOnlyList<string>, CancellationToken>((_, keys, _) => {
                 _keys.AddRange(keys);
                 if(keys.Contains("enter")) {
@@ -56,7 +56,7 @@ public class HerdrControllerKeeperTests : IDisposable {
             })
             .Returns(Task.CompletedTask);
         _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => [new HerdrSession(3, new HerdrAgent(Pane, "w2", "w2:t7", "claude", "idle", "", Path.Combine(_root, "control"), false, "controlador", TerminalId: "term_ctl"), "controlador", true)]);
+            .ReturnsAsync(() => [new HerdrSession(3, new HerdrAgent(_pane, "w2", "w2:t7", "claude", "idle", "", Path.Combine(_root, "control"), false, "controlador", TerminalId: "term_ctl"), "controlador", true)]);
         _topics.Setup(x => x.SyncAsync(It.IsAny<IReadOnlyList<HerdrSession>>(), It.IsAny<CancellationToken>())).ReturnsAsync([]);
     }
 
@@ -69,11 +69,11 @@ public class HerdrControllerKeeperTests : IDisposable {
         var delay = await sut.CheckAsync();
 
         _herdr.Verify(x => x.CreateTabAsync("", Path.Combine(_root, "control"), "controlador", It.IsAny<CancellationToken>()), Times.Once);
-        _herdr.Verify(x => x.StartAgentAsync(Pane, "controlador", It.IsAny<CancellationToken>()), Times.Once);
+        _herdr.Verify(x => x.StartAgentAsync(_pane, "controlador", It.IsAny<CancellationToken>()), Times.Once);
         _keys.Should().Equal("enter");
         _identity.TerminalId.Should().Be("term_ctl");
-        _topics.Verify(x => x.SyncAsync(It.Is<IReadOnlyList<HerdrSession>>(s => s.Single().Agent.PaneId == Pane), It.IsAny<CancellationToken>()), Times.Once);
-        delay.Should().Be(Interval);
+        _topics.Verify(x => x.SyncAsync(It.Is<IReadOnlyList<HerdrSession>>(s => s.Single().Agent.PaneId == _pane), It.IsAny<CancellationToken>()), Times.Once);
+        delay.Should().Be(_interval);
     }
 
     [Fact]
@@ -108,7 +108,7 @@ public class HerdrControllerKeeperTests : IDisposable {
         await sut.CheckAsync();
         _tabs.Clear();
         _tabs.Add(new HerdrTab("w2:t7", "w2", "otro nombre"));
-        _agents.Add(new HerdrAgent(Pane, "w2", "w2:t7", "claude", "idle", "", _root, false, "otro", TerminalId: "term_ctl"));
+        _agents.Add(new HerdrAgent(_pane, "w2", "w2:t7", "claude", "idle", "", _root, false, "otro", TerminalId: "term_ctl"));
 
         for(var i = 0; i < 4; i++) {
             await sut.CheckAsync();
@@ -128,7 +128,7 @@ public class HerdrControllerKeeperTests : IDisposable {
 
         await sut.CheckAsync();
         await sut.CheckAsync();
-        _agents.Add(new HerdrAgent(Pane, "w2", "w2:t7", "claude", "idle", "", _root, false, "controlador", TerminalId: "term_ctl"));
+        _agents.Add(new HerdrAgent(_pane, "w2", "w2:t7", "claude", "idle", "", _root, false, "controlador", TerminalId: "term_ctl"));
         await sut.CheckAsync();
         await sut.CheckAsync();
 
@@ -143,7 +143,7 @@ public class HerdrControllerKeeperTests : IDisposable {
         await sut.CheckAsync();
         _tabs.Clear();
         _tabs.Add(new HerdrTab("w2:t8", "w2", "ajena"));
-        _agents.Add(new HerdrAgent(Pane, "w2", "w2:t8", "claude", "idle", "", _root, false, "ajena", TerminalId: "term_ajena"));
+        _agents.Add(new HerdrAgent(_pane, "w2", "w2:t8", "claude", "idle", "", _root, false, "ajena", TerminalId: "term_ajena"));
 
         await sut.CheckAsync();
         await sut.CheckAsync();
@@ -245,7 +245,7 @@ public class HerdrControllerKeeperTests : IDisposable {
         await sut.CheckAsync();
 
         delays.Should().Equal(Minutes(2), Minutes(4), Minutes(8), Minutes(16), Minutes(30), Minutes(30), Minutes(30));
-        recovered.Should().Be(Interval);
+        recovered.Should().Be(_interval);
         _logger.Entries.Where(e => e.Level == LogLevel.Error).Should().ContainSingle().Which.Message.Should().Contain("herdr no responde");
         _logger.Entries.Where(e => e.Level == LogLevel.Information).Should().ContainSingle().Which.Message.Should().Contain("volvió");
     }
@@ -271,7 +271,7 @@ public class HerdrControllerKeeperTests : IDisposable {
     [Fact]
     public async Task When_claude_does_not_start_it_answers_no_other_prompt_closes_the_tab_it_opened_and_backs_off() {
         _screen = "Do you want to proceed?\n❯ 1. Yes\n  2. No";
-        _herdr.Setup(x => x.StartAgentAsync(Pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HerdrException(HerdrErrorKind.Timeout, "no quedó listo"));
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HerdrException(HerdrErrorKind.Timeout, "no quedó listo"));
         var sut = CreateSut();
 
         await sut.CheckAsync();

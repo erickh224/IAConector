@@ -11,7 +11,7 @@ namespace IAConector.Abstractions.Chat;
 /// </summary>
 public readonly record struct ChatAddress {
 
-    private const char Separator = ':';
+    private const char _separator = ':';
 
     public ChatAddress(string chatId, long? threadId = null) {
         if(string.IsNullOrWhiteSpace(chatId)) {
@@ -41,7 +41,7 @@ public readonly record struct ChatAddress {
         }
 
         var value = conversationId.Trim();
-        var separator = value.LastIndexOf(Separator);
+        var separator = value.LastIndexOf(_separator);
         if(separator > 0
             && long.TryParse(value[(separator + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var threadId)
             && threadId > 0) {
@@ -53,7 +53,7 @@ public readonly record struct ChatAddress {
 
     public override string ToString() {
         return ThreadId is { } threadId
-            ? $"{ChatId}{Separator}{threadId.ToString(CultureInfo.InvariantCulture)}"
+            ? $"{ChatId}{_separator}{threadId.ToString(CultureInfo.InvariantCulture)}"
             : ChatId;
     }
 }

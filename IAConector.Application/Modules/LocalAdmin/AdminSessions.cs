@@ -14,7 +14,7 @@ public sealed class AdminSessions {
 
     public static readonly TimeSpan MaxLifetime = TimeSpan.FromHours(8);
 
-    private const int TokenBytes = 32;
+    private const int _tokenBytes = 32;
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, Session> _sessions = new(StringComparer.Ordinal);
@@ -37,7 +37,7 @@ public sealed class AdminSessions {
     }
 
     public AdminSessionInfo Open(string pinStamp) {
-        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(TokenBytes)).ToLowerInvariant();
+        var token = Convert.ToHexString(RandomNumberGenerator.GetBytes(_tokenBytes)).ToLowerInvariant();
         var now = _timeProvider.GetUtcNow();
         var session = new Session(pinStamp, now, now + _idle);
         lock(_gate) {

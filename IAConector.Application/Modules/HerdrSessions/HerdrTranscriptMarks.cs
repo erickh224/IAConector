@@ -8,8 +8,8 @@ internal sealed class HerdrTranscriptMarks {
 
     public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
 
-    private const int MaxLoadAttempts = 3;
-    private static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(6);
+    private const int _maxLoadAttempts = 3;
+    private static readonly TimeSpan _purgeInterval = TimeSpan.FromHours(6);
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly TimeProvider _timeProvider;
@@ -150,7 +150,7 @@ internal sealed class HerdrTranscriptMarks {
             var stored = store == null ? [] : await store.LoadAsync(limit.Token);
             Merge(stored);
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
-            if(++_loadAttempts >= MaxLoadAttempts) {
+            if(++_loadAttempts >= _maxLoadAttempts) {
                 _logger.LogWarning("No pude cargar hasta dónde se reenvió cada sesión ({Error}): el espejo sigue sin eso y puede saltarse los turnos de mientras el bot estuvo apagado.", ex.Message);
                 Merge([]);
             }
@@ -211,7 +211,7 @@ internal sealed class HerdrTranscriptMarks {
             return;
         }
 
-        _nextPurgeAt = now + PurgeInterval;
+        _nextPurgeAt = now + _purgeInterval;
         await store.PurgeAsync(now - Retention, cancellationToken);
     }
 

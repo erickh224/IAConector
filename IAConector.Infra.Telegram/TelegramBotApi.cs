@@ -11,8 +11,8 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower
     };
 
-    private const string HtmlParseMode = "HTML";
-    private const int MaxPlaceholderChars = 64;
+    private const string _htmlParseMode = "HTML";
+    private const int _maxPlaceholderChars = 64;
 
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
 
@@ -109,7 +109,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     }
 
     public async Task SendForceReplyAsync(string chatId, long? messageThreadId, string text, string placeholder, CancellationToken cancellationToken = default) {
-        var field = placeholder.Length > MaxPlaceholderChars ? placeholder[..MaxPlaceholderChars] : placeholder;
+        var field = placeholder.Length > _maxPlaceholderChars ? placeholder[.._maxPlaceholderChars] : placeholder;
         var payload = Payload(chatId, messageThreadId, ("text", text), ("reply_markup", new { force_reply = true, input_field_placeholder = field }));
         using var response = await PostAsync("sendMessage", payload, cancellationToken);
         if(!response.IsSuccessStatusCode) {
@@ -138,7 +138,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     /// <summary>Como <see cref="SendTextWithButtonRowsAsync"/>, pero en HTML; si Telegram no puede leer el HTML, manda el texto plano.</summary>
     public async Task SendFormattedTextWithButtonRowsAsync(string chatId, long? messageThreadId, string html, string plainFallback, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
         try {
-            await SendWithButtonRowsAsync(chatId, messageThreadId, html, HtmlParseMode, buttons, cancellationToken);
+            await SendWithButtonRowsAsync(chatId, messageThreadId, html, _htmlParseMode, buttons, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
             await SendWithButtonRowsAsync(chatId, messageThreadId, plainFallback, null, buttons, cancellationToken);
         }
@@ -219,7 +219,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         IReadOnlyList<IReadOnlyList<TelegramInlineButton>> keyboard,
         CancellationToken cancellationToken = default) {
         try {
-            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, HtmlParseMode, disableNotification, keyboard, cancellationToken);
+            await SendTextAsync(chatId, messageThreadId, html, replyToMessageId, _htmlParseMode, disableNotification, keyboard, cancellationToken);
         } catch(InvalidOperationException ex) when(ex.Message.Contains("can't parse entities", StringComparison.OrdinalIgnoreCase)) {
             await SendTextAsync(chatId, messageThreadId, plainFallback, replyToMessageId, null, disableNotification, keyboard, cancellationToken);
         }

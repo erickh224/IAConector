@@ -2,7 +2,7 @@ namespace IAConector.Application.Services.Hosting;
 
 public static class ExecutableLocator {
 
-    private const string DefaultPathExt = ".COM;.EXE;.BAT;.CMD";
+    private const string _defaultPathExt = ".COM;.EXE;.BAT;.CMD";
 
     public static string? Find(string name) {
         return Find(name, Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsWindows(), Environment.GetEnvironmentVariable("PATHEXT"));
@@ -39,7 +39,7 @@ public static class ExecutableLocator {
     }
 
     private static string[] Extensions(string name, string? pathExt) {
-        var fromPathExt = (string.IsNullOrWhiteSpace(pathExt) ? DefaultPathExt : pathExt)
+        var fromPathExt = (string.IsNullOrWhiteSpace(pathExt) ? _defaultPathExt : pathExt)
             .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Select(extension => extension.ToLowerInvariant())
             .ToArray();

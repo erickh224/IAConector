@@ -14,7 +14,7 @@ internal class BotStatusManager : IBotStatusManager {
 
     public static readonly TimeSpan HerdrProbeTimeout = TimeSpan.FromSeconds(3);
 
-    private const int MaxHerdrErrorLength = 200;
+    private const int _maxHerdrErrorLength = 200;
 
     private readonly IHerdrClient _herdrClient;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _herdrOptions;
@@ -76,7 +76,7 @@ internal class BotStatusManager : IBotStatusManager {
             return new HerdrStatusInfo(true, false, null, $"herdr no respondió en {HerdrProbeTimeout.TotalSeconds:0} s");
         } catch(Exception ex) when(ex is not OperationCanceledException) {
             var message = ex.Message.ReplaceLineEndings(" ").Trim();
-            return new HerdrStatusInfo(true, false, null, message.Length <= MaxHerdrErrorLength ? message : message[..(MaxHerdrErrorLength - 1)] + "…");
+            return new HerdrStatusInfo(true, false, null, message.Length <= _maxHerdrErrorLength ? message : message[..(_maxHerdrErrorLength - 1)] + "…");
         }
     }
 

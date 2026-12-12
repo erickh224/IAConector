@@ -7,10 +7,10 @@ namespace IAConector.Infra.Telegram;
 
 public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt, IChatKeyboardPrompt, IChatTextRequest {
 
-    private const int MaxTelegramMessageLength = 4096;
-    private const int FormattedChunkChars = 3800;
-    private const string TypingAction = "typing";
-    private const int MaxAlbumPhotos = 10;
+    private const int _maxTelegramMessageLength = 4096;
+    private const int _formattedChunkChars = 3800;
+    private const string _typingAction = "typing";
+    private const int _maxAlbumPhotos = 10;
 
     /// <summary>Prefijo del callback_data: <c>approval:approve:&lt;id&gt;</c> / <c>approval:reject:&lt;id&gt;</c>.</summary>
     public const string ApprovalCallbackPrefix = "approval:";
@@ -31,7 +31,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         }
 
         var address = ChatAddress.Parse(message.ConversationId);
-        var parts = TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), FormattedChunkChars).Where(chunk => chunk.Length > 0).ToList();
+        var parts = TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), _formattedChunkChars).Where(chunk => chunk.Length > 0).ToList();
         var first = Math.Clamp(message.SkipParts, 0, parts.Count);
         var replyTo = first == 0 ? message.ReplyToMessageId : null;
         IReadOnlyList<IReadOnlyList<TelegramInlineButton>> keyboard = message.Buttons.Count > 0
@@ -56,7 +56,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         }
 
         var address = ChatAddress.Parse(conversationId);
-        await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, TypingAction, cancellationToken);
+        await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, _typingAction, cancellationToken);
     }
 
     public async Task<bool> ReactAsync(string conversationId, string messageId, string emoji, CancellationToken cancellationToken = default) {
@@ -129,7 +129,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
 
         // Los avisos van en texto plano; solo si traen una tabla de caja se mandan con formato, para que la tabla se lea.
         var withTables = TelegramBoxTables.ToMarkdown(text, out var hadTables);
-        var safeText = withTables.Length > MaxTelegramMessageLength ? withTables[..(MaxTelegramMessageLength - 1)] + "…" : withTables;
+        var safeText = withTables.Length > _maxTelegramMessageLength ? withTables[..(_maxTelegramMessageLength - 1)] + "…" : withTables;
         var address = ChatAddress.Parse(conversationId);
         var rows = buttons.Select(b => (b.Text, b.CallbackData)).ToList();
         if(hadTables) {
@@ -144,7 +144,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
             return;
         }
 
-        var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
+        var safeText = text.Length > _maxTelegramMessageLength ? text[..(_maxTelegramMessageLength - 1)] + "…" : text;
         var address = ChatAddress.Parse(conversationId);
         await _botApi.SendForceReplyAsync(address.ChatId, address.ThreadId, safeText, placeholder, cancellationToken);
     }
@@ -154,7 +154,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
             return;
         }
 
-        var safeText = text.Length > MaxTelegramMessageLength ? text[..(MaxTelegramMessageLength - 1)] + "…" : text;
+        var safeText = text.Length > _maxTelegramMessageLength ? text[..(_maxTelegramMessageLength - 1)] + "…" : text;
         var address = ChatAddress.Parse(conversationId);
         var keyboard = rows.Select(r => (IReadOnlyList<TelegramInlineButton>)r.Select(b => new TelegramInlineButton(b.Text, b.Url == null ? b.CallbackData : null, b.Url)).ToList()).ToList();
         await _botApi.SendTextWithKeyboardAsync(address.ChatId, address.ThreadId, safeText, keyboard, replyToMessageId, cancellationToken);
@@ -184,7 +184,7 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
 
         var address = ChatAddress.Parse(files.ConversationId);
         var photos = files.Files.Where(f => f.Kind == OutboundChatFileKind.Photo).Select(Upload).ToList();
-        foreach(var album in photos.Chunk(MaxAlbumPhotos)) {
+        foreach(var album in photos.Chunk(_maxAlbumPhotos)) {
             if(album.Length > 1) {
                 try {
                     await _botApi.SendMediaGroupAsync(address.ChatId, address.ThreadId, album, files.Silent, cancellationToken);

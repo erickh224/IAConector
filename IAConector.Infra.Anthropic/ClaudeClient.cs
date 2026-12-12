@@ -146,17 +146,17 @@ public sealed class ClaudeClient : IClaudeClient {
         }
     }
 
-    private const string McpClientBeta = "mcp-client-2025-11-20";
-    private const string ThinkingBindingBeta = "thinking-binding-controls-2026-08-01";
+    private const string _mcpClientBeta = "mcp-client-2025-11-20";
+    private const string _thinkingBindingBeta = "thinking-binding-controls-2026-08-01";
 
     private static List<string> BuildBetas(ClaudeRequest request, string? prefixMismatchBehavior) {
         var betas = new List<string>();
         if(request.McpServers.Count > 0) {
-            betas.Add(McpClientBeta);
+            betas.Add(_mcpClientBeta);
         }
 
         if(!string.IsNullOrWhiteSpace(prefixMismatchBehavior)) {
-            betas.Add(ThinkingBindingBeta);
+            betas.Add(_thinkingBindingBeta);
         }
 
         return betas;

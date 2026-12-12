@@ -5,7 +5,7 @@ namespace IAConector.Infra.Herdr;
 
 internal static class HerdrErrors {
 
-    private const int MaxDetailChars = 200;
+    private const int _maxDetailChars = 200;
 
     public static HerdrException NotInstalled(string executablePath, Exception innerException) {
         return new HerdrException(HerdrErrorKind.NotInstalled, $"no se encontró herdr en '{executablePath}'", innerException);
@@ -109,6 +109,6 @@ internal static class HerdrErrors {
     }
 
     private static string Shorten(string text) {
-        return text.Length > MaxDetailChars ? $"{text[..(MaxDetailChars - 1)].TrimEnd()}…" : text;
+        return text.Length > _maxDetailChars ? $"{text[..(_maxDetailChars - 1)].TrimEnd()}…" : text;
     }
 }

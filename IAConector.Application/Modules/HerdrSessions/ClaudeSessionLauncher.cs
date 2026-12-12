@@ -6,10 +6,10 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal sealed class ClaudeSessionLauncher {
 
-    private const int TrustScreenLines = 40;
+    private const int _trustScreenLines = 40;
 
-    private static readonly TimeSpan TrustWait = TimeSpan.FromSeconds(75);
-    private static readonly TimeSpan CursorSettle = TimeSpan.FromMilliseconds(400);
+    private static readonly TimeSpan _trustWait = TimeSpan.FromSeconds(75);
+    private static readonly TimeSpan _cursorSettle = TimeSpan.FromMilliseconds(400);
 
     private readonly IHerdrClient _herdrClient;
     private readonly TimeProvider _timeProvider;
@@ -43,7 +43,7 @@ internal sealed class ClaudeSessionLauncher {
     }
 
     private async Task<bool> AcceptTrustAsync(string paneId, Func<bool> started, CancellationToken cancellationToken) {
-        var deadline = _timeProvider.GetUtcNow() + TrustWait;
+        var deadline = _timeProvider.GetUtcNow() + _trustWait;
         var last = false;
         while(!last && _timeProvider.GetUtcNow() < deadline) {
             last = started();
@@ -52,7 +52,7 @@ internal sealed class ClaudeSessionLauncher {
                 try {
                     if(!dialog.OnYes) {
                         await _herdrClient.SendKeysAsync(paneId, dialog.Keys, cancellationToken);
-                        await Task.Delay(CursorSettle, _timeProvider, cancellationToken);
+                        await Task.Delay(_cursorSettle, _timeProvider, cancellationToken);
                         if(TrustDialog.Read(await ReadScreenAsync(paneId, cancellationToken)) is not { OnYes: true }) {
                             return false;
                         }
@@ -76,7 +76,7 @@ internal sealed class ClaudeSessionLauncher {
 
     private async Task<string> ReadScreenAsync(string paneId, CancellationToken cancellationToken) {
         try {
-            return await _herdrClient.ReadAsync(paneId, TrustScreenLines, HerdrReadSource.Visible, cancellationToken);
+            return await _herdrClient.ReadAsync(paneId, _trustScreenLines, HerdrReadSource.Visible, cancellationToken);
         } catch(InvalidOperationException) {
             return string.Empty;
         }

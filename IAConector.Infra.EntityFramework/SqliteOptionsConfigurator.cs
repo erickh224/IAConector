@@ -10,8 +10,8 @@ namespace IAConector.Infra.EntityFramework;
 public static class SqliteOptionsConfigurator {
     public const string DefaultFileName = "iaconector.db";
     public const string MigrationsHistoryTableName = "efmigrationshistory";
-    private const UnixFileMode OwnerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-    private const UnixFileMode OwnerOnlyFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode _ownerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const UnixFileMode _ownerOnlyFileMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     public static string DefaultDirectory() {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
@@ -50,10 +50,10 @@ public static class SqliteOptionsConfigurator {
         }
 
         if(!Directory.Exists(directory)) {
-            Directory.CreateDirectory(directory, OwnerOnlyDirectoryMode);
+            Directory.CreateDirectory(directory, _ownerOnlyDirectoryMode);
         }
         if(!File.Exists(fullPath)) {
-            using var _ = new FileStream(fullPath, new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.Write, UnixCreateMode = OwnerOnlyFileMode });
+            using var _ = new FileStream(fullPath, new FileStreamOptions { Mode = FileMode.OpenOrCreate, Access = FileAccess.Write, UnixCreateMode = _ownerOnlyFileMode });
         }
     }
 

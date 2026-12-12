@@ -4,7 +4,7 @@ public static class AgentKeys {
 
     public const int MaxPerCommand = 10;
 
-    private static readonly Dictionary<string, string> Known = new(StringComparer.OrdinalIgnoreCase) {
+    private static readonly Dictionary<string, string> _known = new(StringComparer.OrdinalIgnoreCase) {
         ["enter"] = "enter",
         ["esc"] = "esc",
         ["escape"] = "esc",
@@ -38,7 +38,7 @@ public static class AgentKeys {
         var parsed = new List<string>();
         rejected = null;
         foreach(var token in text.Split((char[])[' ', '\t', ','], StringSplitOptions.RemoveEmptyEntries)) {
-            if(!Known.TryGetValue(token, out var key)) {
+            if(!_known.TryGetValue(token, out var key)) {
                 rejected = token;
                 keys = [];
                 return false;

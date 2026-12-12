@@ -10,7 +10,7 @@ public static class AppLogFile {
 
     public const int RetainedFiles = 5;
 
-    private const UnixFileMode OwnerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const UnixFileMode _ownerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
 
     public static void PrepareDirectory(string path) {
         var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
@@ -20,11 +20,11 @@ public static class AppLogFile {
         }
 
         if(!Directory.Exists(directory)) {
-            Directory.CreateDirectory(directory, OwnerOnlyDirectoryMode);
+            Directory.CreateDirectory(directory, _ownerOnlyDirectoryMode);
         }
 
-        if(File.GetUnixFileMode(directory) != OwnerOnlyDirectoryMode) {
-            File.SetUnixFileMode(directory, OwnerOnlyDirectoryMode);
+        if(File.GetUnixFileMode(directory) != _ownerOnlyDirectoryMode) {
+            File.SetUnixFileMode(directory, _ownerOnlyDirectoryMode);
         }
     }
 

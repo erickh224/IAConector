@@ -10,7 +10,7 @@ namespace IAConector.Infra.Mcp;
 
 internal sealed class McpLocalToolProvider : IMcpLocalToolProvider, IAsyncDisposable {
 
-    private const string QualifiedPrefix = "mcp__";
+    private const string _qualifiedPrefix = "mcp__";
 
     private readonly IOptionsMonitor<McpLocalOptions> _options;
     private readonly ILoggerFactory _loggerFactory;
@@ -105,15 +105,15 @@ internal sealed class McpLocalToolProvider : IMcpLocalToolProvider, IAsyncDispos
     }
 
     private static string BuildQualifiedName(string serverName, string toolName) {
-        return $"{QualifiedPrefix}{serverName}__{toolName}";
+        return $"{_qualifiedPrefix}{serverName}__{toolName}";
     }
 
     private static (string ServerName, string ToolName) ParseQualifiedName(string qualifiedName) {
-        if(!qualifiedName.StartsWith(QualifiedPrefix, StringComparison.Ordinal)) {
+        if(!qualifiedName.StartsWith(_qualifiedPrefix, StringComparison.Ordinal)) {
             throw new InvalidOperationException($"'{qualifiedName}' no es una tool de MCP local.");
         }
 
-        var rest = qualifiedName[QualifiedPrefix.Length..];
+        var rest = qualifiedName[_qualifiedPrefix.Length..];
         var separatorIndex = rest.IndexOf("__", StringComparison.Ordinal);
         if(separatorIndex < 0) {
             throw new InvalidOperationException($"Nombre de tool MCP local mal formado: '{qualifiedName}'.");

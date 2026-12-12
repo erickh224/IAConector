@@ -20,7 +20,7 @@ internal static class AdminCommand {
 
     public const string AuditFileName = "admin-audit.log";
 
-    private const string ResetFlag = "--reset";
+    private const string _resetFlag = "--reset";
 
     public static async Task<int> RunAsync(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
@@ -65,7 +65,7 @@ internal static class AdminCommand {
         return verb switch {
             "estado" or "personas" or "pendientes" when operands.Length == 0 => new AdminRequest(verb),
             "pin" when operands.Length == 0 => new AdminRequest(verb),
-            "pin" when operands is [ResetFlag] => new AdminRequest(verb, Reset: true),
+            "pin" when operands is [_resetFlag] => new AdminRequest(verb, Reset: true),
             "aprobar" when operands.Length is 1 or 2 && RoleOf(operands.ElementAtOrDefault(1) ?? "lector") is { } role => new AdminRequest(verb, operands[0], role),
             "rol" when operands.Length == 2 && RoleOf(operands[1]) is { } role => new AdminRequest(verb, operands[0], role),
             "bloquear" or "desbloquear" when operands.Length == 1 => new AdminRequest(verb, operands[0]),

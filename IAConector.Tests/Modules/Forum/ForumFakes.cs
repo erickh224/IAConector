@@ -56,7 +56,7 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
     public const string IdleIconId = "5004";
 
     /// <summary>Telegram manda algunos emoji con el selector de variación U+FE0F.</summary>
-    private static readonly string Vs16 = char.ConvertFromUtf32(0xFE0F);
+    private static readonly string _vs16 = char.ConvertFromUtf32(0xFE0F);
 
     private long _nextThreadId = 100;
 
@@ -65,8 +65,8 @@ internal sealed class FakeTopicGateway : IChatTopicGateway {
     public bool FailCreates { get; set; }
 
     public Dictionary<string, string> Icons { get; } = new() {
-        ["⚡" + Vs16] = WorkingIconId,
-        ["❗" + Vs16] = BlockedIconId,
+        ["⚡" + _vs16] = WorkingIconId,
+        ["❗" + _vs16] = BlockedIconId,
         ["✅"] = DoneIconId,
         ["💬"] = IdleIconId
     };

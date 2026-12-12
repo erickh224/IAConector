@@ -18,8 +18,8 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
 
     public const string BusyPdfAck = "Estoy armando otro PDF; vuelve a apretarlo cuando llegue.";
 
-    private const string PdfMimeType = "application/pdf";
-    private const int MaxCaptionChars = 1024;
+    private const string _pdfMimeType = "application/pdf";
+    private const int _maxCaptionChars = 1024;
 
     private readonly ClaudeTranscriptLocator _transcripts;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
@@ -176,9 +176,9 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
                 ConversationId = press.ConversationId,
                 ReplyToMessageId = press.MessageId,
                 FileName = PdfFileName(title),
-                Caption = title.Length <= MaxCaptionChars ? title : title[..MaxCaptionChars],
+                Caption = title.Length <= _maxCaptionChars ? title : title[.._maxCaptionChars],
                 Content = content,
-                MimeType = PdfMimeType
+                MimeType = _pdfMimeType
             }, cancellationToken);
             return true;
         } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {

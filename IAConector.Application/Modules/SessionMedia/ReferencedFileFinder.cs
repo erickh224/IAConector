@@ -12,7 +12,7 @@ internal static partial class ReferencedFileFinder {
     public const int MaxFiles = 5;
     public const long MaxFileBytes = 10L * 1024 * 1024;
 
-    private const string Extensions = "png|jpe?g|gif|webp|pdf";
+    private const string _extensions = "png|jpe?g|gif|webp|pdf";
 
     public static IReadOnlyList<ReferencedFile> Find(string answer, string? sessionFolder, string? allowedRoot) {
         if(string.IsNullOrWhiteSpace(answer)) {
@@ -161,16 +161,16 @@ internal static partial class ReferencedFileFinder {
     [GeneratedRegex(@"!?\[[^\]\n]*\]\(\s*(?<path><?[^)>\n]+?>?)(?:\s+""[^""\n]*"")?\s*\)")]
     private static partial Regex MarkdownLink();
 
-    [GeneratedRegex(@"[`""'](?<path>[^`""'\n<>|*?]+?\.(?:" + Extensions + @"))[`""']", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"[`""'](?<path>[^`""'\n<>|*?]+?\.(?:" + _extensions + @"))[`""']", RegexOptions.IgnoreCase)]
     private static partial Regex Quoted();
 
-    [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\n:`""'<>|*?()\[\]]*?\.(?:" + _extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteWindows();
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>/[^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>/[^\n:`""'<>|*?()\[\]]*?\.(?:" + _extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteUnix();
 
-    [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>(?:\.{1,2}[\\/])?[\p{L}\p{N}_.-]+(?:[\\/][\p{L}\p{N}_.-]+)*\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
+    [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>(?:\.{1,2}[\\/])?[\p{L}\p{N}_.-]+(?:[\\/][\p{L}\p{N}_.-]+)*\.(?:" + _extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
     private static partial Regex Relative();
 
     [GeneratedRegex(@"^/(?<drive>[A-Za-z])/(?<rest>.*)$")]

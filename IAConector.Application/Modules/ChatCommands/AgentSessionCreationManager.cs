@@ -22,8 +22,8 @@ internal interface IAgentSessionCreationManager {
 
 internal sealed partial class AgentSessionCreationManager : IAgentSessionCreationManager {
 
-    private const int MaxLabelChars = 30;
-    private const int SessionWaitAttempts = 20;
+    private const int _maxLabelChars = 30;
+    private const int _sessionWaitAttempts = 20;
 
     private readonly IHerdrClient _herdrClient;
     private readonly ClaudeSessionLauncher _launcher;
@@ -186,7 +186,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
     }
 
     private async Task<(HerdrSession? Session, IReadOnlyList<HerdrSession> All)> WaitForSessionAsync(string paneId, CancellationToken cancellationToken) {
-        for(var attempt = 0; attempt < SessionWaitAttempts; attempt++) {
+        for(var attempt = 0; attempt < _sessionWaitAttempts; attempt++) {
             try {
                 var sessions = await _sessions.ListAsync(cancellationToken);
                 var session = sessions.FirstOrDefault(s => s.Agent.PaneId == paneId);
@@ -221,7 +221,7 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
 
     private static string SafeLabel(string name) {
         var label = LabelPattern().Replace(name, string.Empty).Trim();
-        return label.Length > MaxLabelChars ? label[..MaxLabelChars].TrimEnd() : label;
+        return label.Length > _maxLabelChars ? label[.._maxLabelChars].TrimEnd() : label;
     }
 
     private static string Slug(string label) {

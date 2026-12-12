@@ -14,14 +14,14 @@ namespace IAConector.Tests.Infra;
 
 public class WebhookAuthenticationTests {
 
-    private const string Body = """{"entry":[{"changes":[{"value":{"messages":[{"id":"m1","from":"56911111111","type":"text","text":{"body":"hola"}}]}}]}]}""";
-    private const string GoogleChatBody = """{"type":"MESSAGE","space":{"name":"spaces/A"},"message":{"name":"spaces/A/messages/1","text":"hola","sender":{"name":"users/1"}}}""";
+    private const string _body = """{"entry":[{"changes":[{"value":{"messages":[{"id":"m1","from":"56911111111","type":"text","text":{"body":"hola"}}]}}]}]}""";
+    private const string _googleChatBody = """{"type":"MESSAGE","space":{"name":"spaces/A"},"message":{"name":"spaces/A/messages/1","text":"hola","sender":{"name":"users/1"}}}""";
 
     [Fact]
     public async Task WhatsApp_without_app_secret_rejects_every_post() {
         var adapter = WhatsApp(appSecret: "");
 
-        var result = await adapter.ParseWebhookAsync(Post(Body, ("X-Hub-Signature-256", "sha256=00")));
+        var result = await adapter.ParseWebhookAsync(Post(_body, ("X-Hub-Signature-256", "sha256=00")));
 
         result.IsValid.Should().BeFalse();
         result.Messages.Should().BeEmpty();
@@ -29,14 +29,14 @@ public class WebhookAuthenticationTests {
 
     [Fact]
     public async Task WhatsApp_with_a_wrong_signature_is_rejected() {
-        var result = await WhatsApp(appSecret: "secreto").ParseWebhookAsync(Post(Body, ("X-Hub-Signature-256", Sign(Body, "otro"))));
+        var result = await WhatsApp(appSecret: "secreto").ParseWebhookAsync(Post(_body, ("X-Hub-Signature-256", Sign(_body, "otro"))));
 
         result.IsValid.Should().BeFalse();
     }
 
     [Fact]
     public async Task WhatsApp_with_the_right_signature_is_accepted() {
-        var result = await WhatsApp(appSecret: "secreto").ParseWebhookAsync(Post(Body, ("X-Hub-Signature-256", Sign(Body, "secreto"))));
+        var result = await WhatsApp(appSecret: "secreto").ParseWebhookAsync(Post(_body, ("X-Hub-Signature-256", Sign(_body, "secreto"))));
 
         result.IsValid.Should().BeTrue();
         result.Messages.Should().ContainSingle();
@@ -97,7 +97,7 @@ public class WebhookAuthenticationTests {
     public async Task Google_chat_adapter_drops_unverified_requests() {
         var adapter = new GoogleChatInboundAdapter(MsOptions.Create(new GoogleChatOptions { Enabled = true }), new FixedVerifier(false));
 
-        var result = await adapter.ParseWebhookAsync(Post(GoogleChatBody, ("Authorization", "Bearer x")));
+        var result = await adapter.ParseWebhookAsync(Post(_googleChatBody, ("Authorization", "Bearer x")));
 
         result.IsValid.Should().BeFalse();
         result.Messages.Should().BeEmpty();
@@ -107,7 +107,7 @@ public class WebhookAuthenticationTests {
     public async Task Google_chat_adapter_parses_verified_requests() {
         var adapter = new GoogleChatInboundAdapter(MsOptions.Create(new GoogleChatOptions { Enabled = true }), new FixedVerifier(true));
 
-        var result = await adapter.ParseWebhookAsync(Post(GoogleChatBody, ("Authorization", "Bearer x")));
+        var result = await adapter.ParseWebhookAsync(Post(_googleChatBody, ("Authorization", "Bearer x")));
 
         result.Messages.Should().ContainSingle().Which.Sender.Id.Should().Be("users/1");
     }

@@ -2,8 +2,8 @@ namespace IAConector.Application.Services.Hosting;
 
 public static class DataProtectionKeyFolder {
 
-    private const UnixFileMode OwnerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
-    private const UnixFileMode OwnerOnlyFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+    private const UnixFileMode _ownerOnlyDirectory = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+    private const UnixFileMode _ownerOnlyFile = UnixFileMode.UserRead | UnixFileMode.UserWrite;
 
     public static string? DefaultUnixPath(Func<string, string?> getEnvironmentVariable) {
         if(OperatingSystem.IsWindows()) {
@@ -20,13 +20,13 @@ public static class DataProtectionKeyFolder {
         }
 
         if(!Directory.Exists(directory)) {
-            Directory.CreateDirectory(directory, OwnerOnlyDirectory);
+            Directory.CreateDirectory(directory, _ownerOnlyDirectory);
             return;
         }
 
-        File.SetUnixFileMode(directory, OwnerOnlyDirectory);
+        File.SetUnixFileMode(directory, _ownerOnlyDirectory);
         foreach(var file in Directory.EnumerateFiles(directory)) {
-            File.SetUnixFileMode(file, OwnerOnlyFile);
+            File.SetUnixFileMode(file, _ownerOnlyFile);
         }
     }
 }

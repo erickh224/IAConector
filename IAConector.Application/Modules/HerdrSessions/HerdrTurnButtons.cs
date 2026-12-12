@@ -14,8 +14,8 @@ public static partial class HerdrTurnButtons {
     public const int MaxCallbackBytes = 64;
     public const int LongAnswerChars = 2500;
 
-    private const string Base36Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
-    private const int EncodedGuidChars = 22;
+    private const string _base36Digits = "0123456789abcdefghijklmnopqrstuvwxyz";
+    private const int _encodedGuidChars = 22;
 
     internal static IReadOnlyList<ChatButton> For(ChatChannel channel, string? transcriptFile, ClaudeTranscriptTurn turn) {
         if(channel != ChatChannel.Telegram || transcriptFile == null || turn.End <= turn.Start
@@ -58,7 +58,7 @@ public static partial class HerdrTurnButtons {
         }
 
         var parts = callbackData[Prefix.Length..].Split(':');
-        if(parts.Length != 4 || parts[0] is not (StepsAction or PdfAction) || parts[1].Length != EncodedGuidChars) {
+        if(parts.Length != 4 || parts[0] is not (StepsAction or PdfAction) || parts[1].Length != _encodedGuidChars) {
             return null;
         }
 
@@ -82,7 +82,7 @@ public static partial class HerdrTurnButtons {
 
         var digits = new StringBuilder();
         for(var rest = value; rest > 0; rest /= 36) {
-            digits.Insert(0, Base36Digits[(int)(rest % 36)]);
+            digits.Insert(0, _base36Digits[(int)(rest % 36)]);
         }
 
         return digits.ToString();
@@ -95,7 +95,7 @@ public static partial class HerdrTurnButtons {
         }
 
         foreach(var c in text) {
-            var digit = Base36Digits.IndexOf(c, StringComparison.Ordinal);
+            var digit = _base36Digits.IndexOf(c, StringComparison.Ordinal);
             if(digit < 0 || value > (long.MaxValue - digit) / 36) {
                 return false;
             }

@@ -24,7 +24,7 @@ namespace IAConector.Tests.Modules.ChatCommands;
 
 public class ChatCommandRoutingTests {
 
-    private const string ForumChatId = "-1009876543210";
+    private const string _forumChatId = "-1009876543210";
 
     private readonly InMemorySessionTopicMap _map = new();
     private readonly Mock<IHerdrSessionManager> _sessions = new();
@@ -36,7 +36,7 @@ public class ChatCommandRoutingTests {
 
     public ChatCommandRoutingTests() {
         _user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns(true);
-        _map.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w3:p1", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
+        _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:p1", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
         _sessions.Setup(x => x.FindAsync("term_a", It.IsAny<CancellationToken>())).ReturnsAsync(Session());
     }
 
@@ -90,7 +90,7 @@ public class ChatCommandRoutingTests {
         var result = await CreateSut().TryExecuteAsync(Message("/nuevo", threadId: null));
 
         result.Reply.Should().Contain("empezamos de cero");
-        _conversations.Verify(x => x.CloseActiveAsync("Telegram", ForumChatId, AgentSessionClosedReason.UserCommand, It.IsAny<CancellationToken>()), Times.Once);
+        _conversations.Verify(x => x.CloseActiveAsync("Telegram", _forumChatId, AgentSessionClosedReason.UserCommand, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class ChatCommandRoutingTests {
 
     [Fact]
     public async Task Leer_in_a_topic_shows_the_lines_set_with_monitor() {
-        var conversation = new ChatAddress(ForumChatId, 45).ToString();
+        var conversation = new ChatAddress(_forumChatId, 45).ToString();
         _screenSettings.Set(conversation, 80);
         _sessions.Setup(x => x.ReadAsync("term_a", It.IsAny<int?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((string _, int? lines, CancellationToken _) => new HerdrSessionReading(Session(), lines ?? 0, "pantalla", false));
@@ -130,7 +130,7 @@ public class ChatCommandRoutingTests {
     }
 
     private ChatCommandManager CreateSut() {
-        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+        var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         var resolver = new ConversationScopeResolver(_map, _sessions.Object, new StaticOptions<TelegramForumOptions>(forum), NullLogger<ConversationScopeResolver>.Instance);
         return new ChatCommandManager(
             _conversations.Object,
@@ -155,7 +155,7 @@ public class ChatCommandRoutingTests {
         return new InboundChatMessage {
             MessageId = "7",
             Channel = ChatChannel.Telegram,
-            ConversationId = new ChatAddress(ForumChatId, threadId).ToString(),
+            ConversationId = new ChatAddress(_forumChatId, threadId).ToString(),
             ThreadId = threadId,
             Sender = new ChatUser { Id = "1001" },
             Text = text

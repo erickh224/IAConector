@@ -10,8 +10,8 @@ public sealed record ClaudeSkill(string Name, string Description, string Source)
 
 internal sealed partial class ClaudeSkillCatalog {
 
-    private const string UserSource = "tuya";
-    private const string ProjectSource = "proyecto";
+    private const string _userSource = "tuya";
+    private const string _projectSource = "proyecto";
 
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
 
@@ -31,13 +31,13 @@ internal sealed partial class ClaudeSkillCatalog {
     public IReadOnlyList<ClaudeSkill> List(string? projectDirectory) {
         var claudeDir = ClaudeDirectory;
         var all = new List<ClaudeSkill>();
-        all.AddRange(SkillsIn(Path.Combine(claudeDir, "skills"), string.Empty, UserSource));
-        all.AddRange(CommandsIn(Path.Combine(claudeDir, "commands"), string.Empty, UserSource));
+        all.AddRange(SkillsIn(Path.Combine(claudeDir, "skills"), string.Empty, _userSource));
+        all.AddRange(CommandsIn(Path.Combine(claudeDir, "commands"), string.Empty, _userSource));
         if(!string.IsNullOrWhiteSpace(projectDirectory)) {
             var projectClaude = Path.Combine(projectDirectory, ".claude");
             if(!SamePath(projectClaude, claudeDir)) {
-                all.AddRange(SkillsIn(Path.Combine(projectClaude, "skills"), string.Empty, ProjectSource));
-                all.AddRange(CommandsIn(Path.Combine(projectClaude, "commands"), string.Empty, ProjectSource));
+                all.AddRange(SkillsIn(Path.Combine(projectClaude, "skills"), string.Empty, _projectSource));
+                all.AddRange(CommandsIn(Path.Combine(projectClaude, "commands"), string.Empty, _projectSource));
             }
         }
 

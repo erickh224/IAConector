@@ -13,8 +13,8 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public sealed class HerdrTurnActionsTests : IDisposable {
 
-    private const string Owner = "1001";
-    private const string Topic = "-100123:45";
+    private const string _owner = "1001";
+    private const string _topic = "-100123:45";
 
     private readonly string _root = Path.Combine(Path.GetTempPath(), $"iac-turn-actions-{Guid.NewGuid():N}");
     private readonly Guid _transcriptId = Guid.NewGuid();
@@ -37,7 +37,7 @@ public sealed class HerdrTurnActionsTests : IDisposable {
         _outbound.Setup(x => x.SendDocumentAsync(It.IsAny<OutboundChatDocument>(), It.IsAny<CancellationToken>()))
             .Callback<OutboundChatDocument, CancellationToken>((d, _) => _documents.Add(d))
             .Returns(Task.CompletedTask);
-        _router.Setup(x => x.IsOwner(ChatChannel.Telegram, Owner)).Returns(true);
+        _router.Setup(x => x.IsOwner(ChatChannel.Telegram, _owner)).Returns(true);
         _pdf.SetupGet(x => x.IsAvailable).Returns(true);
         _pdf.Setup(x => x.RenderAsync(It.IsAny<MarkdownPdfRequest>(), It.IsAny<CancellationToken>()))
             .Callback<MarkdownPdfRequest, CancellationToken>((r, _) => _pdfRequests.Add(r))
@@ -54,9 +54,9 @@ public sealed class HerdrTurnActionsTests : IDisposable {
         return new HerdrTurnActions(locator, [_outbound.Object], _router.Object, _pdf.Object, new ManualTimeProvider(), NullLogger<HerdrTurnActions>.Instance);
     }
 
-    private HerdrTurnPress Press(string action, long from, long to, string user = Owner) {
+    private HerdrTurnPress Press(string action, long from, long to, string user = _owner) {
         var data = HerdrTurnButtons.Encode(new HerdrTurnReference(action, _transcriptId, from, to));
-        return new HerdrTurnPress(data, ChatChannel.Telegram, user, Topic, "77");
+        return new HerdrTurnPress(data, ChatChannel.Telegram, user, _topic, "77");
     }
 
     private (long From, long To) TurnWithTools() {
@@ -82,7 +82,7 @@ public sealed class HerdrTurnActionsTests : IDisposable {
 
         ack.Should().Be("Listo.");
         var reply = _sent.Should().ContainSingle().Subject;
-        reply.ConversationId.Should().Be(Topic);
+        reply.ConversationId.Should().Be(_topic);
         reply.ReplyToMessageId.Should().Be("77");
         reply.Silent.Should().BeTrue();
         reply.Text.Should().Be("🔍 4 pasos\n\n📖 Read: `a.cs` ×2\n✏️ Edit: `a.cs`\n🖥️ Bash: `echo 'whoami' && dotnet build`");
@@ -100,7 +100,7 @@ public sealed class HerdrTurnActionsTests : IDisposable {
 
     [Fact]
     public async Task A_forged_button_is_rejected_without_reading_anything() {
-        var ack = await CreateSut().HandleButtonAsync(new HerdrTurnPress("ht:p:../../etc:0:a", ChatChannel.Telegram, Owner, Topic, "77"));
+        var ack = await CreateSut().HandleButtonAsync(new HerdrTurnPress("ht:p:../../etc:0:a", ChatChannel.Telegram, _owner, _topic, "77"));
 
         ack.Should().Be("Botón inválido.");
         _sent.Should().BeEmpty();
@@ -139,7 +139,7 @@ public sealed class HerdrTurnActionsTests : IDisposable {
         document.FileName.Should().Be("Planes Pro vs Max.pdf");
         document.MimeType.Should().Be("application/pdf");
         document.ReplyToMessageId.Should().Be("77");
-        document.ConversationId.Should().Be(Topic);
+        document.ConversationId.Should().Be(_topic);
         _sent.Should().BeEmpty();
     }
 

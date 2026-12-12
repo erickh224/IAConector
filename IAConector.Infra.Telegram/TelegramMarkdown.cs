@@ -5,8 +5,8 @@ namespace IAConector.Infra.Telegram;
 
 public static partial class TelegramMarkdown {
 
-    private const string Fence = "```";
-    private const char CodePlaceholder = '\u0001';
+    private const string _fence = "```";
+    private const char _codePlaceholder = '\u0001';
 
     /// <summary>
     /// Ancho máximo (en caracteres) de una tabla para mostrarla alineada en un bloque de ancho fijo.
@@ -64,10 +64,10 @@ public static partial class TelegramMarkdown {
         for(var i = 0; i < lines.Length; i++) {
             var line = lines[i];
 
-            if(line.TrimStart().StartsWith(Fence, StringComparison.Ordinal)) {
+            if(line.TrimStart().StartsWith(_fence, StringComparison.Ordinal)) {
                 var code = new List<string>();
                 i++;
-                while(i < lines.Length && !lines[i].TrimStart().StartsWith(Fence, StringComparison.Ordinal)) {
+                while(i < lines.Length && !lines[i].TrimStart().StartsWith(_fence, StringComparison.Ordinal)) {
                     code.Add(lines[i]);
                     i++;
                 }
@@ -127,7 +127,7 @@ public static partial class TelegramMarkdown {
         var codeSpans = new List<string>();
         var withPlaceholders = InlineCodePattern().Replace(text, match => {
             codeSpans.Add(match.Groups["code"].Value);
-            return $"{CodePlaceholder}{codeSpans.Count - 1}{CodePlaceholder}";
+            return $"{_codePlaceholder}{codeSpans.Count - 1}{_codePlaceholder}";
         });
 
         var html = Escape(withPlaceholders);
@@ -296,7 +296,7 @@ public static partial class TelegramMarkdown {
         var block = new List<string>();
         var inFence = false;
         foreach(var line in text.Split('\n')) {
-            if(line.TrimStart().StartsWith(Fence, StringComparison.Ordinal)) {
+            if(line.TrimStart().StartsWith(_fence, StringComparison.Ordinal)) {
                 inFence = !inFence;
             }
 
@@ -323,7 +323,7 @@ public static partial class TelegramMarkdown {
         var segmentIsTable = false;
         var inFence = false;
         foreach(var line in block.Split('\n')) {
-            var isFenceLine = line.TrimStart().StartsWith(Fence, StringComparison.Ordinal);
+            var isFenceLine = line.TrimStart().StartsWith(_fence, StringComparison.Ordinal);
             var isTable = !inFence && !isFenceLine && IsTableRow(line);
             if(segment.Count > 0 && isTable != segmentIsTable) {
                 yield return (string.Join('\n', segment), segmentIsTable);

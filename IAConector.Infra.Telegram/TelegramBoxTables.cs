@@ -20,27 +20,27 @@ public static class TelegramBoxTables {
     public const int MaxTableColumns = 3;
     public const int MaxTableCellChars = 80;
 
-    private const string Fence = "```";
-    private const string Horizontals = "─━═╌╍┄┅┈┉";
-    private const string Verticals = "│┃║";
-    private const string TopCorners = "┌╭┏╔";
-    private const string MidTees = "├┣╠╞╟";
-    private const string BottomCorners = "└╰┗╚";
-    private const string ColumnJoints = "┬┼┴┳╋┻╦╬╩╤╪╧╥╫╨";
-    private const string OtherBorderChars = "┐┤┘╮╯┓┫┛╗╣╝╡╢";
+    private const string _fence = "```";
+    private const string _horizontals = "─━═╌╍┄┅┈┉";
+    private const string _verticals = "│┃║";
+    private const string _topCorners = "┌╭┏╔";
+    private const string _midTees = "├┣╠╞╟";
+    private const string _bottomCorners = "└╰┗╚";
+    private const string _columnJoints = "┬┼┴┳╋┻╦╬╩╤╪╧╥╫╨";
+    private const string _otherBorderChars = "┐┤┘╮╯┓┫┛╗╣╝╡╢";
 
     /// <summary>Devuelve el texto con cada tabla de caja convertida; <paramref name="converted"/> dice si había alguna.</summary>
     public static string ToMarkdown(string text, out bool converted) {
         converted = false;
-        if(string.IsNullOrEmpty(text) || !text.Any(c => TopCorners.Contains(c))) {
+        if(string.IsNullOrEmpty(text) || !text.Any(c => _topCorners.Contains(c))) {
             return text ?? string.Empty;
         }
 
         var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
         var output = new List<string>();
         for(var i = 0; i < lines.Length; i++) {
-            if(lines[i].TrimStart().StartsWith(Fence, StringComparison.Ordinal)) {
-                var close = Array.FindIndex(lines, i + 1, l => l.TrimStart().StartsWith(Fence, StringComparison.Ordinal));
+            if(lines[i].TrimStart().StartsWith(_fence, StringComparison.Ordinal)) {
+                var close = Array.FindIndex(lines, i + 1, l => l.TrimStart().StartsWith(_fence, StringComparison.Ordinal));
                 var end = close < 0 ? lines.Length - 1 : close;
                 var inner = lines[(i + 1)..(close < 0 ? lines.Length : close)].Where(l => l.Trim().Length > 0).ToArray();
                 if(close > 0 && TryReadTable(inner, 0, out var fencedEnd, out var fenced) && fencedEnd == inner.Length - 1) {
@@ -72,11 +72,11 @@ public static class TelegramBoxTables {
         last = start;
         rows = [];
         var top = lines[start].Trim();
-        if(top.Length == 0 || !TopCorners.Contains(top[0]) || !IsBorder(top)) {
+        if(top.Length == 0 || !_topCorners.Contains(top[0]) || !IsBorder(top)) {
             return false;
         }
 
-        var columns = top.Count(c => ColumnJoints.Contains(c)) + 1;
+        var columns = top.Count(c => _columnJoints.Contains(c)) + 1;
         if(columns < 2) {
             return false;
         }
@@ -87,11 +87,11 @@ public static class TelegramBoxTables {
         for(; i < lines.Count; i++) {
             var line = lines[i].Trim();
             if(IsBorder(line)) {
-                if(BottomCorners.Contains(line[0])) {
+                if(_bottomCorners.Contains(line[0])) {
                     break;
                 }
 
-                if(MidTees.Contains(line[0])) {
+                if(_midTees.Contains(line[0])) {
                     separators++;
                     segments.Add([]);
                     continue;
@@ -101,7 +101,7 @@ public static class TelegramBoxTables {
                 break;
             }
 
-            if(!line.Any(c => Verticals.Contains(c))) {
+            if(!line.Any(c => _verticals.Contains(c))) {
                 i--;
                 break;
             }
@@ -162,11 +162,11 @@ public static class TelegramBoxTables {
 
     /// <summary>Celdas de una fila, tenga o no los bordes exteriores (el lector de pantalla de herdr los quita).</summary>
     private static string[] SplitCells(string line, int columns) {
-        var parts = line.Split(Verticals.ToCharArray());
+        var parts = line.Split(_verticals.ToCharArray());
         if(parts.Length == columns + 2) {
             parts = parts[1..^1];
         } else if(parts.Length == columns + 1) {
-            parts = Verticals.Contains(line[0]) && parts[0].Trim().Length == 0 ? parts[1..] : parts[..^1];
+            parts = _verticals.Contains(line[0]) && parts[0].Trim().Length == 0 ? parts[1..] : parts[..^1];
         }
 
         var cells = parts.Select(p => p.Trim()).ToList();
@@ -179,9 +179,9 @@ public static class TelegramBoxTables {
 
     private static bool IsBorder(string line) {
         return line.Length > 1
-            && line.Any(c => Horizontals.Contains(c))
-            && line.All(c => Horizontals.Contains(c) || TopCorners.Contains(c) || MidTees.Contains(c) || BottomCorners.Contains(c)
-                || ColumnJoints.Contains(c) || OtherBorderChars.Contains(c) || c == ' ');
+            && line.Any(c => _horizontals.Contains(c))
+            && line.All(c => _horizontals.Contains(c) || _topCorners.Contains(c) || _midTees.Contains(c) || _bottomCorners.Contains(c)
+                || _columnJoints.Contains(c) || _otherBorderChars.Contains(c) || c == ' ');
     }
 
     private static List<string> Render(IReadOnlyList<string[]> rows) {

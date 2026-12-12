@@ -20,7 +20,7 @@ namespace IAConector.Application.Modules.ChatAssistant;
 internal class ChatCommandManager : IChatCommandManager {
 
     /// <summary>Ruta fija del callback: tiene que coincidir con el redirect_uri registrado en el authorization server.</summary>
-    private const string OAuthCallbackPath = "/api/v1/mcp/oauth-callback";
+    private const string _oAuthCallbackPath = "/api/v1/mcp/oauth-callback";
 
     private readonly IAgentSessionManager _sessionManager;
     private readonly IMcpServerManager _mcpServerManager;
@@ -380,7 +380,7 @@ internal class ChatCommandManager : IChatCommandManager {
             return "Falta configurar Mcp:PublicBaseUrl (la URL pública/local del bot) antes de poder conectar por OAuth.";
         }
 
-        var redirectUri = $"{_mcpOptions.PublicBaseUrl.TrimEnd('/')}{OAuthCallbackPath}";
+        var redirectUri = $"{_mcpOptions.PublicBaseUrl.TrimEnd('/')}{_oAuthCallbackPath}";
         var flowId = _mcpOAuthFlowCache.NewFlowId();
         var gateKey = IMcpOAuthFlowCache.HttpGateKey(flowId);
         _logger.LogInformation("/mcp connect {Name}: armando authorization url (redirect_uri={RedirectUri})", name, redirectUri);

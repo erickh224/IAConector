@@ -13,8 +13,8 @@ internal readonly record struct LineResult(LineStatus Status, byte[]? Line = nul
 
 internal sealed class LineReader {
 
-    private const byte NewLine = (byte)'\n';
-    private const byte CarriageReturn = (byte)'\r';
+    private const byte _newLine = (byte)'\n';
+    private const byte _carriageReturn = (byte)'\r';
 
     private readonly Stream _stream;
     private readonly int _maxBytes;
@@ -35,7 +35,7 @@ internal sealed class LineReader {
         while(true) {
             if(_start < _end) {
                 var pending = _buffer.AsSpan(_start, _end - _start);
-                var newLine = pending.IndexOf(NewLine);
+                var newLine = pending.IndexOf(_newLine);
                 var take = newLine >= 0 ? newLine : pending.Length;
                 if(line.WrittenCount + take > _maxBytes) {
                     return new LineResult(LineStatus.TooLarge);
@@ -51,7 +51,7 @@ internal sealed class LineReader {
                 if(newLine >= 0) {
                     _start++;
                     var content = line.WrittenSpan;
-                    if(content.Length > 0 && content[^1] == CarriageReturn) {
+                    if(content.Length > 0 && content[^1] == _carriageReturn) {
                         content = content[..^1];
                     }
 

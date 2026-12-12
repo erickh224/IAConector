@@ -21,7 +21,7 @@ public sealed record UserConfigWritableSessions(bool All, IReadOnlyList<string> 
 
 public static class UserConfigSetup {
 
-    private const string TelegramChannel = "Telegram";
+    private const string _telegramChannel = "Telegram";
 
     public static JsonObject Apply(JsonObject config, UserConfigSetupAnswers answers) {
         var telegram = Section(config, "Telegram");
@@ -97,10 +97,10 @@ public static class UserConfigSetup {
         }
 
         var existing = owners.OfType<JsonObject>().FirstOrDefault(owner =>
-            string.Equals(Text(owner["Channel"]), TelegramChannel, StringComparison.OrdinalIgnoreCase)
+            string.Equals(Text(owner["Channel"]), _telegramChannel, StringComparison.OrdinalIgnoreCase)
             && string.Equals(Text(owner["ExternalUserId"]), ownerId, StringComparison.Ordinal));
         if(existing == null) {
-            existing = new JsonObject { ["Channel"] = TelegramChannel, ["ExternalUserId"] = ownerId };
+            existing = new JsonObject { ["Channel"] = _telegramChannel, ["ExternalUserId"] = ownerId };
             owners.Add(existing);
         }
 

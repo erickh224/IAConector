@@ -7,7 +7,7 @@ namespace IAConector.Application.Modules.ToolAudit;
 
 internal class ToolAuditManager : IToolAuditManager {
 
-    private const int MaxSummaryChars = 4000;
+    private const int _maxSummaryChars = 4000;
 
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<ToolAuditManager> _logger;
@@ -25,11 +25,11 @@ internal class ToolAuditManager : IToolAuditManager {
                 ConversationId = Truncate(entry.ConversationId, 120)!,
                 SenderId = Truncate(entry.SenderId, 120)!,
                 ToolName = Truncate(entry.ToolName, 200)!,
-                ArgumentsSummary = Truncate(entry.ArgumentsSummary, MaxSummaryChars),
+                ArgumentsSummary = Truncate(entry.ArgumentsSummary, _maxSummaryChars),
                 PolicyDecision = Truncate(entry.PolicyDecision, 20)!,
                 Outcome = Truncate(entry.Outcome, 20)!,
                 IsError = entry.IsError,
-                ResultSummary = Truncate(entry.ResultSummary, MaxSummaryChars),
+                ResultSummary = Truncate(entry.ResultSummary, _maxSummaryChars),
                 CreatedAt = DateTime.UtcNow
             };
 

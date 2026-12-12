@@ -10,8 +10,8 @@ namespace IAConector.Infra.Herdr;
 
 internal sealed partial class HerdrCliClient : IHerdrClient {
 
-    private const int AgentStartTimeoutSeconds = 75;
-    private const int MaxLoggedStderrChars = 1000;
+    private const int _agentStartTimeoutSeconds = 75;
+    private const int _maxLoggedStderrChars = 1000;
 
     private readonly IOptionsMonitor<HerdrClientOptions> _options;
     private readonly IHerdrProcessRunner _processRunner;
@@ -77,7 +77,7 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
     }
 
     public async Task StartAgentAsync(string paneId, string name, CancellationToken cancellationToken = default) {
-        await RunAsync(["agent", "start", name, "--kind", "claude", "--pane", paneId, "--timeout", "60000"], cancellationToken, AgentStartTimeoutSeconds);
+        await RunAsync(["agent", "start", name, "--kind", "claude", "--pane", paneId, "--timeout", "60000"], cancellationToken, _agentStartTimeoutSeconds);
     }
 
     public async Task CloseTabAsync(string tabId, CancellationToken cancellationToken = default) {
@@ -100,7 +100,7 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
             var error = HerdrErrors.FromExit(result.ExitCode, result.Stderr, result.Stdout);
             _logger.LogDebug(
                 "herdr {Command} terminó con código {ExitCode} ({Error}): {Stderr}",
-                string.Join(' ', arguments.Take(2)), result.ExitCode, error.Message, Truncate(result.Stderr.Trim(), MaxLoggedStderrChars));
+                string.Join(' ', arguments.Take(2)), result.ExitCode, error.Message, Truncate(result.Stderr.Trim(), _maxLoggedStderrChars));
             throw error;
         }
 

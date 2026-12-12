@@ -10,9 +10,9 @@ namespace IAConector.Worker.Hosting;
 
 internal static class BotLog {
 
-    private const string OwnCodeNamespace = "IAConector";
-    private const string StartupSource = "IAConector.Startup";
-    private const string FileLineTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
+    private const string _ownCodeNamespace = "IAConector";
+    private const string _startupSource = "IAConector.Startup";
+    private const string _fileLineTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
 
     public static string Start(BotHealth health) {
         var logPath = AppLogFile.DefaultPath();
@@ -26,7 +26,7 @@ internal static class BotLog {
     }
 
     public static Serilog.ILogger Startup() {
-        return Log.ForContext(Constants.SourceContextPropertyName, StartupSource);
+        return Log.ForContext(Constants.SourceContextPropertyName, _startupSource);
     }
 
     private static void PrepareFolder(string logPath) {
@@ -43,14 +43,14 @@ internal static class BotLog {
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Error)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Query", LogEventLevel.Error)
-            .MinimumLevel.Override(OwnCodeNamespace, LogEventLevel.Information)
+            .MinimumLevel.Override(_ownCodeNamespace, LogEventLevel.Information)
             .Enrich.FromLogContext()
             .Enrich.WithThreadId()
             .Enrich.WithMachineName()
             .Enrich.WithEnvironmentUserName()
             .WriteTo.Console()
             .WriteTo.Sink(new LastErrorSink(health))
-            .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles, outputTemplate: FileLineTemplate)
+            .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles, outputTemplate: _fileLineTemplate)
             .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName)
             .CreateLogger();
     }

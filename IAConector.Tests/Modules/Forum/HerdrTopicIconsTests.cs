@@ -11,12 +11,12 @@ namespace IAConector.Tests.Modules.Forum;
 
 public class HerdrTopicIconsTests {
 
-    private const string ForumChatId = "-1009876543210";
-    private static readonly TimeSpan Tick = TimeSpan.FromSeconds(5);
+    private const string _forumChatId = "-1009876543210";
+    private static readonly TimeSpan _tick = TimeSpan.FromSeconds(5);
 
     private readonly FakeTopicGateway _gateway = new();
     private readonly ManualTimeProvider _time = new();
-    private readonly TelegramForumOptions _options = new() { Mode = TelegramMode.Forum, ForumChatId = ForumChatId };
+    private readonly TelegramForumOptions _options = new() { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
     private readonly InMemorySessionTopicMap _topicMap = new();
     private readonly HerdrTopicIcons _sut;
 
@@ -78,9 +78,9 @@ public class HerdrTopicIconsTests {
 
     [Fact]
     public async Task After_a_restart_an_open_topic_whose_session_vanished_meanwhile_goes_quiet_once() {
-        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p1", 100, "Soportes", SessionTopicState.Open, TerminalId: "term_1"));
-        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p2", 101, "Prueba", SessionTopicState.Open, TerminalId: "term_2"));
-        await _topicMap.SaveAsync("Telegram", ForumChatId, new SessionTopicLink("w1:p3", 102, "Vieja", SessionTopicState.Closed, TerminalId: "term_3"));
+        await _topicMap.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w1:p1", 100, "Soportes", SessionTopicState.Open, TerminalId: "term_1"));
+        await _topicMap.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w1:p2", 101, "Prueba", SessionTopicState.Open, TerminalId: "term_2"));
+        await _topicMap.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w1:p3", 102, "Vieja", SessionTopicState.Closed, TerminalId: "term_3"));
 
         await ApplyAsync(Topic(101, "working"));
         await ApplyAsync(Topic(101, "working"));
@@ -303,7 +303,7 @@ public class HerdrTopicIconsTests {
 
     private async Task ApplyAsync(params HerdrSessionTopic[] topics) {
         await _sut.ApplyAsync(topics);
-        _time.Advance(Tick);
+        _time.Advance(_tick);
     }
 
     private static HerdrSessionTopic Topic(long threadId, string status, SessionTopicState state = SessionTopicState.Open) {

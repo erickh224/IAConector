@@ -12,21 +12,21 @@ internal static class NotifyCommand {
 
     public const string Name = "notify";
 
-    private const int UsageError = 2;
-    private static readonly TimeSpan SendTimeout = TimeSpan.FromSeconds(30);
+    private const int _usageError = 2;
+    private static readonly TimeSpan _sendTimeout = TimeSpan.FromSeconds(30);
 
     public static async Task<int> RunAsync(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         if(args.Length < 2 || args[1] is "-h" or "--help") {
             Console.Error.WriteLine("Uso: iaconector notify <tema|general> <texto>");
             Console.Error.WriteLine("     echo \"texto\" | iaconector notify <tema|general> -");
-            return UsageError;
+            return _usageError;
         }
 
         var text = await ReadTextAsync(args);
         if(string.IsNullOrWhiteSpace(text)) {
             Console.Error.WriteLine("Falta el texto del aviso.");
-            return UsageError;
+            return _usageError;
         }
 
         var configuration = CliConfiguration.Load(UserConfigFile.ResolvePath());
@@ -34,12 +34,12 @@ internal static class NotifyCommand {
         var chatId = configuration[$"{TelegramForumOptions.SectionName}:{nameof(TelegramForumOptions.ForumChatId)}"]?.Trim();
         if(string.IsNullOrEmpty(token)) {
             Console.Error.WriteLine("Falta el token del bot (Telegram:BotToken): corre «iaconector setup».");
-            return UsageError;
+            return _usageError;
         }
 
         if(string.IsNullOrEmpty(chatId)) {
             Console.Error.WriteLine("notify escribe en el grupo con temas y falta Telegram:ForumChatId: corre «iaconector setup» para configurarlo.");
-            return UsageError;
+            return _usageError;
         }
 
         var choice = ResolveTopic(args[1], configuration, chatId);
@@ -49,7 +49,7 @@ internal static class NotifyCommand {
         }
 
         var apiBaseUrl = configuration[$"{TelegramOptions.SectionName}:ApiBaseUrl"];
-        using var http = new HttpClient { Timeout = SendTimeout };
+        using var http = new HttpClient { Timeout = _sendTimeout };
         var client = new TelegramSetupClient(http, string.IsNullOrWhiteSpace(apiBaseUrl) ? TelegramSetupClient.DefaultApiBaseUrl : apiBaseUrl);
         var result = await client.SendMessageAsync(token, chatId, choice.ThreadId, text.Trim(), CancellationToken.None);
         if(!result.Ok) {

@@ -8,7 +8,7 @@ namespace IAConector.Tests.Modules.LocalAdmin;
 
 public class AdminPinFileTests : IDisposable {
 
-    private const int FastIterations = 1_000;
+    private const int _fastIterations = 1_000;
 
     private readonly string _directory = Path.Combine(Path.GetTempPath(), "iaconector-tests", Guid.NewGuid().ToString("N"));
     private readonly ManualTimeProvider _time = new();
@@ -51,7 +51,7 @@ public class AdminPinFileTests : IDisposable {
         text.Should().NotContain("482915");
         var json = JsonNode.Parse(text)!;
         json["algorithm"]!.GetValue<string>().Should().Be("PBKDF2-SHA256");
-        json["iterations"]!.GetValue<int>().Should().Be(FastIterations);
+        json["iterations"]!.GetValue<int>().Should().Be(_fastIterations);
         Convert.FromBase64String(json["salt"]!.GetValue<string>()).Should().HaveCount(16);
         Convert.FromBase64String(json["hash"]!.GetValue<string>()).Should().HaveCount(32);
         file.Verify("482915").Should().Be(new PinCheck(PinCheckKind.Ok, set.Stamp));
@@ -220,6 +220,6 @@ public class AdminPinFileTests : IDisposable {
     }
 
     private AdminPinFile Create() {
-        return new AdminPinFile(PinPath, _time, FastIterations);
+        return new AdminPinFile(PinPath, _time, _fastIterations);
     }
 }

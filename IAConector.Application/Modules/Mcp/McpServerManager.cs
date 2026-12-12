@@ -17,10 +17,10 @@ namespace IAConector.Application.Modules.Mcp;
 
 internal class McpServerManager : IMcpServerManager {
 
-    private const string ProtectionPurpose = "IAConector.McpServerConfig.AuthorizationToken.v1";
+    private const string _protectionPurpose = "IAConector.McpServerConfig.AuthorizationToken.v1";
 
     /// <summary>Margen antes del vencimiento real para disparar el refresh — evita usar un token que expira a mitad del request.</summary>
-    private static readonly TimeSpan RefreshSkew = TimeSpan.FromMinutes(2);
+    private static readonly TimeSpan _refreshSkew = TimeSpan.FromMinutes(2);
 
     private readonly IUnitOfWork _unitOfWork;
     private readonly IDataProtector _protector;
@@ -35,7 +35,7 @@ internal class McpServerManager : IMcpServerManager {
         HttpClient httpClient,
         ILogger<McpServerManager> logger) {
         _unitOfWork = unitOfWork;
-        _protector = dataProtectionProvider.CreateProtector(ProtectionPurpose);
+        _protector = dataProtectionProvider.CreateProtector(_protectionPurpose);
         _options = options.Value;
         _httpClient = httpClient;
         _logger = logger;
@@ -245,7 +245,7 @@ internal class McpServerManager : IMcpServerManager {
 
     /// <summary>Refresca el access_token si está vencido (o por vencer). True si el server queda con un token utilizable.</summary>
     private async Task<bool> EnsureFreshAccessTokenAsync(McpServerConfig server, CancellationToken cancellationToken) {
-        if(server.AccessTokenExpiresAtUtc == null || server.AccessTokenExpiresAtUtc > DateTime.UtcNow.Add(RefreshSkew)) {
+        if(server.AccessTokenExpiresAtUtc == null || server.AccessTokenExpiresAtUtc > DateTime.UtcNow.Add(_refreshSkew)) {
             return !string.IsNullOrEmpty(server.ProtectedAuthorizationToken);
         }
 

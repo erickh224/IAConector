@@ -9,12 +9,12 @@ public static partial class MarkdownHtml {
     public const string ContentSecurityPolicy = "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'";
     public const int MaxNesting = 8;
 
-    private const char LinkMark = '\u0002';
-    private const int TabWidth = 4;
-    private const int WideTableColumns = 5;
-    private const int MaxFormattedSegmentChars = 5000;
+    private const char _linkMark = '\u0002';
+    private const int _tabWidth = 4;
+    private const int _wideTableColumns = 5;
+    private const int _maxFormattedSegmentChars = 5000;
 
-    private const string Css = """
+    private const string _css = """
         @page { size: 120mm 210mm; margin: 8mm; }
         * { box-sizing: border-box; }
         html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -49,7 +49,7 @@ public static partial class MarkdownHtml {
         var html = new StringBuilder();
         html.Append("<!DOCTYPE html>\n<html lang=\"es\">\n<head>\n<meta charset=\"utf-8\">\n");
         html.Append("<meta http-equiv=\"Content-Security-Policy\" content=\"").Append(ContentSecurityPolicy).Append("\">\n");
-        html.Append("<title>").Append(Escape(title)).Append("</title>\n<style>\n").Append(Css).Append("\n</style>\n</head>\n<body>\n");
+        html.Append("<title>").Append(Escape(title)).Append("</title>\n<style>\n").Append(_css).Append("\n</style>\n</head>\n<body>\n");
         html.Append("<header class=\"doc\"><h1>").Append(Escape(title)).Append("</h1>");
         if(subtitle.Length > 0) {
             html.Append("<div class=\"sub\">").Append(Escape(subtitle)).Append("</div>");
@@ -244,14 +244,14 @@ public static partial class MarkdownHtml {
     }
 
     private static int Width(string whitespace) {
-        return whitespace.Sum(c => c == '\t' ? TabWidth : 1);
+        return whitespace.Sum(c => c == '\t' ? _tabWidth : 1);
     }
 
     private static int RenderTable(IReadOnlyList<string> lines, int start, StringBuilder html) {
         var header = Cells(lines[start]);
         var alignments = Cells(lines[start + 1]).Select(Alignment).ToList();
         var columns = header.Count;
-        html.Append(columns > WideTableColumns ? "<table class=\"wide\">" : "<table>").Append("<thead><tr>");
+        html.Append(columns > _wideTableColumns ? "<table class=\"wide\">" : "<table>").Append("<thead><tr>");
         for(var c = 0; c < columns; c++) {
             html.Append("<th").Append(AlignClass(alignments, c)).Append('>').Append(Inline(header[c])).Append("</th>");
         }
@@ -348,8 +348,8 @@ public static partial class MarkdownHtml {
     }
 
     private static string Emphasis(string segment) {
-        var text = LineBreakTag().Replace(Escape(segment.Replace(LinkMark, ' ')), "<br>");
-        if(segment.Length > MaxFormattedSegmentChars) {
+        var text = LineBreakTag().Replace(Escape(segment.Replace(_linkMark, ' ')), "<br>");
+        if(segment.Length > _maxFormattedSegmentChars) {
             return text;
         }
 
@@ -380,7 +380,7 @@ public static partial class MarkdownHtml {
 
     private static string Hold(List<string> links, string html) {
         links.Add(html);
-        return $"{LinkMark}{links.Count - 1}{LinkMark}";
+        return $"{_linkMark}{links.Count - 1}{_linkMark}";
     }
 
     private static bool SafeUrl(string url) {

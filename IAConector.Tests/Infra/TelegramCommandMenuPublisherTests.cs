@@ -12,11 +12,11 @@ namespace IAConector.Tests.Infra;
 
 public class TelegramCommandMenuPublisherTests {
 
-    private const string ForumChatId = "-1009876543210";
+    private const string _forumChatId = "-1009876543210";
 
-    private static readonly IReadOnlyList<TelegramBotCommand> PrivateMenu = [new("ayuda", "Esta ayuda")];
-    private static readonly IReadOnlyList<TelegramBotCommand> ForumMenu = [new("ayuda", "Esta ayuda"), new("monitor", "Líneas de /pantalla")];
-    private static readonly IReadOnlyList<TelegramBotCommand> OwnerMenu = [new("ayuda", "Esta ayuda"), new("acceso", "Quién usa el bot"), new("mcp", "Servers MCP")];
+    private static readonly IReadOnlyList<TelegramBotCommand> _privateMenu = [new("ayuda", "Esta ayuda")];
+    private static readonly IReadOnlyList<TelegramBotCommand> _forumMenu = [new("ayuda", "Esta ayuda"), new("monitor", "Líneas de /pantalla")];
+    private static readonly IReadOnlyList<TelegramBotCommand> _ownerMenu = [new("ayuda", "Esta ayuda"), new("acceso", "Quién usa el bot"), new("mcp", "Servers MCP")];
 
     private readonly Mock<ITelegramBotApi> _botApi = new();
     private readonly List<(int Count, string? ChatId)> _published = [];
@@ -29,22 +29,22 @@ public class TelegramCommandMenuPublisherTests {
 
     [Fact]
     public async Task Publishes_the_private_menu_for_every_chat_and_the_full_one_for_the_forum() {
-        var published = await Publisher(forum: true).PublishAsync(PrivateMenu, ForumMenu, OwnerMenu, [], CancellationToken.None);
+        var published = await Publisher(forum: true).PublishAsync(_privateMenu, _forumMenu, _ownerMenu, [], CancellationToken.None);
 
         published.Should().BeTrue();
-        _published.Should().Equal((1, null), (2, ForumChatId));
+        _published.Should().Equal((1, null), (2, _forumChatId));
     }
 
     [Fact]
     public async Task Without_a_forum_only_the_private_menu_is_published() {
-        await Publisher(forum: false).PublishAsync(PrivateMenu, ForumMenu, OwnerMenu, [], CancellationToken.None);
+        await Publisher(forum: false).PublishAsync(_privateMenu, _forumMenu, _ownerMenu, [], CancellationToken.None);
 
         _published.Should().Equal((1, null));
     }
 
     [Fact]
     public async Task Each_owner_gets_the_owner_menu_in_their_private_chat() {
-        var published = await Publisher(forum: false).PublishAsync(PrivateMenu, ForumMenu, OwnerMenu, ["1001", "1002"], CancellationToken.None);
+        var published = await Publisher(forum: false).PublishAsync(_privateMenu, _forumMenu, _ownerMenu, ["1001", "1002"], CancellationToken.None);
 
         published.Should().BeTrue();
         _published.Should().Equal((1, null), (3, "1001"), (3, "1002"));
@@ -55,7 +55,7 @@ public class TelegramCommandMenuPublisherTests {
         _botApi.Setup(x => x.SetMyCommandsAsync(It.IsAny<IReadOnlyList<TelegramBotCommand>>(), null, It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("caído"));
 
-        var published = await Publisher(forum: false).PublishAsync(PrivateMenu, ForumMenu, OwnerMenu, [], CancellationToken.None);
+        var published = await Publisher(forum: false).PublishAsync(_privateMenu, _forumMenu, _ownerMenu, [], CancellationToken.None);
 
         published.Should().BeFalse();
         _botApi.Verify(x => x.SetMyCommandsAsync(It.IsAny<IReadOnlyList<TelegramBotCommand>>(), null, It.IsAny<CancellationToken>()), Times.Exactly(TelegramCommandMenuPublisher.MaxAttempts));
@@ -66,7 +66,7 @@ public class TelegramCommandMenuPublisherTests {
         var publisher = new TelegramCommandMenuPublisher(_botApi.Object, new StaticOptions<TelegramOptions>(new TelegramOptions { Enabled = false }),
             new StaticOptions<TelegramForumOptions>(new TelegramForumOptions()), TimeProvider.System, NullLogger<TelegramCommandMenuPublisher>.Instance);
 
-        (await publisher.PublishAsync(PrivateMenu, ForumMenu, OwnerMenu, [], CancellationToken.None)).Should().BeFalse();
+        (await publisher.PublishAsync(_privateMenu, _forumMenu, _ownerMenu, [], CancellationToken.None)).Should().BeFalse();
         _published.Should().BeEmpty();
     }
 
@@ -75,17 +75,17 @@ public class TelegramCommandMenuPublisherTests {
         var handler = new RecordingHandler();
         var api = new TelegramBotApi(new HttpClient(handler), Microsoft.Extensions.Options.Options.Create(new TelegramOptions { Enabled = true, BotToken = "t" }));
 
-        await api.SetMyCommandsAsync(ForumMenu, ForumChatId);
-        await api.SetMyCommandsAsync(PrivateMenu, null);
+        await api.SetMyCommandsAsync(_forumMenu, _forumChatId);
+        await api.SetMyCommandsAsync(_privateMenu, null);
 
         handler.Bodies[0].GetProperty("scope").GetProperty("type").GetString().Should().Be("chat");
-        handler.Bodies[0].GetProperty("scope").GetProperty("chat_id").GetString().Should().Be(ForumChatId);
+        handler.Bodies[0].GetProperty("scope").GetProperty("chat_id").GetString().Should().Be(_forumChatId);
         handler.Bodies[0].GetProperty("commands")[1].GetProperty("command").GetString().Should().Be("monitor");
         handler.Bodies[1].GetProperty("scope").GetProperty("type").GetString().Should().Be("default");
     }
 
     private TelegramCommandMenuPublisher Publisher(bool forum) {
-        var forumOptions = forum ? new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = ForumChatId } : new TelegramForumOptions();
+        var forumOptions = forum ? new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId } : new TelegramForumOptions();
         return new TelegramCommandMenuPublisher(_botApi.Object, new StaticOptions<TelegramOptions>(new TelegramOptions { Enabled = true, BotToken = "t" }),
             new StaticOptions<TelegramForumOptions>(forumOptions), TimeProvider.System, NullLogger<TelegramCommandMenuPublisher>.Instance) { RetryDelay = TimeSpan.Zero };
     }

@@ -12,15 +12,15 @@ internal sealed class HerdrTurnMirror {
 
     public const int MaxReplyChars = 44_000;
 
-    private const int MaxTurnsPerPass = 3;
-    private const int MaxEmptyAnswerReads = 3;
-    private const int MaxSendAttempts = 8;
-    private const int PromptPreviewChars = 200;
+    private const int _maxTurnsPerPass = 3;
+    private const int _maxEmptyAnswerReads = 3;
+    private const int _maxSendAttempts = 8;
+    private const int _promptPreviewChars = 200;
 
-    private static readonly TimeSpan StoreBudget = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan RetryBase = TimeSpan.FromSeconds(5);
-    private static readonly TimeSpan MaxRetryDelay = TimeSpan.FromMinutes(5);
-    private static readonly TimeSpan StaleClaimMargin = TimeSpan.FromMinutes(30);
+    private static readonly TimeSpan _storeBudget = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _retryBase = TimeSpan.FromSeconds(5);
+    private static readonly TimeSpan _maxRetryDelay = TimeSpan.FromMinutes(5);
+    private static readonly TimeSpan _staleClaimMargin = TimeSpan.FromMinutes(30);
 
     private readonly ClaudeTranscriptLocator _transcripts;
     private readonly HerdrTranscriptMarks _marks;
@@ -66,7 +66,7 @@ internal sealed class HerdrTurnMirror {
             return;
         }
 
-        await _marks.EnsureLoadedAsync(StoreBudget, cancellationToken);
+        await _marks.EnsureLoadedAsync(_storeBudget, cancellationToken);
         foreach(var (session, topic) in topics) {
             if(delegated.Contains(session.Key)) {
                 continue;
@@ -79,7 +79,7 @@ internal sealed class HerdrTurnMirror {
             }
         }
 
-        await _marks.FlushAsync(StoreBudget, cancellationToken);
+        await _marks.FlushAsync(_storeBudget, cancellationToken);
         _replyFiles.StartSending(cancellationToken);
     }
 
@@ -90,7 +90,7 @@ internal sealed class HerdrTurnMirror {
 
         var key = session.Key;
         var busy = HerdrAgentStatus.IsBusy(HerdrAgentStatus.Normalize(session.Agent.Status));
-        var staleClaim = TimeSpan.FromMinutes(Math.Max(1, _options.CurrentValue.DelegationTimeoutMinutes)) + StaleClaimMargin;
+        var staleClaim = TimeSpan.FromMinutes(Math.Max(1, _options.CurrentValue.DelegationTimeoutMinutes)) + _staleClaimMargin;
         var window = _marks.Window(key, file, () => busy ? ClaudeTranscript.LastTurnStart(file) : ClaudeTranscript.Size(file), staleClaim);
         if(window == null || (_failures.TryGetValue(key, out var failure) && now < failure.NextAt)) {
             return;
@@ -115,14 +115,14 @@ internal sealed class HerdrTurnMirror {
             turns.RemoveAt(turns.Count - 1);
         }
 
-        if(limit == null && turns.Any(t => t.Answer.Length == 0) && _emptyReads.GetValueOrDefault(key) < MaxEmptyAnswerReads) {
+        if(limit == null && turns.Any(t => t.Answer.Length == 0) && _emptyReads.GetValueOrDefault(key) < _maxEmptyAnswerReads) {
             _emptyReads[key] = _emptyReads.GetValueOrDefault(key) + 1;
             return;
         }
 
         _emptyReads.Remove(key);
         var answered = turns.Where(t => t.Answer.Length > 0).ToList();
-        var skipped = Math.Max(0, answered.Count - MaxTurnsPerPass);
+        var skipped = Math.Max(0, answered.Count - _maxTurnsPerPass);
         answered = answered.Skip(skipped).ToList();
         for(var i = 0; i < answered.Count; i++) {
             var text = Format(answered[i], i == 0 ? skipped : 0);
@@ -145,12 +145,12 @@ internal sealed class HerdrTurnMirror {
 
     private bool GiveUp(string key, HerdrSession session, DateTimeOffset now) {
         var attempts = _failures.TryGetValue(key, out var failure) ? failure.Attempts + 1 : 1;
-        if(attempts >= MaxSendAttempts) {
+        if(attempts >= _maxSendAttempts) {
             _logger.LogError("No pude reenviar un turno de la sesión {PaneId} tras {Attempts} intentos; lo descarto.", session.Agent.PaneId, attempts);
             return true;
         }
 
-        var delay = TimeSpan.FromTicks((long)Math.Min(RetryBase.Ticks * Math.Pow(2, attempts - 1), MaxRetryDelay.Ticks));
+        var delay = TimeSpan.FromTicks((long)Math.Min(_retryBase.Ticks * Math.Pow(2, attempts - 1), _maxRetryDelay.Ticks));
         _failures[key] = (attempts, now + delay);
         return false;
     }
@@ -192,7 +192,7 @@ internal sealed class HerdrTurnMirror {
         }
 
         if(turn.Prompt is { Length: > 0 } prompt) {
-            text.Append("> 💬 ").Append(Shorten(prompt.ReplaceLineEndings(" "), PromptPreviewChars)).Append("\n\n");
+            text.Append("> 💬 ").Append(Shorten(prompt.ReplaceLineEndings(" "), _promptPreviewChars)).Append("\n\n");
         }
 
         text.Append(turn.Answer.Length > MaxReplyChars ? $"{turn.Answer[..MaxReplyChars].TrimEnd()}\n\n(respuesta truncada: usa /leer)" : turn.Answer);

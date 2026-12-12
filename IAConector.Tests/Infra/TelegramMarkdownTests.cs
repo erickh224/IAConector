@@ -30,7 +30,7 @@ public class TelegramMarkdownTests {
             "Soportes  trabajando</pre>");
     }
 
-    private const string HerdrTable =
+    private const string _herdrTable =
         "| Space/pestaña | Tarea y descripción | Pendiente por hacer |\n" +
         "|---|---|---|\n" +
         "| Soportes | Migrar el cálculo de comisiones al nuevo servicio de pagos | Espera que revises el PR y apruebes el merge a main |\n" +
@@ -38,7 +38,7 @@ public class TelegramMarkdownTests {
 
     [Fact]
     public void ToHtml_WideTable_RendersOneCardPerRowSoItReadsOnAPhone() {
-        var html = TelegramMarkdown.ToHtml("Tus sesiones:\n" + HerdrTable);
+        var html = TelegramMarkdown.ToHtml("Tus sesiones:\n" + _herdrTable);
 
         html.Should().Be(
             "Tus sesiones:\n" +
@@ -102,11 +102,11 @@ public class TelegramMarkdownTests {
 
     [Fact]
     public void Split_KeepsTextGluedToATableTogetherWhenItFits() {
-        var markdown = "intro larga para forzar el corte\n\nTus sesiones:\n" + HerdrTable;
+        var markdown = "intro larga para forzar el corte\n\nTus sesiones:\n" + _herdrTable;
 
         var chunks = TelegramMarkdown.Split(markdown, markdown.Length - 5);
 
-        chunks.Should().Equal("intro larga para forzar el corte", "Tus sesiones:\n" + HerdrTable);
+        chunks.Should().Equal("intro larga para forzar el corte", "Tus sesiones:\n" + _herdrTable);
     }
 
     private static string VisibleText(string html) {

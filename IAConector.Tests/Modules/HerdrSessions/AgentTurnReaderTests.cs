@@ -5,7 +5,7 @@ namespace IAConector.Tests.Modules.HerdrSessions;
 
 public class AgentTurnReaderTests {
 
-    private static readonly string FinishedTurn = string.Join("\n", [
+    private static readonly string _finishedTurn = string.Join("\n", [
         "❯ Tarea anterior",
         "● Respuesta anterior",
         "❯ Crea el archivo hola.txt con el texto: hola",
@@ -22,7 +22,7 @@ public class AgentTurnReaderTests {
 
     [Fact]
     public void ReadLastTurn_ReturnsActionsAndFinalReplyOfTheLastPrompt() {
-        var turn = AgentTurnReader.ReadLastTurn(FinishedTurn, 3000);
+        var turn = AgentTurnReader.ReadLastTurn(_finishedTurn, 3000);
 
         turn.Actions.Should().Equal("Write(hola.txt)", "Read 2 files (ctrl+o to expand)");
         turn.Reply.Should().Be("Listo, creé hola.txt.\nContiene una sola línea.");

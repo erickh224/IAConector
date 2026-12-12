@@ -9,10 +9,10 @@ namespace IAConector.Tests.Infra.Persistence;
 
 public class DataRetentionStoreTests : IDisposable {
 
-    private static readonly DateTime Cutoff = new(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
-    private static readonly DateTime Old = Cutoff.AddDays(-3);
-    private static readonly DateTime Recent = Cutoff.AddHours(1);
-    private static readonly DateTime PendingCutoff = Cutoff.AddDays(-30);
+    private static readonly DateTime _cutoff = new(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime _old = _cutoff.AddDays(-3);
+    private static readonly DateTime _recent = _cutoff.AddHours(1);
+    private static readonly DateTime _pendingCutoff = _cutoff.AddDays(-30);
 
     private readonly SqliteTestDatabase _database = new();
 
@@ -21,8 +21,8 @@ public class DataRetentionStoreTests : IDisposable {
     [Fact]
     public async Task Old_history_and_audit_are_deleted_and_recent_ones_kept() {
         await SeedAsync(context => {
-            context.ChatInteractions.AddRange(Interaction(Old), Interaction(Recent));
-            context.ToolExecutionAudits.AddRange(Audit(Old), Audit(Recent));
+            context.ChatInteractions.AddRange(Interaction(_old), Interaction(_recent));
+            context.ToolExecutionAudits.AddRange(Audit(_old), Audit(_recent));
         });
 
         var result = await PurgeAsync();
@@ -30,14 +30,14 @@ public class DataRetentionStoreTests : IDisposable {
         result.ChatInteractions.Should().Be(1);
         result.ToolExecutionAudits.Should().Be(1);
         await using var context = _database.CreateContext();
-        (await context.ChatInteractions.SingleAsync()).CreatedAt.Should().Be(Recent);
-        (await context.ToolExecutionAudits.SingleAsync()).CreatedAt.Should().Be(Recent);
+        (await context.ChatInteractions.SingleAsync()).CreatedAt.Should().Be(_recent);
+        (await context.ToolExecutionAudits.SingleAsync()).CreatedAt.Should().Be(_recent);
     }
 
     [Fact]
     public async Task Finished_sessions_go_with_their_messages_and_active_sessions_stay_whole() {
-        var closedLongAgo = Session(AgentSessionStatus.Closed, closedAt: Old);
-        var closedRecently = Session(AgentSessionStatus.Closed, closedAt: Recent);
+        var closedLongAgo = Session(AgentSessionStatus.Closed, closedAt: _old);
+        var closedRecently = Session(AgentSessionStatus.Closed, closedAt: _recent);
         var activeButIdle = Session(AgentSessionStatus.Active, closedAt: null);
         await SeedAsync(context => {
             context.AgentSessions.AddRange(closedLongAgo, closedRecently, activeButIdle);
@@ -56,9 +56,9 @@ public class DataRetentionStoreTests : IDisposable {
     [Fact]
     public async Task Only_finished_jobs_are_deleted() {
         await SeedAsync(context => context.AgentJobs.AddRange(
-            Job(AgentJobStatus.Completed, Old),
-            Job(AgentJobStatus.Failed, Old),
-            Job(AgentJobStatus.Completed, Recent),
+            Job(AgentJobStatus.Completed, _old),
+            Job(AgentJobStatus.Failed, _old),
+            Job(AgentJobStatus.Completed, _recent),
             Job(AgentJobStatus.Queued, null),
             Job(AgentJobStatus.Running, null)));
 
@@ -71,16 +71,16 @@ public class DataRetentionStoreTests : IDisposable {
 
     [Fact]
     public async Task What_the_bot_needs_to_run_is_never_deleted() {
-        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Owner, CreatedAt = Old };
+        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Owner, CreatedAt = _old };
         await SeedAsync(context => {
             context.ChatPrincipals.Add(principal);
-            context.ChatIdentities.Add(new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = "1", PrincipalId = principal.Id, CreatedAt = Old, LastSeenAt = Old });
-            context.ChatConversations.Add(new ChatConversation { Id = Guid.NewGuid(), Channel = "Telegram", ExternalConversationId = "-100", CreatedAt = Old, LastSeenAt = Old });
-            context.SessionTopics.Add(new SessionTopic { Id = Guid.NewGuid(), Channel = "Telegram", ChatId = "-100", PaneId = "p1", TerminalId = "t1", ThreadId = 7, Name = "api", CreatedAt = Old, UpdatedAt = Old });
-            context.AgentModeStates.Add(new AgentModeState { Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "-100", Enabled = true, CreatedAt = Old, LastActivityAt = Old });
-            context.McpServerConfigs.Add(new McpServerConfig { Id = Guid.NewGuid(), Name = "linear", Url = "https://mcp.linear.app/mcp", CreatedAt = Old });
-            context.HerdrTranscriptMarks.Add(new HerdrTranscriptMarkRecord { TerminalId = "t1", TranscriptFile = "a.jsonl", Mark = 10, UpdatedAt = Old });
-            context.HerdrDelegations.AddRange(Delegation("enCurso", endedAt: null), Delegation("terminada", endedAt: Old));
+            context.ChatIdentities.Add(new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = "1", PrincipalId = principal.Id, CreatedAt = _old, LastSeenAt = _old });
+            context.ChatConversations.Add(new ChatConversation { Id = Guid.NewGuid(), Channel = "Telegram", ExternalConversationId = "-100", CreatedAt = _old, LastSeenAt = _old });
+            context.SessionTopics.Add(new SessionTopic { Id = Guid.NewGuid(), Channel = "Telegram", ChatId = "-100", PaneId = "p1", TerminalId = "t1", ThreadId = 7, Name = "api", CreatedAt = _old, UpdatedAt = _old });
+            context.AgentModeStates.Add(new AgentModeState { Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "-100", Enabled = true, CreatedAt = _old, LastActivityAt = _old });
+            context.McpServerConfigs.Add(new McpServerConfig { Id = Guid.NewGuid(), Name = "linear", Url = "https://mcp.linear.app/mcp", CreatedAt = _old });
+            context.HerdrTranscriptMarks.Add(new HerdrTranscriptMarkRecord { TerminalId = "t1", TranscriptFile = "a.jsonl", Mark = 10, UpdatedAt = _old });
+            context.HerdrDelegations.AddRange(Delegation("enCurso", endedAt: null), Delegation("terminada", endedAt: _old));
         });
 
         var result = await PurgeAsync();
@@ -99,14 +99,14 @@ public class DataRetentionStoreTests : IDisposable {
 
     [Fact]
     public async Task Access_requests_nobody_answered_in_a_month_are_deleted() {
-        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Reader, CreatedAt = Old };
+        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Reader, CreatedAt = _old };
         await SeedAsync(context => {
             context.ChatPrincipals.Add(principal);
             context.ChatIdentities.AddRange(
-                Identity("viejo", ChatIdentityStatus.Pending, PendingCutoff.AddDays(-1)),
-                Identity("nuevo", ChatIdentityStatus.Pending, PendingCutoff.AddDays(1)),
-                Identity("bloqueado", ChatIdentityStatus.Blocked, PendingCutoff.AddDays(-5)),
-                Identity("aprobado", ChatIdentityStatus.Active, PendingCutoff.AddDays(-5), principal.Id));
+                Identity("viejo", ChatIdentityStatus.Pending, _pendingCutoff.AddDays(-1)),
+                Identity("nuevo", ChatIdentityStatus.Pending, _pendingCutoff.AddDays(1)),
+                Identity("bloqueado", ChatIdentityStatus.Blocked, _pendingCutoff.AddDays(-5)),
+                Identity("aprobado", ChatIdentityStatus.Active, _pendingCutoff.AddDays(-5), principal.Id));
         });
 
         var result = await PurgeAsync();
@@ -128,7 +128,7 @@ public class DataRetentionStoreTests : IDisposable {
 
     private async Task<IAConector.Abstractions.Persistence.DataRetentionResult> PurgeAsync() {
         await using var context = _database.CreateContext();
-        return await new DataRetentionStore(context).PurgeOlderThanAsync(Cutoff, PendingCutoff);
+        return await new DataRetentionStore(context).PurgeOlderThanAsync(_cutoff, _pendingCutoff);
     }
 
     private static ChatInteraction Interaction(DateTime createdAt) => new() {
@@ -142,18 +142,18 @@ public class DataRetentionStoreTests : IDisposable {
 
     // Las sesiones activas quedan con actividad vieja a propósito: solo se borran las cerradas.
     private static AgentSession Session(string status, DateTime? closedAt) => new() {
-        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", Status = status, CreatedAt = Old.AddDays(-1), LastActivityAt = Old, ClosedAt = closedAt
+        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", Status = status, CreatedAt = _old.AddDays(-1), LastActivityAt = _old, ClosedAt = closedAt
     };
 
     private static AgentMessage Message(AgentSession session, int sequence) => new() {
-        Id = Guid.NewGuid(), SessionId = session.Id, Sequence = sequence, Role = "user", Text = "hola", CreatedAt = Old
+        Id = Guid.NewGuid(), SessionId = session.Id, Sequence = sequence, Role = "user", Text = "hola", CreatedAt = _old
     };
 
     private static AgentJob Job(string status, DateTime? completedAt) => new() {
-        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = Guid.NewGuid().ToString("N"), SenderId = "1", PayloadJson = "{}", Status = status, CreatedAt = Old, CompletedAt = completedAt
+        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = Guid.NewGuid().ToString("N"), SenderId = "1", PayloadJson = "{}", Status = status, CreatedAt = _old, CompletedAt = completedAt
     };
 
     private static HerdrDelegationRecord Delegation(string id, DateTime? endedAt) => new() {
-        Id = id, PaneId = "p1", SessionName = "api", Instruction = "revisa", Channel = "Telegram", ConversationId = "-100", UserId = "1", State = "Sent", CreatedAt = Old, EndedAt = endedAt
+        Id = id, PaneId = "p1", SessionName = "api", Instruction = "revisa", Channel = "Telegram", ConversationId = "-100", UserId = "1", State = "Sent", CreatedAt = _old, EndedAt = endedAt
     };
 }

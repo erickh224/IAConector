@@ -2,17 +2,17 @@ namespace IAConector.Application.Services.Hosting;
 
 public static class AppContentRoot {
 
-    private const string BaseAppSettingsFile = "appsettings.json";
+    private const string _baseAppSettingsFile = "appsettings.json";
 
-    private const string ProjectFile = "IAConector.Worker.csproj";
+    private const string _projectFile = "IAConector.Worker.csproj";
 
     public static string Resolve(string currentDirectory, string executableDirectory) {
         try {
-            if(Directory.Exists(currentDirectory) && File.Exists(Path.Combine(currentDirectory, ProjectFile))) {
+            if(Directory.Exists(currentDirectory) && File.Exists(Path.Combine(currentDirectory, _projectFile))) {
                 return currentDirectory;
             }
 
-            if(File.Exists(Path.Combine(executableDirectory, BaseAppSettingsFile))) {
+            if(File.Exists(Path.Combine(executableDirectory, _baseAppSettingsFile))) {
                 return executableDirectory;
             }
 

@@ -12,7 +12,7 @@ namespace IAConector.Tests.Services.Http;
 
 public class InboundHttpErrorsTests {
 
-    private const string Detail = "detalle-interno-del-error";
+    private const string _detail = "detalle-interno-del-error";
 
     [Fact]
     public async Task An_unhandled_error_in_development_answers_500_without_the_exception_page() {
@@ -22,7 +22,7 @@ public class InboundHttpErrorsTests {
         using var response = await client.GetAsync(Url(app, "/falla"));
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
-        (await response.Content.ReadAsStringAsync()).Should().NotContain(Detail).And.NotContain(nameof(InvalidOperationException));
+        (await response.Content.ReadAsStringAsync()).Should().NotContain(_detail).And.NotContain(nameof(InvalidOperationException));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public class InboundHttpErrorsTests {
 
         var app = builder.Build();
         app.UseInboundHttpErrors();
-        app.MapGet("/falla", (Func<string>)(() => throw new InvalidOperationException(Detail)));
+        app.MapGet("/falla", (Func<string>)(() => throw new InvalidOperationException(_detail)));
         app.MapPost("/webhook", async (HttpContext context) => {
             using var reader = new StreamReader(context.Request.Body);
             return Results.Text((await reader.ReadToEndAsync()).Length.ToString());
