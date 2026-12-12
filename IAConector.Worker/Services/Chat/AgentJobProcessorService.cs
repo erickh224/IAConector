@@ -3,7 +3,7 @@ using IAConector.Application.Services.Agents;
 using IAConector.Abstractions.Persistence;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 /// <summary>
 /// Toma jobs de <c>agent_jobs</c> y los procesa llamando a <see cref="IChatAssistantAppService"/>

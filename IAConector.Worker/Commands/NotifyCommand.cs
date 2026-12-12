@@ -6,7 +6,7 @@ using IAConector.Infra.Telegram.Options;
 using IAConector.Infra.Telegram.Setup;
 using Microsoft.Data.Sqlite;
 
-namespace IAConector.Api.Commands;
+namespace IAConector.Worker.Commands;
 
 /// <summary>
 /// <c>iaconector notify &lt;tema|general&gt; &lt;texto&gt;</c>: manda un aviso al grupo con temas, al tema de una sesión

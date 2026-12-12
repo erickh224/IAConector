@@ -1,14 +1,17 @@
 using System.Text;
 using System.Text.Json;
-using IAConector.Api.Services.Chat;
+using IAConector.Worker.Services.Chat;
 using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Infra.GoogleChat.Options;
 using IAConector.Infra.Telegram;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Endpoints;
+namespace IAConector.Worker.Http;
 
 public static class ChatWebhookEndpoints {
 

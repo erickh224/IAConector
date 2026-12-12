@@ -3,7 +3,7 @@ using IAConector.Infra.Telegram;
 using IAConector.Infra.WhatsApp;
 using IAConector.Abstractions.Chat;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 public static class ChatConnectorRegistration {
 

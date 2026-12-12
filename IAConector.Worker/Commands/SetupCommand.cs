@@ -6,7 +6,7 @@ using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
 using IAConector.Infra.Telegram.Setup;
 
-namespace IAConector.Api.Commands;
+namespace IAConector.Worker.Commands;
 
 /// <summary>
 /// <c>IAConector setup</c>: configuración guiada en la terminal. Pide el token del bot y lo valida con getMe, detecta tu id

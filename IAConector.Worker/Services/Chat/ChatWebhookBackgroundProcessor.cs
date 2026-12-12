@@ -2,7 +2,7 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 /// <summary>
 /// Punto de entrada para procesar un mensaje entrante de forma asíncrona. Sólo encola:

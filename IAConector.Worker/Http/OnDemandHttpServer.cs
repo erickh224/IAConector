@@ -2,18 +2,14 @@ using System.Net;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Http;
 using Microsoft.AspNetCore.Hosting.Server;
-using Microsoft.AspNetCore.Http.Features;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
-using Microsoft.AspNetCore.Connections;
+using Microsoft.AspNetCore.Server.Kestrel.Transport.Sockets;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Services.Http;
+namespace IAConector.Worker.Http;
 
-/// <summary>
-/// El servidor HTTP de la app, que en vez de Kestrel fijo abre un Kestrel solo cuando hace falta: al arrancar si hay
-/// un webhook habilitado (y no lo cierra), o mientras una conexión OAuth de MCP espera su callback.
-/// </summary>
-public sealed class OnDemandHttpServer : IServer, IInboundHttpGate {
+public sealed class OnDemandHttpServer : IHostedService, IInboundHttpGate, IDisposable {
 
     public static readonly TimeSpan CloseGrace = TimeSpan.FromSeconds(10);
     public static readonly TimeSpan CloseTimeout = TimeSpan.FromSeconds(5);
@@ -23,32 +19,33 @@ public sealed class OnDemandHttpServer : IServer, IInboundHttpGate {
     private readonly InboundHttpOptions _options;
     private readonly IReadOnlyList<string> _permanentReasons;
     private readonly TimeProvider _timeProvider;
+    private readonly ILoggerFactory _loggerFactory;
     private readonly ILogger<OnDemandHttpServer> _logger;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private readonly InboundHttpLeases _leases = new();
     private readonly CancellationTokenSource _stopping = new();
-    private Func<IServer, CancellationToken, Task>? _startApplication;
+    private IHttpApplication<HttpContext>? _application;
+    private bool _hostStarted;
     private KestrelServer? _listener;
 
-    public OnDemandHttpServer(IServiceProvider services, IOptions<InboundHttpOptions> options, IConfiguration configuration, TimeProvider timeProvider, ILogger<OnDemandHttpServer> logger) {
+    public OnDemandHttpServer(IServiceProvider services, IOptions<InboundHttpOptions> options, IConfiguration configuration, TimeProvider timeProvider, ILoggerFactory loggerFactory) {
         _services = services;
         _options = options.Value;
         _permanentReasons = InboundHttpPlan.PermanentReasons(configuration);
         _timeProvider = timeProvider;
-        _logger = logger;
+        _loggerFactory = loggerFactory;
+        _logger = loggerFactory.CreateLogger<OnDemandHttpServer>();
     }
 
-    public IFeatureCollection Features { get; } = new FeatureCollection();
-
-    public async Task StartAsync<TContext>(IHttpApplication<TContext> application, CancellationToken cancellationToken) where TContext : notnull {
-        _startApplication = (server, token) => server.StartAsync(application, token);
-        if(_permanentReasons.Count == 0) {
-            _logger.LogInformation("Sin puerto HTTP abierto: ningún canal usa webhook. Se abre solo mientras una conexión OAuth de MCP espera su respuesta.");
-            return;
-        }
-
+    public async Task StartAsync(CancellationToken cancellationToken) {
         await _lock.WaitAsync(cancellationToken);
         try {
+            _hostStarted = true;
+            if(_permanentReasons.Count == 0) {
+                _logger.LogInformation("Sin puerto HTTP abierto: ningún canal usa webhook. Se abre solo mientras una conexión OAuth de MCP espera su respuesta.");
+                return;
+            }
+
             await OpenListenerAsync(string.Join(", ", _permanentReasons), cancellationToken);
         } finally {
             _lock.Release();
@@ -58,7 +55,7 @@ public sealed class OnDemandHttpServer : IServer, IInboundHttpGate {
     public async Task<bool> HoldAsync(string key, TimeSpan duration, CancellationToken cancellationToken = default) {
         await _lock.WaitAsync(cancellationToken);
         try {
-            if(_startApplication == null) {
+            if(!_hostStarted || _stopping.IsCancellationRequested) {
                 return false;
             }
 
@@ -107,9 +104,11 @@ public sealed class OnDemandHttpServer : IServer, IInboundHttpGate {
         kestrelOptions.Limits.MaxRequestBodySize = MaxRequestBodyBytes;
         kestrelOptions.Listen(address, _options.Port);
 
-        var listener = new KestrelServer(Microsoft.Extensions.Options.Options.Create(kestrelOptions), TcpTransport(new IPEndPoint(address, _options.Port)), _services.GetRequiredService<ILoggerFactory>());
+        var tcpTransport = new SocketTransportFactory(Options.Create(new SocketTransportOptions()), _loggerFactory);
+        var listener = new KestrelServer(Options.Create(kestrelOptions), tcpTransport, _loggerFactory);
         try {
-            await _startApplication!(listener, cancellationToken);
+            _application ??= InboundHttpApplication.Create(_services);
+            await listener.StartAsync(_application, cancellationToken);
         } catch {
             listener.Dispose();
             throw;
@@ -121,13 +120,6 @@ public sealed class OnDemandHttpServer : IServer, IInboundHttpGate {
         } else {
             _logger.LogWarning("Puerto HTTP abierto en http://{Address}:{Port}, visible desde la red ({Reason}). Si un túnel o proxy en esta máquina basta, deja Http:BindAddress en 127.0.0.1.", address, _options.Port, reason);
         }
-    }
-
-    private IConnectionListenerFactory TcpTransport(IPEndPoint endpoint) {
-        var factories = _services.GetServices<IConnectionListenerFactory>().ToList();
-        return factories.FirstOrDefault(f => f is IConnectionListenerFactorySelector selector && selector.CanBind(endpoint))
-            ?? factories.FirstOrDefault(f => f is not IConnectionListenerFactorySelector)
-            ?? throw new InvalidOperationException("No hay transporte TCP registrado para Kestrel.");
     }
 
     private async Task CloseListenerAsync(CancellationToken cancellationToken) {

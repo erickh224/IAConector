@@ -1,6 +1,6 @@
 using IAConector.Application.Services.Hosting;
 
-namespace IAConector.Api.Commands;
+namespace IAConector.Worker.Commands;
 
 /// <summary>
 /// Los subcomandos del mismo ejecutable (<c>iaconector setup</c>, <c>iaconector --version</c>…): corren y salen sin

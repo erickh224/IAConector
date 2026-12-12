@@ -3,7 +3,7 @@ using IAConector.Application.Options;
 using IAConector.Infra.Telegram;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 /// <summary>
 /// Publica una vez, al arrancar, el menú «/» del bot con los comandos de <see cref="BotCommandCatalog"/>. Cada owner de

@@ -10,7 +10,7 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 /// <summary>
 /// Long polling de Telegram. Los mensajes solo se encolan; los botones se atienden en <see cref="TelegramCallbackDispatcher"/>,

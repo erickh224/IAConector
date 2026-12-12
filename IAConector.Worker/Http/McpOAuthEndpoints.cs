@@ -1,8 +1,11 @@
 using System.Net;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Services.Http;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
-namespace IAConector.Api.Endpoints;
+namespace IAConector.Worker.Http;
 
 /// <summary>
 /// Callback que Linear (u otro authorization server) pega en el navegador del usuario. El único secreto es el flowId,

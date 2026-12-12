@@ -1,6 +1,6 @@
 using IAConector.Application.Modules.HerdrSessions;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 public sealed class HerdrControllerWatcherService : BackgroundService {
 

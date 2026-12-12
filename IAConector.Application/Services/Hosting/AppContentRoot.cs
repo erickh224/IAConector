@@ -10,7 +10,7 @@ public static class AppContentRoot {
 
     private const string BaseAppSettingsFile = "appsettings.json";
 
-    private const string ProjectFile = "IAConector.Api.csproj";
+    private const string ProjectFile = "IAConector.Worker.csproj";
 
     public static string Resolve(string currentDirectory, string executableDirectory) {
         try {

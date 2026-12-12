@@ -2,7 +2,7 @@ using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Options;
 using Microsoft.Extensions.Options;
 
-namespace IAConector.Api.Services.Chat;
+namespace IAConector.Worker.Services.Chat;
 
 public sealed class HerdrActivityWatcherService : BackgroundService {
 

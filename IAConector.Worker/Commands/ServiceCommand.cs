@@ -5,7 +5,7 @@ using System.Text;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
 
-namespace IAConector.Api.Commands;
+namespace IAConector.Worker.Commands;
 
 /// <summary>
 /// <c>iaconector status</c>, <c>restart</c> y <c>stop</c>: el estado del bot (versión, si corre, el arranque automático
