@@ -23,6 +23,7 @@ dotnet test IAConector.Tests --filter "FullyQualifiedName~Forum"   # un grupo
 IAConector.Tests/
 ├── Domain/                 → reglas puras
 ├── Infra/                  → adaptador de Telegram: parser, Markdown, tablas, rate limit, errores de temas
+│   └── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
 ├── Modules/
 │   ├── ChatAssistant/      → detección de fallas de conectores MCP
 │   ├── Forum/              → sincronización herdr ↔ temas, opciones del foro
@@ -34,7 +35,7 @@ IAConector.Tests/
 ```
 
 El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
-probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`). Los `Manager` son `internal`; Application los expone con
+probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`). Los `Manager` son `internal`; Application los expone con
 `<InternalsVisibleTo Include="IAConector.Tests" />`.
 
 ## Patrones
