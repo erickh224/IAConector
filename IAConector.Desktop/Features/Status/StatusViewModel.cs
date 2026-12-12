@@ -15,8 +15,8 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     private readonly IBotServiceController _controller;
     private readonly IBotEnvironment _environment;
     private readonly IFileLauncher _launcher;
-    private readonly IDisposable _refresh;
-    private bool _refreshing;
+    private readonly IDisposable _ticks;
+    private Task? _refresh;
 
     public StatusViewModel(IBotChannel channel, IBotServiceController controller, IBotEnvironment environment, IFileLauncher launcher, IUiTicker ticker) {
         _channel = channel;
@@ -24,7 +24,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
         _environment = environment;
         _launcher = launcher;
         ShowPaths(environment.Current);
-        _refresh = ticker.Every(RefreshInterval, () => _ = RefreshAsync());
+        _ticks = ticker.Every(RefreshInterval, () => _ = RefreshAsync());
     }
 
     public event EventHandler? SetupRequested;
@@ -91,29 +91,17 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     [ObservableProperty]
     public partial bool ActionFailed { get; private set; }
 
-    public async Task RefreshAsync() {
-        if(_refreshing) {
-            return;
+    public Task RefreshAsync() {
+        if(_refresh is { IsCompleted: false } running) {
+            return running;
         }
 
-        _refreshing = true;
-        try {
-            var result = await _channel.GetStatusAsync();
-            if(result.Value is { } status) {
-                ShowRunning(status);
-            } else {
-                await ShowNotRunningAsync(result.Error);
-            }
-
-            Loaded = true;
-            OnPropertyChanged(nameof(IsStopped));
-        } finally {
-            _refreshing = false;
-        }
+        _refresh = RefreshOnceAsync();
+        return _refresh;
     }
 
     public void Dispose() {
-        _refresh.Dispose();
+        _ticks.Dispose();
     }
 
     [RelayCommand(CanExecute = nameof(CanStart))]
@@ -161,6 +149,18 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     [RelayCommand]
     private void OpenSetup() {
         SetupRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private async Task RefreshOnceAsync() {
+        var result = await _channel.GetStatusAsync();
+        if(result.Value is { } status) {
+            ShowRunning(status);
+        } else {
+            await ShowNotRunningAsync(result.Error);
+        }
+
+        Loaded = true;
+        OnPropertyChanged(nameof(IsStopped));
     }
 
     private async Task RunAsync(ServiceAction action) {

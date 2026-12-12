@@ -99,6 +99,8 @@ internal sealed class FakeBotChannel : IBotChannel {
 
     public List<string> Calls { get; } = [];
 
+    public TaskCompletionSource? StatusGate { get; set; }
+
     public List<string> TokensUsed { get; } = [];
 
     public List<string> EndedSessions { get; } = [];
@@ -107,9 +109,12 @@ internal sealed class FakeBotChannel : IBotChannel {
 
     public static AdminSessionInfo Session(string token) => new(token, DateTimeOffset.UtcNow.AddHours(8), 15);
 
-    public Task<ChannelResult<BotStatusInfo>> GetStatusAsync(CancellationToken cancellationToken = default) {
+    public async Task<ChannelResult<BotStatusInfo>> GetStatusAsync(CancellationToken cancellationToken = default) {
         Calls.Add("status");
-        return Task.FromResult(Status is { } status ? ChannelResult<BotStatusInfo>.Success(status) : ChannelResult<BotStatusInfo>.Failure(NotRunning));
+        if(StatusGate is { } gate) {
+            await gate.Task;
+        }
+        return Status is { } status ? ChannelResult<BotStatusInfo>.Success(status) : ChannelResult<BotStatusInfo>.Failure(NotRunning);
     }
 
     public Task<ChannelResult<PinStateInfo>> GetPinStateAsync(CancellationToken cancellationToken = default) {

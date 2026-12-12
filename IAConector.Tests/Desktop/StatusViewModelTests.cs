@@ -41,6 +41,23 @@ public sealed class StatusViewModelTests {
     }
 
     [Fact]
+    public async Task A_refresh_requested_while_another_runs_waits_for_its_result() {
+        _channel.Status = RunningStatus();
+        _channel.StatusGate = new TaskCompletionSource();
+        var status = Create();
+
+        var first = status.RefreshAsync();
+        var second = status.RefreshAsync();
+        second.IsCompleted.Should().BeFalse();
+        _channel.StatusGate.SetResult();
+        await Task.WhenAll(first, second);
+
+        _channel.Calls.Count(c => c == "status").Should().Be(1);
+        status.Loaded.Should().BeTrue();
+        status.IsRunning.Should().BeTrue();
+    }
+
+    [Fact]
     public async Task The_ticker_refreshes_every_few_seconds_and_follows_the_bot_going_down() {
         _channel.Status = RunningStatus();
         var status = Create();
