@@ -56,8 +56,8 @@ internal class AccessAdministrationManager : IAccessAdministrationManager {
         var wasWaiting = identity.Principal == null;
         await ExecuteAsync(command, identity, actor, cancellationToken);
         var updated = ToPerson(identity);
-        _logger.LogInformation("Acceso cambiado por {Actor}: {Channel}/{UserId} → {Operation} ({Role}, {State}).",
-            actor.Name, updated.Channel, updated.ExternalUserId, command.Operation, updated.Role ?? "sin rol", updated.State);
+        _logger.LogInformation("Acceso cambiado por {Actor}: {Channel}/{UserId} → {Operation:l} ({Role:l}, {State:l}).",
+            actor.Name, updated.Channel, updated.ExternalUserId, command.Operation.ToString(), updated.Role ?? "sin rol", updated.State);
 
         if(GrantsRole(command.Operation) && wasWaiting) {
             await WelcomeAsync(updated, cancellationToken);

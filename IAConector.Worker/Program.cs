@@ -1,3 +1,4 @@
+using IAConector.Abstractions.Diagnostics;
 using IAConector.Application.Services.Hosting;
 using IAConector.Worker.Commands;
 using IAConector.Worker.Hosting;
@@ -7,7 +8,8 @@ if(CliRouter.Find(args) is { } cliCommand) {
     return await cliCommand(args);
 }
 
-var logPath = BotLog.Start();
+var health = new BotHealth();
+var logPath = BotLog.Start(health);
 var builder = BotHostBuilder.Create(args);
 builder.LogStarting(logPath);
 
@@ -17,7 +19,7 @@ if(!BotInstance.TryHoldLock(builder.Configuration, out var instanceLock)) {
 }
 
 using var heldInstanceLock = instanceLock;
-builder.AddBotServices();
+builder.AddBotServices(health);
 
 using var host = builder.Build();
 await host.InitializeAsync();

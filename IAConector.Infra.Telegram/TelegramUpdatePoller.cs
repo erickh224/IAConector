@@ -1,5 +1,6 @@
 using System.Text.Json;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Diagnostics;
 using IAConector.Infra.Telegram.Options;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -49,6 +50,8 @@ public sealed class TelegramUpdatePoller {
 
     public Func<int, TimeSpan> Backoff { get; init; } = DefaultBackoff;
 
+    public BotHealth? Health { get; init; }
+
     public static TimeSpan DefaultBackoff(int consecutiveFailures) {
         var seconds = Math.Pow(2, Math.Clamp(consecutiveFailures - 1, 0, 10));
         return TimeSpan.FromSeconds(Math.Min(seconds, MaxBackoff.TotalSeconds));
@@ -73,10 +76,12 @@ public sealed class TelegramUpdatePoller {
             try {
                 updates = await _botApi.GetUpdatesAsync(Offset, Math.Clamp(options.PollingTimeoutSeconds, 1, 50), cancellationToken);
                 failures = 0;
+                Health?.TelegramSucceeded(_timeProvider.GetUtcNow());
             } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
                 throw;
             } catch(Exception ex) {
                 failures++;
+                Health?.TelegramFailed(_timeProvider.GetUtcNow());
                 await WaitAfterFailureAsync(ex, "getUpdates", failures, cancellationToken);
                 continue;
             }
