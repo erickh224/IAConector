@@ -34,6 +34,7 @@ internal sealed class SetupCommand {
     }
 
     public static async Task<int> RunAsync(string[] args) {
+        var previousEncoding = Console.OutputEncoding;
         Console.OutputEncoding = Encoding.UTF8;
         var configPath = OptionValue(args, "--config") is { } custom ? Path.GetFullPath(custom) : UserConfigFile.ResolvePath();
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(PollTimeoutSeconds + 30) };
@@ -43,6 +44,8 @@ internal sealed class SetupCommand {
             Console.WriteLine();
             Console.WriteLine(ex.Message);
             return 1;
+        } finally {
+            Console.OutputEncoding = previousEncoding;
         }
     }
 
@@ -217,7 +220,10 @@ internal sealed class SetupCommand {
                 return null;
             }
 
-            updates.AddRange(response.Value.EnumerateArray());
+            if(response.Value.ValueKind == JsonValueKind.Array) {
+                updates.AddRange(response.Value.EnumerateArray());
+            }
+
             detection = TelegramSetupDetector.Detect(updates, offset);
             if(detection.ForumGroup != null) {
                 return detection;
