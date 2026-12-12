@@ -4,11 +4,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Herdr;
 
-/// <summary>
-/// Comparte por un momento los listados de herdr (agentes, pestañas, workspaces) entre todos los que los piden: cada
-/// listado lanza un proceso de herdr y varios componentes los piden cada pocos segundos. Cualquier escritura (prompt,
-/// teclas, texto, crear o cerrar) invalida los listados, así que nadie ve un estado anterior a su propio cambio.
-/// </summary>
 internal sealed class CachingHerdrClient : IHerdrClient {
 
     private readonly IHerdrClient _inner;

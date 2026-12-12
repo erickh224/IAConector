@@ -4,11 +4,6 @@ using IAConector.Domain.Models.Auditing;
 
 namespace IAConector.Domain.Models;
 
-/// <summary>
-/// Instrucción enviada a una sesión de herdr y su seguimiento (cola, permiso pendiente, aviso final por entregar),
-/// para retomarla tras un reinicio. La sesión se identifica por TerminalId; PaneId es dónde estaba la última vez.
-/// EndedAt marca las terminadas, que se guardan un tiempo para reconocer sus botones viejos.
-/// </summary>
 [Table("herdr_delegations")]
 public class HerdrDelegationRecord : IHasCreationTime, IHasModificationTime {
     [Key]
@@ -37,11 +32,9 @@ public class HerdrDelegationRecord : IHasCreationTime, IHasModificationTime {
     [MaxLength(120)]
     public string UserId { get; set; } = null!;
 
-    /// <summary>Mensaje del usuario al que responde el aviso final.</summary>
     [MaxLength(256)]
     public string? ReplyToMessageId { get; set; }
 
-    /// <summary>Queued, Typing (escribiéndose en la sesión), Sent, Blocked o Finished (aviso final por entregar).</summary>
     [MaxLength(20)]
     public string State { get; set; } = null!;
 
@@ -64,7 +57,6 @@ public class HerdrDelegationRecord : IHasCreationTime, IHasModificationTime {
 
     public string? PermissionSignature { get; set; }
 
-    /// <summary>JSON tecla → texto de los botones de la última pregunta de permiso.</summary>
     public string? PermissionChoicesJson { get; set; }
 
     public string? PendingNotice { get; set; }

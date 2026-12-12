@@ -2,10 +2,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// El answerCallbackQuery de un botón apretado. Telegram lo acepta una sola vez: la primera respuesta gana y las
-/// demás se ignoran. Si falla se registra y no se propaga: es apagar el "cargando…", no el trabajo del botón.
-/// </summary>
 public sealed class TelegramCallbackAnswer {
 
     private readonly ITelegramBotApi _botApi;

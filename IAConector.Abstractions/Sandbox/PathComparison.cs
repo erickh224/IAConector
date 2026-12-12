@@ -1,10 +1,5 @@
 namespace IAConector.Abstractions.Sandbox;
 
-/// <summary>
-/// Cómo se comparan rutas en el sistema donde corre el bot. Windows y macOS (APFS por defecto) no distinguen mayúsculas;
-/// Linux sí: ahí <c>/home/ana/Repos</c> y <c>/home/ana/repos</c> son carpetas distintas, y compararlas sin mayúsculas
-/// dejaría pasar una ruta que está fuera de la carpeta permitida.
-/// </summary>
 public static class PathComparison {
 
     public static bool IsCaseSensitive { get; } = !OperatingSystem.IsWindows() && !OperatingSystem.IsMacOS() && !OperatingSystem.IsMacCatalyst();
@@ -21,7 +16,6 @@ public static class PathComparison {
         return string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b), comparison);
     }
 
-    /// <summary>True si <paramref name="path"/> es <paramref name="root"/> o está dentro; compara por carpeta completa, no por prefijo de texto.</summary>
     public static bool IsSameOrUnder(string path, string root) {
         return IsSameOrUnder(path, root, Comparison);
     }

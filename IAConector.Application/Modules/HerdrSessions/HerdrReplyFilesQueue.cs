@@ -5,12 +5,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Imágenes y PDF que menciona una respuesta ya entregada (de una delegación o del espejo de un tema), mandados después
-/// de su texto y una sola vez: si fallan, la respuesta igual quedó entregada. Leer y subir hasta 5 archivos puede tardar
-/// decenas de segundos con el límite del grupo, así que se hace aparte, en orden, fuera del ciclo y del carril de la
-/// sesión: un mensaje nuevo o un permiso de otra sesión no esperan a Telegram.
-/// </summary>
 internal sealed class HerdrReplyFilesQueue {
 
     private readonly IServiceScopeFactory _scopeFactory;

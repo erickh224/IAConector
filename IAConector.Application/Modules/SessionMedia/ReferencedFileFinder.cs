@@ -7,12 +7,6 @@ namespace IAConector.Application.Modules.SessionMedia;
 
 internal sealed record ReferencedFile(string Path, string MimeType, OutboundChatFileKind Kind, long SizeBytes);
 
-/// <summary>
-/// Imágenes y PDF locales que menciona una respuesta: en Markdown (<c>![x](docs/a.png)</c>), entre comillas o backticks,
-/// o sueltas. Solo valen los que existen dentro de la carpeta permitida o de la sesión, ya resuelta la ruta real (sin
-/// <c>..</c> ni enlaces que salgan), de hasta <see cref="MaxFileBytes"/> y cuyo contenido es de verdad del tipo que dice
-/// la extensión: renombrar un archivo a .png no lo saca por el chat.
-/// </summary>
 internal static partial class ReferencedFileFinder {
 
     public const int MaxFiles = 5;
@@ -70,7 +64,6 @@ internal static partial class ReferencedFileFinder {
         return links.Concat(others).OrderBy(candidate => candidate.Index).SelectMany(candidate => candidate.Paths);
     }
 
-    /// <summary>Un enlace de Markdown suele traer la ruta codificada (<c>my%20shot.png</c>); se prueba también tal cual, por si el nombre lleva un «%».</summary>
     private static IEnumerable<string> WithUnescaped(string path) {
         if(path.Contains('%', StringComparison.Ordinal)) {
             var unescaped = Uri.UnescapeDataString(path);
@@ -82,10 +75,6 @@ internal static partial class ReferencedFileFinder {
         yield return path;
     }
 
-    /// <summary>
-    /// La ruta completa que nombra el texto, sin tocar el disco. Null si es de red (<c>\\host\share</c>, <c>//host/share</c>,
-    /// <c>file://host/share</c>): mirarla abriría una conexión a ese equipo antes de saber si está dentro de lo permitido.
-    /// </summary>
     internal static string? Resolve(string raw, string? sessionFolder) {
         var text = raw.Trim().TrimStart('<').TrimEnd('>');
         if(text.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) {
@@ -117,7 +106,6 @@ internal static partial class ReferencedFileFinder {
         }
     }
 
-    /// <summary>En Windows, un «:» más allá de la letra de unidad nombra un flujo alterno de NTFS, no un archivo; en macOS y Linux es un carácter válido.</summary>
     private static string? Local(string path) {
         if(SessionFilePaths.IsNetworkPath(path)) {
             return null;
@@ -179,7 +167,6 @@ internal static partial class ReferencedFileFinder {
     [GeneratedRegex(@"(?<![\w\\])(?<path>[A-Za-z]:[\\/][^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?!\w)", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteWindows();
 
-    /// <summary>Ruta absoluta de macOS o Linux (<c>/home/ana/captura.png</c>); en Windows, también la de Git Bash (<c>/c/Users/…</c>).</summary>
     [GeneratedRegex(@"(?<![\p{L}\p{N}_/\\:.~-])(?<path>/[^\n:`""'<>|*?()\[\]]*?\.(?:" + Extensions + @"))(?![\p{L}\p{N}_])", RegexOptions.IgnoreCase)]
     private static partial Regex AbsoluteUnix();
 

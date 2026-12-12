@@ -7,19 +7,12 @@ namespace IAConector.Infra.Telegram;
 
 public delegate Task<bool> TelegramSenderAccessCheck(InboundChatMessage probe, CancellationToken cancellationToken);
 
-/// <summary>Resultado del filtro: si se rechaza, <see cref="Ack"/> es lo que se le muestra a quien apretó el botón.</summary>
 public sealed record TelegramCallbackVerdict(bool Allowed, string? Ack) {
     public static readonly TelegramCallbackVerdict Allow = new(true, null);
 
     public static TelegramCallbackVerdict Deny(string ack) => new(false, ack);
 }
 
-/// <summary>
-/// Un solo filtro para todos los botones, antes de que cada handler haga sus propios chequeos: el prefijo tiene que
-/// ser uno conocido, el botón tiene que estar en el grupo de temas o en el chat privado de quien lo aprieta, y esa
-/// persona tiene que pasar el mismo control de acceso que un mensaje (lista blanca, bloqueo, rol). Así un prefijo
-/// nuevo que olvide su chequeo no queda abierto.
-/// </summary>
 public sealed class TelegramCallbackGuard {
 
     public const string UnknownButtonAck = "Botón desconocido.";
@@ -64,7 +57,6 @@ public sealed class TelegramCallbackGuard {
         return TelegramCallbackVerdict.Allow;
     }
 
-    /// <summary>El botón visto como un mensaje de quien lo apretó, en el chat y tema donde estaba, para pasarlo por el control de acceso.</summary>
     public InboundChatMessage ToAccessProbe(TelegramCallbackQuery callback) {
         return new InboundChatMessage {
             MessageId = $"callback:{callback.Id}",

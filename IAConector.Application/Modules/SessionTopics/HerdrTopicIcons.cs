@@ -16,9 +16,6 @@ namespace IAConector.Application.Modules.SessionTopics;
 /// <item>Solo se llama a Telegram si el ícono cambia. Lo aplicado se recuerda en memoria por tema: tras reiniciar,
 /// el primer ciclo lo pone una vez, sin esperar.</item>
 /// <item>Solo temas abiertos. Un fallo en un tema se registra, se reintenta al minuto y no frena a los demás.</item>
-/// <item>El tema de una sesión que desaparece trabajando o esperando vuelve al ícono de quieto, aunque fuera la última.</item>
-/// <item>Tras reiniciar, el tema abierto de una sesión que ya no está (pudo morir trabajando con el bot apagado) pasa a
-/// quieto una vez: nada más lo corregiría antes de que se cierre.</item>
 /// </list>
 /// </summary>
 internal sealed class HerdrTopicIcons {
@@ -92,10 +89,6 @@ internal sealed class HerdrTopicIcons {
         await QuietVanishedAsync(gateway, chatId, present, icons, now, cancellationToken);
     }
 
-    /// <summary>
-    /// Una sesión que desaparece trabajando o esperando no deja su tema con ⚡ o ❗ para siempre: se le pone el ícono de
-    /// quieto una vez. Lo mismo con los temas sin sesión que había al reiniciar, cuyo ícono no se conoce.
-    /// </summary>
     private async Task QuietVanishedAsync(IChatTopicGateway gateway, string chatId, IReadOnlySet<long> present, IReadOnlyDictionary<string, string> icons, DateTimeOffset now, CancellationToken cancellationToken) {
         if(!icons.TryGetValue(HerdrAgentStatus.Idle, out var idleIcon)) {
             return;
@@ -112,7 +105,6 @@ internal sealed class HerdrTopicIcons {
         }
     }
 
-    /// <summary>Al primer ciclo, los temas abiertos sin sesión viva; si la base falla, se reintenta en el siguiente.</summary>
     private async Task ListOrphansOnceAsync(string chatId, IReadOnlySet<long> present, CancellationToken cancellationToken) {
         if(_orphansListed) {
             return;

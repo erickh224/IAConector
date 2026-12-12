@@ -7,10 +7,8 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Application.Modules.Identity;
 
 public interface IAccessRequestNotifier {
-    /// <summary>Le avisa a cada owner de Telegram, en su chat privado, que alguien pidió acceso, con los botones para decidir.</summary>
     Task NotifyOwnersAsync(ChatIdentity identity, CancellationToken cancellationToken = default);
 
-    /// <summary>True la primera vez que se llena el cupo de solicitudes, para avisarlo en el log una sola vez.</summary>
     bool TryClaimPendingFullWarning();
 
     void ResetPendingFullWarning();

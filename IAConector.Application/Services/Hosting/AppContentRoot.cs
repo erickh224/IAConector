@@ -1,11 +1,5 @@
 namespace IAConector.Application.Services.Hosting;
 
-/// <summary>
-/// Carpeta desde la que se leen los appsettings. El ejecutable instalado se lanza desde cualquier carpeta (un acceso en
-/// el PATH, launchd, systemd), y esa carpeta puede ser otro proyecto con sus propios appsettings: si la carpeta del
-/// ejecutable tiene appsettings.json, se usa esa. Con <c>dotnet run</c> desde la carpeta del proyecto se usa la del
-/// proyecto, como siempre; y si el ejecutable no trae appsettings.json, la carpeta actual.
-/// </summary>
 public static class AppContentRoot {
 
     private const string BaseAppSettingsFile = "appsettings.json";

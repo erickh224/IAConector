@@ -8,13 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Mantiene abierta la sesión controlador (Herdr:Controller). Si falta en <see cref="MissingChecksBeforeCreate"/>
-/// revisiones seguidas, sin un fallo entre ellas (al prender el PC herdr tarda en restaurar sus pestañas), abre una
-/// pestaña con ese nombre en la carpeta configurada, arranca Claude Code y acepta solo su aviso de confianza, como
-/// /nuevo. Una pestaña con ese nombre pero sin agente no se toca ni se duplica. Si Claude no arranca, cierra la pestaña
-/// que abrió. Ante fallos espera el doble cada vez y avisa en el log una vez por racha y una vez al recuperarse.
-/// </summary>
 internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
 
     internal const int MissingChecksBeforeCreate = 2;
@@ -57,7 +50,6 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
         _logger = logger;
     }
 
-    /// <summary>Cada cuánto se busca la sesión recién abierta en herdr para guardar su terminal y crear su tema.</summary>
     internal TimeSpan SessionWaitInterval { get; init; } = TimeSpan.FromMilliseconds(500);
 
     public async Task<TimeSpan> CheckAsync(CancellationToken cancellationToken = default) {
@@ -155,7 +147,6 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
         await LinkTopicAsync(paneId, cancellationToken);
     }
 
-    /// <summary>Antes de abrirla no había ninguna pestaña con ese nombre: la que hay ahora es la que se abrió.</summary>
     private async Task CloseOpenedTabAsync(string name, CancellationToken cancellationToken) {
         try {
             foreach(var tab in (await _herdrClient.ListTabsAsync(cancellationToken) ?? []).Where(t => HerdrControllerIdentity.IsNamed(t.Label, name))) {
@@ -193,7 +184,6 @@ internal sealed class HerdrControllerKeeper : IHerdrControllerKeeper {
         }
     }
 
-    /// <summary>La carpeta ya resuelta y dentro de la raíz permitida, o null con el motivo.</summary>
     private static string? Validate(HerdrSessionsOptions options, HerdrControllerOptions controller, out string? problem) {
         problem = null;
         if(!HerdrControllerOptions.IsValidName(controller.Name)) {

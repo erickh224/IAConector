@@ -4,23 +4,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Por sesión (su terminal), hasta qué byte de su transcript ya llegó a su tema, para que el espejo no repita ni
-/// pierda turnos tras un reinicio y nunca reenvíe uno que ya avisó una delegación:
-/// <list type="bullet">
-/// <item>Al enviar una instrucción, la delegación reclama el transcript desde donde estaba (<see cref="Claim"/>). El
-/// espejo reenvía lo anterior a ese byte y no pasa de ahí mientras la delegación siga.</item>
-/// <item>Al avisar el final, la delegación libera hasta donde llegó lo que avisó (<see cref="Release"/>): el espejo
-/// salta ese tramo cuando lo alcanza.</item>
-/// <item>La marca avanza solo cuando el envío salió (<see cref="Advance"/>). Una sesión que se ve por primera vez
-/// empieza en el final del archivo; una que cambia de transcript (/clear), en su comienzo.</item>
-/// <item>Un reclamo guardado que ninguna delegación retomó tras reiniciar (<see cref="ReleaseStoredClaims"/>), o que
-/// lleva demasiado abierto, se libera al final del primer turno que reclamó: es el que avisó su delegación, y los
-/// turnos escritos después en la terminal se siguen reenviando.</item>
-/// </list>
-/// Se guarda en la base fuera de los ciclos y con tiempo acotado. Si la base no carga tras unos intentos, sigue sin lo
-/// guardado: puede perder los turnos del corte, pero no repetirlos.
-/// </summary>
 internal sealed class HerdrTranscriptMarks {
 
     public static readonly TimeSpan Retention = TimeSpan.FromDays(7);
@@ -48,7 +31,6 @@ internal sealed class HerdrTranscriptMarks {
 
     public bool IsLoaded => _loaded;
 
-    /// <summary>Una delegación envió su instrucción: lo que el transcript tenga desde <paramref name="from"/> lo avisa ella.</summary>
     public void Claim(string key, string? file, long from) {
         if(file == null || key.Length == 0) {
             return;
@@ -68,7 +50,6 @@ internal sealed class HerdrTranscriptMarks {
         }
     }
 
-    /// <summary>La delegación terminó y avisó hasta <paramref name="to"/>: el espejo sigue desde ahí.</summary>
     public void Release(string key, string? file, long to) {
         if(file == null) {
             return;
@@ -84,10 +65,6 @@ internal sealed class HerdrTranscriptMarks {
         }
     }
 
-    /// <summary>
-    /// Qué le queda por reenviar a la sesión en <paramref name="file"/>, o null si las marcas guardadas aún no cargan.
-    /// Un reclamo abierto hace más de <paramref name="staleClaimAfter"/> se da por liberado: su delegación ya no lo hará.
-    /// </summary>
     public HerdrMirrorWindow? Window(string key, string file, Func<long> initialMark, TimeSpan staleClaimAfter) {
         if(!_loaded) {
             return null;
@@ -122,7 +99,6 @@ internal sealed class HerdrTranscriptMarks {
         }
     }
 
-    /// <summary>Lo anterior a <paramref name="to"/> ya llegó al tema.</summary>
     public void Advance(string key, string file, long to) {
         lock(_lock) {
             if(!_entries.TryGetValue(key, out var entry) || entry.File != file || to <= entry.Mark) {
@@ -139,10 +115,6 @@ internal sealed class HerdrTranscriptMarks {
         }
     }
 
-    /// <summary>
-    /// Las delegaciones guardadas ya se retomaron y volvieron a reclamar lo suyo: un reclamo guardado que nadie retomó
-    /// es de una delegación que terminó sin que su liberación llegara a la base.
-    /// </summary>
     public void ReleaseStoredClaims() {
         lock(_lock) {
             foreach(var (key, entry) in _entries.Where(e => e.Value.StoredClaim).ToList()) {
@@ -187,7 +159,6 @@ internal sealed class HerdrTranscriptMarks {
         }
     }
 
-    /// <summary>Escribe lo que cambió sin esperar más de <paramref name="budget"/>; lo que no alcance queda para el ciclo siguiente.</summary>
     public async Task FlushAsync(TimeSpan budget, CancellationToken cancellationToken) {
         List<StoredTranscriptMark> pending;
         lock(_lock) {
@@ -286,7 +257,6 @@ internal sealed class HerdrTranscriptMarks {
         _dirty.Add(key);
     }
 
-    /// <summary>Lo reclamado desde <paramref name="from"/> ya se avisó hasta <paramref name="to"/>: el espejo lo salta al llegar ahí.</summary>
     private static void ResolveClaim(Entry entry, long from, long to) {
         if(entry.Mark >= from) {
             entry.Mark = Math.Max(entry.Mark, to);
@@ -318,21 +288,16 @@ internal sealed class HerdrTranscriptMarks {
         public required string File { get; set; }
         public long Mark { get; set; }
 
-        /// <summary>False mientras la marca solo la puso un reclamo antes de cargar la base: la guardada manda.</summary>
         public bool MarkKnown { get; set; }
 
         public long? ClaimFrom { get; set; }
         public long? ClaimTo { get; set; }
         public DateTimeOffset? ClaimedAt { get; set; }
 
-        /// <summary>El reclamo abierto vino de la base y ninguna delegación de este proceso lo volvió a hacer.</summary>
         public bool StoredClaim { get; set; }
 
         public DateTimeOffset UpdatedAt { get; set; }
     }
 }
 
-/// <param name="Mark">Desde dónde leer lo que falta reenviar.</param>
-/// <param name="ClaimFrom">Desde dónde avisa una delegación: el espejo lee solo hasta ahí.</param>
-/// <param name="ClaimReleased">Esa delegación ya avisó: al llegar a <paramref name="ClaimFrom"/>, el espejo salta su tramo.</param>
 internal sealed record HerdrMirrorWindow(long Mark, long? ClaimFrom, bool ClaimReleased);

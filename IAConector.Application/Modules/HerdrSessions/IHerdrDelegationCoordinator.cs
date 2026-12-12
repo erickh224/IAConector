@@ -13,24 +13,14 @@ public interface IHerdrDelegationCoordinator {
 
     IReadOnlyList<HerdrDelegationSnapshot> ListActive();
 
-    /// <summary>
-    /// Sesión bloqueada que nadie delegó: manda su diálogo con botones a <paramref name="conversationId"/> (su tema).
-    /// No hace nada si una delegación de esa sesión ya lo muestra. True si quedó mostrado.
-    /// </summary>
     Task<bool> PresentBlockedAsync(HerdrSession session, ChatChannel channel, string conversationId, CancellationToken cancellationToken = default);
 
     Task TickAsync(CancellationToken cancellationToken = default);
 
-    /// <summary>Guarda en la base los cambios que aún no se escribieron (al apagar el bot).</summary>
     Task PersistPendingAsync(CancellationToken cancellationToken = default);
 
-    /// <param name="pressedIn">Dónde se apretó el botón: ahí se pide el texto de «Otro…». Null: en la conversación de la delegación.</param>
     Task<HerdrButtonOutcome> HandleButtonAsync(string callbackData, string fromUserId, ChatRecipient? pressedIn = null, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Texto que escribe quien tocó «Otro…» en una pregunta del agente, en esa conversación y antes de 5 minutos: se
-    /// escribe en la terminal como su respuesta. Null si nadie esperaba un texto suyo ahí; si no, lo que hay que contestarle.
-    /// </summary>
     Task<string?> AnswerWithTextAsync(ChatChannel channel, string conversationId, string userId, string text, CancellationToken cancellationToken = default);
 
     Task<string> DescribeCloseAsync(string session, CancellationToken cancellationToken = default);

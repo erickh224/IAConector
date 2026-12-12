@@ -1,9 +1,5 @@
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>
-/// Lo que recibe el agente por un mensaje escrito en su tema. Si el mensaje responde o cita otro, la cita va antes
-/// como bloque corto para que el agente sepa a qué se refiere; un /comando va sin cita, porque dejaría de serlo.
-/// </summary>
 public static class SessionTopicPrompt {
 
     public const int MaxQuoteChars = 600;

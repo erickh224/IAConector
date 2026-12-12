@@ -9,8 +9,6 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <param name="Answer">Lo que escribió el agente después de su última herramienta; si no escribió nada después, su último texto.</param>
 /// <param name="Open">La última herramienta no terminó: sigue trabajando o espera un permiso.</param>
 /// <param name="Lead">Con <paramref name="Open"/>, lo que escribió desde la última herramienta que terminó.</param>
-/// <param name="Start">Byte donde empieza el turno en el archivo: desde ahí se relee si aún no se pudo avisar.</param>
-/// <param name="LastStep">La última herramienta que usó, con su argumento ("Edit a.cs", "Bash dotnet test").</param>
 internal sealed record ClaudeTranscriptTurn(
     string? Prompt,
     string Answer,
@@ -41,10 +39,6 @@ internal static partial class ClaudeTranscript {
 
     public static string DefaultProjectsRoot => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude", "projects");
 
-    /// <summary>
-    /// Una carpeta de proyectos que no se puede recorrer (sin permisos, borrada a mitad) cuenta como transcript no
-    /// encontrado: la respuesta sale de la pantalla. El error se pasa a <paramref name="onUnreadable"/> para anotarlo.
-    /// </summary>
     public static string? FindPath(string projectsRoot, string sessionId, Action<Exception>? onUnreadable = null, Func<string, IEnumerable<string>>? listProjects = null) {
         if(string.IsNullOrWhiteSpace(sessionId) || sessionId.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || !Directory.Exists(projectsRoot)) {
             return null;
@@ -68,20 +62,17 @@ internal static partial class ClaudeTranscript {
         }
     }
 
-    /// <summary>Dónde empieza el último turno, buscado en los últimos <see cref="LastTurnScanBytes"/>; el largo del archivo si no hay ninguno.</summary>
     public static long LastTurnStart(string file) {
         var size = Size(file);
         var turns = ReadTurnsAfter(file, Math.Max(0, size - LastTurnScanBytes)).Turns;
         return turns.Count > 0 ? turns[^1].Start : size;
     }
 
-    /// <summary>Dónde termina el primer turno escrito desde <paramref name="offset"/>: donde empieza el segundo, o el largo del archivo si no hay otro.</summary>
     public static long FirstTurnEnd(string file, long offset) {
         var turns = ReadTurnsAfter(file, offset).Turns;
         return turns.Count > 1 ? turns[1].Start : Size(file);
     }
 
-    /// <summary>Los turnos escritos desde <paramref name="offset"/>; con <paramref name="limit"/>, solo hasta ese byte.</summary>
     public static ClaudeTranscriptRead ReadTurnsAfter(string file, long offset, long? limit = null) {
         var (turns, end) = BuildTurns(file, offset, limit);
         var summaries = turns.Select(Summarize).Where(t => t.Prompt != null || t.Steps > 0 || t.Answer.Length > 0).ToList();
@@ -167,12 +158,6 @@ internal static partial class ClaudeTranscript {
             : $"{(int)elapsed.TotalHours} h {elapsed.Minutes} min";
     }
 
-    /// <summary>
-    /// El texto de un prompt humano, o null. No cuentan los envoltorios que arma Claude Code (&lt;command-name&gt;,
-    /// &lt;local-command-stdout&gt;, &lt;system-reminder&gt;, &lt;task-notification&gt;, &lt;artifact-content-authored-by-others/&gt;…),
-    /// los mensajes de sistema (isMeta), el resumen de una sesión continuada, los resultados de herramientas ni
-    /// "[Request interrupted…". El texto pegado sí es del humano: sale sin su &lt;pasted_content&gt;.
-    /// </summary>
     internal static string? PromptText(JsonElement json) {
         if(!IsMain(json, "user") || IsTrue(json, "isMeta") || IsTrue(json, "isCompactSummary")) {
             return null;

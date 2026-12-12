@@ -177,10 +177,6 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
             cancellationToken);
     }
 
-    /// <summary>
-    /// Las fotos van juntas en un álbum (una sola, con sendPhoto) y el resto como documento. Si Telegram no acepta una
-    /// foto (tamaño o proporciones), va como documento; un tema borrado o un 429 no se reintentan de otra forma.
-    /// </summary>
     public async Task SendFilesAsync(OutboundChatFiles files, CancellationToken cancellationToken = default) {
         if(!_options.Enabled || files.Files.Count == 0) {
             return;

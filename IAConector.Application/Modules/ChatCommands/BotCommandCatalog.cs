@@ -1,6 +1,5 @@
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>Dónde responde el bot a un comando: en General (o el chat privado), en el tema de una sesión o en ambos.</summary>
 [Flags]
 public enum BotCommandPlace {
     General = 1,
@@ -8,10 +7,7 @@ public enum BotCommandPlace {
     Both = General | Topic
 }
 
-/// <param name="Name">Sin la barra, en minúsculas y sin tildes: así lo exige el menú de Telegram.</param>
-/// <param name="Aliases">Otros nombres que el bot entiende; no salen en el menú.</param>
 public sealed record BotCommand(string Name, string Usage, string Description, BotCommandPlace Place, params string[] Aliases) {
-    /// <summary>Solo para owners: no sale en el menú general ni en la /ayuda de los demás.</summary>
     public bool OwnerOnly { get; init; }
 
     public bool AppliesTo(bool inSessionTopic) {
@@ -19,11 +15,6 @@ public sealed record BotCommand(string Name, string Usage, string Description, B
     }
 }
 
-/// <summary>
-/// La lista única de comandos del bot: de acá salen /ayuda, el menú de Telegram y qué comandos atiende el bot. En el
-/// tema de una sesión solo atiende los que dicen Topic; cualquier otro /comando va al agente tal cual (/help, /mcp,
-/// /compact o una skill), y con «//» va al agente aunque el bot tenga uno igual.
-/// </summary>
 public static class BotCommandCatalog {
 
     public const string Nuevo = "nuevo";
@@ -74,10 +65,8 @@ public static class BotCommandCatalog {
         new(Ayuda, "", "Esta ayuda", BotCommandPlace.Both, "help", "start")
     ];
 
-    /// <summary>Alias que en el tema de una sesión son del agente: Claude Code también los tiene.</summary>
     private static readonly HashSet<string> AgentNamesInTopic = new(StringComparer.Ordinal) { "help", "start" };
 
-    /// <summary>El comando del bot con ese nombre o alias en ese lugar; null si no hay o si en ese lugar le toca al agente.</summary>
     public static BotCommand? Find(string name, bool inSessionTopic) {
         if(inSessionTopic && AgentNamesInTopic.Contains(name)) {
             return null;
@@ -87,16 +76,10 @@ public static class BotCommandCatalog {
         return command != null && command.AppliesTo(inSessionTopic) ? command : null;
     }
 
-    /// <summary>
-    /// Para el menú «/» de Telegram (setMyCommands): nombre y descripción de hasta 256 caracteres. El grupo de temas
-    /// tiene un solo menú para General y los temas, así que lleva solo los que el bot atiende en un tema: uno de
-    /// General elegido desde el menú en un tema le llegaría al agente (el /mcp de Claude Code, por ejemplo).
-    /// </summary>
     public static IReadOnlyList<(string Command, string Description)> ForumMenu() {
         return Menu(BotCommandPlace.Topic);
     }
 
-    /// <param name="forOwner">Con los comandos de owner: el menú que se publica en el chat privado de cada owner.</param>
     public static IReadOnlyList<(string Command, string Description)> Menu(BotCommandPlace place, bool forOwner = false) {
         return All.Where(c => (c.Place & place) != 0 && (forOwner || !c.OwnerOnly))
             .Select(c => (c.Name, c.Description.Length <= 256 ? c.Description : c.Description[..255] + "…"))

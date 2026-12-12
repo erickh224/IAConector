@@ -12,13 +12,6 @@ public enum UserConfigPlatform {
     Linux
 }
 
-/// <summary>
-/// Configuración propia del usuario (config.json): la escribe <c>IAConector setup</c> y la app la carga al arrancar encima
-/// de appsettings.json. Vive fuera de la carpeta del programa, así que actualizar o reinstalar IAConector no la pisa:
-/// %APPDATA%\IAConector en Windows, ~/Library/Application Support/IAConector en macOS y ~/.config/IAConector en Linux
-/// (o $XDG_CONFIG_HOME). La variable IACONECTOR_CONFIG apunta a otro archivo. Lleva el token del bot: en macOS y Linux
-/// queda con permisos 600 y su carpeta con 700.
-/// </summary>
 public static class UserConfigFile {
 
     public const string FileName = "config.json";
@@ -69,7 +62,6 @@ public static class UserConfigFile {
         }
     }
 
-    /// <summary>El contenido actual, o un objeto vacío si el archivo no existe. Si no es JSON válido, InvalidDataException.</summary>
     public static JsonObject Load(string path) {
         if(!File.Exists(path)) {
             return new JsonObject();
@@ -88,10 +80,6 @@ public static class UserConfigFile {
         }
     }
 
-    /// <summary>
-    /// Escribe en un temporal y lo pone en su lugar de una vez: un corte a medio guardar no deja un archivo roto. En macOS y
-    /// Linux el archivo nace con permisos 600 (y se los vuelve a poner si ya existía) y la carpeta, con 700.
-    /// </summary>
     public static void Save(string path, JsonObject content) {
         var fullPath = Path.GetFullPath(path);
         var directory = Path.GetDirectoryName(fullPath)!;
@@ -115,10 +103,6 @@ public static class UserConfigFile {
         File.Move(temp, fullPath, overwrite: true);
     }
 
-    /// <summary>
-    /// Suma el archivo justo después de appsettings.json: pisa los valores por defecto del programa, pero
-    /// appsettings.&lt;Entorno&gt;.json, las variables de entorno y la línea de comandos lo siguen pisando a él.
-    /// </summary>
     public static void AddTo(IConfigurationBuilder configuration, string path) {
         var source = new JsonConfigurationSource { Path = Path.GetFullPath(path), Optional = true, ReloadOnChange = false };
         source.ResolveFileProvider();

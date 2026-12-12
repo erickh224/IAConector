@@ -2,7 +2,6 @@ using IAConector.Application.Services.Hosting;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>El texto de /ayuda, armado desde <see cref="BotCommandCatalog"/>: en General los comandos de una sesión piden su número.</summary>
 public static class ChatCommandHelp {
 
     private static readonly HashSet<string> SessionCommands = new(StringComparer.Ordinal) {

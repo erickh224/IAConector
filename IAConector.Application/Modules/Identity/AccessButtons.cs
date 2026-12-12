@@ -6,15 +6,8 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Application.Modules.Identity;
 
-/// <summary>Lo que decide un botón de acceso, para qué owner y sobre qué estado de la persona se mostró.</summary>
-/// <param name="InList">Viene de la lista de /acceso, que muestra a varias personas: el mensaje no se reemplaza.</param>
 public sealed record AccessButtonAction(Guid IdentityId, string Choice, string OwnerUserId, string Version, DateTimeOffset ExpiresAt, bool InList);
 
-/// <summary>
-/// Botones de /acceso y del aviso de solicitud nueva. El callback_data solo lleva un id corto al azar; la acción queda
-/// acá, en memoria, con vencimiento y con la versión del estado de la persona: si otro owner ya decidió, o si el bot se
-/// reinició, el botón no hace nada y lo dice.
-/// </summary>
 public sealed class AccessButtons {
 
     public const string Prefix = "ac:";
@@ -33,10 +26,6 @@ public sealed class AccessButtons {
         _timeProvider = timeProvider;
     }
 
-    /// <summary>
-    /// Los botones que cambian algo para esta persona: no ofrece el rol que ya tiene ni bloquear a quien ya está bloqueado.
-    /// Con <paramref name="listNumber"/>, los de la lista de /acceso, con el número de la persona en el texto.
-    /// </summary>
     public IReadOnlyList<ChatButton> For(ChatIdentity identity, string ownerUserId, int? listNumber = null) {
         var version = VersionOf(identity);
         var labelPrefix = listNumber is { } number ? $"{number} · " : "";
@@ -64,7 +53,6 @@ public sealed class AccessButtons {
         }
     }
 
-    /// <summary>Cambia cada vez que cambia lo que decide el acceso de la persona.</summary>
     public static string VersionOf(ChatIdentity identity) {
         return $"{identity.Status}|{identity.PrincipalId}|{identity.Principal?.Role}|{identity.Principal?.Status}";
     }

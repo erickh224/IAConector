@@ -3,12 +3,6 @@ using System.Text.Json.Nodes;
 
 namespace IAConector.Application.Services.Hosting;
 
-/// <summary>
-/// Lo que responde la persona en <c>IAConector setup</c>. <see cref="ForumChatId"/> null: solo chat privado.
-/// <see cref="WritableSessionNames"/> null: el bot puede escribir en todas las sesiones; vacía: en ninguna.
-/// <see cref="KeepWritableSessions"/>: deja las sesiones writable que ya estaban guardadas e ignora <see cref="WritableSessionNames"/>.
-/// <see cref="AssistantName"/>: nombre del asistente central (la sesión controlador); null la apaga.
-/// </summary>
 public sealed record UserConfigSetupAnswers(
     string BotToken,
     string BotUsername,
@@ -23,13 +17,8 @@ public sealed record UserConfigSetupAnswers(
     bool KeepWritableSessions = false,
     string? AssistantName = null);
 
-/// <summary>Las sesiones writable guardadas: <see cref="All"/> o la lista de nombres (vacía: ninguna).</summary>
 public sealed record UserConfigWritableSessions(bool All, IReadOnlyList<string> Names);
 
-/// <summary>
-/// Vuelca las respuestas del setup sobre el config.json que ya tenga el usuario: cambia solo las claves que pregunta el
-/// setup y conserva el resto, así que correrlo de nuevo no borra lo que se haya agregado a mano.
-/// </summary>
 public static class UserConfigSetup {
 
     private const string TelegramChannel = "Telegram";
@@ -72,12 +61,10 @@ public static class UserConfigSetup {
         return config;
     }
 
-    /// <summary>Un texto que ya tiene guardado el usuario (el token, la carpeta), para proponerlo al repetir el setup. Null si no hay.</summary>
     public static string? SavedValue(JsonObject config, string section, string key) {
         return config[section] is JsonObject values && Text(values[key]) is { } text && !string.IsNullOrWhiteSpace(text) ? text : null;
     }
 
-    /// <summary>El nombre del asistente central guardado; null si está apagado o nunca se configuró.</summary>
     public static string? SavedAssistantName(JsonObject config) {
         if(config["Herdr"] is not JsonObject herdr || herdr["Controller"] is not JsonObject controller) {
             return null;
@@ -87,7 +74,6 @@ public static class UserConfigSetup {
         return enabled ? Text(controller["Name"]) ?? "controlador" : null;
     }
 
-    /// <summary>Las sesiones writable que ya tiene guardadas el usuario, para proponerlas al repetir el setup. Null si nunca se configuraron.</summary>
     public static UserConfigWritableSessions? SavedWritableSessions(JsonObject config) {
         if(config["Herdr"] is not JsonObject herdr || Text(herdr["WritableMode"]) is not { } mode || string.IsNullOrWhiteSpace(mode)) {
             return null;
@@ -123,7 +109,6 @@ public static class UserConfigSetup {
         }
     }
 
-    /// <summary>Un id puede venir escrito como número o como texto.</summary>
     private static string? Text(JsonNode? node) {
         if(node is not JsonValue value) {
             return null;

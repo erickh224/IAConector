@@ -8,19 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Reenvía al tema de cada sesión los turnos que nadie pidió desde el chat (escritos en la terminal o que empezó el
-/// agente), leídos de su transcript: la respuesta entera, con el pie de tiempo, pasos y archivos, y el prompt citado.
-/// <list type="bullet">
-/// <item>Solo cuando la sesión lleva <see cref="HerdrAgentStatus.SettleTime"/> quieta y sin delegaciones: los turnos de una
-/// delegación los avisa ella (<see cref="HerdrTranscriptMarks"/>). Un turno con la herramienta abierta espera.</item>
-/// <item>La marca avanza turno a turno y solo si el envío salió; un envío que falla se reintenta cada vez más espaciado
-/// y se descarta tras <see cref="MaxSendAttempts"/> intentos.</item>
-/// <item>Una sesión que se ve por primera vez trabajando reenvía su turno en curso cuando termine; el historial anterior, no.</item>
-/// <item>Si se juntaron muchos (tras un corte largo), van los últimos <see cref="MaxTurnsPerPass"/> con una nota.</item>
-/// <item>Las imágenes y PDF que menciona un turno reenviado van después, por <see cref="HerdrReplyFilesQueue"/>.</item>
-/// </list>
-/// </summary>
 internal sealed class HerdrTurnMirror {
 
     public const int MaxReplyChars = 44_000;
@@ -68,13 +55,10 @@ internal sealed class HerdrTurnMirror {
 
     public bool Enabled => _options.CurrentValue.MirrorTerminalTurns;
 
-    /// <summary>True si los turnos de la sesión los reenvía el espejo: entonces el aviso raspado de la pantalla sobra.</summary>
     public bool Covers(HerdrSession session) {
         return Enabled && _transcripts.Find(session.Agent.AgentSessionId) != null;
     }
 
-    /// <param name="topics">Las sesiones con tema abierto.</param>
-    /// <param name="delegated">Terminales con una delegación en curso: esas no se tocan.</param>
     public async Task MirrorAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> topics, IReadOnlySet<string> delegated, CancellationToken cancellationToken) {
         var now = _timeProvider.GetUtcNow();
         TrackQuiet(topics.Select(t => t.Session).ToList(), now);
@@ -159,7 +143,6 @@ internal sealed class HerdrTurnMirror {
         _marks.Advance(key, file, end);
     }
 
-    /// <summary>Anota el fallo y espera más antes del próximo intento; tras <see cref="MaxSendAttempts"/>, descarta el turno (true) para no trabar los siguientes.</summary>
     private bool GiveUp(string key, HerdrSession session, DateTimeOffset now) {
         var attempts = _failures.TryGetValue(key, out var failure) ? failure.Attempts + 1 : 1;
         if(attempts >= MaxSendAttempts) {
@@ -172,7 +155,6 @@ internal sealed class HerdrTurnMirror {
         return false;
     }
 
-    /// <summary>Si el turno quedó resuelto y adónde salió: su tema o, si lo borraron, el que lo reemplaza (null si no hay).</summary>
     private async Task<(bool Sent, ChatRecipient? To)> SendAsync(HerdrSession session, ChatRecipient topic, MirroredTurn turn, CancellationToken cancellationToken) {
         try {
             await SendToAsync(topic, turn, cancellationToken);
@@ -203,7 +185,6 @@ internal sealed class HerdrTurnMirror {
         }
     }
 
-    /// <summary>"&gt; 💬 prompt" (si se escribió en la terminal), la respuesta y el pie.</summary>
     internal static string Format(ClaudeTranscriptTurn turn, int skipped = 0) {
         var text = new StringBuilder();
         if(skipped > 0) {

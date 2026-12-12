@@ -4,17 +4,10 @@ namespace IAConector.Infra.Telegram.Setup;
 
 public sealed record TelegramTopic(long ThreadId, string Name);
 
-/// <param name="ThreadId">null: el tema General del grupo.</param>
-/// <param name="Error">Por qué no se eligió ninguno, con los temas que sí hay.</param>
 public sealed record TelegramTopicChoice(long? ThreadId, string Name, string? Error = null) {
     public bool Found => Error == null;
 }
 
-/// <summary>
-/// El tema al que escribe <c>iaconector notify</c>, por el nombre que tiene en el grupo («Generic · Soportes»):
-/// «general» es el tema General; si no, el nombre exacto, luego solo la pestaña (lo que va después de « · ») y por
-/// último una parte del nombre. Sin distinguir mayúsculas ni tildes. Si más de uno calza, no adivina.
-/// </summary>
 public static class TelegramTopicResolver {
 
     public const string General = "general";

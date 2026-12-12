@@ -2,7 +2,6 @@ using Microsoft.Extensions.Configuration;
 
 namespace IAConector.Application.Services.Http;
 
-/// <summary>Qué canales necesitan el puerto HTTP abierto todo el tiempo. Sin ninguno, no se abre al arrancar.</summary>
 public static class InboundHttpPlan {
 
     public static IReadOnlyList<string> PermanentReasons(IConfiguration configuration) {

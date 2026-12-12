@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Worker.Services.Chat;
 
-/// <summary>
-/// Publica una vez, al arrancar, el menú «/» del bot con los comandos de <see cref="BotCommandCatalog"/>. Cada owner de
-/// Telegram tiene el suyo en su chat privado, con los comandos de owner.
-/// </summary>
 public sealed class TelegramCommandMenuService : BackgroundService {
 
     private readonly TelegramCommandMenuPublisher _publisher;

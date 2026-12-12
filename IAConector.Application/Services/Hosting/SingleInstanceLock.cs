@@ -30,10 +30,6 @@ public sealed class SingleInstanceLock : IDisposable {
 
     public string FilePath => _stream.Name;
 
-    /// <summary>
-    /// Una ruta relativa se resuelve contra la carpeta por defecto del candado, no contra el directorio actual: este
-    /// cambia según quién lance el bot (arranque automático, IDE, comando iaconector) y cada uno tomaría un archivo distinto.
-    /// </summary>
     public static string ResolvePath(string? configuredPath) {
         var directory = DefaultDirectory();
         if(string.IsNullOrWhiteSpace(configuredPath)) {
@@ -65,11 +61,6 @@ public sealed class SingleInstanceLock : IDisposable {
         _stream.Dispose();
     }
 
-    /// <summary>
-    /// Si otro proceso tiene el candado tomado, sin tomarlo: abrir el archivo sin compartir falla solo mientras alguien
-    /// lo tiene, así que un archivo que dejó un bot detenido no cuenta. El PID sale del archivo en Windows; en macOS y
-    /// Linux el dueño no deja leerlo y queda null.
-    /// </summary>
     public static bool IsHeld(string path, out int? ownerProcessId) {
         var fullPath = Path.GetFullPath(path);
         ownerProcessId = null;
@@ -86,12 +77,6 @@ public sealed class SingleInstanceLock : IDisposable {
         }
     }
 
-    /// <summary>
-    /// Solo una violación de uso compartido o de bloqueo significa que otro proceso tiene el candado. Cualquier otro
-    /// error de E/S (unidad no disponible, error del dispositivo) se propaga: el proceso cae con un código distinto de
-    /// 3 y el arranque automático lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
-    /// IOException sin un código de Windows.
-    /// </summary>
     internal static bool IsHeldByAnotherProcess(IOException exception) {
         if(OperatingSystem.IsWindows()) {
             return (exception.HResult & 0xFFFF) is ErrorSharingViolation or ErrorLockViolation;

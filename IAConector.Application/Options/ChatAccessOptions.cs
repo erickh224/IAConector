@@ -15,10 +15,6 @@ public sealed class ChatAccessOptions {
     /// </summary>
     public bool Enabled { get; set; } = true;
 
-    /// <summary>
-    /// Registra a los remitentes desconocidos como <c>pending</c> y les avisa a los owners de Telegram, con botones para
-    /// aprobarlos o bloquearlos. Con <c>false</c> se los ignora en silencio, sin dejar rastro en base (solo log).
-    /// </summary>
     public bool AutoRegisterUnknown { get; set; } = true;
 
     /// <summary>Avisar al remitente que su solicitud quedó pendiente de aprobación.</summary>
@@ -58,7 +54,6 @@ public sealed class ChatAccessOptions {
             && string.Equals(x.ExternalUserId?.Trim(), externalUserId, StringComparison.Ordinal));
     }
 
-    /// <summary>Los owners de Telegram: su chat privado con el bot tiene el mismo id que su usuario.</summary>
     public IReadOnlyList<string> TelegramOwnerIds() {
         return Owners
             .Where(x => string.Equals(x.Channel?.Trim(), "Telegram", StringComparison.OrdinalIgnoreCase) && !string.IsNullOrWhiteSpace(x.ExternalUserId))

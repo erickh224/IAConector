@@ -182,10 +182,6 @@ internal class ChatAccessAppService : IChatAccessAppService {
         await LogPendingIdentitiesAsync(cancellationToken);
     }
 
-    /// <summary>
-    /// Un desconocido que escribe: se registra como pendiente una sola vez, salvo que el registro esté apagado, que escriba
-    /// desde un grupo no autorizado o que ya haya demasiadas solicitudes esperando. En esos casos se lo ignora sin registrarlo.
-    /// </summary>
     private async Task<(ChatIdentity? Identity, ChatAccessDecision? Denied)> AdmitStrangerAsync(InboundChatMessage message, string channel, string externalUserId, string? displayName, bool isForumChat, CancellationToken cancellationToken) {
         if(!_options.AutoRegisterUnknown) {
             LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.Unknown);

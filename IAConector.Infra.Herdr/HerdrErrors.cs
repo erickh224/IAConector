@@ -3,11 +3,6 @@ using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Infra.Herdr;
 
-/// <summary>
-/// Traduce las fallas de herdr a mensajes cortos en español. herdr deja sus errores como una línea JSON
-/// ({"error":{"code","message"}}) en stderr y sale con código 1; los errores de sintaxis del CLI salen con código 2 y
-/// texto plano. Del texto libre se muestra solo la primera línea, recortada.
-/// </summary>
 internal static class HerdrErrors {
 
     private const int MaxDetailChars = 200;

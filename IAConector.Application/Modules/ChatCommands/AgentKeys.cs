@@ -1,9 +1,5 @@
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>
-/// Las teclas que /k le puede mandar a un agente, con el nombre que entiende herdr. Es una lista cerrada: nada de
-/// texto libre ni combinaciones arbitrarias, que la terminal podría tomar como otra cosa.
-/// </summary>
 public static class AgentKeys {
 
     public const int MaxPerCommand = 10;
@@ -38,7 +34,6 @@ public static class AgentKeys {
 
     public const string Listed = "enter, esc, tab, shift+tab, up, down, left, right, space, ctrl+c y 1 a 9";
 
-    /// <summary>Las teclas de «/k down enter», o la primera que no está permitida.</summary>
     public static bool TryParse(string text, out IReadOnlyList<string> keys, out string? rejected) {
         var parsed = new List<string>();
         rejected = null;

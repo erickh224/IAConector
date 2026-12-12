@@ -390,9 +390,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     /// política allow/ask/deny de acá — la aprobación real fue prender el modo, sólo el owner puede
     /// hacerlo). El session_id se persiste para <c>--resume</c>: cada mensaje siguiente continúa la
     /// misma conversación con Claude Code, no arranca de cero.
-    /// Una vez que Claude Code terminó, lo que sigue (guardar la sesión, auditar, enviar la respuesta) no puede hacer
-    /// fallar el turno: si fallara, el job volvería a la cola y Claude Code correría el mismo pedido otra vez. Solo un
-    /// apagado que corta a Claude Code a mitad propaga la cancelación, para que el turno se retome al reiniciar.
     /// </summary>
     private async Task<OutboundChatMessage?> HandleAgentModeMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         var channel = message.Channel.ToString();
@@ -626,13 +623,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
             cancellationToken);
     }
 
-    /// <summary>
-    /// En el tema de una sesión el texto va directo a su agente, sin Claude ni aprobación: escribir ahí es hablarle
-    /// al agente. La respuesta llega al tema cuando termina, como respuesta al mensaje. Un adjunto se guarda en disco
-    /// y al agente le llega su ruta. Un /comando que no es del bot va tal cual (sin el «@bot» del menú) y uno con «//»
-    /// va con una sola barra; si el mensaje responde o cita otro, el agente recibe esa cita como contexto. El acuse es
-    /// una reacción, que no gasta el cupo de mensajes del grupo; solo si no se puede poner se contesta con texto.
-    /// </summary>
     private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         var hasAttachments = message.Attachments.Count > 0;
         if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null
@@ -678,11 +668,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         }
     }
 
-    /// <summary>
-    /// El texto de quien tocó «Otro…» en una pregunta de un agente va a esa pregunta, no al agente ni a Claude, en
-    /// cualquier conversación donde se tocó: un tema de sesión, otro tema, General o el chat privado. El coordinador
-    /// revisa permisos y que la pregunta siga esperando; si no, el mensaje sigue su camino normal.
-    /// </summary>
     private async Task<string?> TryAnswerAgentQuestionAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(message.Attachments.Count > 0 || string.IsNullOrWhiteSpace(message.Text) || !IsHerdrAvailable()) {
             return null;
@@ -851,10 +836,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
         return SendSimpleReplyAsync(message, access.ReplyText, cancellationToken)!;
     }
 
-    /// <summary>
-    /// Con botones si el comando los trae y el canal los tiene; si no, o si fallan, solo el texto.
-    /// Nunca propaga un error de entrega: el comando ya hizo su efecto y reintentarlo lo repetiría.
-    /// </summary>
     private async Task<OutboundChatMessage?> SendCommandReplyAsync(InboundChatMessage message, ChatCommandResult command, CancellationToken cancellationToken) {
         var keyboard = command.Keyboard != null && ShouldSendViaOutboundClient(message.Channel)
             ? _keyboards.FirstOrDefault(k => k.Channel == message.Channel)

@@ -8,12 +8,6 @@ using Microsoft.Data.Sqlite;
 
 namespace IAConector.Worker.Commands;
 
-/// <summary>
-/// <c>iaconector notify &lt;tema|general&gt; &lt;texto&gt;</c>: manda un aviso al grupo con temas, al tema de una sesión
-/// por su nombre o al General, con el bot corriendo o no. Lee la misma configuración que el bot y los temas de su base
-/// en solo lectura; no crea temas. Con <c>-</c> (o sin texto) lee el texto de la entrada estándar. El token nunca se
-/// muestra: los errores traen la descripción de Telegram o la causa de red, no la URL.
-/// </summary>
 internal static class NotifyCommand {
 
     public const string Name = "notify";

@@ -10,10 +10,8 @@ namespace IAConector.Application.Modules.Mcp;
 /// falsificó — no hace falta un nonce separado.
 /// </summary>
 public interface IMcpOAuthFlowCache {
-    /// <summary>Lo que dura un flow sin usarse; mientras tanto el puerto HTTP queda abierto para su callback.</summary>
     static readonly TimeSpan FlowTtl = TimeSpan.FromMinutes(10);
 
-    /// <summary>Con qué nombre el flow tiene abierto el puerto HTTP.</summary>
     static string HttpGateKey(string flowId) => "mcp-oauth:" + flowId;
 
     /// <summary>Genera un flowId nuevo — se usa como <c>state</c> de OAuth antes de armar la URL de autorización.</summary>

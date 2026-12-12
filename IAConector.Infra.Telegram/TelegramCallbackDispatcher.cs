@@ -5,14 +5,6 @@ namespace IAConector.Infra.Telegram;
 
 public delegate Task TelegramCallbackHandler(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken);
 
-/// <summary>
-/// Atiende los botones fuera del loop de polling: un botón lento (herdr ocupado, limitador de envíos) no congela la
-/// entrada de mensajes ni a los demás botones. Corre hasta <c>maxConcurrency</c> a la vez y encola hasta
-/// <c>capacity</c>; si la cola está llena el botón se rechaza en el acto. Telegram exige responder el callback en
-/// unos 15 s: si no se respondió en <see cref="AckDeadline"/> contado desde que llegó (no desde que un worker lo
-/// toma, porque con los workers ocupados puede esperar en la cola), se responde "Procesando…" y el resultado llega
-/// después como edición o mensaje.
-/// </summary>
 public sealed class TelegramCallbackDispatcher {
 
     public const string SlowAck = "Procesando…";
@@ -45,7 +37,6 @@ public sealed class TelegramCallbackDispatcher {
 
     public TimeSpan AckDeadline { get; init; } = TimeSpan.FromSeconds(5);
 
-    /// <summary>Encola el botón sin esperar a que se atienda. Con la cola llena lo rechaza respondiéndolo de inmediato.</summary>
     public async Task DispatchAsync(TelegramCallbackQuery callback, CancellationToken cancellationToken) {
         cancellationToken.ThrowIfCancellationRequested();
         var answer = Answer(callback);
@@ -58,7 +49,6 @@ public sealed class TelegramCallbackDispatcher {
         await answer.AnswerAsync(BusyAck, cancellationToken);
     }
 
-    /// <summary>Corre los workers hasta que se cancela.</summary>
     public Task RunAsync(CancellationToken cancellationToken) {
         return Task.WhenAll(Enumerable.Range(0, _maxConcurrency).Select(_ => ConsumeAsync(cancellationToken)));
     }

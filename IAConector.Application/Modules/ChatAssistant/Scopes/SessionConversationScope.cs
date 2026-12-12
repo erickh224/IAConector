@@ -5,8 +5,7 @@ namespace IAConector.Application.Modules.ChatAssistant.Scopes;
 /// <summary>
 /// Tema de una sesión: la sesión es la del tema sin que el usuario diga su número. Leer cualquier sesión se
 /// permite (sirve para pasarle contexto); escribir, cerrar o cambiar el modo, solo en esta. Abrir sesiones nuevas
-/// queda para el tema General. La sesión se identifica por su terminal (herdr recicla los pane_id); el pane solo
-/// identifica los temas guardados antes de conocer la terminal. Un tema cerrado no actúa sobre ninguna sesión.
+/// queda para el tema General.
 /// </summary>
 internal sealed class SessionConversationScope : IConversationScope {
 
@@ -17,7 +16,6 @@ internal sealed class SessionConversationScope : IConversationScope {
     private readonly bool _closed;
 
     /// <param name="number">Número actual en el radar; null si la sesión ya no está abierta.</param>
-    /// <param name="closed">El tema ya no corresponde a una sesión viva (cerrado, borrado o silenciado).</param>
     public SessionConversationScope(string paneId, string terminalId, string name, int? number, bool closed = false) {
         _paneId = paneId;
         _terminalId = terminalId;
@@ -36,7 +34,6 @@ internal sealed class SessionConversationScope : IConversationScope {
 
     public bool IsClosed => _closed;
 
-    /// <summary>Cómo se nombra la sesión ante herdr: la terminal y, sin ella, el pane.</summary>
     public string Selector => _terminalId.Length > 0 ? _terminalId : _paneId;
 
     public string PromptAddendum => _closed

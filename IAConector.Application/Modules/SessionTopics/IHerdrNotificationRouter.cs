@@ -20,6 +20,5 @@ public interface IHerdrNotificationRouter {
 
     bool IsOwner(ChatChannel channel, string userId);
 
-    /// <summary>La conversación del tema de una sesión si está abierto y el modo Forum está activo; si no, null.</summary>
     ChatRecipient? TopicOf(SessionTopicLink link);
 }

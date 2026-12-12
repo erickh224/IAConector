@@ -109,7 +109,6 @@ internal class ChatCommandManager : IChatCommandManager {
         return _agentCommands.HandleButtonAsync(presser, callbackData, cancellationToken);
     }
 
-    /// <summary>El tema de una sesión desde el que se escribió; null en General, en el chat privado o si quien escribe no puede usar herdr.</summary>
     private async Task<SessionConversationScope?> ResolveSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         if(message.ThreadId == null || !_herdrOptions.Enabled || !_currentChatUser.IsAtLeast(ChatRoles.Owner)) {
             return null;
@@ -118,7 +117,6 @@ internal class ChatCommandManager : IChatCommandManager {
         return await _scopeResolver.ResolveAsync(message, cancellationToken) as SessionConversationScope;
     }
 
-    /// <summary>/leer sin nada en un tema: su sesión, con las líneas fijadas en ese tema con /monitor si las hay.</summary>
     private string WithTopicScreen(string arguments, SessionConversationScope? topic, string conversationId) {
         if(topic == null || arguments.Length > 0) {
             return arguments;

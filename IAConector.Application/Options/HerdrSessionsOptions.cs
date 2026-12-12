@@ -21,8 +21,6 @@ public sealed class HerdrSessionsOptions {
 
     /// <summary>
     /// Qué sesiones puede escribir el bot (delegar, cerrar, cambiar modo); la aprobación con botones se pide siempre.
-    /// Names (por defecto): solo las de <see cref="WritableSessionNames"/>; con la lista vacía, ninguna. All: toda sesión
-    /// con un agente Claude Code. Las sesiones que crea el bot y la sesión controlador son writable en ambos modos.
     /// </summary>
     public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.Names;
 
@@ -44,7 +42,6 @@ public sealed class HerdrSessionsOptions {
 
     public int PermissionModeStepMilliseconds { get; set; } = 700;
 
-    /// <summary>Pausa tras cada tecla al responder una pregunta del agente (AskUserQuestion), antes de releer la pantalla.</summary>
     public int AskStepMilliseconds { get; set; } = 300;
 
     public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve y con viñetas; si usas una tabla, que tenga hasta 3 columnas y celdas concisas.";
@@ -58,16 +55,8 @@ public sealed class HerdrSessionsOptions {
 
     public int ActivityReplyChars { get; set; } = 700;
 
-    /// <summary>
-    /// En el tema de una sesión se reenvían desde su transcript los turnos que no pidió el chat (escritos en la terminal
-    /// o que empezó el agente), enteros y con su pie. Con false, el aviso de fin sigue saliendo de la pantalla.
-    /// </summary>
     public bool MirrorTerminalTurns { get; set; } = true;
 
-    /// <summary>
-    /// Segundos trabajando antes de dejar en el tema de la sesión un mensaje de avance (tiempo, pasos, último paso) que
-    /// se edita cada minuto sin mandar otros; 0 lo apaga.
-    /// </summary>
     public int ProgressAfterSeconds { get; set; } = 90;
 
     public bool AllowCreateSessions { get; set; }

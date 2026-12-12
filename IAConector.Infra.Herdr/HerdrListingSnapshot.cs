@@ -1,11 +1,5 @@
 namespace IAConector.Infra.Herdr;
 
-/// <summary>
-/// Último listado de herdr, compartido entre quienes lo piden dentro de la ventana de vigencia (contada desde que se
-/// lanzó la consulta). Quien llega mientras la consulta está en curso se suma a ella en vez de lanzar otra. Un listado
-/// que falló no se reutiliza, e Invalidate obliga a consultar de nuevo. La consulta compartida no usa el token de
-/// ningún llamador: si uno cancela, los demás siguen esperando el mismo resultado.
-/// </summary>
 internal sealed class HerdrListingSnapshot<T> {
 
     private readonly Lock _gate = new();

@@ -5,6 +5,5 @@ public sealed record DataRetentionResult(int ChatInteractions, int AgentMessages
 }
 
 public interface IDataRetentionStore {
-    /// <param name="pendingCutoffUtc">Las solicitudes de acceso que nadie aprobó y son anteriores a esto también se borran.</param>
     Task<DataRetentionResult> PurgeOlderThanAsync(DateTime cutoffUtc, DateTime pendingCutoffUtc, CancellationToken cancellationToken = default);
 }

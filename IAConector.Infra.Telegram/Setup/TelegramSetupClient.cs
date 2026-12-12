@@ -6,11 +6,6 @@ namespace IAConector.Infra.Telegram.Setup;
 
 public sealed record TelegramBotIdentity(long Id, string Username, string? FirstName);
 
-/// <summary>
-/// Respuesta de la API de Telegram para el setup. <see cref="Error"/> trae la descripción de Telegram o la causa de red,
-/// nunca la URL: la URL lleva el token. <see cref="IsConflict"/>: otro proceso está leyendo los mensajes del bot o
-/// hay un webhook configurado.
-/// </summary>
 public sealed record TelegramSetupResult<T>(T? Value, string? Error, HttpStatusCode? StatusCode) {
     public bool Ok => Error == null;
 
@@ -19,10 +14,6 @@ public sealed record TelegramSetupResult<T>(T? Value, string? Error, HttpStatusC
     public bool IsUnauthorized => StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.NotFound;
 }
 
-/// <summary>
-/// Las llamadas que necesitan los subcomandos sin el bot corriendo (getMe y getUpdates del setup, sendMessage de
-/// notify), sin el cliente completo del bot ni su registro de logs.
-/// </summary>
 public sealed class TelegramSetupClient {
 
     public const string DefaultApiBaseUrl = "https://api.telegram.org";
@@ -52,7 +43,6 @@ public sealed class TelegramSetupClient {
         return new TelegramSetupResult<TelegramBotIdentity>(new TelegramBotIdentity(botId, username, firstName), null, response.StatusCode);
     }
 
-    /// <summary>El arreglo <c>result</c> de getUpdates, para <see cref="TelegramSetupDetector.Detect"/>.</summary>
     public Task<TelegramSetupResult<JsonElement>> GetUpdatesAsync(string token, long offset, int timeoutSeconds, CancellationToken cancellationToken) {
         var body = JsonSerializer.Serialize(new Dictionary<string, object> {
             ["offset"] = offset,
@@ -62,7 +52,6 @@ public sealed class TelegramSetupClient {
         return CallAsync(token, "getUpdates", body, cancellationToken);
     }
 
-    /// <summary>Texto plano a un chat o a un tema; uno largo va en varios mensajes de <see cref="MaxMessageChars"/>.</summary>
     public async Task<TelegramSetupResult<int>> SendMessageAsync(string token, string chatId, long? messageThreadId, string text, CancellationToken cancellationToken) {
         var parts = 0;
         foreach(var part in Split(text)) {

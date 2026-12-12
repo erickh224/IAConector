@@ -54,7 +54,6 @@ internal sealed class SessionMediaSender : ISessionMediaSender {
         }
     }
 
-    /// <summary>Se relee el tamaño al leer: el archivo pudo crecer después de revisarlo.</summary>
     private async Task<byte[]?> ReadAsync(string path, CancellationToken cancellationToken) {
         try {
             var content = await File.ReadAllBytesAsync(path, cancellationToken);

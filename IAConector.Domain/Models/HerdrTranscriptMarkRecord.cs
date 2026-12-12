@@ -3,10 +3,6 @@ using System.ComponentModel.DataAnnotations.Schema;
 
 namespace IAConector.Domain.Models;
 
-/// <summary>
-/// Hasta qué byte del transcript de una sesión de herdr ya se reenvió a su tema, y el tramo que reporta una
-/// delegación (ClaimFrom/ClaimTo) para no reenviarlo dos veces. La sesión se identifica por su terminal.
-/// </summary>
 [Table("herdr_transcript_marks")]
 public class HerdrTranscriptMarkRecord {
     [Key]

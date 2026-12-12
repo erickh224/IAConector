@@ -142,7 +142,6 @@ public sealed class RateLimitedTelegramBotApi : ITelegramBotApi {
         return InTurnAsync(chatId, "sendPhoto", () => _inner.SendPhotoAsync(chatId, messageThreadId, photo, disableNotification, cancellationToken), cancellationToken);
     }
 
-    /// <summary>Cada foto del álbum cuenta como un mensaje para el tope del grupo, así que reserva un turno por foto.</summary>
     public async Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default) {
         for(var extra = 1; extra < photos.Count; extra++) {
             await _limiter.WaitAsync(chatId, cancellationToken);

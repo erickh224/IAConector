@@ -3,7 +3,6 @@ using IAConector.Domain.Tools;
 
 namespace IAConector.Application.Modules.Identity;
 
-/// <summary>Cómo se nombra a una persona y su acceso en los mensajes al owner.</summary>
 internal static class AccessText {
 
     public static string Name(ChatIdentity identity) {

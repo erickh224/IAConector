@@ -2,11 +2,6 @@ using System.Text.RegularExpressions;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>
-/// Lectura de un /comando escrito en el chat. Telegram agrega «@bot» al comando que se elige del menú en un grupo
-/// (/limpiar@mi_bot), así que el sufijo sale antes de compararlo o de mandárselo al agente. «//» es el escape: el
-/// texto va al agente con una sola barra aunque el bot tenga un comando con ese nombre.
-/// </summary>
 public static partial class ChatCommandText {
 
     public static bool TryParse(string? text, out string name, out string arguments) {
@@ -27,7 +22,6 @@ public static partial class ChatCommandText {
         return true;
     }
 
-    /// <summary>Lo que recibe el agente: «//x» pasa a «/x» y «/x@bot» a «/x»; el resto, tal cual.</summary>
     public static string ForAgent(string text) {
         var trimmed = text.Trim();
         if(trimmed.StartsWith("//", StringComparison.Ordinal)) {

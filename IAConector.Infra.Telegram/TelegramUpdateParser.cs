@@ -182,11 +182,6 @@ public static class TelegramUpdateParser {
         };
     }
 
-    /// <summary>
-    /// La respuesta explícita y su texto: la parte citada si se eligió una, si no el texto o la leyenda del mensaje
-    /// respondido. En un tema, Telegram pone como reply_to_message el mensaje que creó el tema aunque no se responda a
-    /// nada; ese no cuenta.
-    /// </summary>
     private static (string? MessageId, string? QuotedText) ReadReply(JsonElement messageElement) {
         if(!messageElement.TryGetProperty("reply_to_message", out var reply)
             || !reply.TryGetProperty("message_id", out var replyIdProp)

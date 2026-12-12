@@ -5,11 +5,6 @@ namespace IAConector.Infra.Telegram.Setup;
 
 public sealed record TelegramSetupChat(long ChatId, string? Title);
 
-/// <summary>
-/// Lo que el setup sacó de los mensajes recientes del bot. <see cref="OwnerUserId"/> es quien escribió en el grupo con
-/// temas o, si no hay grupo, en el chat privado. <see cref="GroupWithoutTopics"/>: hubo un mensaje en un grupo que todavía
-/// no tiene los temas activados. <see cref="NextOffset"/> confirma lo leído en el siguiente getUpdates.
-/// </summary>
 public sealed record TelegramSetupDetection(
     long? OwnerUserId,
     string? OwnerName,
@@ -18,23 +13,16 @@ public sealed record TelegramSetupDetection(
     bool PrivateMessageSeen,
     long NextOffset);
 
-/// <summary>
-/// Detecta el id del dueño y el del grupo con temas a partir de la respuesta de getUpdates, como hace el setup: la
-/// persona escribe en el grupo (o al bot) y de ese mensaje salen los dos ids. Gana el mensaje más reciente; los de bots
-/// y los de administradores anónimos no cuentan como dueño.
-/// </summary>
 public static partial class TelegramSetupDetector {
 
     public static bool LooksLikeBotToken(string? token) {
         return !string.IsNullOrWhiteSpace(token) && BotToken().IsMatch(token.Trim());
     }
 
-    /// <summary><paramref name="updates"/> es el arreglo <c>result</c> de getUpdates.</summary>
     public static TelegramSetupDetection Detect(JsonElement updates, long currentOffset = 0) {
         return Detect(updates.ValueKind == JsonValueKind.Array ? updates.EnumerateArray().ToList() : [], currentOffset);
     }
 
-    /// <summary>Los updates de varias llamadas a getUpdates, en el orden en que llegaron.</summary>
     public static TelegramSetupDetection Detect(IEnumerable<JsonElement> updates, long currentOffset = 0) {
         var nextOffset = currentOffset;
         TelegramSetupChat? forum = null;

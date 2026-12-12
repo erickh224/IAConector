@@ -1,10 +1,5 @@
 namespace IAConector.Application.Services.Hosting;
 
-/// <summary>
-/// Busca un programa en el PATH como lo haría la terminal: en Windows prueba las extensiones de PATHEXT; en macOS y Linux
-/// exige que el archivo sea ejecutable. Sirve para que el setup guarde la ruta completa de herdr y claude: el arranque
-/// automático (launchd, systemd, Programador de tareas) no siempre ve el mismo PATH que tu terminal.
-/// </summary>
 public static class ExecutableLocator {
 
     private const string DefaultPathExt = ".COM;.EXE;.BAT;.CMD";
@@ -38,7 +33,6 @@ public static class ExecutableLocator {
         return null;
     }
 
-    /// <summary>Un .cmd o .bat no se puede lanzar directo sin pasar por cmd.exe: IAConector no lo usaría.</summary>
     public static bool IsWindowsScriptShim(string path) {
         var extension = Path.GetExtension(path);
         return extension.Equals(".cmd", StringComparison.OrdinalIgnoreCase) || extension.Equals(".bat", StringComparison.OrdinalIgnoreCase);

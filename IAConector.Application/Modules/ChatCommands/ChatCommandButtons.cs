@@ -3,13 +3,8 @@ using System.Security.Cryptography;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>Lo que hace un botón de comando y para quién: solo quien lo pidió, en el chat donde lo pidió.</summary>
 public sealed record ChatCommandButtonAction(string Kind, string ConversationId, string UserId, string TerminalId, string SessionName, string? Value = null);
 
-/// <summary>
-/// Botones de los comandos (/limpiar, /skills). El callback_data de Telegram admite 64 bytes, así que el botón solo
-/// lleva un id corto al azar y la acción queda acá, en memoria: tras un reinicio el botón responde que venció.
-/// </summary>
 public sealed class ChatCommandButtons {
 
     public const string Prefix = "cc:";

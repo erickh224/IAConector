@@ -12,10 +12,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Worker.Services.Chat;
 
-/// <summary>
-/// Long polling de Telegram. Los mensajes solo se encolan; los botones se atienden en <see cref="TelegramCallbackDispatcher"/>,
-/// fuera del loop, para que uno lento no congele la entrada, y pasan todos por <see cref="TelegramCallbackGuard"/> antes de su handler.
-/// </summary>
 public sealed class TelegramPollingHostedService : BackgroundService, ITelegramUpdateSink {
 
     private const int CallbackWorkers = 4;
@@ -104,11 +100,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         return _callbacks.DispatchAsync(callback, cancellationToken);
     }
 
-    /// <summary>
-    /// Un botón apretado. No pasa por el pipeline normal de mensajes. Uno de aprobación solo resuelve el
-    /// <see cref="IApprovalGate"/> que está bloqueado esperando esta decisión, apaga el "cargando…"
-    /// del botón, y edita el mensaje para que no quede ahí invitando a apretarlo de nuevo.
-    /// </summary>
     private async Task HandleCallbackQueryAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         var verdict = await _callbackGuard.AuthorizeAsync(callback, cancellationToken);
         if(!verdict.Allowed) {
@@ -208,7 +199,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         }
     }
 
-    /// <summary>Botones de comandos (/limpiar, /skills): en un scope propio, con quien apretó autorizado como el usuario actual.</summary>
     private async Task HandleCommandButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         using var scope = _scopeFactory.CreateScope();
         var presser = _callbackGuard.ToAccessProbe(callback);
@@ -225,7 +215,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         }
     }
 
-    /// <summary>Botones de /acceso y del aviso de solicitud: el manager exige que quien aprieta sea el owner al que se le mostraron.</summary>
     private async Task HandleAccessButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
         using var scope = _scopeFactory.CreateScope();
         var presser = _callbackGuard.ToAccessProbe(callback);

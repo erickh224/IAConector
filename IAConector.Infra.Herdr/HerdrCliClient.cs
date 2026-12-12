@@ -45,10 +45,6 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
         return HerdrAgentListParser.ParseWorkspaces(output);
     }
 
-    /// <summary>
-    /// El texto puede venir de otro mensaje citado o de lo que el modelo leyó: sin caracteres de control (salvo saltos de
-    /// línea y tabulaciones) para que un ESC o un Ctrl+C escondidos no lleguen al agente como teclas.
-    /// </summary>
     public async Task PromptAsync(string paneId, string text, CancellationToken cancellationToken = default) {
         var multiLine = PromptLineBreak().Replace(text, "\n");
         var printable = PromptControl().Replace(multiLine, string.Empty).Trim();

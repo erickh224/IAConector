@@ -8,9 +8,6 @@ using Microsoft.EntityFrameworkCore;
 namespace IAConector.Infra.EntityFramework.Repositories;
 
 /// <summary>
-/// Cola durable sobre <c>agent_jobs</c>. SQLite admite un solo escritor: el claim corre en una transacción
-/// <c>BEGIN IMMEDIATE</c>, que toma el candado de escritura antes de leer, así que dos workers que compiten nunca se
-/// llevan el mismo job (el segundo espera su turno y ya no lo ve en cola).
 /// Solo se toma el job más viejo de una conversación (un chat o un tema) que no tenga otro corriendo:
 /// conversaciones distintas avanzan en paralelo y dentro de una misma se respeta el orden.
 /// </summary>

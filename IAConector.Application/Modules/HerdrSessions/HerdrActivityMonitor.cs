@@ -141,14 +141,6 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         }
     }
 
-    /// <summary>
-    /// Toda sesión bloqueada con tema y que se pueda escribir recibe su diálogo con botones, aunque nadie la haya
-    /// delegado; también la que ya esperaba antes de reiniciar el bot. Se revisa en cada ciclo por estado, no por evento:
-    /// si el envío falla o el coordinador aún no carga, el ciclo siguiente lo reintenta. Si ya tiene una delegación
-    /// enviada, el coordinador decide: esa delegación muestra su propio diálogo y solo una pregunta pedida desde otra
-    /// conversación se copia al tema. Una que solo tiene instrucciones en cola recibe el suyo: la cola no avanza hasta
-    /// que alguien responda.
-    /// </summary>
     private async Task PresentBlockedAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> watched, CancellationToken cancellationToken) {
         foreach(var (session, topic) in watched) {
             if(HerdrAgentStatus.Normalize(session.Agent.Status) != HerdrAgentStatus.Blocked || !session.Writable) {
@@ -193,7 +185,6 @@ internal sealed class HerdrActivityMonitor : IHerdrActivityMonitor {
         return open;
     }
 
-    /// <summary>Lo fijado con /monitor en esa conversación; si no, DelegationReadLines, como el aviso final de una delegación.</summary>
     private int ReadLinesFor(string conversationId) {
         return _screenSettings.LinesFor(conversationId) ?? Math.Max(1, Options.DelegationReadLines);
     }

@@ -4,10 +4,6 @@ namespace IAConector.Infra.EntityFramework;
 
 public sealed record OpenSessionTopic(long ThreadId, string Name);
 
-/// <summary>
-/// Los temas abiertos de un grupo, leídos de la base del bot en solo lectura y sin migrarla, para los subcomandos que
-/// corren con el bot andando o detenido. Sin base todavía (el bot nunca arrancó) no hay temas.
-/// </summary>
 public static class SessionTopicSnapshot {
 
     public static IReadOnlyList<OpenSessionTopic> ReadOpen(string databasePath, string channel, string chatId) {

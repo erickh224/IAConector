@@ -9,7 +9,6 @@ public sealed class OutboundChatFile {
 }
 
 public enum OutboundChatFileKind {
-    /// <summary>Se ve como imagen en el chat; si el canal no la acepta así, va como documento.</summary>
     Photo,
     Document
 }

@@ -52,10 +52,6 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
         });
     }
 
-    /// <summary>
-    /// Un update del webhook va al mismo destino que uno del polling: los mensajes a la cola y los botones al
-    /// despachador, que los pasa por el mismo filtro de acceso. Un cuerpo que no es un update JSON da Malformed.
-    /// </summary>
     public async Task<TelegramWebhookOutcome> DispatchWebhookAsync(InboundWebhookRequest request, ITelegramUpdateSink sink, CancellationToken cancellationToken = default) {
         if(Reject(request) != null) {
             return TelegramWebhookOutcome.Rejected;

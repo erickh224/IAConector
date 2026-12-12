@@ -6,13 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Copia en la base cada cambio de las delegaciones para retomarlas tras un reinicio. Solo escribe lo que cambió
-/// desde la última vez; si la base falla o tarda, lo pendiente queda en memoria y sale en la próxima escritura. Una
-/// fila que la base rechaza mientras acepta las demás no frena al resto y se descarta tras
-/// <see cref="MaxRowRejections"/> rechazos. Las que terminan quedan marcadas con su fecha de fin, sin su aviso, y se
-/// borran pasado <see cref="EndedRetention"/> (se revisa cada <see cref="PurgeInterval"/>).
-/// </summary>
 internal sealed class HerdrDelegationJournal {
 
     public static readonly TimeSpan EndedRetention = TimeSpan.FromDays(1);
@@ -37,7 +30,6 @@ internal sealed class HerdrDelegationJournal {
         _logger = logger;
     }
 
-    /// <summary>Las delegaciones en curso y las terminadas hace poco; null si la base no respondió.</summary>
     public async Task<IReadOnlyList<StoredHerdrDelegation>?> LoadAsync(CancellationToken cancellationToken) {
         try {
             var since = _timeProvider.GetUtcNow() - EndedRetention;
@@ -68,7 +60,6 @@ internal sealed class HerdrDelegationJournal {
         }
     }
 
-    /// <summary>Anota lo que cambió, sin escribir; las que ya no siguen (<paramref name="isActive"/> false) quedan como terminadas.</summary>
     public void Stage(IEnumerable<HerdrDelegation> delegations, Func<HerdrDelegation, bool> isActive) {
         var now = _timeProvider.GetUtcNow();
         foreach(var delegation in delegations.DistinctBy(d => d.Id)) {
@@ -86,10 +77,6 @@ internal sealed class HerdrDelegationJournal {
         }
     }
 
-    /// <summary>
-    /// Escribe lo anotado sin hacer esperar a nadie más de <paramref name="budget"/>, contando la espera a otra escritura
-    /// en curso: lo que no alcance queda para la próxima. Una base caída no frena el seguimiento de las delegaciones.
-    /// </summary>
     public async Task FlushAsync(TimeSpan budget, CancellationToken cancellationToken) {
         if(_unsaved.IsEmpty) {
             return;
@@ -112,7 +99,6 @@ internal sealed class HerdrDelegationJournal {
         }
     }
 
-    /// <summary>Borra las terminadas hace más de <see cref="EndedRetention"/>, a lo más una vez por <see cref="PurgeInterval"/>.</summary>
     public async Task PurgeIfDueAsync(TimeSpan budget, CancellationToken cancellationToken) {
         var now = _timeProvider.GetUtcNow();
         if(now < _nextPurgeAt) {
@@ -176,7 +162,6 @@ internal sealed class HerdrDelegationJournal {
         }
     }
 
-    /// <summary>La base aceptó otras filas y esta no: se reintenta unas veces y después se descarta, para no reintentarla siempre.</summary>
     private void Reject(string id, Exception error) {
         var attempts = _rejections.AddOrUpdate(id, 1, (_, count) => count + 1);
         if(attempts == 1) {

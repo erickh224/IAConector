@@ -2,7 +2,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram.Options;
 
-/// <summary>Con Telegram por webhook, sin WebhookSecretToken cualquiera podría mandarle updates al bot: no arranca.</summary>
 public sealed class TelegramOptionsValidator : IValidateOptions<TelegramOptions> {
 
     public ValidateOptionsResult Validate(string? name, TelegramOptions options) {

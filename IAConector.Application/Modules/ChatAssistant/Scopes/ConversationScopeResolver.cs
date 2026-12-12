@@ -56,7 +56,6 @@ internal sealed class ConversationScopeResolver : IConversationScopeResolver {
         }
     }
 
-    /// <summary>La sesión viva del tema: por su terminal; por pane solo si el tema se guardó sin terminal.</summary>
     private async Task<HerdrSession?> FindLiveSessionAsync(SessionTopicLink link, CancellationToken cancellationToken) {
         try {
             return await _sessions.FindAsync(link.Key, cancellationToken);

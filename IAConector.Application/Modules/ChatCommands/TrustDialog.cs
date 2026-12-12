@@ -2,14 +2,8 @@ using System.Text.RegularExpressions;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <param name="OnYes">El cursor ya está en la opción de confiar: basta Enter.</param>
-/// <param name="Keys">Flechas para llevar el cursor a esa opción.</param>
 internal sealed record TrustDialogState(bool OnYes, IReadOnlyList<string> Keys);
 
-/// <summary>
-/// El aviso de Claude Code al abrir una carpeta nueva («Do you trust the files in this folder?»). Se reconoce por la
-/// opción «Yes, I trust this folder» (o «Yes, proceed») con la palabra trust poco antes, y el cursor ❯ cerca.
-/// </summary>
 internal static partial class TrustDialog {
 
     private const int QuestionLinesAbove = 15;

@@ -3,17 +3,8 @@ using System.Text.RegularExpressions;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <param name="Checked">En una pregunta de selección múltiple, si la casilla está marcada; null en las de una sola opción.</param>
-/// <param name="IsFreeText">La opción «Type something»: abre un campo para escribir la respuesta.</param>
-/// <param name="HasTypedText">En la opción para escribir, el campo ya tiene texto: se ve en lugar de «Type something».</param>
 internal sealed record AgentAskOption(int Number, string Label, string Description, bool? Checked, bool IsFreeText, bool HasTypedText = false);
 
-/// <summary>Una pregunta de AskUserQuestion como se ve en la terminal.</summary>
-/// <param name="QuestionIndex">Cuál de las <paramref name="QuestionCount"/> preguntas es: la primera pestaña sin responder.</param>
-/// <param name="Review">La pestaña final que resume las respuestas y pide enviarlas.</param>
-/// <param name="ReviewSummary">En <paramref name="Review"/>, las preguntas con sus respuestas tal como se ven.</param>
-/// <param name="CursorOption">La opción donde está el cursor (❯); null si está en «Submit» o no se ve.</param>
-/// <param name="ConfirmGoesNext">En una selección múltiple con varias preguntas, la fila para confirmar dice «Next»: lleva a la siguiente pestaña.</param>
 internal sealed record AgentAskDialog(
     string Question,
     IReadOnlyList<AgentAskOption> Options,
@@ -31,7 +22,6 @@ internal sealed record AgentAskDialog(
 
     public AgentAskOption? FreeText => Options.LastOrDefault(o => o.IsFreeText);
 
-    /// <summary>Lo que identifica la pregunta: no cambia al mover el cursor ni al marcar casillas.</summary>
     public string Signature {
         get {
             var kind = Review ? "review" : MultiSelect ? "multi" : "single";
@@ -45,32 +35,11 @@ internal sealed record AgentAskDialog(
         }
     }
 
-    /// <summary>
-    /// Mientras se mueve el cursor la pregunta se reconoce por su texto, no por <see cref="QuestionIndex"/>: la pestaña
-    /// actual se deduce de las ✔ y una casilla marcada puede cambiarlas. Claude Code no repite el texto de una pregunta.
-    /// </summary>
     public bool IsSameQuestion(AgentAskDialog other) {
         return Review == other.Review && QuestionCount == other.QuestionCount && string.Equals(AgentAskReader.Collapse(Question), AgentAskReader.Collapse(other.Question), StringComparison.Ordinal);
     }
 }
 
-/// <summary>
-/// Lee el diálogo de AskUserQuestion de Claude Code en la pantalla: el encabezado («Ask · Color» con una pregunta,
-/// «Ask  Color ✔   Frutas   Submit» con varias; en versiones anteriores, la barra ☐ Color ☐ Frutas ✔ Submit), la
-/// pregunta, las opciones numeradas con su descripción, las casillas de la selección múltiple con su «Submit» o «Next»,
-/// la opción para escribir y la pestaña de revisión. Lo que viene después de la línea que cierra las opciones («Chat
-/// about this») y el pie de teclas no son opciones.
-/// <para>
-/// El encabezado tiene que estar justo bajo el marco del diálogo (la barra antigua también vale si trae las flechas o
-/// «Submit»), y entre él y las opciones no puede haber otro marco: así una lista de tareas (☐ …) sobre un permiso normal
-/// no se toma por una pregunta.
-/// </para>
-/// <para>
-/// Con el encabezado «Ask» la última opción siempre es el campo para escribir, aunque ya muestre lo escrito en vez de
-/// «Type something else». La pestaña actual solo se distingue por el color: se toma la primera sin ✔, salvo en una
-/// selección múltiple con algo marcado, cuya pestaña ya lleva ✔: entonces es la última con ✔ antes de la primera sin él.
-/// </para>
-/// </summary>
 internal static partial class AgentAskReader {
 
     private const int ScanLines = 40;
@@ -185,10 +154,6 @@ internal static partial class AgentAskReader {
         return WhitespacePattern().Replace(text, " ").Trim();
     }
 
-    /// <summary>
-    /// La pestaña de revisión: lo que hay entre su título y la pregunta final («Ready to submit…?») es el resumen. Sin
-    /// título (la versión actual) no hay pregunta final: todo es resumen, aunque una respuesta termine en «?».
-    /// </summary>
     private static (string Question, string Summary) SplitReview(List<string> heading) {
         var body = heading.Where(l => !l.Contains(ReviewTitle, StringComparison.OrdinalIgnoreCase)).ToList();
         var titled = body.Count < heading.Count;

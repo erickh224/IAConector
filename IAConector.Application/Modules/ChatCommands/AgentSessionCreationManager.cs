@@ -17,16 +17,9 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Application.Modules.ChatCommands;
 
 internal interface IAgentSessionCreationManager {
-    /// <param name="arguments">«&lt;carpeta o repo&gt; [nombre]»; la carpeta puede ir entre comillas si tiene espacios.</param>
     Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// /nuevo &lt;carpeta&gt;: abre una pestaña de herdr con Claude Code en una carpeta dentro de Herdr:AllowedRootPath y le
-/// crea su tema. La carpeta se compara ya resuelta (sin «..» ni enlaces simbólicos), así que un enlace dentro de la
-/// raíz que apunte afuera se rechaza. Solo por eso se acepta sin preguntar el aviso de Claude «¿confías en esta
-/// carpeta?»: nunca se acepta para una carpeta fuera de la raíz.
-/// </summary>
 internal sealed partial class AgentSessionCreationManager : IAgentSessionCreationManager {
 
     private const int MaxLabelChars = 30;
@@ -69,7 +62,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         _logger = logger;
     }
 
-    /// <summary>Cada cuánto se busca la sesión nueva en herdr después de arrancarla.</summary>
     internal TimeSpan SessionWaitInterval { get; init; } = TimeSpan.FromMilliseconds(500);
 
     public async Task<ChatCommandResult> CreateAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
@@ -118,10 +110,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         return await ReplyWithTopicAsync(paneId, label, directory, cancellationToken);
     }
 
-    /// <summary>
-    /// La carpeta, ya resuelta y dentro de la raíz, o null con el motivo. Primero se busca como repo del catálogo
-    /// (Workspaces:Repositories); si no, como ruta completa o relativa a la raíz.
-    /// </summary>
     internal string? ResolveDirectory(string folder, string allowedRoot, out string? problem) {
         problem = null;
         if(string.IsNullOrWhiteSpace(allowedRoot)) {
@@ -154,7 +142,6 @@ internal sealed partial class AgentSessionCreationManager : IAgentSessionCreatio
         return candidate;
     }
 
-    /// <summary>La ruta absoluta con cada enlace simbólico o junction resuelto a su destino final.</summary>
     internal static string RealPath(string path) {
         var full = Path.GetFullPath(path);
         var root = Path.GetPathRoot(full) ?? string.Empty;

@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>Lo que fija /monitor en cada tema: cuántas líneas de pantalla muestra y si recibe el avance cada minuto. Vive en memoria: tras un reinicio vuelve a lo de la configuración.</summary>
 public sealed class TopicScreenSettings {
 
     public const int MinLines = 10;

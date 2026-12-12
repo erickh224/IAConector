@@ -8,22 +8,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Señales de vida en el tema de cada sesión mientras su agente trabaja, la haya pedido el chat o no:
-/// <list type="bullet">
-/// <item>"escribiendo…" mientras trabaja (<see cref="IChatTypingKeeper"/>); se corta al quedar quieto o esperando un permiso.</item>
-/// <item>Si el turno pasa de <see cref="HerdrSessionsOptions.ProgressAfterSeconds"/>, un solo mensaje de avance con el
-/// tiempo, los pasos y el último paso del transcript, que se edita cada <see cref="EditInterval"/> sin mandar otros.
-/// Al terminar el turno queda con el resumen final. Un tema lo apaga con /monitor avance off.</item>
-/// <item>Mientras espera un permiso se edita una sola vez ("Esperando tu respuesta") y se retoma al volver a trabajar:
-/// una sesión que espera horas no gasta el cupo de mensajes del grupo.</item>
-/// <item>El turno termina cuando el agente lleva <see cref="HerdrAgentStatus.SettleTime"/> quieto: el idle de un instante
-/// entre herramientas no lo corta.</item>
-/// </list>
-/// Todo es cosmético: el mensaje y sus ediciones salen solo con un turno de sobra del cupo del grupo, sin esperar (el
-/// ciclo del monitor no se frena por ellos); sin turno se reintenta en el ciclo siguiente y un fallo se registra en debug
-/// y se reintenta al minuto. Solo el resumen final espera su turno, para no dejar el avance a medias.
-/// </summary>
 internal sealed class HerdrTurnProgress {
 
     public static readonly TimeSpan EditInterval = TimeSpan.FromSeconds(60);
@@ -54,7 +38,6 @@ internal sealed class HerdrTurnProgress {
         _logger = logger;
     }
 
-    /// <param name="topics">Las sesiones con tema abierto; las que faltan terminan su turno.</param>
     public async Task UpdateAsync(IReadOnlyList<(HerdrSession Session, ChatRecipient Topic)> topics, CancellationToken cancellationToken) {
         var now = _timeProvider.GetUtcNow();
         var present = new HashSet<string>(StringComparer.Ordinal);
@@ -68,7 +51,6 @@ internal sealed class HerdrTurnProgress {
         }
     }
 
-    /// <summary>herdr no responde: no se sabe si el agente sigue trabajando, así que se corta el "escribiendo…".</summary>
     public void StopTyping() {
         foreach(var turn in _turns.Values) {
             turn.StopTyping();
@@ -165,7 +147,6 @@ internal sealed class HerdrTurnProgress {
         }
     }
 
-    /// <summary>"⏳ Trabajando · 4 min · 12 pasos · último: Edit Program.cs".</summary>
     private static string Describe(Turn turn, string status, DateTimeOffset now) {
         var label = status == HerdrAgentStatus.Blocked ? "⏸️ Esperando tu respuesta" : "⏳ Trabajando";
         var text = new StringBuilder($"{label} · {ClaudeTranscript.Elapsed(now - turn.StartedAt)}");

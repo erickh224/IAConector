@@ -6,7 +6,6 @@ namespace IAConector.Infra.Herdr;
 internal sealed record HerdrProcessResult(int ExitCode, string Stdout, string Stderr);
 
 internal interface IHerdrProcessRunner {
-    /// <summary>Lanza herdr con ArgumentList. Si se pasa el plazo lanza TimeoutException; si no encuentra el ejecutable, Win32Exception.</summary>
     Task<HerdrProcessResult> RunAsync(string executablePath, IReadOnlyList<string> arguments, TimeSpan timeout, CancellationToken cancellationToken);
 }
 

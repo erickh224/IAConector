@@ -6,15 +6,9 @@ using Microsoft.Extensions.Options;
 namespace IAConector.Infra.GoogleChat;
 
 public interface IGoogleChatRequestVerifier {
-    /// <summary>True si el header Authorization trae un JWT firmado por Google Chat para esta app.</summary>
     Task<bool> IsFromGoogleChatAsync(string? authorizationHeader, CancellationToken cancellationToken = default);
 }
 
-/// <summary>
-/// Google Chat firma cada request con un JWT. Con <c>Audience</c> = la URL del endpoint, es un ID token de Google para
-/// chat@system.gserviceaccount.com; con <c>Audience</c> = el número del proyecto, lo firma esa cuenta de servicio.
-/// Sin <c>Audience</c> no se acepta nada.
-/// </summary>
 public sealed class GoogleChatRequestVerifier : IGoogleChatRequestVerifier {
 
     public const string ChatServiceAccount = "chat@system.gserviceaccount.com";

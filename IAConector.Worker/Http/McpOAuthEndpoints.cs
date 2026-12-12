@@ -7,10 +7,6 @@ using Microsoft.AspNetCore.Routing;
 
 namespace IAConector.Worker.Http;
 
-/// <summary>
-/// Callback que Linear (u otro authorization server) pega en el navegador del usuario. El único secreto es el flowId,
-/// generado por /mcp connect y de un solo uso. Al consumirlo se suelta el puerto HTTP que el flow tenía abierto.
-/// </summary>
 public static class McpOAuthEndpoints {
 
     public static void MapMcpOAuthEndpoints(this IEndpointRouteBuilder endpoints) {

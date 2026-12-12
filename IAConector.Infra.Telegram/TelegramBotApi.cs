@@ -14,10 +14,8 @@ public sealed class TelegramBotApi : ITelegramBotApi {
     private const string HtmlParseMode = "HTML";
     private const int MaxPlaceholderChars = 64;
 
-    /// <summary>Lo más que la Bot API deja bajar con getFile.</summary>
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
 
-    /// <summary>Sin edited_message: corregir un mensaje ya enviado no debe volver a mandarle el pedido al agente.</summary>
     public static readonly IReadOnlyList<string> AllowedUpdates = ["message", "callback_query"];
 
     private readonly HttpClient _httpClient;
@@ -100,7 +98,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         using var response = await PostAsync("editMessageText", new { chat_id = chatId, message_id = messageId, text }, cancellationToken);
     }
 
-    /// <summary>Best-effort como <see cref="EditMessageTextAsync"/>: un mensaje que ya no existe no interrumpe a quien apretó.</summary>
     public async Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default) {
         var payload = new {
             chat_id = chatId,
@@ -232,7 +229,6 @@ public sealed class TelegramBotApi : ITelegramBotApi {
         return SendTextAsync(chatId, messageThreadId, text, replyToMessageId, parseMode, false, [], cancellationToken);
     }
 
-    /// <summary>Si el mensaje al que responde ya no existe (lo borraron), sale igual, sin la respuesta: no se pierde ni se reintenta en vano.</summary>
     private async Task SendTextAsync(
         string chatId,
         long? messageThreadId,

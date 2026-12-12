@@ -5,11 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// Publica el menú «/» del bot al arrancar: uno para todos los chats (el privado), otro para el chat privado de cada
-/// owner (scope de chat, con sus comandos de owner) y, en modo Forum, otro para el grupo de temas. Si Telegram falla se reintenta unas veces; sin menú el bot funciona igual, así que al final solo
-/// se avisa en el log.
-/// </summary>
 public sealed class TelegramCommandMenuPublisher {
 
     public const int MaxAttempts = 3;
@@ -35,7 +30,6 @@ public sealed class TelegramCommandMenuPublisher {
 
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(30);
 
-    /// <returns>True si quedó publicado todo lo que correspondía.</returns>
     public async Task<bool> PublishAsync(IReadOnlyList<TelegramBotCommand> privateMenu, IReadOnlyList<TelegramBotCommand> forumMenu, IReadOnlyList<TelegramBotCommand> ownerMenu, IReadOnlyList<string> ownerChatIds, CancellationToken cancellationToken) {
         var options = _options.CurrentValue;
         if(!options.Enabled || string.IsNullOrWhiteSpace(options.BotToken)) {

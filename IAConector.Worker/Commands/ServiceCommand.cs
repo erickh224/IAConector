@@ -7,11 +7,6 @@ using IAConector.Application.Services.Hosting;
 
 namespace IAConector.Worker.Commands;
 
-/// <summary>
-/// <c>iaconector status</c>, <c>restart</c> y <c>stop</c>: el estado del bot (versión, si corre, el arranque automático
-/// y el final del log) y reiniciarlo o detenerlo con el mismo gestor que instaló el instalador. El plan sale de
-/// <see cref="ServiceControlPlanner"/>; con <c>--dry-run</c> solo se muestra.
-/// </summary>
 internal static class ServiceCommand {
 
     public const string Status = "status";
@@ -98,10 +93,6 @@ internal static class ServiceCommand {
         return !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config");
     }
 
-    /// <summary>
-    /// Si un bot tiene el candado y, si se puede saber, su PID. En macOS y Linux el candado no deja leerlo: se busca el
-    /// proceso por su nombre, que es el del enlace «iaconector» si se lanzó con el comando.
-    /// </summary>
     private static bool FindRunningBot(string lockPath, out int? processId) {
         processId = null;
         if(!SingleInstanceLock.IsHeld(lockPath, out var owner)) {

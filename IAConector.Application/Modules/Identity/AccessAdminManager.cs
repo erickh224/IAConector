@@ -14,7 +14,6 @@ internal class AccessAdminManager : IAccessAdminManager {
 
     public const int MaxListed = 20;
 
-    /// <summary>Lo más largo que Telegram muestra en el aviso de un botón apretado.</summary>
     public const int MaxAckLength = 200;
 
     private readonly IChatIdentityManager _identityManager;
@@ -123,10 +122,6 @@ internal class AccessAdminManager : IAccessAdminManager {
         return Outcome(action, "Listo.", $"✅ {AccessText.Name(person)} ahora es {AccessText.Role(person)}.");
     }
 
-    /// <summary>
-    /// El aviso de una solicitud trata de una sola persona: su texto pasa a ser el resultado. La lista de /acceso trae a
-    /// varias, así que queda como está para seguir decidiendo y el resultado va solo en el aviso del botón.
-    /// </summary>
     private static ChatButtonOutcome Outcome(AccessButtonAction action, string ack, string result) {
         if(!action.InList) {
             return new ChatButtonOutcome(ack, result);
@@ -135,14 +130,12 @@ internal class AccessAdminManager : IAccessAdminManager {
         return new ChatButtonOutcome(result.Length <= MaxAckLength ? result : result[..(MaxAckLength - 1)] + "…", null);
     }
 
-    /// <summary>Un owner no se cambia a sí mismo ni a otro owner: los owners salen de ChatAccess:Owners.</summary>
     private bool IsProtected(ChatIdentity person, InboundChatMessage presser) {
         var isSelf = (string.Equals(person.Channel, presser.Channel.ToString(), StringComparison.OrdinalIgnoreCase) && person.ExternalUserId == presser.Sender.Id)
             || (person.PrincipalId != null && person.PrincipalId == _currentChatUser.PrincipalId);
         return isSelf || person.Principal?.Role == ChatRoles.Owner || _options.IsOwner(person.Channel, person.ExternalUserId);
     }
 
-    /// <summary>En Telegram el chat privado tiene el id del usuario: se le avisa que ya puede usar el bot.</summary>
     private async Task WelcomeAsync(ChatIdentity person, CancellationToken cancellationToken) {
         if(!string.Equals(person.Channel, ChatChannel.Telegram.ToString(), StringComparison.Ordinal)
             || _outboundClients.FirstOrDefault(c => c.Channel == ChatChannel.Telegram) is not { } client) {

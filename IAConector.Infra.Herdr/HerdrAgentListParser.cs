@@ -3,10 +3,6 @@ using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Infra.Herdr;
 
-/// <summary>
-/// Lee el JSON de herdr. Un JSON roto o con otra forma lanza HerdrException (que es InvalidOperationException), nunca
-/// JsonException; si herdr informó un error en la respuesta, se lanza ese error traducido.
-/// </summary>
 public static class HerdrAgentListParser {
 
     public static IReadOnlyList<HerdrAgent> Parse(string json) {

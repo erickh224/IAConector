@@ -9,15 +9,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.SessionMedia;
 
-/// <summary>
-/// Guarda cada adjunto en <c>&lt;carpeta de la sesión&gt;/.iaconector/inbox</c> si esa carpeta está dentro de la permitida
-/// (si no, en inbox/&lt;terminal&gt; dentro de la carpeta local de IAConector), nunca pisa un archivo y le pasa las rutas al agente por el
-/// mismo camino que el texto: misma regla de sesiones writable y misma cola si está ocupada. Solo escribe en la carpeta de
-/// una sesión writable. Las fotos de un álbum llegan como mensajes sueltos: se juntan hasta que pasa
-/// <see cref="AlbumWindow"/> sin novedades y van en un solo prompt. Como con el texto, el acuse es una reacción sobre el
-/// mensaje (el primero del álbum) y la respuesta del agente vuelve como respuesta a él; solo si no se puede reaccionar
-/// se contesta con texto.
-/// </summary>
 internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
     public const long MaxDownloadBytes = 20L * 1024 * 1024;
@@ -59,7 +50,6 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
     public TimeSpan AlbumWindow { get; init; } = TimeSpan.FromMilliseconds(1500);
 
-    /// <summary>Donde van los archivos de una sesión cuya carpeta no está dentro de la permitida.</summary>
     public string FallbackRoot { get; init; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "IAConector", "inbox");
 
     public async Task<string?> AcceptAsync(InboundChatMessage message, string sessionSelector, CancellationToken cancellationToken = default) {
@@ -145,7 +135,6 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
             ?? Path.Combine(FallbackRoot, SessionFilePaths.SafeFileName(session.Agent.TerminalId.Length > 0 ? session.Agent.TerminalId : session.Agent.PaneId, "sesion"));
     }
 
-    /// <summary>La bandeja dentro de la carpeta de la sesión, o null si esa carpeta no está (ya resuelta, sin enlaces) dentro de la permitida.</summary>
     private string? SessionInbox(string cwd) {
         var allowedRoot = _options.CurrentValue.AllowedRootPath;
         if(string.IsNullOrWhiteSpace(cwd) || string.IsNullOrWhiteSpace(allowedRoot) || !Directory.Exists(cwd)) {
@@ -285,7 +274,6 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         await Task.WhenAll(others).WaitAsync(cancellationToken);
     }
 
-    /// <summary>Sale de los álbumes abiertos: un archivo que llegue tarde con el mismo grupo arma uno nuevo.</summary>
     private void Claim(PendingAlbum album) {
         album.Claimed = true;
         _albums.Remove(album.Key);

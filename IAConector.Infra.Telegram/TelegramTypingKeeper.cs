@@ -5,11 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// "escribiendo…" sostenido: Telegram lo borra a los ~5 s, así que se repite cada <see cref="Interval"/> mientras haya
-/// algún handle vivo para esa conversación. El tope <see cref="MaxDuration"/> evita que un handle olvidado deje el
-/// indicador prendido para siempre. Cosmético: un envío que falla se registra y el loop sigue.
-/// </summary>
 public sealed class TelegramTypingKeeper : IChatTypingKeeper {
 
     private const string TypingAction = "typing";

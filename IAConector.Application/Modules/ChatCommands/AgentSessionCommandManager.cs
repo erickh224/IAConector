@@ -15,12 +15,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <summary>
-/// Comandos sobre la sesión de un agente. Piden lo mismo que escribirle en su tema: ser owner con herdr activo y que
-/// la sesión sea writable (salvo los que solo leen). La sesión se nombra ante herdr por su terminal; un tema cerrado
-/// no actúa sobre ninguna. Las respuestas a un permiso se deciden después de releer la pantalla, no con lo que se
-/// vio antes.
-/// </summary>
 internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandManager {
 
     private const int PermissionScreenLines = 40;
@@ -109,10 +103,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         }
     }
 
-    /// <summary>
-    /// Solo quien pidió el botón, en el mismo chat, y si sigue siendo owner. La sesión se vuelve a buscar por su
-    /// terminal y se revisa de nuevo que esté libre: entre el comando y el botón pudo empezar a trabajar.
-    /// </summary>
     public async Task<ChatButtonOutcome> HandleButtonAsync(InboundChatMessage presser, string callbackData, CancellationToken cancellationToken = default) {
         var denied = CheckAccess();
         if(denied != null) {
@@ -223,12 +213,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         return new SessionTarget(session, rest, null);
     }
 
-    /// <summary>
-    /// Una pregunta de AskUserQuestion no es un permiso: /si y /no no eligen por la persona.
-    /// Sí: la opción que dice Yes/Sí sin ampliar permisos (no «don't ask again», «auto-accept», «bypass»…) o, si no
-    /// hay ninguna Yes, la primera si tampoco los amplía. Si solo quedan opciones que los amplían no responde: eso se
-    /// elige a mano con /k. No: la que dice No o, si no hay, la última.
-    /// </summary>
     private async Task<string> AnswerPermissionAsync(HerdrSession session, bool yes, CancellationToken cancellationToken) {
         if(!string.Equals(session.Agent.Status, HerdrAgentStatus.Blocked, StringComparison.OrdinalIgnoreCase)) {
             return $"«{session.DisplayName}» no está esperando una respuesta.";
@@ -303,7 +287,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         return $"🗜️ Mandé /compact a «{session.DisplayName}»: resume su contexto en unos segundos.";
     }
 
-    /// <summary>Por qué no conviene mandarle un comando de sesión ahora: trabaja, espera un permiso o tiene una tarea del bot en curso.</summary>
     private string? BusyReason(HerdrSession session) {
         var status = HerdrAgentStatus.Normalize(session.Agent.Status);
         if(status == HerdrAgentStatus.Working) {
@@ -319,10 +302,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         return pending ? $"⏳ «{session.DisplayName}» tiene una tarea en curso." : null;
     }
 
-    /// <summary>
-    /// Las sesiones, primero las que esperan un permiso, después las que trabajan, las que terminaron y las quietas.
-    /// Las que tienen tema llevan un botón que lo abre; las demás salen solo en el texto.
-    /// </summary>
     private async Task<ChatCommandResult> ListAgentsAsync(CancellationToken cancellationToken) {
         IReadOnlyList<HerdrSession> sessions;
         try {
@@ -427,10 +406,6 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         return $"{header}\n\n{body}";
     }
 
-    /// <summary>
-    /// La última respuesta terminada, entera, desde el transcript (solo se leen sus últimos 8 MB). Si el agente está a
-    /// mitad de un turno, es la del turno anterior. Sin transcript se muestra la pantalla.
-    /// </summary>
     private async Task<string> LastAnswerAsync(HerdrSession session, string conversationId, bool inTopic, CancellationToken cancellationToken) {
         var turn = ReadLastAnswer(session);
         if(turn == null) {

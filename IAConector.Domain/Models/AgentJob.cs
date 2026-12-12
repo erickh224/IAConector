@@ -34,7 +34,6 @@ public class AgentJob : IHasCreationTime {
     public int Attempts { get; set; }
     public int MaxAttempts { get; set; } = 3;
 
-    /// <summary>Identificador del worker que tiene el lease (para diagnóstico, no para exclusión mutua: eso lo da <c>LockedUntil</c> + el claim en una transacción de escritura).</summary>
     [MaxLength(100)]
     public string? LockedBy { get; set; }
 

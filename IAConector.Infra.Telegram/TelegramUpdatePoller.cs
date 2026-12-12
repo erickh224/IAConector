@@ -6,14 +6,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-/// <summary>
-/// Long polling de Telegram que no se cae: un getUpdates fallido (red, JSON inválido, timeout, 409) se reintenta con
-/// espera creciente y el offset avanza y se guarda después de cada update, así que nunca se vuelve a pedir el lote
-/// entero. Un mensaje que no se pudo encolar (la base no respondió) no se confirma: el lote se corta ahí y se vuelve a
-/// pedir desde él tras una espera, en orden; si falla <see cref="MaxHandOffAttempts"/> veces seguidas, se le avisa a
-/// quien lo escribió que no se procesó y se sigue con el siguiente. Un botón o un update que no se entiende se registra
-/// y se salta.
-/// </summary>
 public sealed class TelegramUpdatePoller {
 
     public const int MaxHandOffAttempts = 5;
@@ -57,13 +49,11 @@ public sealed class TelegramUpdatePoller {
 
     public Func<int, TimeSpan> Backoff { get; init; } = DefaultBackoff;
 
-    /// <summary>1 s, 2 s, 4 s… hasta 30 s según los fallos seguidos.</summary>
     public static TimeSpan DefaultBackoff(int consecutiveFailures) {
         var seconds = Math.Pow(2, Math.Clamp(consecutiveFailures - 1, 0, 10));
         return TimeSpan.FromSeconds(Math.Min(seconds, MaxBackoff.TotalSeconds));
     }
 
-    /// <summary>Corre hasta que se cancela o la configuración apaga el polling.</summary>
     public async Task RunAsync(CancellationToken cancellationToken) {
         if(!await StopWebhookAsync(cancellationToken)) {
             return;
@@ -97,7 +87,6 @@ public sealed class TelegramUpdatePoller {
         }
     }
 
-    /// <summary>False si un mensaje no se pudo encolar: el lote se cortó ahí, sin confirmarlo, para pedirlo de nuevo.</summary>
     public async Task<bool> DispatchAsync(IReadOnlyList<JsonElement> updates, CancellationToken cancellationToken) {
         foreach(var update in updates) {
             cancellationToken.ThrowIfCancellationRequested();
@@ -144,7 +133,6 @@ public sealed class TelegramUpdatePoller {
         }
     }
 
-    /// <summary>True si ya se rindió con ese update (se avisó a quien lo escribió) y hay que confirmarlo; false para reintentarlo.</summary>
     private async Task<bool> GiveUpAfterRepeatedFailuresAsync(long updateId, JsonElement update, Exception error, CancellationToken cancellationToken) {
         if(_failingUpdateId != updateId) {
             _failingUpdateId = updateId;
@@ -222,10 +210,6 @@ public sealed class TelegramUpdatePoller {
         }
     }
 
-    /// <summary>
-    /// Tras <see cref="TelegramUpdateOffsetStore.MaxAge"/> sin updates el offset ya no sirve (ver el store) y puede
-    /// esconder los update_id nuevos si Telegram los reinició más abajo; desde 0 solo llegan los no confirmados.
-    /// </summary>
     private void ForgetStaleOffset() {
         if(Offset > 0 && _offsetStore.Load(_botId) == 0) {
             _logger.LogInformation("Más de {Hours} h sin updates de Telegram: se vuelve a pedir desde el offset 0.", TelegramUpdateOffsetStore.MaxAge.TotalHours);

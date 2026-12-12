@@ -12,33 +12,26 @@ public interface ITelegramBotApi {
 
     Task SendChatActionAsync(string chatId, long? messageThreadId, string action, CancellationToken cancellationToken = default);
 
-    /// <summary>Pone (o con un emoji vacío, quita) la reacción del bot sobre un mensaje. False si Telegram no la aceptó.</summary>
     Task<bool> SetMessageReactionAsync(string chatId, long messageId, string? emoji, CancellationToken cancellationToken = default);
 
     Task<long> SendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default);
 
     Task EditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
 
-    /// <summary>Cosmético como <see cref="EditForumTopicIconAsync"/>: manda el mensaje solo si hay un turno de sobra en el momento. Null si se dejó para después.</summary>
     Task<long?> TrySendEditableTextAsync(string chatId, long? messageThreadId, string text, CancellationToken cancellationToken = default);
 
-    /// <summary>Cosmético como <see cref="EditForumTopicIconAsync"/>: edita solo si hay un turno de sobra en el momento. False si se dejó para después.</summary>
     Task<bool> TryEditMessageTextAsync(string chatId, long messageId, string text, CancellationToken cancellationToken = default);
 
-    /// <summary>Como <see cref="EditMessageTextAsync"/>, y deja estos botones, uno por fila, en vez de los que tenía.</summary>
     Task EditMessageTextWithButtonsAsync(string chatId, long messageId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 
-    /// <summary>Mensaje que abre en el teléfono la respuesta citándolo (force_reply), con <paramref name="placeholder"/> en el campo.</summary>
     Task SendForceReplyAsync(string chatId, long? messageThreadId, string text, string placeholder, CancellationToken cancellationToken = default);
 
     Task SendTextWithButtonsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 
     Task SendTextWithButtonRowsAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<(string Text, string CallbackData)> buttons, CancellationToken cancellationToken = default);
 
-    /// <summary>Mensaje con un teclado inline de varias filas; los botones pueden ser de callback o de enlace.</summary>
     Task SendTextWithKeyboardAsync(string chatId, long? messageThreadId, string text, IReadOnlyList<IReadOnlyList<TelegramInlineButton>> rows, string? replyToMessageId, CancellationToken cancellationToken = default);
 
-    /// <summary>Publica el menú «/» del bot: para todos los chats si <paramref name="chatId"/> es null, o solo para ese chat.</summary>
     Task SetMyCommandsAsync(IReadOnlyList<TelegramBotCommand> commands, string? chatId, CancellationToken cancellationToken = default);
 
     Task AnswerCallbackQueryAsync(string callbackQueryId, string? text = null, CancellationToken cancellationToken = default);
@@ -47,7 +40,6 @@ public interface ITelegramBotApi {
 
     Task SendFormattedTextAsync(string chatId, long? messageThreadId, string html, string plainFallback, string? replyToMessageId, CancellationToken cancellationToken = default);
 
-    /// <summary>Como el anterior; con <paramref name="disableNotification"/> el mensaje llega sin sonido.</summary>
     Task SendFormattedTextAsync(
         string chatId,
         long? messageThreadId,
@@ -75,7 +67,6 @@ public interface ITelegramBotApi {
 
     Task SendPhotoAsync(string chatId, long? messageThreadId, TelegramUpload photo, bool disableNotification, CancellationToken cancellationToken = default);
 
-    /// <summary>De 2 a 10 fotos en un solo álbum.</summary>
     Task SendMediaGroupAsync(string chatId, long? messageThreadId, IReadOnlyList<TelegramUpload> photos, bool disableNotification, CancellationToken cancellationToken = default);
 
     Task<(byte[] Content, string? FilePath)> DownloadFileAsync(string fileId, CancellationToken cancellationToken = default);

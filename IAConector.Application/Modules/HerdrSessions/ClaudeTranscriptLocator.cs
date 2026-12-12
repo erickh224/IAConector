@@ -5,10 +5,6 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Ubica el transcript de una sesión de Claude Code en la carpeta configurada (Herdr:ClaudeProjectsPath). Si la carpeta
-/// no se puede recorrer, avisa una vez en el log (se busca en cada ciclo de cada sesión) y otra cuando vuelve a encontrar uno.
-/// </summary>
 internal class ClaudeTranscriptLocator {
 
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;

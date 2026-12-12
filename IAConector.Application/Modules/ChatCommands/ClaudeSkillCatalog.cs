@@ -6,15 +6,8 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.ChatCommands;
 
-/// <param name="Source">De dónde viene: «tuya», «proyecto» o el nombre del plugin.</param>
 public sealed record ClaudeSkill(string Name, string Description, string Source);
 
-/// <summary>
-/// Las skills y comandos que Claude Code ofrece con «/», leídos del disco: los del usuario (~/.claude), los del
-/// proyecto (&lt;carpeta&gt;/.claude) y los de los plugins instalados que no están apagados. Las que trae Claude Code
-/// (/compact, /review…) no están en disco: igual se pueden escribir en el tema. Solo se lee el encabezado de cada
-/// archivo; un nombre que no sea un comando simple se descarta, porque se manda tal cual al agente.
-/// </summary>
 internal sealed partial class ClaudeSkillCatalog {
 
     private const string UserSource = "tuya";
@@ -26,7 +19,6 @@ internal sealed partial class ClaudeSkillCatalog {
         _options = options;
     }
 
-    /// <summary>La carpeta .claude del usuario: la que contiene Herdr:ClaudeProjectsPath, o ~/.claude.</summary>
     public string ClaudeDirectory {
         get {
             var projects = _options.CurrentValue.ClaudeProjectsPath;
@@ -36,7 +28,6 @@ internal sealed partial class ClaudeSkillCatalog {
         }
     }
 
-    /// <summary>Sin repetidos: primero las del usuario, después las del proyecto y al final las de cada plugin.</summary>
     public IReadOnlyList<ClaudeSkill> List(string? projectDirectory) {
         var claudeDir = ClaudeDirectory;
         var all = new List<ClaudeSkill>();
@@ -67,7 +58,6 @@ internal sealed partial class ClaudeSkillCatalog {
         return skills.Where(s => $"{s.Name} {s.Source} {s.Description}".Contains(needle, StringComparison.OrdinalIgnoreCase)).ToList();
     }
 
-    /// <summary>YAML simple: «clave: valor» en una línea, o «clave: &gt;» / «|» con las líneas indentadas que siguen.</summary>
     internal static IReadOnlyDictionary<string, string> ParseFrontmatter(string text) {
         var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var match = Frontmatter().Match(text.TrimStart('﻿'));

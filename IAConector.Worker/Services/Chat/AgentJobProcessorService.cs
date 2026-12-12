@@ -10,8 +10,7 @@ namespace IAConector.Worker.Services.Chat;
 /// (la misma llamada que antes disparaba el <c>Task.Run</c>). Corre hasta <c>MaxConcurrency</c> workers:
 /// el claim (<see cref="IAgentJobQueue.ClaimNextAsync"/>) nunca entrega dos jobs de la misma conversación
 /// a la vez, así que los temas avanzan en paralelo y cada uno en orden. Un turno que espera una aprobación
-/// ya no frena a los demás temas. Cada job corre en <see cref="AgentJobRunner"/>, que renueva su lease mientras dura y
-/// nunca devuelve a la cola uno que ya terminó bien.
+/// ya no frena a los demás temas.
 /// </summary>
 public sealed class AgentJobProcessorService : BackgroundService {
 

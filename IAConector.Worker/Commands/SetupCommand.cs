@@ -8,12 +8,6 @@ using IAConector.Infra.Telegram.Setup;
 
 namespace IAConector.Worker.Commands;
 
-/// <summary>
-/// <c>IAConector setup</c>: configuración guiada en la terminal. Pide el token del bot y lo valida con getMe, detecta tu id
-/// y el del grupo con temas a partir de un mensaje que escribes (getUpdates), pregunta la carpeta de herdr y qué sesiones
-/// puede escribir el bot, revisa que herdr y claude estén en el PATH y guarda todo en el config.json de tu usuario
-/// (<see cref="UserConfigFile"/>). No escribe el token en ningún log. Con <c>--config &lt;ruta&gt;</c> usa otro archivo.
-/// </summary>
 internal sealed class SetupCommand {
 
     public const string Name = "setup";
@@ -207,7 +201,6 @@ internal sealed class SetupCommand {
         }
     }
 
-    /// <summary>Lee mensajes hasta encontrar uno en un grupo con temas o hasta que pasa un minuto. Null si Telegram falló.</summary>
     private async Task<TelegramSetupDetection?> PollAsync(string token, List<JsonElement> updates, long offset, CancellationToken cancellationToken) {
         var detection = TelegramSetupDetector.Detect(updates, offset);
         for(var attempt = 0; attempt < PollsPerAttempt; attempt++) {
@@ -263,7 +256,6 @@ internal sealed class SetupCommand {
         }
     }
 
-    /// <summary>Keep: deja las que ya estaban guardadas. Names null: todas. Vacía: ninguna.</summary>
     private static (bool Keep, List<string>? Names) AskWritableSessions(JsonObject config) {
         Section("4. Sesiones a las que el bot puede escribir");
         Console.WriteLine("   Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede.");
@@ -294,7 +286,6 @@ internal sealed class SetupCommand {
         return sessions.Names.Count == 0 ? "ninguna" : string.Join(", ", sessions.Names);
     }
 
-    /// <summary>Null: sin asistente central.</summary>
     private static string? AskAssistantName(JsonObject config) {
         Section("5. Tu asistente central");
         Console.WriteLine("   Es una pestaña de herdr con Claude Code que el bot mantiene siempre abierta: le hablas desde su tema");

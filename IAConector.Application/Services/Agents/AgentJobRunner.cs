@@ -6,15 +6,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Services.Agents;
 
-/// <summary>
-/// Corre un job ya reclamado sin que se duplique. Mientras el turno corre renueva el lease cada tercio de su
-/// duración (y a los pocos segundos si una renovación falla), así un turno largo nunca vence. Si el lease se pierde
-/// igual (otro proceso lo recuperó), el turno se cancela y el job no se cierra: ya es de otro. Completar y fallar
-/// solo tocan el job si sigue a nombre de este worker. Si el turno terminó bien, el job nunca vuelve a la cola: se
-/// marca completo aunque el apagado ya empezó y, si la base no responde, queda pendiente en memoria hasta que
-/// <see cref="FlushPendingAsync"/> lo logre (el reaper lo llama antes de recuperar leases). Un fallo que no se pudo
-/// registrar queda pendiente igual.
-/// </summary>
 public sealed class AgentJobRunner {
 
     private readonly IServiceScopeFactory _scopeFactory;
@@ -32,10 +23,8 @@ public sealed class AgentJobRunner {
 
     public TimeSpan CompletionRetryDelay { get; init; } = TimeSpan.FromSeconds(2);
 
-    /// <summary>Cuánto puede tardar en cerrarse un job que ya terminó, aunque el apagado haya empezado.</summary>
     public TimeSpan SettleTimeout { get; init; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>Espera tras una renovación fallida; nunca más que el intervalo normal.</summary>
     public TimeSpan RenewalRetryDelay { get; init; } = TimeSpan.FromSeconds(10);
 
     public IReadOnlyCollection<Guid> PendingCompletions => _pending.Where(p => p.Value.Error == null).Select(p => p.Key).ToList();
@@ -77,7 +66,6 @@ public sealed class AgentJobRunner {
         await FailAsync(job.Id, workerId, GetFullErrorMessage(failure), cancellationToken);
     }
 
-    /// <summary>Cierra los jobs que terminaron pero no se pudieron marcar. True si no queda ninguno pendiente.</summary>
     public async Task<bool> FlushPendingAsync(CancellationToken cancellationToken) {
         foreach(var (jobId, pending) in _pending) {
             try {

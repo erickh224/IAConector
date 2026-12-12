@@ -7,13 +7,6 @@ using Microsoft.Extensions.Logging;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>
-/// Preguntas de AskUserQuestion con botones: una opción responde (y la pregunta siguiente llega enseguida), una casilla
-/// se marca en la terminal y el mensaje se edita con lo que quedó marcado, «Enviar» lleva el cursor a «Submit», y la
-/// revisión final se envía con «Enviar respuestas». «Otro…» pide el texto: el siguiente mensaje de quien lo tocó en esa
-/// conversación, antes de <see cref="TypedAnswerWindow"/>, se escribe en el campo de la opción. Antes de cada secuencia
-/// de teclas se relee la pantalla y, si la pregunta cambió, no se envía nada y se manda la nueva.
-/// </summary>
 internal sealed partial class HerdrDelegationCoordinator {
 
     private const string AskOtherChoice = "other";
@@ -122,7 +115,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         }
     }
 
-    /// <summary>La casilla se marca en la terminal y el mensaje del botón se edita con lo que quedó marcado en ella.</summary>
     private async Task<HerdrButtonOutcome> ToggleAskOptionAsync(HerdrDelegation delegation, HerdrSession session, AgentAskDialog ask, string key, CancellationToken cancellationToken) {
         if(!await LeaveFreeTextFieldAsync(delegation.PaneId, ask, cancellationToken)) {
             return CursorLostOutcome;
@@ -143,10 +135,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         return new HerdrButtonOutcome(marked ? "Marcada." : "Desmarcada.", text, Buttons(delegation, choices));
     }
 
-    /// <summary>
-    /// Tras responder, la pregunta siguiente (otra pestaña o la revisión) se manda enseguida, sin esperar al ciclo. Si no
-    /// hay otra, la delegación vuelve a trabajando como con un permiso.
-    /// </summary>
     private async Task<string> AfterAskAnswerAsync(HerdrDelegation delegation, HerdrSession session, string done, CancellationToken cancellationToken) {
         await AskStepAsync(cancellationToken);
         string screen;
@@ -223,10 +211,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         return reply;
     }
 
-    /// <summary>
-    /// Null si la pregunta ya no espera ese texto (se respondió en la terminal, con /k o con otro botón, o llegó otra): el
-    /// mensaje sigue su camino normal en vez de perderse.
-    /// </summary>
     private async Task<string?> TypeAnswerAsync(HerdrDelegation delegation, TypedAnswerKey key, TypedAnswerWait wait, string text, CancellationToken cancellationToken) {
         if(!IsTracked(delegation) || delegation.State != HerdrDelegationState.Blocked || delegation.PromptVersion != wait.Version) {
             return null;
@@ -281,10 +265,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         }
     }
 
-    /// <summary>
-    /// El número de «Otro» lleva el cursor a su campo vacío (con texto ya escrito, lo enviaría tal cual: por eso antes se
-    /// comprueba que esté vacío); se escribe ahí y se envía con Enter solo si el cursor sigue en él.
-    /// </summary>
     private async Task<string> TypeOtherAnswerAsync(HerdrDelegation delegation, HerdrSession session, AgentAskDialog ask, AgentAskOption free, string text, CancellationToken cancellationToken) {
         if(ask.CursorOption != free.Number) {
             await _herdrClient.SendKeysAsync(delegation.PaneId, [free.Number.ToString(CultureInfo.InvariantCulture)], cancellationToken);
@@ -304,7 +284,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         return await AfterAskAnswerAsync(delegation, session, $"✍️ Respondí «{Shorten(text, TypedPreviewChars)}» en {delegation.SessionName}.", cancellationToken);
     }
 
-    /// <summary>En una selección múltiple, «Otro» se marca, se escribe en su campo y la pregunta vuelve con lo marcado: se envía con «Enviar».</summary>
     private async Task<string> TypeOtherInChecklistAsync(HerdrDelegation delegation, HerdrSession session, AgentAskDialog ask, AgentAskOption free, string text, CancellationToken cancellationToken) {
         if(free.Checked != true && ask.CursorOption != free.Number) {
             await _herdrClient.SendKeysAsync(delegation.PaneId, [free.Number.ToString(CultureInfo.InvariantCulture)], cancellationToken);
@@ -321,10 +300,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         return $"✍️ Escribí «{Shorten(text, TypedPreviewChars)}» en «Otro». Revisa lo marcado y toca «{ConfirmName(ask)}».";
     }
 
-    /// <summary>
-    /// Con el cursor encima, la fila «Type something» es un campo de texto: un número se escribiría ahí en vez de elegir
-    /// la opción. Antes de mandarlo, el cursor sube a la fila anterior.
-    /// </summary>
     private async Task<bool> LeaveFreeTextFieldAsync(string paneId, AgentAskDialog ask, CancellationToken cancellationToken) {
         if(ask.FreeText is not { } free || ask.CursorOption != free.Number) {
             return true;
@@ -333,11 +308,6 @@ internal sealed partial class HerdrDelegationCoordinator {
         return await MoveAskCursorAsync(paneId, ask, a => a.FreeText is not { } field || a.CursorOption != field.Number, MaxFieldLeaveSteps, CursorUpKey, cancellationToken);
     }
 
-    /// <summary>
-    /// Mueve el cursor con <paramref name="key"/> hasta donde pide <paramref name="reached"/>, releyendo la pantalla antes
-    /// de cada tecla. False si la pregunta dejó de verse o no se llegó en <paramref name="maxSteps"/> teclas (con 0 solo
-    /// comprueba).
-    /// </summary>
     private async Task<bool> MoveAskCursorAsync(string paneId, AgentAskDialog expected, Func<AgentAskDialog, bool> reached, int maxSteps, string key, CancellationToken cancellationToken) {
         for(var step = 0; ; step++) {
             var current = AgentAskReader.Read(await ReadPermissionScreenAsync(paneId, cancellationToken));

@@ -2,7 +2,6 @@ using IAConector.Abstractions.Herdr;
 
 namespace IAConector.Application.Modules.HerdrSessions;
 
-/// <summary>Dónde abrir una sesión nueva: el workspace configurado; si no hay, el de la sesión enfocada o la de actividad más reciente; si no, el que elija herdr (vacío).</summary>
 internal static class HerdrWorkspaceChooser {
 
     public static async Task<string> ChooseAsync(IHerdrClient herdrClient, string? configured, CancellationToken cancellationToken) {

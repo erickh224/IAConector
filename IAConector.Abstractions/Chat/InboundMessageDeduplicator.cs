@@ -2,11 +2,6 @@ using IAConector.Abstractions.Chat.Models;
 
 namespace IAConector.Abstractions.Chat;
 
-/// <summary>
-/// Recuerda los últimos mensajes entrantes (canal, conversación y message_id) para procesar cada uno una sola vez
-/// aunque el canal lo reentregue: un webhook reintentado o un lote de getUpdates que vuelve tras una caída.
-/// Acotado: pasado <see cref="Capacity"/> se olvida el más viejo.
-/// </summary>
 public sealed class InboundMessageDeduplicator {
 
     public const int DefaultCapacity = 2048;
@@ -22,7 +17,6 @@ public sealed class InboundMessageDeduplicator {
 
     public int Capacity { get; }
 
-    /// <summary>True la primera vez que se ve el mensaje; false si ya pasó por acá.</summary>
     public bool TryRegister(InboundChatMessage message) {
         var key = KeyOf(message);
         lock(_lock) {
@@ -43,7 +37,6 @@ public sealed class InboundMessageDeduplicator {
         }
     }
 
-    /// <summary>Lo olvida, para que un reintento del mismo mensaje sí pase (cuando no se pudo encolar).</summary>
     public void Forget(InboundChatMessage message) {
         lock(_lock) {
             _seen.Remove(KeyOf(message));
