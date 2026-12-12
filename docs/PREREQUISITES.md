@@ -28,7 +28,7 @@ de tu sistema.
 
 ## macOS y Linux
 
-- Para correr el bot desde el código usa `dotnet run --project IAConector.Api`; para dejarlo corriendo, instálalo con
+- Para correr el bot desde el código usa `dotnet run --project IAConector.Worker`; para dejarlo corriendo, instálalo con
   `sh scripts/publish.sh --install --autostart` (launchd o systemd), igual que `publish.ps1 -Install -Autostart` en
   Windows.
 - Las comparaciones de rutas distinguen mayúsculas solo en Linux (`PathComparison`): en Windows y macOS
@@ -56,7 +56,7 @@ cd IAConector.Infra.EntityFramework
 dotnet ef migrations add <Nombre> --project . --startup-project .
 ```
 
-- La API aplica las migraciones sola al arrancar; no hace falta `database update`.
+- El bot aplica las migraciones solo al arrancar; no hace falta `database update`.
 - La base es SQLite: no hace falta ningún servidor para generar migraciones ni para correr las pruebas.
 - Antes de commitear, confirma que el modelo y las migraciones calzan:
   `dotnet ef migrations has-pending-model-changes --project IAConector.Infra.EntityFramework` debe decir que no hay cambios.
@@ -70,12 +70,12 @@ dotnet build IAConector.sln
 dotnet test IAConector.sln
 ```
 
-## Compilar con la API corriendo
+## Compilar con el bot corriendo
 
-La API en ejecución bloquea su carpeta `bin`. Para compilar sin detenerla, usa otra salida:
+El bot en ejecución bloquea su carpeta `bin`. Para compilar sin detenerla, usa otra salida:
 
 ```powershell
-dotnet build IAConector.Api -p:OutDir="$env:TEMP\iaconector-build\"
+dotnet build IAConector.Worker -p:OutDir="$env:TEMP\iaconector-build\"
 ```
 
 ## Problemas comunes
@@ -83,7 +83,7 @@ dotnet build IAConector.Api -p:OutDir="$env:TEMP\iaconector-build\"
 | Problema | Solución |
 |----------|----------|
 | `dotnet` no reconocido | Instalar SDK 10 y reiniciar la terminal |
-| VS 2022: no encuentra `Microsoft.NET.Sdk.Web` | Usar VS 2026 o `dotnet build` |
+| VS 2022: no encuentra `Microsoft.NET.Sdk.Worker` | Usar VS 2026 o `dotnet build` |
 | `NETSDK1064` / falta `project.assets.json` | `dotnet restore IAConector.sln` por terminal |
-| Archivo bloqueado al compilar | La API está corriendo: detenla o compila con `OutDir` |
+| Archivo bloqueado al compilar | El bot está corriendo: detenla o compila con `OutDir` |
 | `database is locked` | Otro programa tiene `iaconector.db` abierto con un candado (por ejemplo, un visor de SQLite); ciérralo |

@@ -212,7 +212,7 @@ Ningún paso necesita subir credenciales al repo.
 
 | Herramienta | Para qué | ¿Obligatoria? |
 |-------------|----------|---------------|
-| .NET 10 SDK | Compilar y correr la API | Sí |
+| .NET 10 SDK | Compilar y correr el bot | Sí |
 | Cuenta de Telegram | Crear el bot y usarlo | Sí, si usas Telegram |
 | Llave de la API de Anthropic | Chat normal con Claude | Sí |
 | Claude Code CLI con sesión iniciada | Modo agente (`/agente on`) | Opcional |
@@ -222,7 +222,7 @@ Ningún paso necesita subir credenciales al repo.
 
 ## 2. Base de datos
 
-No hay que instalar nada. Todo (accesos, temas, cola de trabajos, historial) vive en un archivo SQLite que la API
+No hay que instalar nada. Todo (accesos, temas, cola de trabajos, historial) vive en un archivo SQLite que el bot
 crea al primer arranque y actualiza sola en cada versión nueva (migraciones automáticas). Por defecto está en la
 carpeta de datos del usuario:
 
@@ -234,10 +234,10 @@ carpeta de datos del usuario:
 
 Para guardarlo en otro lado, usa `Database:Path` (una ruta relativa se toma desde esa misma carpeta). Al arrancar,
 el log dice qué archivo abrió. Junto a él aparecen `iaconector.db-wal` e `iaconector.db-shm`: son parte de la base
-mientras la API corre, no los borres. En macOS y Linux, la base nueva queda legible solo
+mientras el bot corre, no los borres. En macOS y Linux, la base nueva queda legible solo
 para tu usuario.
 
-**Respaldo:** con la API detenida, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
+**Respaldo:** con el bot detenido, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
 
 **Retención:** cada hora se borran el historial de chat, las sesiones del asistente ya cerradas con sus mensajes, los
 trabajos terminados, la auditoría de tools y los logs de más de `Retention:Days` días (7 por defecto; `0` no borra
@@ -259,13 +259,13 @@ de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el e
 
 El bot autoriza por `from.id` numérico, nunca por @usuario. Para saber el tuyo:
 
-- Corre `dotnet run --project IAConector.Api -- setup` (la configuración guiada lo detecta, junto con el id del grupo,
+- Corre `dotnet run --project IAConector.Worker -- setup` (la configuración guiada lo detecta, junto con el id del grupo,
   y lo guarda en tu config.json de usuario), o
 - escríbele a **@userinfobot**, o
-- con la API **apagada**, envíale un mensaje a tu bot y abre
+- con el bot **apagado**, envíale un mensaje a tu bot y abre
   `https://api.telegram.org/bot<TOKEN>/getUpdates`; el número está en `message.from.id`.
 
-> Mientras la API corre en modo polling, `getUpdates` desde el navegador falla con 409: detén la API antes.
+> Mientras el bot corre en modo polling, `getUpdates` desde el navegador falla con 409: detén el bot antes.
 
 ## 4. Grupo con temas (modo Forum, opcional)
 
@@ -283,27 +283,31 @@ propio tema**. El chat privado con el bot sigue funcionando.
 | Fijar mensajes | Fijar avisos | No |
 
    Como administrador, el bot recibe todos los mensajes del grupo; no hace falta tocar el modo privacidad.
-4. Obtén el **chat_id del grupo**: con la API apagada, escribe algo en el grupo y abre `getUpdates` como en el
+4. Obtén el **chat_id del grupo**: con el bot apagado, escribe algo en el grupo y abre `getUpdates` como en el
    paso 3. El id está en `message.chat.id` y **empieza con `-100`**.
 5. Quién puede escribir en el grupo: los owners de `ChatAccess` más los ids que pongas en
    `Telegram:ForumAllowedUserIds`. El grupo se autoriza por su chat_id; no hace falta agregarlo a `ChatAccess:Conversations`.
 
 ## 5. Configuración (appsettings)
 
-`IAConector.Api/appsettings.template.json` trae **todas** las claves sin credenciales. Cópialo:
+`IAConector.Worker/appsettings.template.json` trae **todas** las claves sin credenciales. Cópialo:
 
 ```powershell
-cd IAConector.Api
+cd IAConector.Worker
 Copy-Item appsettings.template.json appsettings.Development.json   # para correr en tu PC
 Copy-Item appsettings.template.json appsettings.Production.json    # solo si vas a desplegar
 ```
 
 Esos archivos están en `.gitignore`: quedan en tu máquina y **no se suben**.
 
-Además, la API lee tu archivo de configuración de usuario, el que escribe la configuración guiada
+> Si venías de la versión en que el proyecto se llamaba `IAConector.Api`, mueve tus `appsettings.*.json` de esa carpeta
+> a `IAConector.Worker`. Con `dotnet run`, los conectores MCP que conectaste por OAuth piden `/mcp connect <nombre>`
+> una vez más: las llaves que cifran sus tokens dependen de la carpeta del proyecto. El programa instalado no cambia.
+
+Además, el bot lee tu archivo de configuración de usuario, el que escribe la configuración guiada
 (`%APPDATA%\IAConector\config.json` en Windows; ver [La configuración guiada](#la-configuración-guiada-iaconector-setup)).
 Va justo después de `appsettings.json`: pisa sus valores, pero `appsettings.<Entorno>.json`, las variables de entorno
-y la línea de comandos lo pisan a él. Con `dotnet run` desde `IAConector.Api` lee los appsettings de esa carpeta; el
+y la línea de comandos lo pisan a él. Con `dotnet run --project IAConector.Worker` lee los appsettings de esa carpeta; el
 programa instalado, los de su propia carpeta, aunque lo lances desde otra.
 
 ### Mínimo para que funcione
@@ -373,7 +377,7 @@ Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md) y los comentarios de l
 ```powershell
 dotnet build IAConector.sln
 dotnet test IAConector.sln
-dotnet run --project IAConector.Api --launch-profile http
+dotnet run --project IAConector.Worker --launch-profile worker
 ```
 
 En el log debe aparecer:
@@ -382,7 +386,7 @@ En el log debe aparecer:
 - con Forum: `Telegram en modo Forum: grupo de temas -100...`
 - si un conector MCP no tiene credenciales: un aviso y no se usa hasta conectarlo.
 
-Corre **una sola instancia**: al arrancar, la API toma un candado (`iaconector.lock` en `%LOCALAPPDATA%\IAConector`;
+Corre **una sola instancia**: al arrancar, el bot toma un candado (`iaconector.lock` en `%LOCALAPPDATA%\IAConector`;
 en macOS, `~/Library/Application Support/IAConector`; en Linux, `~/.local/share/IAConector`).
 Si ya hay otra corriendo, la nueva escribe `Ya hay otra instancia de IAConector corriendo (PID …)` y sale con
 **código 3** sin arrancar nada. Para ver cuál es: `tasklist | findstr IAConector`. El candado lo suelta Windows
@@ -449,7 +453,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | Síntoma | Causa probable |
 |---------|----------------|
 | `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
-| La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
+| El bot sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
 | El bot se cae y no vuelve | No tiene arranque automático o quedó detenido con `iaconector stop`: `iaconector status` lo dice y `iaconector restart` lo levanta |
 | El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`). Si el log no dice nada (falta `libicu`, por ejemplo), en Linux el error queda en `journalctl --user -u iaconector` |
 | «No pude procesar tu mensaje» en Telegram | La base no respondió varias veces seguidas al recibirlo; envíalo de nuevo y revisa el log |

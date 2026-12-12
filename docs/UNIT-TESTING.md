@@ -1,6 +1,6 @@
 # Pruebas unitarias
 
-Las pruebas verifican la lógica sin levantar la API ni conectarse a Telegram, Claude o herdr. Lo que toca la base
+Las pruebas verifican la lógica sin levantar el bot ni conectarse a Telegram, Claude o herdr. Lo que toca la base
 corre contra SQLite en memoria (o en un archivo temporal), con las migraciones reales aplicadas.
 
 ```powershell
@@ -54,7 +54,7 @@ probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra
 | Sí | No (o con otro tipo de test) |
 |----|------------------------------|
 | Reglas de acceso, sincronización de temas, parseo de herdr y Telegram, políticas de tools | Llamadas reales a Telegram, Claude o herdr |
-| Errores esperados de APIs externas (tema borrado, 429, 409) simulados | El arranque de la API contra un bot real |
+| Errores esperados de APIs externas (tema borrado, 429, 409) simulados | El arranque del bot contra un bot de Telegram real |
 | Migraciones, cola de trabajos y retención contra SQLite (`Infra/Persistence`) | |
 | Formateo de mensajes con entradas reales | El arranque de `Program.cs` |
 

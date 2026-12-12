@@ -88,7 +88,7 @@ como respuesta a tu mensaje.
 
 | Capa | Tecnología |
 |------|------------|
-| Runtime | .NET 10, ASP.NET Core (minimal APIs + hosted services); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
+| Runtime | .NET 10, Worker Service (Generic Host con hosted services; Kestrel solo cuando un webhook o una conexión OAuth lo necesita); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
 | Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
 | IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
 | Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
@@ -99,7 +99,7 @@ como respuesta a tu mensaje.
 
 ```
 IAConector.sln
-├── IAConector.Api                 → Composition root: endpoints, webhooks, hosted services (polling, cola, watchers)
+├── IAConector.Worker              → El ejecutable (Worker Service): subcomandos, composition root, hosted services (polling, cola, watchers) y HTTP bajo demanda
 ├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
 ├── IAConector.Domain              → Entidades
 ├── IAConector.Abstractions      → Contratos (ports) compartidos
@@ -114,28 +114,28 @@ IAConector.sln
 └── IAConector.Tests               → Pruebas unitarias
 ```
 
-La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Api` es el único lugar que
+La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Worker` es el único lugar que
 arma las dependencias. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Desde el código
 
 ```powershell
-cd IAConector.Api
+cd IAConector.Worker
 Copy-Item appsettings.template.json appsettings.Development.json   # completar según docs/INSTALACION.md
 cd ..
 dotnet build IAConector.sln
 dotnet test IAConector.sln
-dotnet run --project IAConector.Api --launch-profile http
+dotnet run --project IAConector.Worker --launch-profile worker
 ```
 
 En el log debe aparecer `Telegram polling started.` Con Telegram por polling la app no abre ningún puerto: solo lo hace
 para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo en `127.0.0.1` (sección `Http` de
-[APP-SETTINGS.md](docs/APP-SETTINGS.md)). No hay base que instalar: al arrancar, la API crea o actualiza
+[APP-SETTINGS.md](docs/APP-SETTINGS.md)). No hay base que instalar: al arrancar, el bot crea o actualiza
 `iaconector.db` en la carpeta de datos del usuario (ver [INSTALACION.md](docs/INSTALACION.md), sección 2).
 
 ## Configuración y secretos
 
-- `IAConector.Api/appsettings.template.json` es el catastro de **todas** las claves, sin credenciales. Es el único
+- `IAConector.Worker/appsettings.template.json` es el catastro de **todas** las claves, sin credenciales. Es el único
   appsettings que va al repo.
 - `appsettings.json`, `appsettings.Development.json`, `appsettings.Production.json`, `.env` y `.env.Development`
   están en `.gitignore`: se crean copiando el template y se quedan en tu máquina.

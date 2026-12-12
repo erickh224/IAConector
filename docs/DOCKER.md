@@ -1,15 +1,15 @@
 # Docker (opcional)
 
 IAConector está pensado para correr **directo en el PC** (con el instalador o `dotnet run`), porque el modo agente y herdr necesitan
-la máquina real. No hace falta Docker para nada: la base es un archivo SQLite que la API crea sola. Un contenedor
+la máquina real. No hace falta Docker para nada: la base es un archivo SQLite que el bot crea solo. Un contenedor
 solo sirve si quieres correr el chat aislado.
 
-## API en contenedor
+## Bot en contenedor
 
 | Archivo | Propósito |
 |---------|-----------|
 | `Dockerfile` | Imagen multi-stage .NET 10 (`sdk:10.0` → `aspnet:10.0`), puerto 8080, base en `/data/iaconector.db` |
-| `docker-compose.yml` | La API con un volumen `iaconector_data` montado en `/data`, para que la base sobreviva al contenedor |
+| `docker-compose.yml` | El bot con un volumen `iaconector_data` montado en `/data`, para que la base sobreviva al contenedor |
 | `.env.example` | Variables para compose (copiar a `.env`, que está en `.gitignore`) |
 
 ```powershell
@@ -17,7 +17,7 @@ Copy-Item .env.example .env
 docker compose up --build
 ```
 
-Con Telegram por polling (lo normal) la API no escucha en ningún puerto. El 8080 se abre solo con un webhook
+Con Telegram por polling (lo normal) el bot no escucha en ningún puerto. El 8080 se abre solo con un webhook
 habilitado o mientras `/mcp connect` espera su respuesta. Dentro del contenedor escucha en `0.0.0.0` (`Http__BindAddress`),
 porque si no el puerto publicado no llegaría; fuera de Docker el valor por defecto es `127.0.0.1`.
 
@@ -34,7 +34,7 @@ Compose no inyecta credenciales del bot ni de Claude. Pásalas como variables de
 | `Telegram__Enabled` / `Telegram__BotToken` / `Telegram__BotUsername` | Datos del bot |
 | `ChatAccess__Owners__0__Channel` / `ChatAccess__Owners__0__ExternalUserId` | `Telegram` / tu `from.id` |
 
-> No corras el contenedor y la API local a la vez con el mismo bot: Telegram responde 409 si hay dos instancias.
+> No corras el contenedor y el bot local a la vez con el mismo bot: Telegram responde 409 si hay dos instancias.
 > El candado de instancia única vive en el sistema de archivos de cada uno, así que no ve al otro.
 
 ## Problemas comunes

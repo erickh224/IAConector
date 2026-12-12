@@ -1,22 +1,57 @@
 # Arquitectura
 
-IAConector es una API ASP.NET Core (.NET 10) que corre en el PC del usuario. Recibe mensajes de canales de chat,
+IAConector es un Worker Service de .NET 10 que corre en el PC del usuario. Recibe mensajes de canales de chat,
 decide si quien escribe tiene acceso, y los procesa con Claude: por la API de Anthropic (chat normal, con tools) o
 con Claude Code CLI (modo agente). También observa las sesiones de herdr y las refleja en Telegram.
+
+## Un Worker Service, no una API web
+
+Un **Worker Service** es un programa de .NET que corre en segundo plano sobre el *Generic Host*
+(`Host.CreateApplicationBuilder`, la plantilla `dotnet new worker`). El host le da lo mismo que a una aplicación web
+(configuración, inyección de dependencias, log, validación de opciones y un apagado ordenado con Ctrl+C o la señal
+del sistema), pero no trae un servidor HTTP: el trabajo lo hacen los *hosted services*, clases que arrancan con el
+proceso y corren hasta que se detiene.
+
+El bot es exactamente eso. Casi todo lo que hace sale de él: pide los mensajes a Telegram por long polling, toma
+turnos de la cola, revisa herdr cada pocos segundos y limpia el historial cada hora. Nadie tiene que llamarlo, así
+que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Service y no una API:
+
+- **Sin HTTP fijo.** No hay Kestrel escuchando al arrancar. `OnDemandHttpServer` (en `IAConector.Worker/Http`) es un
+  hosted service más que abre un Kestrel en `127.0.0.1` (o en `Http:BindAddress`, puerto `Http:Port`) solo si hace
+  falta: todo el tiempo si hay un webhook habilitado (Telegram sin polling, WhatsApp o Google Chat), o mientras una
+  conexión OAuth de MCP espera su callback, y lo cierra cuando ya nadie lo necesita. Para eso el proyecto referencia
+  el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
+- **Un solo ejecutable.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
+  `--version`), que hacen su trabajo y salen sin levantar el host.
+- **El entorno** sale de `DOTNET_ENVIRONMENT` (también se acepta `ASPNETCORE_ENVIRONMENT`, por compatibilidad); el
+  perfil `worker` de `launchSettings.json` lo deja en `Development`.
+
+### Organización de `IAConector.Worker`
+
+| Carpeta | Qué contiene |
+|---------|--------------|
+| `Program.cs` | Corto: un subcomando, o el host (log, configuración, candado de instancia única, servicios, migraciones y `RunAsync`) |
+| `Commands` | Los subcomandos del ejecutable y la configuración que leen sin levantar el host |
+| `Hosting` | Cómo se arma el host: log rotado, fuentes de configuración, candado, registro de servicios y preparación de la base |
+| `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y las rutas de webhooks y del callback OAuth |
+| `Services` | Los hosted services del chat y de herdr, y el registro de los conectores de canal |
+
+El ejecutable publicado se sigue llamando `IAConector.Api` (`AssemblyName`), para que las instalaciones existentes, el
+arranque automático, el acceso `iaconector` y `iaconector status` lo sigan encontrando.
 
 ## Capas
 
 El proyecto partió de una plantilla en capas con contratos compartidos (ports) y adaptadores intercambiables:
 
 ```
-Api ──► Application ──► Domain
- │           └────────► IAConector.Abstractions (ports)
+Worker ──► Application ──► Domain
+ │              └────────► IAConector.Abstractions (ports)
  └──► IAConector.Infra.* ──► IAConector.Abstractions + Domain
 ```
 
 | Capa | Proyecto | Responsabilidad |
 |------|----------|-----------------|
-| Api | `IAConector.Api` | Composition root: DI, webhooks, callback OAuth y hosted services |
+| Worker | `IAConector.Worker` | El ejecutable: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhooks y callback OAuth) |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
@@ -25,7 +60,7 @@ Api ──► Application ──► Domain
 Reglas:
 
 1. **Application no referencia `IAConector.Infra.*`**: solo conoce interfaces de `IAConector.Abstractions`.
-2. **Api es el único lugar que arma las dependencias** (`Program.cs` llama a cada `Add<Algo>()`).
+2. **Worker es el único lugar que arma las dependencias** (`Hosting/BotServiceRegistration.cs` llama a cada `Add<Algo>()`).
 3. Un adaptador nuevo es un proyecto `IAConector.Infra.<Tecnología>` que implementa un port y expone `Add<Tecnología>()`.
 
 ## Ports y adaptadores
@@ -46,19 +81,19 @@ Reglas:
 ```mermaid
 sequenceDiagram
     participant Canal as Telegram / WhatsApp / Google Chat
-    participant Api as IAConector.Api
+    participant Bot as IAConector.Worker
     participant Acc as ChatAccess
     participant Cola as agent_jobs (SQLite)
     participant Proc as AgentJobProcessorService
     participant App as ChatAssistant
     participant Claude as Claude (API o Claude Code)
 
-    Canal->>Api: Polling (Telegram) o webhook
-    Api->>Acc: ¿Quién es y qué rol tiene?
+    Canal->>Bot: Polling (Telegram) o webhook
+    Bot->>Acc: ¿Quién es y qué rol tiene?
     alt Comando (/ayuda, /sesiones, ...)
-        Api-->>Canal: Respuesta directa
+        Bot-->>Canal: Respuesta directa
     else Mensaje para Claude
-        Api->>Cola: Encola el turno
+        Bot->>Cola: Encola el turno
         Proc->>Cola: Toma el siguiente (uno por conversación a la vez)
         Proc->>App: Procesa el turno
         App->>Claude: Historial + adjuntos + tools permitidas
@@ -80,6 +115,10 @@ sequenceDiagram
 | `AgentJobProcessorService` | Procesa la cola de turnos |
 | `HerdrActivityWatcherService` | Cada ~5 s revisa herdr: sincroniza los temas del foro y pone el estado del agente como ícono de su tema; en el tema de cada sesión muestra con botones el permiso que pida (aunque nadie la haya delegado), reenvía desde el transcript los turnos escritos en la terminal, mantiene «escribiendo…» y un mensaje de avance en los turnos largos. Sin tema, avisa por privado cuando un agente termina o pide permiso |
 | `HerdrDelegationWatcherService` | Sigue las tareas delegadas a una pestaña de herdr y devuelve el resultado al chat |
+| `HerdrControllerWatcherService` | Mantiene abierta la sesión controlador de herdr, si está habilitada |
+| `TelegramCommandMenuService` | Publica una vez, al arrancar, el menú «/» del bot |
+| `DataRetentionService` | Borra cada hora lo que pasó de `Retention:Days` |
+| `OnDemandHttpServer` | Abre y cierra el puerto HTTP según lo necesiten los webhooks o una conexión OAuth de MCP |
 
 ## Módulos de Application
 
@@ -129,10 +168,10 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
 - **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes
   (máximo 20, se borran a los 30 días) y los owners los aprueban o bloquean con botones (`AccessButtons`, en memoria,
   con vencimiento y versión del estado de la persona) o con `/acceso`.
-- **API HTTP**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
+- **HTTP de entrada**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
   (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
-  lo abre `OnDemandHttpServer` (reemplaza a Kestrel fijo) solo si hay un webhook habilitado o una conexión OAuth en
-  curso, y por defecto en `127.0.0.1`.
+  lo abre `OnDemandHttpServer` solo si hay un webhook habilitado o una conexión OAuth en curso, y por defecto en
+  `127.0.0.1`.
 - **Secretos en disco**: los tokens de MCP se cifran con DataProtection. En Windows sus llaves quedan protegidas con
   DPAPI; en macOS y Linux van en `~/.aspnet/DataProtection-Keys`, que al arrancar queda solo para tu usuario (700, archivos
   600), igual que la base SQLite y `config.json`.
