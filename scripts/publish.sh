@@ -6,6 +6,7 @@
 #   sh scripts/publish.sh --dist /tmp/dist          en otra carpeta (por defecto <repo>/dist)
 #   sh scripts/publish.sh --version 1.4.0           estampa esa versión (sin ella queda 1.0.0-<fecha>)
 #   sh scripts/publish.sh --install                 arma el de este equipo y lo instala con su install.sh (sin setup)
+#   sh scripts/publish.sh --install --autostart     además deja el arranque automático (la primera vez)
 #
 # Por cada runtime publica un ejecutable autocontenido de un solo archivo (no hace falta .NET en el equipo de destino)
 # y lo deja como iaconector-<runtime>.tar.gz (macOS y Linux) o .zip (Windows), junto con appsettings.json (la plantilla,
@@ -23,6 +24,7 @@ CONFIGURATION="Release"
 RUNTIMES=""
 VERSION=""
 INSTALL=0
+AUTOSTART=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -30,7 +32,8 @@ while [ $# -gt 0 ]; do
         --configuration) shift; CONFIGURATION="${1:?Falta la configuración después de --configuration}" ;;
         --version) shift; VERSION="${1:?Falta la versión después de --version}" ;;
         --install) INSTALL=1 ;;
-        -h|--help) sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --autostart) AUTOSTART="--autostart" ;;
+        -h|--help) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         -*) echo "No conozco la opción $1." >&2; exit 2 ;;
         *) RUNTIMES="$RUNTIMES $1" ;;
     esac
@@ -49,6 +52,10 @@ current_rid() {
 if [ "$INSTALL" -eq 1 ] && [ -z "$RUNTIMES" ]; then
     RUNTIMES="$(current_rid)"
     [ -n "$RUNTIMES" ] || { echo "--install es para macOS y Linux; en Windows usa publish.ps1 -Install." >&2; exit 1; }
+fi
+if [ -n "$AUTOSTART" ] && [ "$INSTALL" -eq 0 ]; then
+    echo "--autostart va con --install." >&2
+    exit 2
 fi
 [ -n "$RUNTIMES" ] || RUNTIMES="win-x64 osx-arm64 osx-x64 linux-x64 linux-arm64"
 if [ -n "$VERSION" ] && ! printf '%s' "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
@@ -114,7 +121,7 @@ package() {
     esac
     if [ "$INSTALL" -eq 1 ] && [ "$rid" = "$(current_rid)" ]; then
         echo "Instalo $name en este equipo..."
-        sh "$package_dir/install.sh" --no-setup
+        sh "$package_dir/install.sh" --no-setup $AUTOSTART
     fi
     rm -rf "$staging"
 }

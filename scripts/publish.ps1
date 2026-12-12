@@ -15,7 +15,8 @@ queda 1.0.0-<fecha>. Los releases de GitHub la toman del tag vX.Y.Z.
 
 Con -Install, después de armar el paquete de win-x64 lo instala en este equipo con su install.ps1 (sin la
 configuración guiada): reemplaza el programa instalado y, si la tarea "IAConector-app" está instalada, la vuelve a
-arrancar con la versión nueva. Es la forma de probar en tu PC un cambio de código igual que lo recibirá otra persona.
+arrancar con la versión nueva. Con -Install -Autostart además deja instalado el arranque automático (la primera vez).
+Es la forma de probar en tu PC un cambio de código igual que lo recibirá otra persona.
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1
@@ -33,7 +34,8 @@ param(
     [string[]]$Runtime = @('win-x64', 'osx-arm64', 'osx-x64', 'linux-x64', 'linux-arm64'),
     [string]$DistPath = '',
     [string]$Version = '',
-    [switch]$Install
+    [switch]$Install,
+    [switch]$Autostart
 )
 
 Set-StrictMode -Version 2.0
@@ -159,7 +161,11 @@ function New-ReleasePackage([string]$Rid, [string]$Dist, [string]$Description) {
     if($Install -and $forWindows) {
         $installer = Join-Path $packageDir 'install.ps1'
         Write-Host "Instalo $name en este equipo..."
-        & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -NoProfile -ExecutionPolicy Bypass -File $installer -NoSetup | Out-Host
+        $installArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $installer, '-NoSetup')
+        if($Autostart) {
+            $installArgs += '-Autostart'
+        }
+        & (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') @installArgs | Out-Host
         if($LASTEXITCODE -ne 0) {
             throw "install.ps1 falló (código $LASTEXITCODE). El paquete quedó en $archive."
         }
@@ -175,6 +181,9 @@ $DistPath = [System.IO.Path]::GetFullPath($DistPath)
 New-Item -ItemType Directory -Path $DistPath -Force | Out-Null
 $description = Get-SourceDescription
 $runtimes = @($Runtime | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+if($Autostart -and -not $Install) {
+    throw '-Autostart va con -Install.'
+}
 if($Install) {
     if(-not ($runtimes -contains 'win-x64')) {
         throw '-Install instala el paquete de win-x64: inclúyelo en -Runtime.'
