@@ -17,6 +17,14 @@ public sealed record UserConfigSetupAnswers(
     bool KeepWritableSessions = false,
     string? AssistantName = null);
 
+public sealed record UserConfigWorkspace(
+    string AllowedRootPath,
+    IReadOnlyList<string>? WritableSessionNames,
+    string? HerdrExecutablePath,
+    string? ClaudeExecutablePath,
+    bool KeepWritableSessions,
+    string? AssistantName);
+
 public sealed record UserConfigWritableSessions(bool All, IReadOnlyList<string> Names);
 
 public static class UserConfigSetup {
@@ -24,41 +32,89 @@ public static class UserConfigSetup {
     private const string _telegramChannel = "Telegram";
 
     public static JsonObject Apply(JsonObject config, UserConfigSetupAnswers answers) {
-        var telegram = Section(config, "Telegram");
-        telegram["Enabled"] = true;
-        telegram["BotToken"] = answers.BotToken;
-        telegram["BotUsername"] = answers.BotUsername;
-        telegram["Mode"] = answers.ForumChatId.HasValue ? "Forum" : "Private";
-        telegram["ForumChatId"] = answers.ForumChatId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
-
-        ApplyOwner(Section(config, "ChatAccess"), answers);
-
-        var herdr = Section(config, "Herdr");
-        herdr["Enabled"] = true;
-        herdr["AllowedRootPath"] = answers.AllowedRootPath;
-        if(!answers.KeepWritableSessions || SavedWritableSessions(config) == null) {
-            herdr["WritableMode"] = answers.WritableSessionNames == null ? "All" : "Names";
-            herdr["WritableSessionNames"] = new JsonArray((answers.WritableSessionNames ?? []).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
-        }
-        if(!string.IsNullOrWhiteSpace(answers.HerdrExecutablePath)) {
-            herdr["ExecutablePath"] = answers.HerdrExecutablePath;
-        }
-
-        var controller = Section(herdr, "Controller");
-        controller["Enabled"] = answers.AssistantName != null;
-        if(answers.AssistantName != null) {
-            controller["Name"] = answers.AssistantName.Trim();
-        }
-
-        if(!string.IsNullOrWhiteSpace(answers.ClaudeExecutablePath)) {
-            Section(config, "ClaudeCode")["ExecutablePath"] = answers.ClaudeExecutablePath;
-        }
+        ApplyBot(config, answers.BotToken, answers.BotUsername);
+        ApplyForumGroup(config, answers.ForumChatId);
+        AddOwner(config, answers.OwnerUserId, answers.OwnerName);
+        ApplyWorkspace(config, new UserConfigWorkspace(
+            answers.AllowedRootPath,
+            answers.WritableSessionNames,
+            answers.HerdrExecutablePath,
+            answers.ClaudeExecutablePath,
+            answers.KeepWritableSessions,
+            answers.AssistantName));
 
         if(!string.IsNullOrWhiteSpace(answers.AnthropicApiKey)) {
             Section(config, "Anthropic")["ApiKey"] = answers.AnthropicApiKey;
         }
 
         return config;
+    }
+
+    public static JsonObject ApplyBot(JsonObject config, string botToken, string botUsername) {
+        var telegram = Section(config, "Telegram");
+        telegram["Enabled"] = true;
+        telegram["BotToken"] = botToken;
+        telegram["BotUsername"] = botUsername;
+        return config;
+    }
+
+    public static JsonObject ApplyForumGroup(JsonObject config, long? forumChatId) {
+        var telegram = Section(config, "Telegram");
+        telegram["Mode"] = forumChatId.HasValue ? "Forum" : "Private";
+        telegram["ForumChatId"] = forumChatId?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+        return config;
+    }
+
+    public static JsonObject AddOwner(JsonObject config, long ownerUserId, string? ownerName) {
+        var chatAccess = Section(config, "ChatAccess");
+        var ownerId = ownerUserId.ToString(CultureInfo.InvariantCulture);
+        if(chatAccess["Owners"] is not JsonArray owners) {
+            owners = new JsonArray();
+            chatAccess["Owners"] = owners;
+        }
+
+        var existing = owners.OfType<JsonObject>().FirstOrDefault(owner =>
+            string.Equals(Text(owner["Channel"]), _telegramChannel, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(Text(owner["ExternalUserId"]), ownerId, StringComparison.Ordinal));
+        if(existing == null) {
+            existing = new JsonObject { ["Channel"] = _telegramChannel, ["ExternalUserId"] = ownerId };
+            owners.Add(existing);
+        }
+
+        if(!string.IsNullOrWhiteSpace(ownerName)) {
+            existing["DisplayName"] = ownerName;
+        }
+
+        return config;
+    }
+
+    public static JsonObject ApplyWorkspace(JsonObject config, UserConfigWorkspace workspace) {
+        var herdr = Section(config, "Herdr");
+        herdr["Enabled"] = true;
+        herdr["AllowedRootPath"] = workspace.AllowedRootPath;
+        if(!workspace.KeepWritableSessions || SavedWritableSessions(config) == null) {
+            herdr["WritableMode"] = workspace.WritableSessionNames == null ? "All" : "Names";
+            herdr["WritableSessionNames"] = new JsonArray((workspace.WritableSessionNames ?? []).Select(name => (JsonNode?)JsonValue.Create(name)).ToArray());
+        }
+        if(!string.IsNullOrWhiteSpace(workspace.HerdrExecutablePath)) {
+            herdr["ExecutablePath"] = workspace.HerdrExecutablePath;
+        }
+
+        var controller = Section(herdr, "Controller");
+        controller["Enabled"] = workspace.AssistantName != null;
+        if(workspace.AssistantName != null) {
+            controller["Name"] = workspace.AssistantName.Trim();
+        }
+
+        if(!string.IsNullOrWhiteSpace(workspace.ClaudeExecutablePath)) {
+            Section(config, "ClaudeCode")["ExecutablePath"] = workspace.ClaudeExecutablePath;
+        }
+
+        return config;
+    }
+
+    public static bool HasOwners(JsonObject config) {
+        return config["ChatAccess"] is JsonObject chatAccess && chatAccess["Owners"] is JsonArray owners && owners.OfType<JsonObject>().Any();
     }
 
     public static string? SavedValue(JsonObject config, string section, string key) {
@@ -87,26 +143,6 @@ public static class UserConfigSetup {
             ? array.Select(Text).Where(name => !string.IsNullOrWhiteSpace(name)).Select(name => name!).ToList()
             : [];
         return new UserConfigWritableSessions(false, names);
-    }
-
-    private static void ApplyOwner(JsonObject chatAccess, UserConfigSetupAnswers answers) {
-        var ownerId = answers.OwnerUserId.ToString(CultureInfo.InvariantCulture);
-        if(chatAccess["Owners"] is not JsonArray owners) {
-            owners = new JsonArray();
-            chatAccess["Owners"] = owners;
-        }
-
-        var existing = owners.OfType<JsonObject>().FirstOrDefault(owner =>
-            string.Equals(Text(owner["Channel"]), _telegramChannel, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(Text(owner["ExternalUserId"]), ownerId, StringComparison.Ordinal));
-        if(existing == null) {
-            existing = new JsonObject { ["Channel"] = _telegramChannel, ["ExternalUserId"] = ownerId };
-            owners.Add(existing);
-        }
-
-        if(!string.IsNullOrWhiteSpace(answers.OwnerName)) {
-            existing["DisplayName"] = answers.OwnerName;
-        }
     }
 
     private static string? Text(JsonNode? node) {
