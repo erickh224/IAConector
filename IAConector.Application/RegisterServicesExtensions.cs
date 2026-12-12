@@ -1,8 +1,11 @@
 using System.Reflection;
+using IAConector.Abstractions.Diagnostics;
+using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
+using IAConector.Application.Modules.LocalAdmin;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
@@ -52,7 +55,18 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<ISessionAttachmentInbox, SessionAttachmentInbox>();
         services.AddSingleton<ISessionMediaSender, SessionMediaSender>();
         services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<BotHealth>();
 
+        return services;
+    }
+
+    public static IServiceCollection AddLocalAdmin(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration, string dataDirectory) {
+        services.Configure<LocalControlOptions>(configuration.GetSection(LocalControlOptions.SectionName));
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<BotHealth>();
+        services.AddSingleton(sp => new AdminPinFile(AdminPinFile.PathIn(dataDirectory), sp.GetRequiredService<TimeProvider>()));
+        services.AddSingleton<AdminSessions>();
+        services.AddSingleton<ILocalControlHandler, LocalAdminRequestHandler>();
         return services;
     }
 
