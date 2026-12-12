@@ -1,6 +1,8 @@
 namespace IAConector.Abstractions.Ai;
 
 public interface IClaudeClient {
+    bool IsConfigured { get; }
+
     Task<ClaudeResponse> CompleteAsync(ClaudeRequest request, CancellationToken cancellationToken = default);
 
     Task<ClaudeResponse> CompleteWithToolsAsync(

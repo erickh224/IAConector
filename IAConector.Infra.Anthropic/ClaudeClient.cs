@@ -22,6 +22,8 @@ public sealed class ClaudeClient : IClaudeClient {
         _options = options;
     }
 
+    public bool IsConfigured => !string.IsNullOrWhiteSpace(_options.CurrentValue.ApiKey);
+
     public Task<ClaudeResponse> CompleteAsync(ClaudeRequest request, CancellationToken cancellationToken = default) {
         return CompleteWithToolsAsync(request, [], static (_, _) => Task.FromResult(string.Empty), maxToolRounds: 0, cancellationToken);
     }
@@ -34,7 +36,7 @@ public sealed class ClaudeClient : IClaudeClient {
         CancellationToken cancellationToken = default) {
         var options = _options.CurrentValue;
         if(string.IsNullOrWhiteSpace(options.ApiKey)) {
-            throw new InvalidOperationException("Anthropic:ApiKey is not configured.");
+            throw ClaudeApiErrors.NotConfigured();
         }
 
         var model = string.IsNullOrWhiteSpace(request.Model) ? options.Model : request.Model!;
@@ -63,7 +65,8 @@ public sealed class ClaudeClient : IClaudeClient {
             var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
 
             if(!response.IsSuccessStatusCode) {
-                throw new InvalidOperationException($"Claude API error ({(int)response.StatusCode}): {responseBody}");
+                var requestId = response.Headers.TryGetValues(ClaudeApiErrors.RequestIdHeader, out var values) ? values.FirstOrDefault() : null;
+                throw ClaudeApiErrors.FromResponse((int)response.StatusCode, responseBody, requestId);
             }
 
             using var document = JsonDocument.Parse(responseBody);
