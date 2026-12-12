@@ -95,7 +95,7 @@ borra las claves que hayas agregado a mano. La variable `IACONECTOR_CONFIG` apun
 ## Vincular con Telegram (con códigos QR)
 
 Es la otra forma de configurar lo de Telegram, sin escribir ningún id: escaneas códigos con el teléfono y el bot se
-entera solo de quién eres y cuál es tu grupo. Está en la [app de escritorio](DESKTOP.md) («Vincular con Telegram») y
+entera solo de quién eres y cuál es tu grupo. Está en la [app de escritorio](DESKTOP.md) («Configuración guiada») y
 en la terminal (`iaconector vincular`). La configuración guiada de arriba sigue igual, y en la app queda como
 «Configuración manual».
 
@@ -118,19 +118,27 @@ privado), el bot lo anula y tienes que generar otro.
 
 ### Paso a paso en la app
 
-1. **Tu bot.** La app muestra un QR que abre **@BotFather** en el teléfono (o el botón «Abrir @BotFather»). Envíale
+La app abre el asistente sola mientras falte algo, y si sales a la mitad retoma en el primer paso pendiente.
+
+1. **Bienvenida.** Lo que necesitas y si herdr y Claude Code están instalados; si falta alguno, lo avisa y puedes seguir.
+2. **Tu bot.** La app muestra un QR que abre **@BotFather** en el teléfono (o el botón «Abrir @BotFather»). Envíale
    `/newbot`, elige un nombre y un @usuario que termine en `bot`, y pega aquí el token que te responde (se escribe
-   oculto). La app lo valida con Telegram (`getMe`), lo guarda en tu `config.json` e inicia o reinicia el bot. Si ya
-   tenías un bot guardado, «Seguir con el bot actual» se salta este paso.
-2. **Tú como dueño.** Aparece un QR: escanéalo, toca **Iniciar** en el chat con el bot y la app muestra
-   «Vinculado: tu nombre (@usuario)». El bot te guarda en `ChatAccess:Owners` y te da la bienvenida en el chat.
-3. **El grupo con temas.** Otro QR: elige un grupo (o crea uno nuevo) y acepta que el bot sea administrador. La app te
-   va diciendo qué falta: si el grupo no tiene **Temas** activados, actívalos en Telegram (nombre del grupo → Editar →
-   Temas) y la app lo detecta sola en unos segundos; si al bot le falta el permiso **Gestionar temas**, te lo dice.
-   Cuando todo está bien, guarda el grupo en `Telegram:ForumChatId` con el modo Forum. Si prefieres solo el chat
-   privado, «Omitir el grupo».
-4. **Carpeta y asistente.** La carpeta de trabajo y el nombre de tu asistente central, como en la configuración
-   guiada. «Guardar y reiniciar el bot» cierra el proceso.
+   oculto). La app lo valida con Telegram (`getMe`); al continuar lo guarda en tu `config.json`, inicia o reinicia el
+   bot y espera a que responda. Si ya tenías un bot guardado, «Seguir con @tubot» se salta el token.
+3. **Tú como dueño.** Aparece un QR: escanéalo, toca **Iniciar** en el chat con el bot y la app muestra que quedaste
+   como dueño. El bot te guarda en `ChatAccess:Owners` y te da la bienvenida en el chat.
+4. **El grupo con temas.** Otro QR: elige un grupo (o crea uno nuevo) y acepta que el bot sea administrador. La lista
+   de la app se va marcando: bot agregado, **Temas** activados (si faltan, actívalos en Telegram: nombre del grupo →
+   Editar → Temas, y la app lo detecta sola en unos segundos), permiso **Gestionar temas** y, opcional, **Eliminar
+   mensajes**. Cuando todo está bien, guarda el grupo en `Telegram:ForumChatId` con el modo Forum. En «¿No puedes
+   escanear?» puedes detectar el grupo con un mensaje (la configuración manual) o seguir solo con el chat privado.
+5. **Tu espacio.** La carpeta de trabajo y el nombre de tu asistente central; en «Opciones avanzadas», las sesiones a
+   las que el bot puede escribir y la llave de Anthropic.
+6. **Protege la administración.** Si todavía no hay PIN, puedes crearlo aquí u omitirlo.
+7. **Listo.** Un resumen con «Cambiar» en cada fila; «Guardar y reiniciar el bot» cierra el proceso.
+
+Los códigos duran 10 minutos: la app muestra cuánto les queda y, si vencen, «Generar otro». Ir atrás o salir cancela
+el código pendiente.
 
 **Por qué se reinicia.** El bot lee `config.json` al arrancar. Al vincularte quedas como owner en la base de inmediato
 (ya puedes escribirle por privado), pero los avisos a owners y el modo Forum con el grupo nuevo se aplican cuando el bot
