@@ -45,6 +45,29 @@ public sealed class UserSetupServiceTests : IDisposable {
     }
 
     [Fact]
+    public async Task Pairing_saves_the_bot_first_and_the_folder_and_assistant_later_without_touching_the_rest() {
+        Directory.CreateDirectory(_directory);
+        File.WriteAllText(ConfigPath, """{"ChatAccess":{"Owners":[{"Channel":"Telegram","ExternalUserId":"5005"}]},"Telegram":{"Mode":"Forum","ForumChatId":"-1001"}}""");
+        var tools = new List<SetupTool> { new("herdr", "C:/bin/herdr.exe", "herdr"), new("claude", null, "claude") };
+        var service = new UserSetupService(new TelegramSetupClient(new HttpClient(new TelegramStub())), () => ConfigPath, () => tools);
+
+        (await service.SaveBotAsync()).Problem.Should().Be("Primero valida el bot.");
+        await service.UseNewBotAsync(_token);
+        (await service.SaveBotAsync()).Saved.Should().BeTrue();
+        (await service.SaveWorkspaceAsync(_directory, "Hermes")).Saved.Should().BeTrue();
+
+        var config = UserConfigFile.Load(ConfigPath);
+        config["Telegram"]!["BotToken"]!.GetValue<string>().Should().Be(_token);
+        config["Telegram"]!["BotUsername"]!.GetValue<string>().Should().Be("MiConectorBot");
+        config["Telegram"]!["ForumChatId"]!.GetValue<string>().Should().Be("-1001");
+        UserConfigSetup.HasOwners(config).Should().BeTrue();
+        config["Herdr"]!["AllowedRootPath"]!.GetValue<string>().Should().Be(Path.TrimEndingDirectorySeparator(Path.GetFullPath(_directory)));
+        config["Herdr"]!["ExecutablePath"]!.GetValue<string>().Should().Be("C:/bin/herdr.exe");
+        config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
+        UserConfigSetup.SavedAssistantName(config).Should().Be("Hermes");
+    }
+
+    [Fact]
     public async Task Saving_refuses_a_missing_folder_and_an_invalid_assistant_name_without_touching_the_file() {
         var service = new UserSetupService(new TelegramSetupClient(new HttpClient(new TelegramStub())), () => ConfigPath, () => []);
         await service.UseNewBotAsync(_token);

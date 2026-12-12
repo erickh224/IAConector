@@ -37,6 +37,10 @@ public interface IUserSetupService {
     void ForgetSeenMessages();
 
     Task<SetupSaveResult> SaveAsync(SetupForm form, CancellationToken cancellationToken = default);
+
+    Task<SetupSaveResult> SaveBotAsync(CancellationToken cancellationToken = default);
+
+    Task<SetupSaveResult> SaveWorkspaceAsync(string folder, string assistantName, CancellationToken cancellationToken = default);
 }
 
 internal sealed class UserSetupService : IUserSetupService {
@@ -160,6 +164,58 @@ internal sealed class UserSetupService : IUserSetupService {
         _bot = null;
         _search = null;
         return new SetupSaveResult(true, null);
+    }
+
+    public Task<SetupSaveResult> SaveBotAsync(CancellationToken cancellationToken = default) {
+        if(_token == null || _bot == null) {
+            return Task.FromResult(new SetupSaveResult(false, "Primero valida el bot."));
+        }
+
+        var token = _token;
+        var username = _bot.Username;
+        return Task.FromResult(Change(config => UserConfigSetup.ApplyBot(config, token, username)));
+    }
+
+    public Task<SetupSaveResult> SaveWorkspaceAsync(string folder, string assistantName, CancellationToken cancellationToken = default) {
+        var path = _configPath();
+        JsonObject current;
+        try {
+            current = UserConfigFile.Load(path);
+        } catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException) {
+            return Task.FromResult(new SetupSaveResult(false, $"No pude leer la configuración actual: {ex.Message}"));
+        }
+
+        var chosenFolder = UserConfigSetupInput.ChooseAllowedRoot(folder, UserConfigSetupInput.SuggestedAllowedRoot(current));
+        if(chosenFolder.Path is not { } allowedRoot) {
+            return Task.FromResult(new SetupSaveResult(false, chosenFolder.Problem));
+        }
+
+        var assistant = UserConfigSetupInput.ChooseAssistantName(assistantName, UserConfigSetupInput.SuggestedAssistantName(current));
+        if(!assistant.Ok) {
+            return Task.FromResult(new SetupSaveResult(false, assistant.Problem));
+        }
+
+        var tools = _locateTools();
+        var workspace = new UserConfigWorkspace(
+            allowedRoot,
+            [],
+            tools.FirstOrDefault(t => t.Name == "herdr")?.Path,
+            tools.FirstOrDefault(t => t.Name == "claude")?.Path,
+            true,
+            assistant.Name);
+        return Task.FromResult(Change(config => UserConfigSetup.ApplyWorkspace(config, workspace)));
+    }
+
+    private SetupSaveResult Change(Action<JsonObject> change) {
+        var path = _configPath();
+        try {
+            var config = UserConfigFile.Load(path);
+            change(config);
+            UserConfigFile.Save(path, config);
+            return new SetupSaveResult(true, null);
+        } catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException) {
+            return new SetupSaveResult(false, $"No pude guardar la configuración en {path}: {ex.Message}");
+        }
     }
 
     private TelegramTokenCheck Remember(string token, TelegramTokenCheck check) {
