@@ -82,8 +82,9 @@ prueba.
 ## Para quien la programa
 
 **Avalonia** es un framework de interfaz para .NET que dibuja la misma ventana en Windows, macOS y Linux. Las vistas se
-escriben en XAML (`.axaml`), un XML que describe los controles, y Avalonia las dibuja con Skia. El tema es *Fluent* y
-sigue el modo claro u oscuro del sistema.
+escriben en XAML (`.axaml`), un XML que describe los controles, y Avalonia las dibuja con Skia. El tema base es *Fluent*,
+con acento índigo y la capa visual propia de `Theme/` encima; sigue el modo claro u oscuro del sistema salvo que elijas
+uno (ver [Tema y controles](#tema-y-controles)).
 
 **MVVM** (Model-View-ViewModel) separa la vista de la lógica: la vista (`StatusView.axaml`) solo declara controles y
 *bindings*, y el ViewModel (`StatusViewModel`) tiene el estado y los comandos en C# puro, sin saber de ventanas. Por eso
@@ -102,9 +103,65 @@ Organización:
 | Carpeta | Qué contiene |
 |---------|--------------|
 | `Program.cs`, `App.axaml` | Entrada: instancia única, arranque de Avalonia, tema y qué vista corresponde a cada ViewModel |
-| `Features/Shell` | Ventana principal, navegación, título y versión |
+| `Features/Shell` | Ventana principal, riel de navegación (`NavRail`), título, versión y las capas de diálogos y avisos |
+| `Theme` | La capa visual: tokens de color, espacio y forma (`Tokens.axaml`), íconos (`Icons.axaml`), tipografía, botones, campos, tarjetas y el `ControlTheme` de cada control propio (`Theme/Controls`) |
+| `Controls` | Controles reutilizables sin lógica de negocio (ver [Tema y controles](#tema-y-controles)) |
+| `Assets` | Marca de la app: SVG maestro (`iaconector.svg` y su versión de 16 px), `.ico` de 16 a 256 px y PNG de 512 y 1024 |
 | `Features/Status`, `Pairing`, `Setup`, `People`, `Pin` | Una carpeta por pantalla: vista y ViewModel juntos |
-| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), dibujar códigos QR como PNG (`IQrCodeRenderer`), abrir y copiar enlaces (`ILinkLauncher`), abrir archivos, temporizadores y la sesión de PIN en memoria. `DesktopServices.AddDesktop` es la raíz de composición |
+| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), dibujar códigos QR como PNG (`IQrCodeRenderer`), abrir y copiar enlaces (`ILinkLauncher`), abrir archivos, temporizadores, la sesión de PIN en memoria, confirmaciones (`IDialogService`), avisos breves (`IToastService`) y el tema elegido (`IThemeService`). `DesktopServices.AddDesktop` es la raíz de composición |
+
+### Tema y controles
+
+Ningún color, tamaño de letra ni espacio va escrito en una vista: todo sale de `Theme/Tokens.axaml`, que define cada
+token dos veces, una para el tema claro y otra para el oscuro (`ThemeDictionaries`). Se usan con `DynamicResource`
+para que cambiar de tema no exija reabrir la ventana.
+
+| Grupo | Tokens |
+|-------|--------|
+| Superficies | `CanvasBrush` (fondo de la ventana), `SurfaceBrush` (tarjetas), `SurfaceAltBrush` (riel, panel de pasos), `SurfaceHoverBrush`, `SurfacePressedBrush`, `DividerBrush`, `ControlBorderBrush`, `BorderStrongBrush` |
+| Texto | `TextPrimaryBrush`, `TextSecondaryBrush`, `TextTertiaryBrush`, `TextDisabledBrush` |
+| Acento | `AccentBrush`, `AccentHoverBrush`, `AccentPressedBrush`, `OnAccentBrush`, `AccentTextBrush`, `AccentSubtleBrush`, `AccentSubtleTextBrush`, `AccentColor` |
+| Estados | `SuccessBrush`/`SuccessBgBrush`, `WarningBrush`/`WarningBgBrush`, `DangerBrush`/`DangerBgBrush`, `DangerHoverBrush`, `OnDangerBrush` |
+| Otros | `QrInkBrush` y `QrPaperBrush` (el QR siempre es negro sobre blanco), `ScrimBrush`, `CardShadow`, `OverlayShadow`, `BrandBrush` |
+| Espacio y forma | `Space4` a `Space48`, `PagePaddingWide`/`Medium`/`Compact`, `CardPadding`, `ReadingMaxWidth` (880), `WizardContentMaxWidth` (640), `ControlCornerRadius` (4), `OverlayCornerRadius` (8), `PillCornerRadius`, `MonoFontFamily` |
+
+Las clases de texto son `Display`, `Title`, `Subtitle`, `BodyLarge`, `Body`, `BodyStrong`, `Caption`, `Mono`,
+`FieldLabel` y `FieldHelp` (más `Secondary`, `Tertiary`, `AccentText`, `Success` y `Danger` para el color). Los
+botones usan `primary`, `danger`, `subtle`, `icon`, `link` y `small`; un ícono delante del texto se pone con
+`c:ButtonAssist.Icon="{StaticResource Icon.X}"` (y `c:ButtonAssist.IconAfter="True"` para ponerlo detrás). Las
+tarjetas sueltas son `Border.Card`. `TextBox.invalid` marca un campo con error.
+
+Una prueba (`TokenContrastTests`) lee `Tokens.axaml` y exige contraste WCAG de 4.5:1 para cada par de texto y 3:1 para
+bordes, íconos y estados, en los dos temas. Si cambias un color y la prueba falla, el color no sirve.
+
+Controles de `Controls/` (espacio de nombres `IAConector.Desktop.Controls`, prefijo `c:` en las vistas):
+
+| Control | Para qué |
+|---------|----------|
+| `Card` | Tarjeta con `Header`, `Description`, `Icon` y `HeaderActions` |
+| `StatusPill` | Estado con ícono y texto (`Kind`: Neutral, Ok, Warning, Error, Info, Busy); nunca solo color |
+| `InlineMessage` | Mensaje en la página (`Severity`, `Title`, `Message`, `ActionText`/`ActionCommand`, `Actions`, `IsClosable`); reemplaza al texto rojo suelto |
+| `ConfirmDialog` y `DialogHost` | Confirmación modal dentro de la ventana; se pide con `IDialogService.ConfirmAsync(new ConfirmRequest(...))` |
+| `Toast` y `ToastHost` | Aviso breve abajo a la derecha que se va solo a los 4 s; se pide con `IToastService.Show(texto)` |
+| `ProgressRing` | Indicador de carga (`IsActive`) |
+| `EmptyState` | Lista vacía con ícono, título, texto y una acción |
+| `KeyValueRow` | Dato técnico con etiqueta; `IsMono`, `CanCopy` y `OpenCommand` |
+| `SecretBox` | Token o llave oculta, con mostrar/ocultar, «Pegar» y validación |
+| `FolderField` | Ruta con «Elegir carpeta…» y validación |
+| `ChecklistItem` | Ítem de verificación (`State`: Pending, Active, Done, Optional, Error) |
+| `QrCode` y `QrCard` | QR vectorial con módulos alineados al píxel; la tarjeta suma enlace, copiar, abrir, cuenta regresiva y estados vencido y listo |
+| `Stepper` | Pasos (`StepperStep`) en vertical o como «Paso n de N» con barra |
+| `NavRail` | Navegación lateral con íconos; se compacta a solo íconos bajo 1008 px |
+| `SegmentedFilter` | Filtro de opciones con contador (`SegmentedFilterItem`) |
+| `WizardFrame` | Marco del asistente: barra superior, panel de pasos, cuerpo y pie con Atrás y la acción principal |
+| `AppMark` y `AppLogo` | La marca: burbuja índigo con `›`, simplificada bajo 24 px |
+
+El tema que eliges (sistema, claro u oscuro) es una preferencia de esta app y no del bot: se guarda en
+`iaconector-desktop.preferences.json`, junto al candado de instancia única de la app, y no en `config.json`.
+
+Para ver todos los controles en los dos temas, corre las pruebas de `ControlsRenderingTests` y
+`ScreensRenderingTests` con la variable `IACONECTOR_CAPTURES` apuntando a una carpeta: guardan ahí las capturas
+(galería de controles, marco del asistente y cada pantalla en 640x480, 1024x700 y 1280x800).
 
 Reglas de dependencias en [ARCHITECTURE.md](ARCHITECTURE.md#capas). Las pruebas están en `IAConector.Tests/Desktop`
 (ver [UNIT-TESTING.md](UNIT-TESTING.md)).
@@ -127,10 +184,16 @@ Todo lo que agrega la app es gratis para uso comercial:
 | QRCoder (también en `iaconector vincular`) | 1.6.0 | MIT |
 | Microsoft.Extensions.DependencyInjection | 10.0.1 | MIT |
 | Avalonia.Headless (solo en las pruebas) | 12.1.2 | MIT |
+| Íconos de Fluent UI System Icons (solo los trazos, copiados en `Theme/Icons.axaml`) | `main` del repositorio, diciembre de 2026 | MIT, Copyright (c) 2020 Microsoft Corporation |
 
 La fuente Inter que trae `Avalonia.Fonts.Inter` se distribuye con la SIL Open Font License 1.1. No se usan los
 complementos de pago de Avalonia (Accelerate, DiagnosticsSupport).
 
-QRCoder dibuja los códigos QR: como PNG en la app (lo muestra un `Image` de Avalonia) y con caracteres en la terminal.
+Los íconos son los trazos de [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons) en 20 px,
+copiados como `Geometry`; no se agrega ningún paquete. Su licencia MIT pide conservar el aviso de copyright, que va en
+la tabla de arriba.
+
+QRCoder calcula los módulos de los códigos QR: en la app los dibuja el control `QrCode` como vector, alineado al píxel, y
+en la terminal se muestran con caracteres.
 Se fija en 1.6.0 porque es la última versión cuyo paquete para .NET 6 o superior no depende de nada; desde 1.7.0 ese
 mismo grupo trae `System.Drawing.Common`, que fuera de Windows no funciona y la app no necesita.
