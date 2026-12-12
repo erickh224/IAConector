@@ -217,7 +217,7 @@
                         <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
                             <StackPanel Name="PART_Body" MaxWidth="{StaticResource WizardContentMaxWidth}" Margin="24,24" HorizontalAlignment="Stretch">
                                 <c:Stepper Name="PART_CompactStepper" Steps="{TemplateBinding Steps}" Orientation="Horizontal" Margin="0,0,0,24" IsVisible="False" />
-                                <TextBlock Name="PART_Title" Classes="Title" Text="{TemplateBinding Title}" Focusable="True"
+                                <TextBlock Name="PART_Title" Classes="Title" Text="{TemplateBinding Title}" Focusable="True" FocusAdorner="{x:Null}"
                                            AutomationProperties.HeadingLevel="1" />
                                 <TextBlock Classes="Body Secondary" Text="{TemplateBinding Description}" Margin="0,8,0,0" FontSize="15" LineHeight="22"
                                            IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />

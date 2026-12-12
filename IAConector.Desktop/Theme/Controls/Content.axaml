@@ -208,6 +208,12 @@
         <Style Selector="^:done /template/ PathIcon#PART_Icon">
             <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
         </Style>
+        <Style Selector="^:warning">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:warning /template/ PathIcon#PART_Icon">
+            <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        </Style>
         <Style Selector="^:error">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>

@@ -70,9 +70,11 @@ public sealed class ChecklistItem : TemplatedControl {
         PseudoClasses.Set(":active", State == ChecklistState.Active);
         PseudoClasses.Set(":done", State == ChecklistState.Done);
         PseudoClasses.Set(":optional", State == ChecklistState.Optional);
+        PseudoClasses.Set(":warning", State == ChecklistState.Warning);
         PseudoClasses.Set(":error", State == ChecklistState.Error);
         Icon = IconResources.Find(State switch {
             ChecklistState.Done => "Icon.CheckmarkCircleFilled",
+            ChecklistState.Warning => "Icon.WarningFilled",
             ChecklistState.Error => "Icon.ErrorCircleFilled",
             _ => "Icon.Circle"
         });
@@ -82,6 +84,7 @@ public sealed class ChecklistItem : TemplatedControl {
             ChecklistState.Done => "Listo",
             ChecklistState.Active => "En espera",
             ChecklistState.Optional => "Opcional",
+            ChecklistState.Warning => "Con aviso",
             ChecklistState.Error => "Con error",
             _ => "Pendiente"
         });

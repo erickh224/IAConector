@@ -28,6 +28,7 @@ public enum ChecklistState {
     Active,
     Done,
     Optional,
+    Warning,
     Error
 }
 
