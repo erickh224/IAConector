@@ -13,7 +13,7 @@
             <DockPanel>
                 <TextBlock DockPanel.Dock="Top" Classes="title" Text="{Binding Title}" TextWrapping="Wrap" Margin="8,0,8,16" />
                 <TextBlock DockPanel.Dock="Bottom" Classes="hint" Text="{Binding Version}" Margin="8,8,8,0" />
-                <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" Background="Transparent">
+                <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected" Background="Transparent">
                     <ListBox.ItemTemplate>
                         <DataTemplate x:DataType="shell:ShellPage">
                             <StackPanel Margin="0,4">

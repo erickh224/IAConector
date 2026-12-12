@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FluentAssertions;
 using IAConector.Desktop;
@@ -58,6 +60,37 @@ public sealed class DesktopShellHeadlessTests {
         texts.Should().Contain("Validar");
         texts.Should().Contain("Ana");
         texts.Should().Contain("Aprobar como lector");
+    }
+
+    [Fact]
+    public async Task Ctrl_clicking_the_current_screen_in_the_sidebar_keeps_it_open() {
+        var selected = await Session.Value.Dispatch(async () => {
+            var channel = new FakeBotChannel();
+            var environment = new FakeEnvironment();
+            var ticker = new ManualTicker();
+            var session = new AdminSessionStore(TimeProvider.System);
+            var shell = new ShellViewModel(
+                new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
+                new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
+                new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
+                environment);
+            var window = new MainWindow { DataContext = shell };
+            window.Show();
+            await Task.Delay(50);
+            window.UpdateLayout();
+            var current = window.GetVisualDescendants().OfType<ListBoxItem>().First();
+            var point = current.TranslatePoint(new Point(10, 10), window)!.Value;
+
+            window.MouseDown(point, MouseButton.Left, RawInputModifiers.Control);
+            window.MouseUp(point, MouseButton.Left, RawInputModifiers.Control);
+            Dispatcher.UIThread.RunJobs();
+
+            window.Close();
+            return shell.SelectedPage;
+        }, CancellationToken.None);
+
+        selected.Should().NotBeNull();
+        selected!.Title.Should().Be("Estado");
     }
 
     public static class HeadlessDesktopApp {
