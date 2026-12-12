@@ -11,5 +11,6 @@
 		<CryptographyXmlVersion>10.0.16</CryptographyXmlVersion>
 		<AvaloniaVersion>12.1.2</AvaloniaVersion>
 		<CommunityToolkitMvvmVersion>8.4.2</CommunityToolkitMvvmVersion>
+		<QRCoderVersion>1.6.0</QRCoderVersion>
 	</PropertyGroup>
 </Project>
