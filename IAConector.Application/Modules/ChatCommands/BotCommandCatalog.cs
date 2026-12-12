@@ -43,6 +43,7 @@ public static class BotCommandCatalog {
     public const string Limpiar = "limpiar";
     public const string Resumir = "resumir";
     public const string Monitor = "monitor";
+    public const string Version = "version";
 
     public static readonly IReadOnlyList<BotCommand> All = [
         new(Nuevo, "[carpeta] [nombre]", "Sin nada, conversación nueva. Con carpeta, abre una sesión de Claude Code con su tema. En un tema, igual que /limpiar", BotCommandPlace.Both),
@@ -64,6 +65,7 @@ public static class BotCommandCatalog {
         new(QuienSoy, "", "Tu identidad y rol", BotCommandPlace.Both),
         new(Mcp, "", "Los servers MCP remotos y si están prendidos", BotCommandPlace.General),
         new(Agente, "[on|off]", "Modo agente: Claude Code local procesa cada mensaje", BotCommandPlace.General),
+        new(Version, "", "La versión de IAConector que está corriendo", BotCommandPlace.General, "versión"),
         new(Ayuda, "", "Esta ayuda", BotCommandPlace.Both, "help", "start")
     ];
 

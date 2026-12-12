@@ -30,10 +30,6 @@ internal sealed class SetupCommand {
         _telegram = telegram;
     }
 
-    public static bool IsRequested(string[] args) {
-        return args.Length > 0 && string.Equals(args[0], Name, StringComparison.OrdinalIgnoreCase);
-    }
-
     public static async Task<int> RunAsync(string[] args) {
         var previousEncoding = Console.OutputEncoding;
         Console.OutputEncoding = Encoding.UTF8;

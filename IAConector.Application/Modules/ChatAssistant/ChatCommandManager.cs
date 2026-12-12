@@ -6,6 +6,7 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Hosting;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Abstractions.Chat.Models;
@@ -90,6 +91,7 @@ internal class ChatCommandManager : IChatCommandManager {
             BotCommandCatalog.Leer => ChatCommandResult.Text(await ReadHerdrSessionAsync(WithTopicScreen(arguments, topic, message.ConversationId), cancellationToken)),
             BotCommandCatalog.Modo => ChatCommandResult.Text(await ExecutePermissionModeAsync(WithTopicSessionForMode(arguments, topic), cancellationToken)),
             BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic)),
+            BotCommandCatalog.Version => ChatCommandResult.Text(AppVersion.Banner),
             _ => await _agentCommands.ExecuteAsync(command.Name, arguments, message, topic, cancellationToken)
         };
     }

@@ -1,3 +1,4 @@
+using IAConector.Application.Services.Hosting;
 namespace IAConector.Application.Modules.ChatCommands;
 
 /// <summary>El texto de /ayuda, armado desde <see cref="BotCommandCatalog"/>: en General los comandos de una sesión piden su número.</summary>
@@ -9,7 +10,7 @@ public static class ChatCommandHelp {
     };
 
     private static readonly HashSet<string> AssistantCommands = new(StringComparer.Ordinal) {
-        BotCommandCatalog.Estado, BotCommandCatalog.QuienSoy, BotCommandCatalog.Mcp, BotCommandCatalog.Agente, BotCommandCatalog.Ayuda
+        BotCommandCatalog.Estado, BotCommandCatalog.QuienSoy, BotCommandCatalog.Mcp, BotCommandCatalog.Agente, BotCommandCatalog.Version, BotCommandCatalog.Ayuda
     };
 
     public static string Build(bool inSessionTopic) {
@@ -25,6 +26,8 @@ public static class ChatCommandHelp {
         lines.AddRange(BotCommandCatalog.All.Where(c => c.AppliesTo(true)).Select(BotCommandCatalog.HelpLine));
         lines.Add("");
         lines.Add("Cualquier otro /comando va al agente tal cual (/compact, /help, tus skills). Con // va al agente aunque yo tenga uno igual: //ayuda.");
+        lines.Add("");
+        lines.Add(AppVersion.Banner);
         return string.Join("\n", lines);
     }
 
@@ -37,6 +40,8 @@ public static class ChatCommandHelp {
         lines.AddRange(general.Where(c => AssistantCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
         lines.Add("");
         lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. Cualquier otro mensaje va al asistente.");
+        lines.Add("");
+        lines.Add(AppVersion.Banner);
         return string.Join("\n", lines);
     }
 

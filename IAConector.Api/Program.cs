@@ -39,8 +39,8 @@ using Microsoft.OpenApi;
 using Serilog;
 using Serilog.Events;
 
-if(SetupCommand.IsRequested(args)) {
-    return await SetupCommand.RunAsync(args);
+if(CliRouter.Find(args) is { } cliCommand) {
+    return await cliCommand(args);
 }
 
 var builder = WebApplication.CreateBuilder(new WebApplicationOptions {
@@ -70,6 +70,7 @@ var configLog = new LoggerConfiguration()
     .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
 
 Log.Logger = configLog.CreateLogger();
+Log.ForContext(Serilog.Core.Constants.SourceContextPropertyName, "IAConector.Startup").Information("{Banner:l} arrancando.", AppVersion.Banner);
 if(!File.Exists(userConfigPath) && !builder.Configuration.GetValue<bool>("Telegram:Enabled")) {
     Log.Warning("Telegram está apagado y no hay configuración de usuario en {UserConfigPath:l}. Para configurarlo, corre: IAConector setup", userConfigPath);
 }
