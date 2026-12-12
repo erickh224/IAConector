@@ -19,6 +19,10 @@ public sealed record LocalControlRequest {
     public Guid? PersonId { get; init; }
 
     public string? Role { get; init; }
+
+    public string? Kind { get; init; }
+
+    public string? PairingId { get; init; }
 }
 
 public sealed class LocalControlResponse {
@@ -39,6 +43,8 @@ public sealed class LocalControlResponse {
     public IReadOnlyList<AccessPersonInfo>? People { get; init; }
 
     public AccessPersonInfo? Person { get; init; }
+
+    public PairingInfo? Pairing { get; init; }
 
     public static LocalControlResponse Success(string? id) {
         return new LocalControlResponse { Id = id, Ok = true };
@@ -89,6 +95,45 @@ public sealed record AccessPersonInfo(
     string State,
     DateTime? LastSeenAt,
     bool IsOwner);
+
+public sealed record PairingInfo(
+    string Id,
+    string Kind,
+    string State,
+    string? Link,
+    DateTimeOffset ExpiresAt,
+    PairedOwnerInfo? Owner,
+    PairedGroupInfo? Group,
+    bool RestartRequired,
+    string Message);
+
+public sealed record PairedOwnerInfo(string UserId, string? Name, string? Username);
+
+public sealed record PairedGroupInfo(string ChatId, string? Title, bool TopicsEnabled, bool IsAdmin, IReadOnlyList<string> MissingRights, bool Saved);
+
+public static class PairingKinds {
+    public const string Owner = "owner";
+    public const string Group = "group";
+}
+
+public static class PairingStates {
+    public const string Waiting = "waiting";
+    public const string NeedsTopics = "needs_topics";
+    public const string NeedsRights = "needs_rights";
+    public const string Done = "done";
+    public const string Expired = "expired";
+    public const string Cancelled = "cancelled";
+    public const string Error = "error";
+
+    public static bool IsFinal(string state) {
+        return state is Done or Expired or Cancelled or Error;
+    }
+}
+
+public static class TelegramAdminRights {
+    public const string ManageTopics = "manage_topics";
+    public const string DeleteMessages = "delete_messages";
+}
 
 public static class TelegramModes {
     public const string Disabled = "disabled";
