@@ -1,0 +1,95 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:pairing="using:IAConector.Desktop.Features.Pairing"
+             x:Class="IAConector.Desktop.Features.Pairing.PairingView"
+             x:DataType="pairing:PairingViewModel">
+
+    <ScrollViewer>
+        <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
+            <StackPanel Spacing="4">
+                <TextBlock Classes="title" Text="Vincular con Telegram" />
+                <TextBlock Classes="hint" Text="Conecta tu teléfono y este PC escaneando códigos QR: no tienes que escribir ningún id. Si prefieres hacerlo a mano, usa «Configuración manual»." />
+                <TextBlock Classes="section" Text="{Binding StepTitle}" />
+            </StackPanel>
+
+            <Border Classes="card" IsVisible="{Binding IsBotStep}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="8" IsVisible="{Binding HasSavedBot}">
+                        <TextBlock Classes="message" Text="Ya tienes un bot configurado. Puedes seguir con ese o crear otro abajo." />
+                        <Button Classes="accent" Content="Seguir con el bot actual" Command="{Binding KeepSavedBotCommand}" />
+                    </StackPanel>
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                        <Image Grid.Column="0" Width="160" Height="160" Source="{Binding BotFatherQr, Converter={x:Static pairing:PngBitmapConverter.Instance}}" />
+                        <StackPanel Grid.Column="1" Spacing="6">
+                            <TextBlock Classes="message" Text="1. Escanea el código con el teléfono para abrir @BotFather en Telegram (o usa el botón)." />
+                            <TextBlock Classes="message" Text="2. Envíale /newbot, elige un nombre y un @usuario que termine en «bot»." />
+                            <TextBlock Classes="message" Text="3. BotFather te responde con un token: cópialo y pégalo aquí." />
+                            <Button Content="Abrir @BotFather" Command="{Binding OpenBotFatherCommand}" />
+                        </StackPanel>
+                    </Grid>
+                    <StackPanel Classes="actions">
+                        <TextBox Width="420" PasswordChar="●" PlaceholderText="Token del bot" Text="{Binding Token}" />
+                        <Button Classes="accent" Content="Validar y guardar" Command="{Binding ValidateTokenCommand}" />
+                    </StackPanel>
+                    <TextBlock Classes="hint" Text="Al guardarlo, inicio (o reinicio) el bot con ese token." />
+                    <TextBlock Classes="message" Classes.error="{Binding BotFailed}" Text="{Binding BotMessage}"
+                               IsVisible="{Binding BotMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding IsPairingStep}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="message" IsVisible="{Binding IsOwnerStep}"
+                               Text="Escanea el código con la cámara del teléfono donde usas Telegram y toca «Iniciar». Así el bot sabe que tú eres su dueño." />
+                    <TextBlock Classes="message" IsVisible="{Binding IsGroupStep}"
+                               Text="Escanea el código, elige el grupo (o crea uno nuevo) y acepta que el bot sea administrador. Después activa «Temas» en la configuración del grupo: aquí verás cuando esté listo." />
+                    <ContentControl Content="{Binding Pin}" IsVisible="{Binding NeedsPin}" />
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" IsVisible="{Binding HasLink}">
+                        <Image Grid.Column="0" Width="220" Height="220" Source="{Binding LinkQr, Converter={x:Static pairing:PngBitmapConverter.Instance}}" />
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock Classes="hint" Text="Un código QR es una imagen que la cámara del teléfono lee como un enlace. Este enlace abre el bot en Telegram con un código secreto que sirve una sola vez." />
+                            <StackPanel Classes="actions">
+                                <Button Content="Copiar enlace" Command="{Binding CopyLinkCommand}" />
+                                <Button Content="Abrir en este PC" Command="{Binding OpenLinkCommand}" />
+                            </StackPanel>
+                            <TextBlock Classes="hint" Text="{Binding ExpiresText}" IsVisible="{Binding ExpiresText, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <TextBlock Classes="hint" Text="{Binding CopyMessage}" IsVisible="{Binding CopyMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </StackPanel>
+                    </Grid>
+                    <TextBlock Classes="message" FontWeight="SemiBold" Classes.error="{Binding PairingFailed}" Text="{Binding PairingMessage}"
+                               IsVisible="{Binding PairingMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <StackPanel Classes="actions">
+                        <Button Classes="accent" Content="Siguiente" Command="{Binding NextCommand}" />
+                        <Button Content="Generar otro código" Command="{Binding NewCodeCommand}" />
+                        <Button Content="Omitir el grupo (solo chat privado)" Command="{Binding SkipGroupCommand}" IsVisible="{Binding IsGroupStep}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding IsWorkspaceStep}">
+                <StackPanel Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="section" Text="Carpeta de trabajo" />
+                        <TextBlock Classes="hint" Text="El bot solo ve y abre sesiones de herdr dentro de esta carpeta (y sus subcarpetas)." />
+                        <TextBox Text="{Binding Folder}" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="section" Text="Tu asistente central" />
+                        <TextBlock Classes="hint" Text="Una pestaña de herdr con Claude Code que el bot mantiene siempre abierta, con su tema en Telegram. Escribe «-» para no tenerla." />
+                        <TextBox Text="{Binding AssistantName}" />
+                    </StackPanel>
+                    <Button Classes="accent" Content="Guardar y reiniciar el bot" Command="{Binding SaveWorkspaceCommand}" />
+                    <TextBlock Classes="message" Classes.error="{Binding FinishFailed}" Text="{Binding FinishMessage}"
+                               IsVisible="{Binding FinishMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                </StackPanel>
+            </Border>
+
+            <Border Classes="card" IsVisible="{Binding IsFinished}">
+                <StackPanel Spacing="12">
+                    <TextBlock Classes="message" Classes.error="{Binding FinishFailed}" Text="{Binding FinishMessage}" />
+                    <Button Content="Vincular otra cosa" Command="{Binding StartOverCommand}" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

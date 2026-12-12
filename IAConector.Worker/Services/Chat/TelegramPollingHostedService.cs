@@ -10,6 +10,7 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Diagnostics;
 using IAConector.Abstractions.LocalControl;
 using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Pairing;
 using Microsoft.Extensions.Options;
 
 namespace IAConector.Worker.Services.Chat;
@@ -33,6 +34,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly TelegramCallbackDispatcher _callbacks;
     private readonly TelegramCallbackGuard _callbackGuard;
     private readonly BotHealth _health;
+    private readonly ITelegramPairingInbox _pairing;
 
     public TelegramPollingHostedService(
         IServiceScopeFactory scopeFactory,
@@ -47,6 +49,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         IHerdrActivityMonitor herdrActivityMonitor,
         IHerdrTurnActions herdrTurnActions,
         BotHealth health,
+        ITelegramPairingInbox pairing,
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
@@ -60,6 +63,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrActivityMonitor = herdrActivityMonitor;
         _herdrTurnActions = herdrTurnActions;
         _health = health;
+        _pairing = pairing;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
             [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
@@ -102,6 +106,10 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
     Task ITelegramUpdateSink.OnMessageAsync(InboundChatMessage message, CancellationToken cancellationToken) {
         return _backgroundProcessor.EnqueueAsync(message, cancellationToken);
+    }
+
+    async Task<bool> ITelegramUpdateSink.OnPairingSignalAsync(TelegramPairingSignal signal, CancellationToken cancellationToken) {
+        return await _pairing.HandleAsync(signal, cancellationToken);
     }
 
     Task ITelegramUpdateSink.OnCallbackAsync(TelegramCallbackQuery callback, CancellationToken cancellationToken) {

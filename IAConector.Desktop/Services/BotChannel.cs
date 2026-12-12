@@ -43,6 +43,12 @@ public interface IBotChannel {
     Task<ChannelResult<IReadOnlyList<AccessPersonInfo>>> ListPeopleAsync(string token, CancellationToken cancellationToken = default);
 
     Task<ChannelResult<AccessPersonInfo>> ChangeAccessAsync(string token, AccessAction change, Guid personId, string? role, CancellationToken cancellationToken = default);
+
+    Task<ChannelResult<PairingInfo>> StartPairingAsync(string? token, string kind, CancellationToken cancellationToken = default);
+
+    Task<ChannelResult<PairingInfo>> GetPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default);
+
+    Task<ChannelResult<PairingInfo>> CancelPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default);
 }
 
 internal sealed class LocalControlBotChannel : IBotChannel {
@@ -101,6 +107,18 @@ internal sealed class LocalControlBotChannel : IBotChannel {
         };
         var request = new LocalControlRequest { Op = op, Token = token, PersonId = personId, Role = role };
         return Pick(await SendAsync(request, cancellationToken), r => r.Person);
+    }
+
+    public async Task<ChannelResult<PairingInfo>> StartPairingAsync(string? token, string kind, CancellationToken cancellationToken = default) {
+        return Pick(await SendAsync(new LocalControlRequest { Op = LocalControlOperations.PairingStart, Token = token, Kind = kind }, cancellationToken), r => r.Pairing);
+    }
+
+    public async Task<ChannelResult<PairingInfo>> GetPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default) {
+        return Pick(await SendAsync(new LocalControlRequest { Op = LocalControlOperations.PairingStatus, Token = token, PairingId = pairingId }, cancellationToken), r => r.Pairing);
+    }
+
+    public async Task<ChannelResult<PairingInfo>> CancelPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default) {
+        return Pick(await SendAsync(new LocalControlRequest { Op = LocalControlOperations.PairingCancel, Token = token, PairingId = pairingId }, cancellationToken), r => r.Pairing);
     }
 
     private async Task<ChannelResult<LocalControlResponse>> SendAsync(LocalControlRequest request, CancellationToken cancellationToken) {

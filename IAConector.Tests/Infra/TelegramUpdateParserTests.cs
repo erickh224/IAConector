@@ -109,7 +109,7 @@ public class TelegramUpdateParserTests {
 
     [Fact]
     public void Polling_does_not_ask_telegram_for_edited_messages() {
-        TelegramBotApi.AllowedUpdates.Should().BeEquivalentTo("message", "callback_query");
+        TelegramBotApi.AllowedUpdates.Should().BeEquivalentTo("message", "callback_query", "my_chat_member");
     }
 
     [Fact]

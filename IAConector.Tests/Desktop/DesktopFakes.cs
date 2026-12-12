@@ -1,6 +1,8 @@
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Features.Pairing;
+using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Services;
 using IAConector.Infra.Telegram.Setup;
 
@@ -151,6 +153,61 @@ internal sealed class FakeBotChannel : IBotChannel {
         TokensUsed.Add(token);
         return Task.FromResult(OnChange!(change, personId, role));
     }
+
+    public Func<string, ChannelResult<PairingInfo>> OnStartPairing { get; set; } = kind => ChannelResult<PairingInfo>.Success(Waiting(kind));
+
+    public Func<string, ChannelResult<PairingInfo>>? OnPairingStatus { get; set; }
+
+    public List<string?> PairingTokens { get; } = [];
+
+    public static PairingInfo Waiting(string kind, string id = "p1") {
+        var link = kind == PairingKinds.Owner ? "https://t.me/MiConectorBot?start=iacCODE" : "https://t.me/MiConectorBot?startgroup=iacCODE&admin=manage_topics+delete_messages";
+        return new PairingInfo(id, kind, PairingStates.Waiting, link, DateTimeOffset.UtcNow.AddMinutes(10), null, null, false, "Escanea el código.");
+    }
+
+    public Task<ChannelResult<PairingInfo>> StartPairingAsync(string? token, string kind, CancellationToken cancellationToken = default) {
+        Calls.Add($"pairing.start:{kind}");
+        PairingTokens.Add(token);
+        return Task.FromResult(OnStartPairing(kind));
+    }
+
+    public Task<ChannelResult<PairingInfo>> GetPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default) {
+        Calls.Add($"pairing.status:{pairingId}");
+        PairingTokens.Add(token);
+        return Task.FromResult(OnPairingStatus!(pairingId));
+    }
+
+    public Task<ChannelResult<PairingInfo>> CancelPairingAsync(string? token, string pairingId, CancellationToken cancellationToken = default) {
+        Calls.Add($"pairing.cancel:{pairingId}");
+        return Task.FromResult(ChannelResult<PairingInfo>.Success(Waiting(PairingKinds.Owner, pairingId) with { State = PairingStates.Cancelled }));
+    }
+}
+
+internal sealed class FakeQrRenderer : IQrCodeRenderer {
+
+    public List<string> Rendered { get; } = [];
+
+    public byte[] Png(string text) {
+        Rendered.Add(text);
+        return new QrCodeRenderer().Png(text);
+    }
+}
+
+internal sealed class FakeLinks : ILinkLauncher {
+
+    public List<string> Opened { get; } = [];
+
+    public List<string> Copied { get; } = [];
+
+    public string? Open(string url) {
+        Opened.Add(url);
+        return null;
+    }
+
+    public Task<string?> CopyAsync(string text) {
+        Copied.Add(text);
+        return Task.FromResult<string?>(null);
+    }
 }
 
 internal sealed class FakeSetupService : IUserSetupService {
@@ -189,5 +246,26 @@ internal sealed class FakeSetupService : IUserSetupService {
     public Task<SetupSaveResult> SaveAsync(SetupForm form, CancellationToken cancellationToken = default) {
         Saved.Add(form);
         return Task.FromResult(SaveResult);
+    }
+
+    public int BotSaves { get; private set; }
+
+    public List<(string Folder, string Assistant)> Workspaces { get; } = [];
+
+    public Task<SetupSaveResult> SaveBotAsync(CancellationToken cancellationToken = default) {
+        BotSaves++;
+        return Task.FromResult(SaveResult);
+    }
+
+    public Task<SetupSaveResult> SaveWorkspaceAsync(string folder, string assistantName, CancellationToken cancellationToken = default) {
+        Workspaces.Add((folder, assistantName));
+        return Task.FromResult(SaveResult);
+    }
+}
+internal static class DesktopTestFactory {
+
+    public static PairingViewModel Pairing(IBotChannel channel, AdminSessionStore session, IUiTicker ticker, FakeSetupService? setup = null, FakeServiceController? controller = null, FakeLinks? links = null, IQrCodeRenderer? qr = null) {
+        return new PairingViewModel(setup ?? new FakeSetupService(), controller ?? new FakeServiceController(), channel, session,
+            new PinViewModel(channel, session, TimeProvider.System, ticker), qr ?? new FakeQrRenderer(), links ?? new FakeLinks(), ticker);
     }
 }

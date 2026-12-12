@@ -13,6 +13,7 @@ internal static class CliRouter {
             SetupCommand.Name => SetupCommand.RunAsync,
             NotifyCommand.Name => NotifyCommand.RunAsync,
             AdminCommand.Name => AdminCommand.RunAsync,
+            PairCommand.Name => PairCommand.RunAsync,
             ServiceCommand.Status or ServiceCommand.Restart or ServiceCommand.Stop => ServiceCommand.RunAsync,
             "version" or "--version" or "-v" => PrintVersionAsync,
             _ => null

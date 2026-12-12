@@ -13,7 +13,8 @@ Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archi
    `iaconector-osx-x64.tar.gz`, `iaconector-linux-x64.tar.gz` o `iaconector-linux-arm64.tar.gz`, y descomprímelo.
 2. **Instala**: `powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1` en Windows, o
    `sh iaconector-<sistema>/install.sh` en macOS y Linux. La configuración guiada te pide el token del bot, detecta tu
-   grupo con un mensaje que escribes y pregunta tu carpeta de repos.
+   grupo con un mensaje que escribes y pregunta tu carpeta de repos. Sin escribir ids: `iaconector vincular` o la app de
+   escritorio, con códigos QR.
 3. **Habla con el bot**: corre `iaconector` y escribe `/ayuda` en el tema General del grupo.
 
 Con `-Autostart` / `--autostart` queda corriendo solo al iniciar sesión (Programador de tareas, launchd o
@@ -30,7 +31,8 @@ desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](
 | Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
 | Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
 | Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio |
-| App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux con el estado del bot (iniciar, reiniciar, detener, abrir el log), la configuración guiada y la administración de personas con PIN. Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
+| Vincular con Telegram | Configura el bot sin escribir ids: un QR abre @BotFather para crear el bot, otro te registra como dueño y otro agrega el bot como administrador a tu grupo, que avisa en vivo si faltan los temas o el permiso de gestionarlos. Los códigos son de un solo uso y vencen a los 10 minutos. En la app de escritorio y con `iaconector vincular` en la terminal ([docs/INSTALACION.md](docs/INSTALACION.md#vincular-con-telegram-con-códigos-qr)) |
+| App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux con el estado del bot (iniciar, reiniciar, detener, abrir el log), la vinculación con Telegram por QR, la configuración manual y la administración de personas con PIN. Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
 | Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
 | Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
@@ -165,7 +167,7 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, vincular con Telegram por QR, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | La app de escritorio: pantallas, cómo habla con el bot, cómo probarla y licencias |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y las rutas HTTP |

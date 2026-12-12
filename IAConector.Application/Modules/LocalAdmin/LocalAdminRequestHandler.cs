@@ -1,9 +1,12 @@
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Identity.Dtos;
+using IAConector.Application.Modules.Pairing;
+using IAConector.Application.Options;
 using IAConector.Domain.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.LocalAdmin;
 
@@ -16,13 +19,17 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
     private readonly AdminPinFile _pin;
     private readonly AdminSessions _sessions;
     private readonly IServiceScopeFactory _scopeFactory;
+    private readonly PairingCoordinator _pairing;
+    private readonly bool _startedWithOwners;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<LocalAdminRequestHandler> _logger;
 
-    public LocalAdminRequestHandler(AdminPinFile pin, AdminSessions sessions, IServiceScopeFactory scopeFactory, TimeProvider timeProvider, ILogger<LocalAdminRequestHandler> logger) {
+    public LocalAdminRequestHandler(AdminPinFile pin, AdminSessions sessions, IServiceScopeFactory scopeFactory, PairingCoordinator pairing, IOptions<ChatAccessOptions> access, TimeProvider timeProvider, ILogger<LocalAdminRequestHandler> logger) {
         _pin = pin;
         _sessions = sessions;
         _scopeFactory = scopeFactory;
+        _pairing = pairing;
+        _startedWithOwners = access.Value.Owners.Any(owner => !string.IsNullOrWhiteSpace(owner.Channel) && !string.IsNullOrWhiteSpace(owner.ExternalUserId));
         _timeProvider = timeProvider;
         _logger = logger;
     }
@@ -44,6 +51,7 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
             LocalControlOperations.PeopleList or LocalControlOperations.PeoplePending
                 or LocalControlOperations.AccessApprove or LocalControlOperations.AccessRole
                 or LocalControlOperations.AccessBlock or LocalControlOperations.AccessUnblock => await AdministerAsync(request, cancellationToken),
+            LocalControlOperations.PairingStart or LocalControlOperations.PairingStatus or LocalControlOperations.PairingCancel => await PairAsync(request, cancellationToken),
             null or "" => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.BadRequest, "Falta la operación («op»)."),
             _ => LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.UnknownOperation, $"No conozco la operación «{Shorten(request.Op)}».")
         };
@@ -141,6 +149,39 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
         var role = operation == AccessOperation.Approve ? request.Role ?? ChatRoles.Reader : request.Role;
         var change = await administration.ApplyAsync(new AccessCommand(personId, operation, role), AccessActor.LocalAdmin, cancellationToken);
         return ToResponse(request, operation, change);
+    }
+
+    private async Task<LocalControlResponse> PairAsync(LocalControlRequest request, CancellationToken cancellationToken) {
+        var state = CurrentPinState();
+        if(!state.Readable) {
+            return Unreadable(request);
+        }
+
+        if(state.Configured) {
+            if(!_sessions.Validate(request.Token, state.Stamp)) {
+                return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.Unauthorized, "La sesión no existe o venció: ingresa el PIN otra vez.");
+            }
+        } else if(_startedWithOwners || (request.Op == LocalControlOperations.PairingStart && _pairing.OwnerPaired)) {
+            return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinNotSet, "Este bot ya tiene owners: crea un PIN de administración antes de vincular algo más.");
+        }
+
+        if(request.Op == LocalControlOperations.PairingStart) {
+            if(!PairingCoordinator.IsKind(request.Kind)) {
+                return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.BadRequest, $"Falta «kind»: «{PairingKinds.Owner}» o «{PairingKinds.Group}».");
+            }
+
+            var started = await _pairing.StartAsync(request.Kind!, cancellationToken);
+            return started.Pairing is { } pairing
+                ? new LocalControlResponse { Id = request.Id, Ok = true, Pairing = pairing }
+                : LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PairingUnavailable, started.Problem!);
+        }
+
+        var found = request.Op == LocalControlOperations.PairingStatus
+            ? await _pairing.StatusAsync(request.PairingId, cancellationToken)
+            : await _pairing.CancelAsync(request.PairingId, cancellationToken);
+        return found is { } info
+            ? new LocalControlResponse { Id = request.Id, Ok = true, Pairing = info }
+            : LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.NotFound, "Esa vinculación ya no existe: empieza una nueva.");
     }
 
     private static LocalControlResponse ToResponse(LocalControlRequest request, AccessOperation operation, AccessChange change) {

@@ -59,6 +59,7 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
 
         TelegramCallbackQuery? callback;
         InboundChatMessage? message;
+        IAConector.Abstractions.Pairing.TelegramPairingSignal? pairing;
         try {
             using var document = JsonDocument.Parse(request.RawBody);
             var update = document.RootElement;
@@ -66,10 +67,15 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
                 return TelegramWebhookOutcome.Malformed;
             }
 
+            pairing = TelegramPairingUpdateReader.TryRead(update, _options.BotUsername);
             callback = TelegramUpdateParser.TryParseCallbackQuery(update);
             message = callback == null ? TelegramUpdateParser.TryParseUpdate(update, _options, _forumOptions) : null;
         } catch(Exception ex) when(IsMalformed(ex)) {
             return TelegramWebhookOutcome.Malformed;
+        }
+
+        if(pairing != null && await sink.OnPairingSignalAsync(pairing, cancellationToken)) {
+            return TelegramWebhookOutcome.Accepted;
         }
 
         if(callback != null) {

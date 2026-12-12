@@ -7,6 +7,8 @@ using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.LocalAdmin;
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Modules.Pairing;
+using IAConector.Abstractions.Pairing;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
@@ -65,6 +67,9 @@ public static class RegisterServicesExtensions {
         services.TryAddSingleton<BotHealth>();
         services.AddSingleton(sp => new AdminPinFile(AdminPinFile.PathIn(dataDirectory), sp.GetRequiredService<TimeProvider>()));
         services.AddSingleton<AdminSessions>();
+        services.TryAddSingleton<IPairingConfigWriter>(_ => new PairingConfigWriter());
+        services.AddSingleton<PairingCoordinator>();
+        services.AddSingleton<ITelegramPairingInbox>(sp => sp.GetRequiredService<PairingCoordinator>());
         services.AddSingleton<ILocalControlHandler, LocalAdminRequestHandler>();
         return services;
     }

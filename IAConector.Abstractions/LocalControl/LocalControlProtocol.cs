@@ -32,6 +32,9 @@ public static class LocalControlOperations {
     public const string AccessRole = "access.role";
     public const string AccessBlock = "access.block";
     public const string AccessUnblock = "access.unblock";
+    public const string PairingStart = "pairing.start";
+    public const string PairingStatus = "pairing.status";
+    public const string PairingCancel = "pairing.cancel";
 }
 
 public static class LocalControlErrorCodes {
@@ -51,5 +54,6 @@ public static class LocalControlErrorCodes {
     public const string InvalidState = "invalid_state";
     public const string InvalidRole = "invalid_role";
     public const string Unchanged = "unchanged";
+    public const string PairingUnavailable = "pairing_unavailable";
     public const string Internal = "internal";
 }

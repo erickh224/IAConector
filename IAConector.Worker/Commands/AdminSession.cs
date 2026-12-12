@@ -239,7 +239,7 @@ internal sealed class AdminSession {
         return first;
     }
 
-    private static string? ReadPin(string label) {
+    internal static string? ReadPin(string label) {
         Console.Write(label);
         if(Console.IsInputRedirected) {
             var line = Console.ReadLine();

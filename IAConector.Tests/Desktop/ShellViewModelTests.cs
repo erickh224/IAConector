@@ -20,9 +20,19 @@ public sealed class ShellViewModelTests {
         var environment = new FakeEnvironment();
         _shell = new ShellViewModel(
             new StatusViewModel(channel, new FakeServiceController(), environment, new FakeLauncher(), ticker),
+            DesktopTestFactory.Pairing(channel, session, ticker),
             new SetupViewModel(_setupService, new FakeServiceController()),
             new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
             environment);
+    }
+
+    [Fact]
+    public void The_sidebar_offers_pairing_before_the_manual_setup_and_the_status_screen_sends_there() {
+        _shell.Pages.Select(p => p.Title).Should().Equal("Estado", "Vincular con Telegram", "Configuración manual", "Personas");
+
+        _shell.Status.OpenSetupCommand.Execute(null);
+
+        _shell.SelectedPage.Should().Be(_shell.PairingPage);
     }
 
     [Fact]

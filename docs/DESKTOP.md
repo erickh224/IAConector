@@ -1,7 +1,7 @@
 # App de escritorio
 
 `IAConector.Desktop` es una ventana para manejar el bot sin terminal: ves si está corriendo, lo inicias, reinicias o
-detienes, haces la configuración guiada y decides quién tiene acceso. Corre en Windows, macOS y Linux.
+detienes, vinculas tu Telegram con códigos QR (o haces la configuración a mano) y decides quién tiene acceso. Corre en Windows, macOS y Linux.
 
 No es un segundo bot. No abre la base, no habla con Telegram por el chat ni tiene reglas propias: es otro cliente,
 igual que `iaconector admin`, `iaconector setup` y `iaconector status`, y usa el mismo código que ellos. Si el bot no
@@ -19,7 +19,8 @@ automática vienen en la fase siguiente.
 | Pantalla | Qué hace |
 |----------|----------|
 | **Estado** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos: versión, PID y tiempo corriendo, Telegram, herdr, asistente central, solicitudes pendientes y el último error. Si el bot no responde, dice «El bot no está corriendo» con **Iniciar** (o «El bot no responde» si su proceso sigue vivo). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación. **Abrir log** abre el log más reciente, y abajo están las rutas de la configuración, el log y los datos |
-| **Configuración** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
+| **Vincular con Telegram** | La configuración sin escribir ids, en 4 pasos: (1) el bot, con un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto, validado con Telegram (`getMe`), guardado y con el bot iniciado o reiniciado; (2) tú como dueño, con un QR y «Copiar enlace», que muestra «Vinculado: tu nombre» en cuanto tocas Iniciar; (3) el grupo con temas, con un QR que agrega el bot como administrador y dice en vivo si faltan los temas o el permiso «Gestionar temas»; (4) carpeta de trabajo y asistente central, y reinicio del bot. Pide el PIN si existe; si no existe y ya hay un dueño (en la configuración o recién vinculado), te pide crearlo antes de seguir. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
+| **Configuración manual** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
 | **Personas** | Protegida con el PIN de administración. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Lista a todas las personas, o solo las pendientes, activas o bloqueadas, y permite aprobar como lector u operador, cambiar el rol, bloquear y desbloquear. Los owners de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los owners reciben el aviso en Telegram |
 
 La barra lateral cambia de pantalla; el título lleva el nombre de tu asistente central y el pie, la versión de la app.
@@ -102,8 +103,8 @@ Organización:
 |---------|--------------|
 | `Program.cs`, `App.axaml` | Entrada: instancia única, arranque de Avalonia, tema y qué vista corresponde a cada ViewModel |
 | `Features/Shell` | Ventana principal, navegación, título y versión |
-| `Features/Status`, `Setup`, `People`, `Pin` | Una carpeta por pantalla: vista y ViewModel juntos |
-| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), abrir archivos, temporizadores y la sesión de PIN en memoria. `DesktopServices.AddDesktop` es la raíz de composición |
+| `Features/Status`, `Pairing`, `Setup`, `People`, `Pin` | Una carpeta por pantalla: vista y ViewModel juntos |
+| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), dibujar códigos QR como PNG (`IQrCodeRenderer`), abrir y copiar enlaces (`ILinkLauncher`), abrir archivos, temporizadores y la sesión de PIN en memoria. `DesktopServices.AddDesktop` es la raíz de composición |
 
 Reglas de dependencias en [ARCHITECTURE.md](ARCHITECTURE.md#capas). Las pruebas están en `IAConector.Tests/Desktop`
 (ver [UNIT-TESTING.md](UNIT-TESTING.md)).
@@ -123,8 +124,13 @@ Todo lo que agrega la app es gratis para uso comercial:
 | MicroCom.Runtime | 0.11.6 | MIT |
 | Tmds.DBus.Protocol | 0.94.1 | MIT |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT |
+| QRCoder (también en `iaconector vincular`) | 1.6.0 | MIT |
 | Microsoft.Extensions.DependencyInjection | 10.0.1 | MIT |
 | Avalonia.Headless (solo en las pruebas) | 12.1.2 | MIT |
 
 La fuente Inter que trae `Avalonia.Fonts.Inter` se distribuye con la SIL Open Font License 1.1. No se usan los
 complementos de pago de Avalonia (Accelerate, DiagnosticsSupport).
+
+QRCoder dibuja los códigos QR: como PNG en la app (lo muestra un `Image` de Avalonia) y con caracteres en la terminal.
+Se fija en 1.6.0 porque es la última versión cuyo paquete para .NET 6 o superior no depende de nada; desde 1.7.0 ese
+mismo grupo trae `System.Drawing.Common`, que fuera de Windows no funciona y la app no necesita.

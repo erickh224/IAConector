@@ -3,10 +3,12 @@ using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Diagnostics;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.LocalControl;
+using IAConector.Abstractions.Pairing;
 using IAConector.Abstractions.Persistence;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.LocalAdmin;
+using IAConector.Application.Modules.Pairing;
 using IAConector.Application.Options;
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
@@ -14,6 +16,7 @@ using IAConector.Infra.EntityFramework;
 using IAConector.Infra.EntityFramework.UnitOfWorks;
 using IAConector.Tests.Infra.Persistence;
 using IAConector.Tests.Modules.Forum;
+using IAConector.Tests.Modules.Pairing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -41,6 +44,9 @@ internal sealed class LocalAdminTestHost : IDisposable {
         services.AddSingleton(Pin);
         services.AddSingleton(new AdminSessions(Time, Microsoft.Extensions.Options.Options.Create(new LocalControlOptions())));
         services.AddSingleton<ILocalControlHandler, LocalAdminRequestHandler>();
+        services.AddSingleton<ITelegramPairingApi>(PairingApi);
+        services.AddSingleton<IPairingConfigWriter>(ConfigWriter);
+        services.AddSingleton<PairingCoordinator>();
         services.AddSingleton<IOptions<ChatAccessOptions>>(Microsoft.Extensions.Options.Options.Create(AccessOptions));
         services.AddSingleton<IOptionsMonitor<HerdrSessionsOptions>>(new StaticOptions<HerdrSessionsOptions>(HerdrOptions));
         services.AddSingleton(new HerdrControllerIdentity());
@@ -68,6 +74,12 @@ internal sealed class LocalAdminTestHost : IDisposable {
 
     public RecordingOutbound Outbound { get; } = new();
 
+    public FakePairingApi PairingApi { get; } = new();
+
+    public RecordingConfigWriter ConfigWriter { get; } = new();
+
+    public PairingCoordinator Pairing => _services.GetRequiredService<PairingCoordinator>();
+
     public ChatAccessOptions AccessOptions { get; } = new() {
         Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OwnerId }]
     };
@@ -76,8 +88,8 @@ internal sealed class LocalAdminTestHost : IDisposable {
 
     public HerdrControllerIdentity Controller => _services.GetRequiredService<HerdrControllerIdentity>();
 
-    public Task<LocalControlResponse> SendAsync(string op, string? token = null, string? pin = null, string? newPin = null, Guid? personId = null, string? role = null) {
-        return Handler.HandleAsync(new LocalControlRequest { Id = "t", Op = op, Token = token, Pin = pin, NewPin = newPin, PersonId = personId, Role = role });
+    public Task<LocalControlResponse> SendAsync(string op, string? token = null, string? pin = null, string? newPin = null, Guid? personId = null, string? role = null, string? kind = null, string? pairingId = null) {
+        return Handler.HandleAsync(new LocalControlRequest { Id = "t", Op = op, Token = token, Pin = pin, NewPin = newPin, PersonId = personId, Role = role, Kind = kind, PairingId = pairingId });
     }
 
     public async Task<string> LoginAsync(string pin = "2468") {
