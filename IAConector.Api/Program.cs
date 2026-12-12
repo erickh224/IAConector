@@ -97,7 +97,7 @@ builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddHostedService<HerdrDelegationWatcherService>();
 builder.Services.AddHostedService<HerdrActivityWatcherService>();
 builder.Services.AddHostedService<HerdrControllerWatcherService>();
-builder.Services.AddPersistenceSqlite(databasePath);
+builder.Services.AddPersistenceSqlite(databasePath, databaseOptions.EnableSensitiveDataLogging);
 builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName));
 builder.Services.AddHostedService<DataRetentionService>();
 builder.Services.Configure<McpOptions>(builder.Configuration.GetSection(McpOptions.SectionName));
@@ -108,8 +108,13 @@ builder.Services.AddMcpLocal(builder.Configuration);
 builder.Services.AddClaudeCodeAgentRunner(builder.Configuration);
 builder.Services.Configure<HerdrSessionsOptions>(builder.Configuration.GetSection(HerdrSessionsOptions.SectionName));
 builder.Services.AddHerdrClient(builder.Configuration);
-// Cifra credenciales en reposo (token de MCP servers). Las claves persisten en
-// %LOCALAPPDATA%\ASP.NET\DataProtection-Keys por defecto en Windows.
+if(DataProtectionKeyFolder.DefaultUnixPath(Environment.GetEnvironmentVariable) is { } keyFolder) {
+    try {
+        DataProtectionKeyFolder.RestrictToOwner(keyFolder);
+    } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+        Log.Warning("No pude dejar solo para tu usuario la carpeta de llaves {KeyFolder:l}: {Error}", keyFolder, ex.Message);
+    }
+}
 builder.Services.AddDataProtection();
 builder.Host.UseSerilog();
 builder.Configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;

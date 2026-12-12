@@ -130,5 +130,8 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
   (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
   lo abre `OnDemandHttpServer` (reemplaza a Kestrel fijo) solo si hay un webhook habilitado o una conexión OAuth en
   curso, y por defecto en `127.0.0.1`.
+- **Secretos en disco**: los tokens de MCP se cifran con DataProtection. En Windows sus llaves quedan protegidas con
+  DPAPI; en macOS y Linux van en `~/.aspnet/DataProtection-Keys`, que al arrancar queda solo para tu usuario (700, archivos
+  600), igual que la base SQLite y `config.json`.
 - **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).

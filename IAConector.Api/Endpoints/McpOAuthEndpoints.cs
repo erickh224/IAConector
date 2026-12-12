@@ -1,3 +1,4 @@
+using System.Net;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Services.Http;
 
@@ -19,7 +20,7 @@ public static class McpOAuthEndpoints {
 
             var flow = flowCache.Consume(state);
             if(flow == null) {
-                return Results.Text(BuildHtml("Link vencido", "Este link ya se usó o venció. Pide uno nuevo con /mcp connect &lt;nombre&gt;."), "text/html");
+                return Results.Text(BuildHtml("Link vencido", "Este link ya se usó o venció. Pide uno nuevo con /mcp connect <nombre>."), "text/html");
             }
 
             httpGate.Release(IMcpOAuthFlowCache.HttpGateKey(state));
@@ -40,6 +41,8 @@ public static class McpOAuthEndpoints {
     }
 
     private static string BuildHtml(string title, string message) {
-        return $"<!doctype html><html><head><meta charset=\"utf-8\"><title>{title}</title></head><body style=\"font-family:sans-serif;padding:2rem\"><h2>{title}</h2><p>{message}</p></body></html>";
+        var safeTitle = WebUtility.HtmlEncode(title);
+        var safeMessage = WebUtility.HtmlEncode(message);
+        return $"<!doctype html><html><head><meta charset=\"utf-8\"><title>{safeTitle}</title></head><body style=\"font-family:sans-serif;padding:2rem\"><h2>{safeTitle}</h2><p>{safeMessage}</p></body></html>";
     }
 }

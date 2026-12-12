@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using IAConector.Infra.WhatsApp.Options;
 using IAConector.Abstractions.Chat;
@@ -29,7 +31,7 @@ public sealed class WhatsAppInboundAdapter : IChatInboundAdapter {
             request.QueryParameters.TryGetValue("hub.verify_token", out var token);
             request.QueryParameters.TryGetValue("hub.challenge", out var challenge);
 
-            if(mode == "subscribe" && token == _options.VerifyToken && !string.IsNullOrWhiteSpace(challenge)) {
+            if(mode == "subscribe" && IsVerifyToken(token) && !string.IsNullOrWhiteSpace(challenge)) {
                 return Task.FromResult(new InboundWebhookResult {
                     IsVerificationChallenge = true,
                     VerificationChallenge = challenge
@@ -53,6 +55,11 @@ public sealed class WhatsAppInboundAdapter : IChatInboundAdapter {
         return Task.FromResult(new InboundWebhookResult {
             Messages = messages
         });
+    }
+
+    private bool IsVerifyToken(string? received) {
+        return !string.IsNullOrWhiteSpace(_options.VerifyToken) && received != null
+            && CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(received), Encoding.UTF8.GetBytes(_options.VerifyToken));
     }
 
     private static List<InboundChatMessage> ParseMessages(string rawBody) {

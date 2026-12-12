@@ -7,6 +7,6 @@
 		<EfCoreVersion>10.0.1</EfCoreVersion>
 		<ExtensionsVersion>10.0.1</ExtensionsVersion>
 		<SqlitePclRawVersion>2.1.14</SqlitePclRawVersion>
-		<CryptographyXmlVersion>10.0.11</CryptographyXmlVersion>
+		<CryptographyXmlVersion>10.0.16</CryptographyXmlVersion>
 	</PropertyGroup>
 </Project>

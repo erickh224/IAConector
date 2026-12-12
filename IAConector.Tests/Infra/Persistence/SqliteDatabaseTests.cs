@@ -2,6 +2,7 @@ using FluentAssertions;
 using IAConector.Domain.Models;
 using IAConector.Infra.EntityFramework;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 
 namespace IAConector.Tests.Infra.Persistence;
 
@@ -104,4 +105,16 @@ public class SqliteDatabaseTests {
         Status = "ok",
         CreatedAt = createdAt
     };
+
+    [Fact]
+    public void Sensitive_data_logging_is_off_unless_asked_for() {
+        SensitiveDataLogging(enabled: false).Should().BeFalse();
+        SensitiveDataLogging(enabled: true).Should().BeTrue();
+    }
+
+    private static bool SensitiveDataLogging(bool enabled) {
+        var builder = new DbContextOptionsBuilder<IAConectorDbContext>();
+        SqliteOptionsConfigurator.UseIAConectorSqlite(builder, "Data Source=:memory:", enabled);
+        return builder.Options.FindExtension<CoreOptionsExtension>()!.IsSensitiveDataLoggingEnabled;
+    }
 }

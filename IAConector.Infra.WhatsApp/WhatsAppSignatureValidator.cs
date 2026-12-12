@@ -7,9 +7,11 @@ namespace IAConector.Infra.WhatsApp;
 
 internal static class WhatsAppSignatureValidator {
 
+    /// <summary>Sin <c>AppSecret</c> no hay cómo saber que el webhook viene de Meta: se rechaza.</summary>
+
     public static bool IsValid(string rawBody, IReadOnlyDictionary<string, string> headers, WhatsAppOptions options) {
         if(string.IsNullOrWhiteSpace(options.AppSecret)) {
-            return true;
+            return false;
         }
 
         if(!headers.TryGetValue("X-Hub-Signature-256", out var signatureHeader) || string.IsNullOrWhiteSpace(signatureHeader)) {

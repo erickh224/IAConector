@@ -9,35 +9,49 @@ namespace IAConector.Infra.GoogleChat;
 public sealed class GoogleChatInboundAdapter : IChatInboundAdapter {
 
     private readonly GoogleChatOptions _options;
+    private readonly IGoogleChatRequestVerifier _verifier;
 
-    public GoogleChatInboundAdapter(IOptions<GoogleChatOptions> options) {
+    public GoogleChatInboundAdapter(IOptions<GoogleChatOptions> options, IGoogleChatRequestVerifier verifier) {
         _options = options.Value;
+        _verifier = verifier;
     }
 
     public ChatChannel Channel => ChatChannel.GoogleChat;
 
-    public Task<InboundWebhookResult> ParseWebhookAsync(InboundWebhookRequest request, CancellationToken cancellationToken = default) {
+    public async Task<InboundWebhookResult> ParseWebhookAsync(InboundWebhookRequest request, CancellationToken cancellationToken = default) {
         if(!_options.Enabled) {
-            return Task.FromResult(new InboundWebhookResult {
+            return new InboundWebhookResult {
                 IsValid = false,
                 ErrorMessage = "Google Chat connector is disabled."
-            });
+            };
         }
 
-        if(string.IsNullOrWhiteSpace(request.RawBody)) {
-            return Task.FromResult(new InboundWebhookResult());
+        request.Headers.TryGetValue("Authorization", out var authorization);
+        if(!await _verifier.IsFromGoogleChatAsync(authorization, cancellationToken)) {
+            return new InboundWebhookResult {
+                IsValid = false,
+                ErrorMessage = "Invalid Google Chat request token."
+            };
         }
 
-        using var document = JsonDocument.Parse(request.RawBody);
+        return Parse(request.RawBody);
+    }
+
+    private static InboundWebhookResult Parse(string rawBody) {
+        if(string.IsNullOrWhiteSpace(rawBody)) {
+            return new InboundWebhookResult();
+        }
+
+        using var document = JsonDocument.Parse(rawBody);
         var root = document.RootElement;
 
         var eventType = root.TryGetProperty("type", out var typeProp) ? typeProp.GetString() : null;
         if(!string.Equals(eventType, "MESSAGE", StringComparison.OrdinalIgnoreCase)) {
-            return Task.FromResult(new InboundWebhookResult());
+            return new InboundWebhookResult();
         }
 
         if(!root.TryGetProperty("message", out var message)) {
-            return Task.FromResult(new InboundWebhookResult());
+            return new InboundWebhookResult();
         }
 
         var spaceName = root.TryGetProperty("space", out var space) && space.TryGetProperty("name", out var spaceNameProp)
@@ -100,8 +114,8 @@ public sealed class GoogleChatInboundAdapter : IChatInboundAdapter {
             ReceivedAtUtc = DateTime.UtcNow
         };
 
-        return Task.FromResult(new InboundWebhookResult {
+        return new InboundWebhookResult {
             Messages = [inbound]
-        });
+        };
     }
 }

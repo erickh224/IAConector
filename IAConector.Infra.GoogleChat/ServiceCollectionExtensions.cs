@@ -10,6 +10,7 @@ public static class ServiceCollectionExtensions {
     public static IServiceCollection AddGoogleChat(this IServiceCollection services, IConfiguration configuration) {
         services.Configure<GoogleChatOptions>(configuration.GetSection(GoogleChatOptions.SectionName));
         services.AddSingleton<GoogleChatTokenProvider>();
+        services.AddSingleton<IGoogleChatRequestVerifier, GoogleChatRequestVerifier>();
         services.AddSingleton<GoogleChatInboundAdapter>();
         services.AddHttpClient<GoogleChatOutboundClient>();
         services.AddHttpClient<GoogleChatMediaDownloader>();

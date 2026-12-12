@@ -24,7 +24,7 @@ haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir a
 | Modo agente con Claude Code local | Hecho |
 | herdr: leer, delegar, cambiar modo de permisos, avisos | Hecho |
 | Cola durable de turnos con concurrencia | Hecho |
-| WhatsApp y Google Chat | MVP: funcionan, sin validación de firma del webhook |
+| WhatsApp y Google Chat | MVP: funcionan; los webhooks se rechazan sin firma válida (HMAC de Meta, JWT de Google) |
 | Base de conocimiento con búsqueda semántica | No: solo búsqueda por texto en una carpeta local |
 | Servidor MCP propio | No |
 
@@ -33,7 +33,6 @@ haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir a
 El tablero completo, con prioridades y estado, está en [Todo/BACKLOG.md](Todo/BACKLOG.md). Lo más relevante:
 
 - Comandos de administración para aprobar y bloquear usuarios desde el chat.
-- Validar la firma de los webhooks de WhatsApp y Google Chat.
 - Que solo el dueño de un turno pueda aprobar sus botones en un grupo.
 - Rate limit por usuario.
 - Streaming y más tokens para tareas largas.

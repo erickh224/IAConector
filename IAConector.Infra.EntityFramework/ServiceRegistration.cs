@@ -7,9 +7,9 @@ namespace IAConector.Infra.EntityFramework;
 
 public static class ServiceRegistration {
 
-    public static IServiceCollection AddPersistenceSqlite(this IServiceCollection valServices, string databasePath) {
+    public static IServiceCollection AddPersistenceSqlite(this IServiceCollection valServices, string databasePath, bool sensitiveDataLogging = false) {
         var connectionString = SqliteOptionsConfigurator.BuildConnectionString(databasePath);
-        valServices.AddDbContext<IAConectorDbContext>(p => SqliteOptionsConfigurator.UseIAConectorSqlite(p, connectionString));
+        valServices.AddDbContext<IAConectorDbContext>(p => SqliteOptionsConfigurator.UseIAConectorSqlite(p, connectionString, sensitiveDataLogging));
 
         valServices.AddScoped<IUnitOfWork, UnitOfWork>();
         valServices.AddTransient(typeof(IRepositoryAsync<>), typeof(RepositoryAsync<>));

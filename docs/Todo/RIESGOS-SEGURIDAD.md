@@ -10,10 +10,10 @@
 |----------|-------|-------------|------------------------------|
 | **Cualquiera puede usar el bot** | `Telegram:ProcessAllPrivateChats: true` + sin allowlist | Un desconocido gasta tu cuota de Anthropic y lee `IA-test/` | Un desconocido **ejecuta comandos en tu PC** |
 | **Claves reales en el repo** | `IAConector.Api/appsettings.Development.json` | API key de Anthropic, bot token de Telegram, access token de WhatsApp y credenciales de PostgreSQL RDS expuestas | Igual, más grave |
-| **API key middleware desactivado** | `Program.cs` (`app.UseMiddleware<ApiKeyMiddleware>()` comentado) | Los endpoints HTTP quedan abiertos si el puerto es alcanzable | Igual |
-| **Sin validación de firma** | WhatsApp (`AppSecret` no se usa), Google Chat (sin JWT) | Webhooks falsificables | Igual |
+| ~~**API key middleware desactivado**~~ | Resuelto: ya no hay endpoints de administración; el puerto solo se abre si hay webhooks o un OAuth en curso, y en `127.0.0.1` por defecto | — | — |
+| ~~**Sin validación de firma**~~ | Resuelto: WhatsApp exige `AppSecret` y Google Chat valida el JWT contra `GoogleChat:Audience`; sin configurar, se rechaza | — | — |
 | **Trabajo en `Task.Run`** | `ChatWebhookBackgroundProcessor` | Si el proceso muere, la tarea se pierde sin registro | Una tarea a medias puede dejar el repo en estado inconsistente sin rastro |
-| **`EnableSensitiveDataLogging` / CORS abierto** | heredado de la plantilla | Fuga de datos en logs | Igual |
+| ~~**`EnableSensitiveDataLogging` / CORS abierto**~~ | Resuelto: sin CORS y `Database:EnableSensitiveDataLogging` en `false` por defecto | — | — |
 
 **Consecuencia operativa:** las Fases 3 y 4 **no se empiezan** hasta que la Fase 0 esté cerrada. No es burocracia: sin allowlist, la Fase 4 convierte un bot público en un shell público.
 

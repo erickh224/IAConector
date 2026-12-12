@@ -57,12 +57,12 @@ public static class SqliteOptionsConfigurator {
         }
     }
 
-    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, string connectionString) {
-        return Configure(optionsBuilder.UseSqlite(connectionString, ConfigureSqlite));
+    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, string connectionString, bool sensitiveDataLogging = false) {
+        return Configure(optionsBuilder.UseSqlite(connectionString, ConfigureSqlite), sensitiveDataLogging);
     }
 
-    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, SqliteConnection connection) {
-        return Configure(optionsBuilder.UseSqlite(connection, ConfigureSqlite));
+    internal static DbContextOptionsBuilder UseIAConectorSqlite(DbContextOptionsBuilder optionsBuilder, SqliteConnection connection, bool sensitiveDataLogging = false) {
+        return Configure(optionsBuilder.UseSqlite(connection, ConfigureSqlite), sensitiveDataLogging);
     }
 
     private static void ConfigureSqlite(SqliteDbContextOptionsBuilder options) {
@@ -70,11 +70,11 @@ public static class SqliteOptionsConfigurator {
         options.MigrationsAssembly(Assembly.GetExecutingAssembly().FullName);
     }
 
-    private static DbContextOptionsBuilder Configure(DbContextOptionsBuilder optionsBuilder) {
+    private static DbContextOptionsBuilder Configure(DbContextOptionsBuilder optionsBuilder, bool sensitiveDataLogging) {
         return optionsBuilder
             .AddInterceptors(SqlitePragmaInterceptor.Instance)
             .EnableDetailedErrors()
-            .EnableSensitiveDataLogging()
+            .EnableSensitiveDataLogging(sensitiveDataLogging)
             .UseSnakeCaseNamingConvention();
     }
 }
