@@ -44,6 +44,12 @@ if(CliRouter.Find(args) is { } cliCommand) {
 }
 
 var logPath = AppLogFile.DefaultPath();
+try {
+    AppLogFile.PrepareDirectory(logPath);
+} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+    Console.Error.WriteLine($"No pude preparar la carpeta del log {Path.GetDirectoryName(logPath)}: {ex.Message}");
+}
+
 var configLog = new LoggerConfiguration()
     .MinimumLevel.Warning()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)

@@ -14,6 +14,28 @@ public static class AppLogFile {
 
     public const int RetainedFiles = 5;
 
+    private const UnixFileMode OwnerOnlyDirectoryMode = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+
+    /// <summary>
+    /// Crea la carpeta del log antes que el log mismo. En macOS y Linux queda solo para el dueño, aunque ya existiera:
+    /// el log trae ids y textos de los chats y el umask dejaría los archivos legibles por otros usuarios del equipo.
+    /// </summary>
+    public static void PrepareDirectory(string path) {
+        var directory = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        if(OperatingSystem.IsWindows()) {
+            Directory.CreateDirectory(directory);
+            return;
+        }
+
+        if(!Directory.Exists(directory)) {
+            Directory.CreateDirectory(directory, OwnerOnlyDirectoryMode);
+        }
+
+        if(File.GetUnixFileMode(directory) != OwnerOnlyDirectoryMode) {
+            File.SetUnixFileMode(directory, OwnerOnlyDirectoryMode);
+        }
+    }
+
     public static string DefaultPath() {
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;

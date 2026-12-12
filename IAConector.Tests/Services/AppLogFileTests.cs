@@ -44,6 +44,26 @@ public sealed class AppLogFileTests : IDisposable {
         AppLogFile.Tail(LogPath, 3).Should().Equal("línea 28", "línea 29", "línea 30");
     }
 
+    [Fact]
+    public void The_log_folder_is_created_before_the_first_line() {
+        AppLogFile.PrepareDirectory(LogPath);
+
+        Directory.Exists(_dir).Should().BeTrue();
+    }
+
+    // En Windows la carpeta local del usuario ya es privada por ACL; en macOS y Linux la deja así PrepareDirectory.
+    [Fact]
+    public void On_unix_the_log_folder_is_private_to_the_owner_even_if_it_already_existed() {
+        if(OperatingSystem.IsWindows()) {
+            return;
+        }
+        Directory.CreateDirectory(_dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+        AppLogFile.PrepareDirectory(LogPath);
+
+        File.GetUnixFileMode(_dir).Should().Be(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+    }
+
     private void Write(string name, DateTime lastWrite) {
         var path = Path.Combine(_dir, name);
         File.WriteAllText(path, name);

@@ -134,7 +134,7 @@ y así, y guarda los 5 más nuevos. Lo hace igual si lo arrancas a mano, desde e
 `iaconector status` muestra las últimas líneas. Para seguirlo en vivo: `Get-Content
 "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait` (Windows) o `tail -f
 ~/.local/share/IAConector/logs/iaconector.log` (Linux). Si rotó, el más nuevo es el de número más alto. El log nunca
-trae el token del bot. Los `iaconector-app.log` y `iaconector.log.1` que dejaban las versiones anteriores se pueden
+trae el token del bot, pero sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los `iaconector-app.log` y `iaconector.log.1` que dejaban las versiones anteriores se pueden
 borrar.
 
 ## Avisos desde la terminal (`iaconector notify`)
