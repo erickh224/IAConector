@@ -129,6 +129,7 @@ builder.Services.ConfigureHttpJsonOptions(options => {
 
 var app = builder.Build();
 
+app.UseInboundHttpErrors();
 app.UseRouting();
 
 app.Logger.LogInformation("Base de datos SQLite: {DatabasePath}", databasePath);

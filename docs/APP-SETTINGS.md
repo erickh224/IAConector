@@ -64,4 +64,7 @@ se autentica con su propio mecanismo.
 | `POST /api/v1/webhooks/google-chat` | Google Chat | JWT firmado por Google en `Authorization: Bearer`, con la audiencia de `GoogleChat:Audience` |
 | `GET /api/v1/mcp/oauth-callback` | Tu navegador, al conectar un MCP por OAuth | `state` de un solo uso que vence en 10 minutos |
 
+Un error en cualquiera de ellas (por ejemplo, un cuerpo de más de 1 MB) se responde solo con el código HTTP, sin traza
+ni detalle, también con `ASPNETCORE_ENVIRONMENT=Development`.
+
 Con Telegram en modo polling no necesitas exponer la API: el bot sale a buscar los mensajes.
