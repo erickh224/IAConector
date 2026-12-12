@@ -41,13 +41,26 @@ if($running.Count -gt 0 -and $PSCmdlet.ShouldProcess("IAConector (PID $(($runnin
     Start-Sleep -Seconds 1
 }
 
-$userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
-if($userPath) {
-    $entries = @($userPath.Split(';') | Where-Object { $_ })
-    $kept = @($entries | Where-Object { $_.TrimEnd('\') -ine $InstallPath })
-    if($kept.Count -ne $entries.Count -and $PSCmdlet.ShouldProcess('PATH de tu usuario', "Quitar $InstallPath")) {
-        [Environment]::SetEnvironmentVariable('Path', ($kept -join ';'), 'User')
-        Write-Host "Quité $InstallPath del PATH."
+# El PATH se lee y se escribe sin expandir, como REG_EXPAND_SZ: [Environment]::SetEnvironmentVariable lo guardaría como
+# REG_SZ con %USERPROFILE% y las demás variables ya reemplazadas.
+$environmentKey = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment', $true)
+if($null -ne $environmentKey) {
+    try {
+        $userPath = [string]$environmentKey.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        $entries = @($userPath.Split(';') | Where-Object { $_ })
+        $kept = @($entries | Where-Object { [Environment]::ExpandEnvironmentVariables($_).TrimEnd('\') -ine $InstallPath })
+        if($kept.Count -ne $entries.Count -and $PSCmdlet.ShouldProcess('PATH de tu usuario', "Quitar $InstallPath")) {
+            $environmentKey.SetValue('Path', ($kept -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+            Add-Type -Namespace IAConectorUninstall -Name NativeMethods -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+            $result = [UIntPtr]::Zero
+            [IAConectorUninstall.NativeMethods]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result) | Out-Null
+            Write-Host "Quité $InstallPath del PATH."
+        }
+    } finally {
+        $environmentKey.Dispose()
     }
 }
 

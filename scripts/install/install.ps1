@@ -52,18 +52,53 @@ function Get-ProcessRunningFrom([string]$Folder) {
     })
 }
 
-function Add-UserPath([string]$Folder) {
-    $current = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $entries = @()
-    if($current) {
-        $entries = @($current.Split(';') | Where-Object { $_ })
+<#
+.SYNOPSIS
+El PATH de tu usuario tal como está en el registro, sin expandir: [Environment]::GetEnvironmentVariable lo expande y
+SetEnvironmentVariable lo guarda como REG_SZ, así que las entradas con %USERPROFILE% y otras variables quedarían fijas.
+#>
+function Get-UserPathEntries {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+    if($null -eq $key) {
+        return @()
     }
-    $present = @($entries | Where-Object { $_.TrimEnd('\') -ieq $Folder })
+    try {
+        $raw = [string]$key.GetValue('Path', '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+    } finally {
+        $key.Dispose()
+    }
+    return @($raw.Split(';') | Where-Object { $_ })
+}
+
+function Set-UserPathEntries([string[]]$Entries) {
+    $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+    try {
+        $key.SetValue('Path', ($Entries -join ';'), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    } finally {
+        $key.Dispose()
+    }
+    if(-not ('IAConectorInstall.NativeMethods' -as [type])) {
+        Add-Type -Namespace IAConectorInstall -Name NativeMethods -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
+public static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint Msg, UIntPtr wParam, string lParam, uint fuFlags, uint uTimeout, out UIntPtr lpdwResult);
+'@
+    }
+    $result = [UIntPtr]::Zero
+    [IAConectorInstall.NativeMethods]::SendMessageTimeout([IntPtr]0xffff, 0x1A, [UIntPtr]::Zero, 'Environment', 2, 5000, [ref]$result) | Out-Null
+}
+
+function Test-SamePathEntry([string]$Entry, [string]$Folder) {
+    return [Environment]::ExpandEnvironmentVariables($Entry).TrimEnd('\') -ieq $Folder
+}
+
+function Add-UserPath([string]$Folder) {
+    $entries = @(Get-UserPathEntries)
+    $present = @($entries | Where-Object { Test-SamePathEntry $_ $Folder })
     if($present.Count -gt 0) {
         return $false
     }
     if($PSCmdlet.ShouldProcess('PATH de tu usuario', "Agregar $Folder")) {
-        [Environment]::SetEnvironmentVariable('Path', (($entries + $Folder) -join ';'), 'User')
+        Set-UserPathEntries ($entries + $Folder)
         $env:Path = "$env:Path;$Folder"
     }
     return $true
