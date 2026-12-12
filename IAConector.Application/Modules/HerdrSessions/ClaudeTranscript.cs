@@ -10,7 +10,7 @@ namespace IAConector.Application.Modules.HerdrSessions;
 /// <param name="Open">La última herramienta no terminó: sigue trabajando o espera un permiso.</param>
 /// <param name="Lead">Con <paramref name="Open"/>, lo que escribió desde la última herramienta que terminó.</param>
 /// <param name="Start">Byte donde empieza el turno en el archivo: desde ahí se relee si aún no se pudo avisar.</param>
-/// <param name="LastStep">La última herramienta que usó, con el archivo que tocó si es una edición ("Edit a.cs").</param>
+/// <param name="LastStep">La última herramienta que usó, con su argumento ("Edit a.cs", "Bash dotnet test").</param>
 internal sealed record ClaudeTranscriptTurn(
     string? Prompt,
     string Answer,
@@ -21,7 +21,8 @@ internal sealed record ClaudeTranscriptTurn(
     bool Open,
     string Lead,
     long Start = 0,
-    string LastStep = "");
+    string LastStep = "",
+    long End = 0);
 
 /// <param name="End">Byte siguiente a la última línea completa: desde ahí se retoma sin perder la que estaba a medio escribir.</param>
 internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> Turns, long End);
@@ -33,6 +34,7 @@ internal sealed record ClaudeTranscriptRead(IReadOnlyList<ClaudeTranscriptTurn> 
 internal static partial class ClaudeTranscript {
 
     private const int MaxEditedInFooter = 3;
+    private const int LastStepArgumentChars = 50;
     private const long LastTurnScanBytes = 2 * 1024 * 1024;
 
     private static readonly HashSet<string> EditTools = new(StringComparer.Ordinal) { "Edit", "Write", "MultiEdit", "NotebookEdit" };
@@ -81,6 +83,21 @@ internal static partial class ClaudeTranscript {
 
     /// <summary>Los turnos escritos desde <paramref name="offset"/>; con <paramref name="limit"/>, solo hasta ese byte.</summary>
     public static ClaudeTranscriptRead ReadTurnsAfter(string file, long offset, long? limit = null) {
+        var (turns, end) = BuildTurns(file, offset, limit);
+        var summaries = turns.Select(Summarize).Where(t => t.Prompt != null || t.Steps > 0 || t.Answer.Length > 0).ToList();
+        for(var i = 0; i < summaries.Count; i++) {
+            summaries[i] = summaries[i] with { End = i + 1 < summaries.Count ? summaries[i + 1].Start : end };
+        }
+
+        return new ClaudeTranscriptRead(summaries, end);
+    }
+
+    public static IReadOnlyList<ClaudeToolStep> ReadSteps(string file, long from, long to) {
+        var (turns, _) = BuildTurns(file, from, to);
+        return turns.FirstOrDefault()?.Events.Where(e => e.Tool != null).Select(e => ClaudeToolStep.From(e.Tool!.Value)).ToList() ?? [];
+    }
+
+    private static (List<TurnBuilder> Turns, long End) BuildTurns(string file, long offset, long? limit) {
         var (lines, end) = CompleteLines(file, offset, limit);
         var turns = new List<TurnBuilder>();
         TurnBuilder? current = null;
@@ -118,8 +135,7 @@ internal static partial class ClaudeTranscript {
             }
         }
 
-        var summaries = turns.Select(Summarize).Where(t => t.Prompt != null || t.Steps > 0 || t.Answer.Length > 0).ToList();
-        return new ClaudeTranscriptRead(summaries, end);
+        return (turns, end);
     }
 
     /// <summary>"⏱ 7 min · 23 pasos · ✏️ a.cs, b.cs +2".</summary>
@@ -269,8 +285,7 @@ internal static partial class ClaudeTranscript {
     }
 
     private static string StepLabel(JsonElement tool) {
-        var name = GetString(tool, "name");
-        return EditedFile(tool) is { Length: > 0 } file ? $"{name} {file}" : name;
+        return ClaudeToolStep.From(tool).Label(LastStepArgumentChars);
     }
 
     private static List<string> TextsFrom(TurnBuilder turn, int index) {
