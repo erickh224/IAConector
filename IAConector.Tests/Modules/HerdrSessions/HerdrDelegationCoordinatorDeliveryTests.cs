@@ -105,6 +105,25 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task After_a_cut_while_typing_an_unknown_agent_state_waits_instead_of_assuming_it_arrived() {
+        await CutWhileTypingAsync();
+        SetPrueba("unknown", 11);
+        Screen("> ");
+
+        var restarted = CreateSut();
+        await restarted.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Once);
+        _store.Rows.Values.Single().State.Should().Be("Typing");
+
+        SetPrueba("idle", 12);
+        await restarted.TickAsync();
+
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "explica", It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _store.Rows.Values.Single().State.Should().Be("Sent");
+    }
+
+    [Fact]
     public async Task After_a_cut_while_typing_a_prompt_seen_nowhere_is_typed_once_more() {
         await CutWhileTypingAsync();
         Screen("> ");

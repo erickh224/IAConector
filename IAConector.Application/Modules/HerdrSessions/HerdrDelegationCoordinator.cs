@@ -1019,8 +1019,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     /// <summary>
     /// Una instrucción que quedó escribiéndose no se vuelve a escribir a ciegas. Llegó si el transcript ya tiene ese
-    /// turno o si el agente está trabajando o pidiendo un permiso. Con el agente quieto, si la pantalla la muestra no se
-    /// sabe si se envió: se descarta y se avisa para revisarla. Solo si no aparece en ninguna parte se escribe de nuevo.
+    /// turno o si el agente está trabajando o pidiendo un permiso. Con un estado que herdr no reconoce se espera al ciclo
+    /// siguiente. Con el agente quieto, si la pantalla la muestra no se sabe si se envió: se descarta y se avisa para
+    /// revisarla. Solo si no aparece en ninguna parte se escribe de nuevo.
     /// </summary>
     private async Task SettleInterruptedPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         if(delegation.TranscriptFile == null && _transcripts.Find(session.Agent.AgentSessionId) is { } found) {
@@ -1028,10 +1029,15 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             delegation.TranscriptMark = 0;
         }
 
-        if(!IsReady(session.Agent.Status) || TranscriptHasPrompt(delegation)) {
+        var busy = HerdrAgentStatus.IsBusy(HerdrAgentStatus.Normalize(session.Agent.Status));
+        if(busy || TranscriptHasPrompt(delegation)) {
             _logger.LogInformation("La instrucción de la delegación {Id} ya había llegado a {Session}: no se vuelve a escribir.", delegation.Id, session.DisplayName);
             MarkSent(delegation, session);
-            delegation.SawActivity = !IsReady(session.Agent.Status);
+            delegation.SawActivity = busy;
+            return;
+        }
+
+        if(!IsReady(session.Agent.Status)) {
             return;
         }
 
