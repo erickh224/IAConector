@@ -44,7 +44,7 @@ $ErrorActionPreference = 'Stop'
 if(-not $RepoPath) {
     $RepoPath = Split-Path -Parent $PSScriptRoot
 }
-$project = Join-Path $RepoPath 'IAConector.Api\IAConector.Api.csproj'
+$project = Join-Path $RepoPath 'IAConector.Worker\IAConector.Worker.csproj'
 if(-not (Test-Path -LiteralPath $project)) {
     throw "No encontré $project. Pasa -RepoPath."
 }
@@ -128,7 +128,7 @@ function New-ReleasePackage([string]$Rid, [string]$Dist, [string]$Description) {
 
     New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
     Copy-Item -LiteralPath $exe -Destination $packageDir
-    Copy-Item -LiteralPath (Join-Path $RepoPath 'IAConector.Api\appsettings.template.json') -Destination (Join-Path $packageDir 'appsettings.json')
+    Copy-Item -LiteralPath (Join-Path $RepoPath 'IAConector.Worker\appsettings.template.json') -Destination (Join-Path $packageDir 'appsettings.json')
     Copy-Item -LiteralPath (Join-Path $installSource 'README.md') -Destination $packageDir
     Copy-Item -LiteralPath (Join-Path $installSource 'config.example.json') -Destination $packageDir
     $scripts = if($forWindows) { @('install.ps1', 'uninstall.ps1') } else { @('install.sh', 'uninstall.sh') }

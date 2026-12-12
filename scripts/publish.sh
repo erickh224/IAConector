@@ -17,7 +17,7 @@
 set -eu
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-PROJECT="$REPO/IAConector.Api/IAConector.Api.csproj"
+PROJECT="$REPO/IAConector.Worker/IAConector.Worker.csproj"
 INSTALL_SOURCE="$REPO/scripts/install"
 DIST="$REPO/dist"
 CONFIGURATION="Release"
@@ -104,7 +104,7 @@ package() {
     mkdir -p "$package_dir"
     cp "$staging/publish/$exe" "$package_dir/"
     chmod 755 "$package_dir/$exe"
-    cp "$REPO/IAConector.Api/appsettings.template.json" "$package_dir/appsettings.json"
+    cp "$REPO/IAConector.Worker/appsettings.template.json" "$package_dir/appsettings.json"
     cp "$INSTALL_SOURCE/README.md" "$INSTALL_SOURCE/config.example.json" "$package_dir/"
     for script in $scripts; do
         case "$script" in

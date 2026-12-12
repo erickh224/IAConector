@@ -27,7 +27,7 @@ jobs:
           global-json-file: global.json
 
       - name: Build the bot
-        run: dotnet build IAConector.Api --configuration Release
+        run: dotnet build IAConector.Worker --configuration Release
 
       - name: Test
         run: dotnet test IAConector.Tests --configuration Release

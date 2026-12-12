@@ -27,7 +27,7 @@ IAConector.Tests
 docs
 README.md
 *.md
-!IAConector.Api/appsettings.template.json
+!IAConector.Worker/appsettings.template.json
 
 # Docker local (no copiar al contexto de build innecesariamente)
 docker-compose*.yml

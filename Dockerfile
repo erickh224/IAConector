@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# IAConector — imagen de la API (solo chat: sin Claude Code ni herdr, ver docs/DOCKER.md)
+# IAConector — imagen del bot, un Worker Service (solo chat: sin Claude Code ni herdr, ver docs/DOCKER.md)
 # Build: docker build -t iaconector:latest .
 # Run:   docker run -p 8080:8080 -v iaconector-data:/data iaconector:latest
 
@@ -12,21 +12,21 @@ ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
 COPY ["IAConector.sln", "./"]
-COPY ["IAConector.Api/IAConector.Api.csproj", "IAConector.Api/"]
+COPY ["IAConector.Worker/IAConector.Worker.csproj", "IAConector.Worker/"]
 COPY ["IAConector.Application/IAConector.Application.csproj", "IAConector.Application/"]
 COPY ["IAConector.Domain/IAConector.Domain.csproj", "IAConector.Domain/"]
 COPY ["IAConector.Abstractions/IAConector.Abstractions.csproj", "IAConector.Abstractions/"]
 COPY ["IAConector.Infra.EntityFramework/IAConector.Infra.EntityFramework.csproj", "IAConector.Infra.EntityFramework/"]
 
-RUN dotnet restore "IAConector.Api/IAConector.Api.csproj"
+RUN dotnet restore "IAConector.Worker/IAConector.Worker.csproj"
 
 COPY . .
-WORKDIR "/src/IAConector.Api"
-RUN dotnet build "IAConector.Api.csproj" -c $BUILD_CONFIGURATION -o /app/build --no-restore
+WORKDIR "/src/IAConector.Worker"
+RUN dotnet build "IAConector.Worker.csproj" -c $BUILD_CONFIGURATION -o /app/build --no-restore
 
 FROM build AS publish
 ARG BUILD_CONFIGURATION=Release
-RUN dotnet publish "IAConector.Api.csproj" \
+RUN dotnet publish "IAConector.Worker.csproj" \
     -c $BUILD_CONFIGURATION \
     -o /app/publish \
     /p:UseAppHost=false \
@@ -34,7 +34,7 @@ RUN dotnet publish "IAConector.Api.csproj" \
 
 FROM base AS final
 ARG APP_VERSION=1.0.0
-LABEL org.opencontainers.image.title="IAConector.Api" \
+LABEL org.opencontainers.image.title="IAConector" \
       org.opencontainers.image.version="${APP_VERSION}" \
       org.opencontainers.image.description="IAConector: puente entre chats y Claude (.NET 10)"
 
@@ -51,7 +51,7 @@ RUN apt-get update \
 
 USER appuser
 
-ENV ASPNETCORE_ENVIRONMENT=Production \
+ENV DOTNET_ENVIRONMENT=Production \
     Http__BindAddress=0.0.0.0 \
     Http__Port=8080 \
     DOTNET_RUNNING_IN_CONTAINER=true \

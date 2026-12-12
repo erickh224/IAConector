@@ -1,4 +1,4 @@
-# API sola (chat sin Claude Code ni herdr), con la base SQLite en un volumen
+# El bot solo (chat sin Claude Code ni herdr), con la base SQLite en un volumen
 # Uso: docker compose up --build
 # El puerto 8080 solo escucha si hay un webhook habilitado (WhatsApp, Google Chat o Telegram sin polling)
 
@@ -14,7 +14,7 @@ services:
     ports:
       - "${API_PORT:-8080}:8080"
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_ENVIRONMENT: Production
       ElasticApm__Enabled: "false"
     volumes:
       - iaconector_data:/data
