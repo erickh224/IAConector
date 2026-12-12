@@ -127,6 +127,8 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
 
 - **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes.
 - **API HTTP**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
-  (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS.
+  (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
+  lo abre `OnDemandHttpServer` (reemplaza a Kestrel fijo) solo si hay un webhook habilitado o una conexión OAuth en
+  curso, y por defecto en `127.0.0.1`.
 - **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).

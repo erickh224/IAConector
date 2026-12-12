@@ -120,10 +120,12 @@ Copy-Item appsettings.template.json appsettings.Development.json   # completar s
 cd ..
 dotnet build IAConector.sln
 dotnet test IAConector.sln
-dotnet run --project IAConector.Api --launch-profile http          # http://localhost:5180
+dotnet run --project IAConector.Api --launch-profile http
 ```
 
-En el log debe aparecer `Telegram polling started.` No hay base que instalar: al arrancar, la API crea o actualiza
+En el log debe aparecer `Telegram polling started.` Con Telegram por polling la app no abre ningún puerto: solo lo hace
+para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo en `127.0.0.1` (sección `Http` de
+[APP-SETTINGS.md](docs/APP-SETTINGS.md)). No hay base que instalar: al arrancar, la API crea o actualiza
 `iaconector.db` en la carpeta de datos del usuario (ver [INSTALACION.md](docs/INSTALACION.md), sección 2).
 
 ## Configuración y secretos

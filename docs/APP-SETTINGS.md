@@ -29,6 +29,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 
 | Sección | Para qué | Claves que importan |
 |---------|----------|---------------------|
+| `Http` | Puerto HTTP de entrada | Sin webhooks no hay puerto abierto: con Telegram por polling y WhatsApp y Google Chat apagados, la app no escucha en ningún puerto, salvo los minutos que una conexión `/mcp connect` espera su callback (se cierra al llegar o a los 10 minutos). Con un webhook habilitado (`Telegram:UsePolling: false`, `WhatsApp:Enabled` o `GoogleChat:Enabled`) queda abierto mientras corre. `BindAddress` (`127.0.0.1` por defecto: solo esta máquina; un túnel como cloudflared o ngrok, o un proxy inverso que corra en la misma máquina, llega igual. `0.0.0.0` o una IP de la red solo si el túnel o el proxy corren en otra máquina o en Docker: el log lo avisa con un warning), `Port` (5180 por defecto). `ASPNETCORE_URLS` y `urls` se ignoran. Cuerpos de hasta 1 MB |
 | `Database` | Base SQLite (un archivo, sin servidor) | `Path` (vacío: `iaconector.db` en la carpeta de datos del usuario: `%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux; una ruta relativa se toma desde esa carpeta; la carpeta se crea si falta). `ConnectionStrings:DefaultConnection` ya no se usa: si sigue en tu appsettings, el log lo avisa y puedes borrarla |
 | `Retention` | Limpieza del historial | `Days` (7 por defecto; `0` la apaga). Cada hora borra lo anterior a esa cantidad de días: historial de chat (`chat_interactions`), sesiones del asistente cerradas con sus mensajes, trabajos terminados o fallidos de la cola, auditoría de tools y delegaciones de herdr ya terminadas. Nunca borra personas, identidades, grupos, temas de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente |
 | `Anthropic` | Chat con Claude | `ApiKey` (obligatoria), `Model`, `TimeoutSeconds` |
@@ -38,7 +39,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `WhatsApp` | Canal WhatsApp Cloud API | `Enabled`, `AccessToken`, `PhoneNumberId`, `AppSecret`, `VerifyToken` |
 | `GoogleChat` | Canal Google Chat | `Enabled`, `UseSynchronousReplies`, cuenta de servicio |
 | `OpenAiSpeech` | Transcribir notas de voz | `ApiKey`, `Model` |
-| `Mcp` | Conectores MCP | `Servers` (remotos: `Name`, `Url`, `Enabled`, `AuthorizationToken`), `Local` (stdio: `Name`, `Command`, `Args`, `Enabled`), `PublicBaseUrl` para OAuth |
+| `Mcp` | Conectores MCP | `Servers` (remotos: `Name`, `Url`, `Enabled`, `AuthorizationToken`), `Local` (stdio: `Name`, `Command`, `Args`, `Enabled`), `PublicBaseUrl` para OAuth (por ejemplo `http://localhost:5180`, con el puerto de `Http:Port`) |
 | `ToolPolicy` | Aprobación de tools | `Default` y `Rules` (`Match` con `*`, `Action`: `allow` / `ask` / `deny`) |
 | `LocalKnowledge` | Carpeta de documentos | `Enabled`, `RootPath`, límites de lectura y envío, playbook |
 | `AgentMode` | Modo agente | `DefaultWorkingDirectory`, `PermissionMode`, `TimeoutSeconds` |

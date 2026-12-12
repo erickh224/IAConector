@@ -6,6 +6,7 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Http;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Abstractions.Chat.Models;
@@ -22,6 +23,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IAgentSessionManager _sessionManager;
     private readonly IMcpServerManager _mcpServerManager;
     private readonly IMcpOAuthFlowCache _mcpOAuthFlowCache;
+    private readonly IInboundHttpGate _httpGate;
     private readonly IAgentModeManager _agentModeManager;
     private readonly IHerdrSessionManager _herdrSessionManager;
     private readonly IHerdrDelegationCoordinator _herdrCoordinator;
@@ -38,6 +40,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IAgentSessionManager sessionManager,
         IMcpServerManager mcpServerManager,
         IMcpOAuthFlowCache mcpOAuthFlowCache,
+        IInboundHttpGate httpGate,
         IAgentModeManager agentModeManager,
         IHerdrSessionManager herdrSessionManager,
         IHerdrDelegationCoordinator herdrCoordinator,
@@ -52,6 +55,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _sessionManager = sessionManager;
         _mcpServerManager = mcpServerManager;
         _mcpOAuthFlowCache = mcpOAuthFlowCache;
+        _httpGate = httpGate;
         _agentModeManager = agentModeManager;
         _herdrSessionManager = herdrSessionManager;
         _herdrCoordinator = herdrCoordinator;
@@ -373,12 +377,15 @@ internal class ChatCommandManager : IChatCommandManager {
 
         var redirectUri = $"{_mcpOptions.PublicBaseUrl.TrimEnd('/')}{OAuthCallbackPath}";
         var flowId = _mcpOAuthFlowCache.NewFlowId();
-        _logger.LogInformation("/mcp connect {Name}: armando authorization url (redirect_uri={RedirectUri}, flowId={FlowId})", name, redirectUri, flowId);
+        var gateKey = IMcpOAuthFlowCache.HttpGateKey(flowId);
+        _logger.LogInformation("/mcp connect {Name}: armando authorization url (redirect_uri={RedirectUri})", name, redirectUri);
+        if(!await _httpGate.HoldAsync(gateKey, IMcpOAuthFlowCache.FlowTtl, cancellationToken)) {
+            return "No pude abrir el puerto local que recibe la respuesta de la conexión. Revisa el log del bot.";
+        }
 
         try {
             var prepared = await _mcpServerManager.PrepareOAuthAuthorizationAsync(name, redirectUri, flowId, cancellationToken);
             _mcpOAuthFlowCache.Store(flowId, name, prepared.CodeVerifier, redirectUri);
-            _logger.LogInformation("/mcp connect {Name}: authorization url lista: {Url}", name, prepared.AuthorizationUrl);
 
             return string.Join("\n", [
                 $"Abre este link en un navegador (no en Telegram) para conectar '{name}':",
@@ -387,6 +394,7 @@ internal class ChatCommandManager : IChatCommandManager {
                 "Vence en 10 minutos y sirve una sola vez."
             ]);
         } catch(InvalidOperationException ex) {
+            _httpGate.Release(gateKey);
             _logger.LogError(ex, "/mcp connect {Name}: falló al preparar la autorización OAuth", name);
             return $"No se pudo iniciar la conexión OAuth de '{name}': {ex.Message}";
         }

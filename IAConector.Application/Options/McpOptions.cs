@@ -11,7 +11,7 @@ public sealed class McpOptions {
 
     /// <summary>
     /// Base pública usada para armar el redirect_uri de OAuth y los links de "/mcp connect"
-    /// (ej. https://localhost:7180). Sin esto no se puede iniciar un flow OAuth.
+    /// (ej. http://localhost:5180, con el puerto de <c>Http:Port</c>). Sin esto no se puede iniciar un flow OAuth.
     /// </summary>
     public string? PublicBaseUrl { get; set; }
 }

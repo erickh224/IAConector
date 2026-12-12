@@ -11,6 +11,7 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
+using IAConector.Application.Services.Http;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Tests.Modules.Forum;
@@ -134,6 +135,7 @@ public class ChatCommandRoutingTests {
             _conversations.Object,
             Mock.Of<IMcpServerManager>(),
             Mock.Of<IMcpOAuthFlowCache>(),
+            Mock.Of<IInboundHttpGate>(),
             Mock.Of<IAgentModeManager>(),
             _sessions.Object,
             Mock.Of<IHerdrDelegationCoordinator>(),

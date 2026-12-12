@@ -1,26 +1,28 @@
 using IAConector.Application.Modules.Mcp;
+using IAConector.Application.Services.Http;
 
 namespace IAConector.Api.Endpoints;
 
 /// <summary>
-/// Endpoints que Linear (u otro authorization server) pega directo en el navegador del usuario:
-/// no pueden mandar nuestro X-API-KEY, así que quedan excluidos del ApiKeyMiddleware. El único
-/// "secreto" acá es el flowId, generado por /mcp connect y de un solo uso.
+/// Callback que Linear (u otro authorization server) pega en el navegador del usuario. El único secreto es el flowId,
+/// generado por /mcp connect y de un solo uso. Al consumirlo se suelta el puerto HTTP que el flow tenía abierto.
 /// </summary>
 public static class McpOAuthEndpoints {
 
     public static void MapMcpOAuthEndpoints(this IEndpointRouteBuilder endpoints) {
         var groupName = "McpOAuth";
 
-        endpoints.MapGet("api/v1/mcp/oauth-callback", async (string? code, string? state, string? error, IMcpServerManager mcpServerManager, IMcpOAuthFlowCache flowCache, CancellationToken cancellationToken) => {
+        endpoints.MapGet("api/v1/mcp/oauth-callback", async (string? code, string? state, string? error, IMcpServerManager mcpServerManager, IMcpOAuthFlowCache flowCache, IInboundHttpGate httpGate, CancellationToken cancellationToken) => {
             if(string.IsNullOrEmpty(state)) {
                 return Results.Text(BuildHtml("Link inválido", "Falta el parámetro state."), "text/html");
             }
 
             var flow = flowCache.Consume(state);
             if(flow == null) {
-                return Results.Text(BuildHtml("Link vencido", "Este link ya se usó o venció. Pedí uno nuevo con /mcp connect &lt;nombre&gt;."), "text/html");
+                return Results.Text(BuildHtml("Link vencido", "Este link ya se usó o venció. Pide uno nuevo con /mcp connect &lt;nombre&gt;."), "text/html");
             }
+
+            httpGate.Release(IMcpOAuthFlowCache.HttpGateKey(state));
 
             if(!string.IsNullOrEmpty(error)) {
                 return Results.Text(BuildHtml("Conexión cancelada", $"{flow.ServerName}: {error}"), "text/html");

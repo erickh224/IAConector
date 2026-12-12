@@ -52,7 +52,8 @@ RUN apt-get update \
 USER appuser
 
 ENV ASPNETCORE_ENVIRONMENT=Production \
-    ASPNETCORE_URLS=http://+:8080 \
+    Http__BindAddress=0.0.0.0 \
+    Http__Port=8080 \
     DOTNET_RUNNING_IN_CONTAINER=true \
     Database__Path=/data/iaconector.db \
     ElasticApm__Enabled=false

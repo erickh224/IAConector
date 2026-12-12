@@ -14,8 +14,12 @@ solo sirve si quieres correr el chat aislado.
 
 ```powershell
 Copy-Item .env.example .env
-docker compose up --build     # API en http://localhost:8080
+docker compose up --build
 ```
+
+Con Telegram por polling (lo normal) la API no escucha en ningún puerto. El 8080 se abre solo con un webhook
+habilitado o mientras `/mcp connect` espera su respuesta. Dentro del contenedor escucha en `0.0.0.0` (`Http__BindAddress`),
+porque si no el puerto publicado no llegaría; fuera de Docker el valor por defecto es `127.0.0.1`.
 
 Dentro del contenedor **no** hay Claude Code ni herdr: funcionan el chat, los adjuntos, MCP remotos y el control de
 acceso; no funcionan `/agente`, `/sesiones`, `/leer`, `/modo`, la delegación ni los temas del foro por sesión.

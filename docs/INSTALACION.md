@@ -293,11 +293,11 @@ Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias no
 | `OpenAiSpeech:ApiKey` | Transcribir notas de voz |
 | `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, delegar tareas y avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All` |
 | `AgentMode` / `ClaudeCode` | Modo agente: carpeta de trabajo, modo de permisos (`auto`), timeout y ruta del ejecutable `claude` |
-| `Mcp:Servers` | Conectores remotos. Sin `AuthorizationToken` se conectan por OAuth con `/mcp connect <nombre>`, que necesita `Mcp:PublicBaseUrl` alcanzable desde el navegador |
+| `Mcp:Servers` | Conectores remotos. Sin `AuthorizationToken` se conectan por OAuth con `/mcp connect <nombre>`, que necesita `Mcp:PublicBaseUrl` alcanzable desde el navegador (`http://localhost:5180` si lo abres en la misma máquina). El puerto se abre solo mientras esa conexión espera |
 | `Mcp:Local` | Servidores locales por stdio: `Name`, `Command`, `Args`, `Enabled` |
 | `LocalKnowledge` | `RootPath` con la carpeta de documentos que el bot puede leer y enviar |
 | `ToolPolicy` | Reglas `allow` / `ask` / `deny` por nombre de tool (admite `*`) |
-| `WhatsApp` / `GoogleChat` | Otros canales; necesitan URL pública para el webhook |
+| `WhatsApp` / `GoogleChat` | Otros canales; necesitan URL pública para el webhook: un túnel (cloudflared, ngrok) o un proxy inverso hacia `http://127.0.0.1:5180`. Con ellos apagados y Telegram por polling, la app no abre ningún puerto (ver `Http` en [APP-SETTINGS.md](APP-SETTINGS.md)) |
 
 Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md) y los comentarios de las clases `*Options` del código.
 

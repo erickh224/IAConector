@@ -2,6 +2,7 @@ using System.Globalization;
 using IAConector.Api.Commands;
 using IAConector.Api.Endpoints;
 using IAConector.Api.Services.Chat;
+using IAConector.Api.Services.Http;
 using IAConector.Application;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
@@ -17,11 +18,13 @@ using IAConector.Infra.Telegram;
 using IAConector.Infra.WhatsApp;
 using IAConector.Abstractions.Mcp;
 using IAConector.Application.Services.Hosting;
+using IAConector.Application.Services.Http;
 using IAConector.Application.Services.Maintenance;
 using IAConector.Domain.Tools;
 using IAConector.Infra.EntityFramework;
 using IAConector.Infra.EntityFramework.Seeds;
 
+using Microsoft.AspNetCore.Hosting.Server;
 using Serilog;
 using Serilog.Events;
 
@@ -111,6 +114,10 @@ builder.Services.AddDataProtection();
 builder.Host.UseSerilog();
 builder.Configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;
 builder.Services.AddAllElasticApm();
+builder.Services.Configure<InboundHttpOptions>(builder.Configuration.GetSection(InboundHttpOptions.SectionName));
+builder.Services.AddSingleton<OnDemandHttpServer>();
+builder.Services.AddSingleton<IServer>(sp => sp.GetRequiredService<OnDemandHttpServer>());
+builder.Services.AddSingleton<IInboundHttpGate>(sp => sp.GetRequiredService<OnDemandHttpServer>());
 builder.Services.ConfigureHttpJsonOptions(options => {
     AppJsonSerializerOptions.Configure(options.SerializerOptions);
 });
