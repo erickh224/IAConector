@@ -1,7 +1,7 @@
 # Docker
 
-IAConector está pensado para correr **directo en el PC** (`dotnet run`), porque el modo agente y herdr necesitan
-la máquina real. Docker sirve para la base de datos y, si quieres, para correr solo el chat.
+IAConector está pensado para correr **directo en el PC** (con el instalador o `dotnet run`), porque el modo agente y
+herdr necesitan la máquina real. Docker sirve para la base de datos y, si quieres, para correr solo el chat.
 
 ## Solo PostgreSQL (lo habitual)
 
