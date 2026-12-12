@@ -16,11 +16,13 @@ dotnet test IAConector.Tests --filter "FullyQualifiedName~Forum"   # un grupo
 | FluentAssertions | `result.Should().Be(...)` |
 | Moq | Mocks de ports (`IUnitOfWork`, `IHerdrClient`, `ITelegramBotApi`, ...) |
 | coverlet.collector | Cobertura (`--collect:"XPlat Code Coverage"`) |
+| Avalonia.Headless | Abre las vistas de la app de escritorio sin pantalla |
 
 ## Organización
 
 ```
 IAConector.Tests/
+├── Desktop/                → app de escritorio: ViewModels con fakes, vistas sin pantalla y su canal contra un bot real en memoria
 ├── Domain/                 → reglas puras
 ├── Infra/                  → adaptador de Telegram: parser, Markdown, tablas, rate limit, errores de temas
 │   ├── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
@@ -36,7 +38,8 @@ IAConector.Tests/
 ```
 
 El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
-probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`, `IAConector.Infra.LocalControl`). Los `Manager` son `internal`; Application los expone con
+probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`, `IAConector.Infra.LocalControl`),
+y `IAConector.Desktop`. Los `Manager` son `internal`; Application los expone con
 `<InternalsVisibleTo Include="IAConector.Tests" />`.
 
 ## Patrones
@@ -48,6 +51,11 @@ probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra
   en memoria (`spec.Evaluate(lista)`), así el test prueba el filtro real.
 - **Loggers de tipos internos**: Moq no puede crear `ILogger<T>` cuando `T` es `internal`; usa un logger propio que
   registre los mensajes.
+- **App de escritorio**: los ViewModels se prueban con los fakes de `Desktop/DesktopFakes.cs` (canal, controlador del
+  servicio, entorno, lanzador de archivos y un `ManualTicker` que dispara los temporizadores a mano), nunca con el bot
+  instalado: ningún test inicia ni detiene un bot de verdad. `DesktopChannelIntegrationTests` habla con un
+  `LocalControlServer` real sobre un canal con nombre propio y una carpeta temporal. `DesktopShellHeadlessTests` abre la
+  ventana con Avalonia.Headless (`HeadlessUnitTestSession`, una sola sesión compartida) y revisa los textos de cada pantalla.
 - **Casos reales**: para formateo de Telegram, usa como entrada el texto real que llegó (por ejemplo una tabla de
   caja leída de herdr).
 

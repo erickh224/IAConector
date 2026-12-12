@@ -29,7 +29,8 @@ desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](
 | Adjuntos | Fotos, PDF y documentos de texto van a Claude; las notas de voz se transcriben (OpenAI) |
 | Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
 | Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
-| Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio. Es la base de la futura app de escritorio |
+| Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio |
+| App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux con el estado del bot (iniciar, reiniciar, detener, abrir el log), la configuración guiada y la administración de personas con PIN. Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
 | Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
 | Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
@@ -101,6 +102,7 @@ como respuesta a tu mensaje.
 ```
 IAConector.sln
 ├── IAConector.Worker              → El ejecutable (Worker Service): subcomandos, composition root, hosted services (polling, cola, watchers) y HTTP bajo demanda
+├── IAConector.Desktop             → App de escritorio (Avalonia): estado, configuración guiada y acceso con PIN, por el canal local
 ├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
 ├── IAConector.Domain              → Entidades
 ├── IAConector.Abstractions      → Contratos (ports) compartidos
@@ -113,11 +115,11 @@ IAConector.sln
 ├── IAConector.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
 ├── IAConector.Infra.OpenAi             → Transcripción de voz
 ├── IAConector.Infra.Documents          → Extracción de texto de adjuntos
-└── IAConector.Tests               → Pruebas unitarias
+└── IAConector.Tests               → Pruebas unitarias, de la app de escritorio y de punta a punta del canal local
 ```
 
-La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Worker` es el único lugar que
-arma las dependencias. Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+La base salió de una plantilla en capas: `Application` no referencia `IAConector.Infra.*`, y `Worker` y `Desktop` son
+los únicos lugares que arman las dependencias (cada uno las suyas). Detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Desde el código
 
@@ -128,6 +130,7 @@ cd ..
 dotnet build IAConector.sln
 dotnet test IAConector.sln
 dotnet run --project IAConector.Worker --launch-profile worker
+dotnet run --project IAConector.Desktop                        # la app de escritorio
 ```
 
 En el log debe aparecer `Telegram polling started.` Con Telegram por polling la app no abre ningún puerto: solo lo hace
@@ -152,6 +155,7 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 |-----------|-----------|
 | [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
+| [docs/DESKTOP.md](docs/DESKTOP.md) | La app de escritorio: pantallas, cómo habla con el bot, cómo probarla y licencias |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y las rutas HTTP |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de un mensaje, módulos y persistencia |
 | [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | SDK y herramientas de desarrollo |

@@ -157,7 +157,7 @@ el tema fallaron y 2 si falta configuración o el texto.
 ## Administrar el acceso desde el PC
 
 Además de `/acceso` en Telegram, puedes ver el estado del bot y decidir quién entra desde una terminal del mismo PC,
-con el bot corriendo. Es la base de la futura app de escritorio, que usará el mismo canal.
+con el bot corriendo. La [app de escritorio](DESKTOP.md) hace lo mismo con ventanas, por el mismo canal.
 
 ```sh
 iaconector admin estado                    # cómo está el bot; no pide PIN

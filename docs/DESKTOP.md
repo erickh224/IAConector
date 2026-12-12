@@ -1,0 +1,130 @@
+# App de escritorio
+
+`IAConector.Desktop` es una ventana para manejar el bot sin terminal: ves si está corriendo, lo inicias, reinicias o
+detienes, haces la configuración guiada y decides quién tiene acceso. Corre en Windows, macOS y Linux.
+
+No es un segundo bot. No abre la base, no habla con Telegram por el chat ni tiene reglas propias: es otro cliente,
+igual que `iaconector admin`, `iaconector setup` y `iaconector status`, y usa el mismo código que ellos. Si el bot no
+está instalado o no está corriendo, la app abre igual y te dice qué falta.
+
+```powershell
+dotnet run --project IAConector.Desktop
+```
+
+El ejecutable se llama `iaconector-desktop`. Por ahora se corre desde el código; el instalador y la actualización
+automática vienen en la fase siguiente.
+
+## Pantallas
+
+| Pantalla | Qué hace |
+|----------|----------|
+| **Estado** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos: versión, PID y tiempo corriendo, Telegram, herdr, asistente central, solicitudes pendientes y el último error. Si el bot no responde, dice «El bot no está corriendo» con **Iniciar** (o «El bot no responde» si su proceso sigue vivo). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación. **Abrir log** abre el log más reciente, y abajo están las rutas de la configuración, el log y los datos |
+| **Configuración** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
+| **Personas** | Protegida con el PIN de administración. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Lista a todas las personas, o solo las pendientes, activas o bloqueadas, y permite aprobar como lector u operador, cambiar el rol, bloquear y desbloquear. Los owners de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los owners reciben el aviso en Telegram |
+
+La barra lateral cambia de pantalla; el título lleva el nombre de tu asistente central y el pie, la versión de la app.
+Se abre una sola ventana: si la lanzas otra vez, la segunda trae al frente la que ya estaba y sale.
+
+### Secretos y PIN
+
+- El token del bot y la llave de Anthropic se escriben en campos de contraseña, nunca se muestran de vuelta ni van a un
+  log, y se borran del formulario apenas se validan o se guardan.
+- El PIN tampoco se guarda: se manda al bot y el campo se limpia. La app solo conserva el *token* de sesión que el bot
+  devuelve, en memoria. La pantalla se vuelve a bloquear con el botón **Bloquear**, cuando la sesión pasa
+  `SessionIdleMinutes` sin uso (15 por defecto), a las 8 horas, o si el bot responde que la sesión ya no vale. Al
+  bloquear, la app le avisa al bot que cierre la sesión.
+- Para cambiar el PIN o borrarlo si lo olvidaste, usa la terminal: `iaconector admin pin` y
+  `iaconector admin pin --reset`.
+
+## Cómo habla con el bot
+
+```
+IAConector.Desktop ──► canal local (tubería con nombre o socket Unix) ──► bot corriendo
+        │
+        ├──► config.json de usuario (configuración guiada, como iaconector setup)
+        └──► arranque automático o proceso del bot (iniciar, reiniciar, detener, como iaconector restart y stop)
+```
+
+- **Estado y personas** van por el [canal local de administración](ARCHITECTURE.md#canal-local-de-administración), con
+  `LocalControlClient`: cada pedido abre una conexión, la usa y la cierra. Si el bot no responde en 2 segundos, la app
+  lo muestra como apagado. Los errores del canal llegan en español tal como los arma el bot (PIN incorrecto, pausa,
+  sesión vencida, owner protegido).
+- **Dónde busca al bot.** Lee la configuración igual que los subcomandos de la terminal (`ClientConfiguration`): un
+  `appsettings.json` junto al ejecutable si existe, tu `config.json` de usuario y las variables de entorno. De ahí salen
+  la base (`Database:Path`), el canal (`LocalControl:Endpoint`), el log y el candado, así que encuentra el mismo canal
+  que abrió el bot.
+- **Iniciar, reiniciar y detener** usan `BotServiceControl` y `ServiceControlPlanner`, lo mismo que
+  `iaconector restart` y `stop`. Para iniciar el bot sin arranque automático busca `iaconector` junto a la app, en el
+  `PATH` o en la carpeta de instalación.
+
+## Probar contra un bot de prueba
+
+Nunca la conectes a tu bot de verdad mientras pruebas. Levanta uno aparte con todo en una carpeta temporal y Telegram y
+herdr apagados, y abre la app con las mismas variables:
+
+```powershell
+$t = Join-Path $env:TEMP "iaconector-prueba"
+$env:IACONECTOR_CONFIG = "$t\config.json"
+$env:IACONECTOR_LOG = "$t\logs\iaconector.log"
+$env:Database__Path = "$t\data\iaconector.db"
+$env:Bot__InstanceLockPath = "$t\iaconector.lock"
+$env:LocalControl__Endpoint = "iaconector-admin-prueba"
+$env:Telegram__Enabled = "false"
+$env:Herdr__Enabled = "false"
+dotnet run --project IAConector.Worker      # en una terminal
+dotnet run --project IAConector.Desktop     # en otra, con las mismas variables
+```
+
+**Detener** e **Iniciar** actúan sobre el bot que indica `Bot:InstanceLockPath`: con estas variables, sobre el de
+prueba.
+
+## Para quien la programa
+
+**Avalonia** es un framework de interfaz para .NET que dibuja la misma ventana en Windows, macOS y Linux. Las vistas se
+escriben en XAML (`.axaml`), un XML que describe los controles, y Avalonia las dibuja con Skia. El tema es *Fluent* y
+sigue el modo claro u oscuro del sistema.
+
+**MVVM** (Model-View-ViewModel) separa la vista de la lógica: la vista (`StatusView.axaml`) solo declara controles y
+*bindings*, y el ViewModel (`StatusViewModel`) tiene el estado y los comandos en C# puro, sin saber de ventanas. Por eso
+los ViewModels se prueban sin abrir ninguna ventana.
+
+**CommunityToolkit.Mvvm** genera el código repetitivo de MVVM al compilar: `[ObservableProperty]` sobre una propiedad
+parcial crea el aviso de cambio que la vista escucha, y `[RelayCommand]` sobre un método crea el comando que usa un
+botón, con su `CanExecute`.
+
+**Bindings compilados.** Cada vista declara `x:DataType` con su ViewModel y el proyecto tiene
+`AvaloniaUseCompiledBindingsByDefault`: un binding a una propiedad que no existe es un error de compilación, no una
+falla silenciosa al correr.
+
+Organización:
+
+| Carpeta | Qué contiene |
+|---------|--------------|
+| `Program.cs`, `App.axaml` | Entrada: instancia única, arranque de Avalonia, tema y qué vista corresponde a cada ViewModel |
+| `Features/Shell` | Ventana principal, navegación, título y versión |
+| `Features/Status`, `Setup`, `People`, `Pin` | Una carpeta por pantalla: vista y ViewModel juntos |
+| `Services` | Lo que toca el mundo, detrás de interfaces: canal con el bot (`IBotChannel`), iniciar y detener (`IBotServiceController`), configuración guiada (`IUserSetupService`), dónde está cada cosa (`IBotEnvironment`), abrir archivos, temporizadores y la sesión de PIN en memoria. `DesktopServices.AddDesktop` es la raíz de composición |
+
+Reglas de dependencias en [ARCHITECTURE.md](ARCHITECTURE.md#capas). Las pruebas están en `IAConector.Tests/Desktop`
+(ver [UNIT-TESTING.md](UNIT-TESTING.md)).
+
+## Licencias
+
+Todo lo que agrega la app es gratis para uso comercial:
+
+| Paquete | Versión | Licencia |
+|---------|---------|----------|
+| Avalonia, Avalonia.Desktop, Avalonia.Themes.Fluent, Avalonia.Fonts.Inter | 12.1.2 | MIT |
+| Dependencias de Avalonia (Avalonia.Skia, Avalonia.HarfBuzz, Avalonia.Win32, Avalonia.X11, Avalonia.Native, Avalonia.FreeDesktop, Avalonia.FreeDesktop.AtSpi, Avalonia.Remote.Protocol) | 12.1.2 | MIT |
+| Avalonia.BuildServices | 11.3.2 | MIT |
+| Avalonia.Angle.Windows.Natives | 2.1.27548.20260419 | BSD-3-Clause (ANGLE) |
+| SkiaSharp y sus nativos | 3.119.4 | MIT |
+| HarfBuzzSharp y sus nativos | 8.3.1.3 | MIT |
+| MicroCom.Runtime | 0.11.6 | MIT |
+| Tmds.DBus.Protocol | 0.94.1 | MIT |
+| CommunityToolkit.Mvvm | 8.4.2 | MIT |
+| Microsoft.Extensions.DependencyInjection | 10.0.1 | MIT |
+| Avalonia.Headless (solo en las pruebas) | 12.1.2 | MIT |
+
+La fuente Inter que trae `Avalonia.Fonts.Inter` se distribuye con la SIL Open Font License 1.1. No se usan los
+complementos de pago de Avalonia (Accelerate, DiagnosticsSupport).
