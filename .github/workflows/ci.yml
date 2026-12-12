@@ -29,5 +29,8 @@ jobs:
       - name: Build the bot
         run: dotnet build IAConector.Worker --configuration Release
 
+      - name: Build the desktop app
+        run: dotnet build IAConector.Desktop --configuration Release
+
       - name: Test
         run: dotnet test IAConector.Tests --configuration Release
