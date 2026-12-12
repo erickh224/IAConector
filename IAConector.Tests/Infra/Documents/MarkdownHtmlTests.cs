@@ -64,6 +64,13 @@ public class MarkdownHtmlTests {
     }
 
     [Fact]
+    public void An_image_inside_a_link_shows_its_alt_text_as_the_link_label() {
+        MarkdownHtml.RenderBody("[![build](https://ci.example/badge.svg)](https://ci.example/run)")
+            .Should().Be("<p><a href=\"https://ci.example/run\">[build]</a></p>\n");
+        MarkdownHtml.RenderBody("[![logo](x.png)](javascript:alert(1))").Should().Be("<p>[logo])</p>\n");
+    }
+
+    [Fact]
     public void Tables_keep_alignment_escaped_pipes_and_pipes_inside_code() {
         var body = MarkdownHtml.RenderBody("| Caso | Monto | Nota |\n| :--- | ---: | :---: |\n| a \\| b | 10 | `x | y` |\n| solo |");
 

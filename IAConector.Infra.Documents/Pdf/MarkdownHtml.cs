@@ -363,11 +363,18 @@ public static partial class MarkdownHtml {
     private static string Format(string text) {
         var links = new List<string>();
         text = Image().Replace(text, m => Hold(links, $"[{m.Groups["alt"].Value}]"));
-        text = Link().Replace(text, m => Hold(links, SafeUrl(m.Groups["url"].Value) ? $"<a href=\"{m.Groups["url"].Value}\">{m.Groups["label"].Value}</a>" : m.Groups["label"].Value));
+        text = Link().Replace(text, m => {
+            var label = Release(links, m.Groups["label"].Value);
+            return Hold(links, SafeUrl(m.Groups["url"].Value) ? $"<a href=\"{m.Groups["url"].Value}\">{label}</a>" : label);
+        });
         text = Bold().Replace(text, "<strong>$2</strong>");
         text = Strike().Replace(text, "<del>$1</del>");
         text = ItalicStar().Replace(text, "$1<em>$2</em>");
         text = ItalicUnderscore().Replace(text, "$1<em>$2</em>");
+        return Release(links, text);
+    }
+
+    private static string Release(List<string> links, string text) {
         return LinkPlaceholder().Replace(text, m => links[int.Parse(m.Groups["index"].Value, CultureInfo.InvariantCulture)]);
     }
 
