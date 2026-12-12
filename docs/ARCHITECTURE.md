@@ -16,7 +16,7 @@ Api ──► Application ──► Domain
 
 | Capa | Proyecto | Responsabilidad |
 |------|----------|-----------------|
-| Api | `IAConector.Api` | Composition root: DI, endpoints, webhooks, middleware y hosted services |
+| Api | `IAConector.Api` | Composition root: DI, webhooks, callback OAuth y hosted services |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
@@ -94,8 +94,6 @@ sequenceDiagram
 | `Mcp` | Servidores MCP remotos: alta desde config, OAuth, «hay que reconectarlo» |
 | `ToolPolicy` / `ToolAudit` | Reglas de aprobación y auditoría de tools |
 | `Workspaces` | Repositorios conocidos para el modo agente |
-| `ClaudeTest` | Endpoint de prueba de la llave de Anthropic |
-| `Users` | Módulo de ejemplo heredado de la plantilla (CRUD); no es parte del producto |
 
 ## Persistencia
 
@@ -128,7 +126,7 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
 ## Seguridad
 
 - **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes.
-- **API HTTP**: `ApiKeyMiddleware` activo. Header `X-API-KEY-IAConector`. Los webhooks y el
-  callback OAuth de MCP quedan fuera; Swagger solo se abre sin llave en desarrollo.
+- **API HTTP**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
+  (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS.
 - **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).

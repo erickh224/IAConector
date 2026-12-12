@@ -1,6 +1,4 @@
 using System.Reflection;
-using FluentValidation;
-using IAConector.Application.Behaviors;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
@@ -10,12 +8,9 @@ using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Agents;
 using IAConector.Application.Services.Approvals;
-using IAConector.Application.Services.ResponseEnrichment;
 using IAConector.Application.Services.Security;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
-using MediatR;
-using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
@@ -25,15 +20,7 @@ public static class RegisterServicesExtensions {
 
     public static IServiceCollection AddApplicationServiceLayer(this IServiceCollection services) {
         services.AddCustomDefaultRegisterDependency(Assembly.GetExecutingAssembly().GetName().Name!);
-        services.AddAutoMapper(cfg => { }, Assembly.GetExecutingAssembly());
-        services.AddValidatorsFromAssembly(Assembly.GetExecutingAssembly());
-        services.AddMediatR(Assembly.GetExecutingAssembly());
-        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(UnHandledExceptionBehaviour<,>));
-        services.AddTransient(typeof(IPipelineBehavior<,>), typeof(ValidationBehaviour<,>));
         services.AddScoped(sp => new HttpClient());
-        services.AddSingleton<IHttpContextAccessor, HttpContextAccessor>();
-        services.AddHttpContextAccessor();
-        services.AddSingleton<IResponseDateLocalizer, ResponseDateLocalizer>();
         services.AddMemoryCache();
         services.AddSingleton<IMcpOAuthFlowCache, McpOAuthFlowCache>();
         // Singleton a propósito: los pedidos de aprobación pendientes tienen que sobrevivir entre el
@@ -62,11 +49,6 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<ISessionMediaSender, SessionMediaSender>();
         services.TryAddSingleton(TimeProvider.System);
 
-        return services;
-    }
-
-    public static IServiceCollection AddRegionalSettings(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
-        services.Configure<RegionalSettingsOptions>(configuration.GetSection(RegionalSettingsOptions.SectionName));
         return services;
     }
 

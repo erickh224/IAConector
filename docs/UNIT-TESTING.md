@@ -28,8 +28,7 @@ IAConector.Tests/
 │   ├── Forum/              → sincronización herdr ↔ temas, opciones del foro
 │   ├── HerdrSessions/      → lectura de pantallas, actividad, delegación, modo de permisos
 │   ├── Identity/           → acceso al grupo del foro
-│   ├── Mcp/                → alta y estado de servidores MCP
-│   └── Users/              → módulo de ejemplo de la plantilla
+│   └── Mcp/                → alta y estado de servidores MCP
 └── Services/               → compuerta de aprobaciones
 ```
 

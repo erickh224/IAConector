@@ -26,18 +26,17 @@ Priorizamos **menos líneas en blanco innecesarias** para que el código sea má
 Con `dotnet_separate_import_directive_groups = false`:
 
 ```csharp
-// ✅ Correcto — AutoMapper (NuGet) y IAConector.* juntos, sin líneas en blanco
-using AutoMapper;
-using IAConector.Application.Dtos.Commons;
-using IAConector.Application.Modules.Users.Dtos;
+// ✅ Correcto — Microsoft.* (NuGet) y IAConector.* juntos, sin líneas en blanco
+using IAConector.Application.Options;
 using IAConector.Domain.Models;
+using Microsoft.Extensions.Options;
 
-namespace IAConector.Application.Modules.Users;
+namespace IAConector.Application.Modules.Identity;
 
 // ❌ Evitar — línea en blanco entre grupos distintos
-using AutoMapper;
+using IAConector.Domain.Models;
 
-using IAConector.Application.Dtos.Commons;
+using Microsoft.Extensions.Options;
 ```
 
 En Visual Studio: **Ctrl+R, Ctrl+G** (Organizar usings) respeta esta regla si `.editorconfig` está activo.
@@ -46,9 +45,9 @@ Los archivos **ya existentes** no se corrigen solos: ejecuta `dotnet format` o e
 
 ```csharp
 using IAConector.Domain.Models;
-namespace IAConector.Application.Modules.Users;
+namespace IAConector.Application.Modules.Identity;
 
-public class UserManager {
+public class ChatIdentityManager {
     // miembros sin líneas en blanco entre cada uno
 }
 ```
@@ -85,14 +84,14 @@ Si tienes **ReSharper** o **CodeMaid**, desactiva su formateo automático de lla
 
 ```csharp
 // ✅ Correcto
-public UserAppService(IMapper mapper, IUserManager userManager) {
-    _mapper = mapper;
+public ChatIdentityManager(IUnitOfWork unitOfWork) {
+    _unitOfWork = unitOfWork;
 }
 
 // ❌ Evitar
-public UserAppService(IMapper mapper, IUserManager userManager)
+public ChatIdentityManager(IUnitOfWork unitOfWork)
 {
-    _mapper = mapper;
+    _unitOfWork = unitOfWork;
 }
 ```
 

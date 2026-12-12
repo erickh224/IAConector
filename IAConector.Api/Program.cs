@@ -1,13 +1,7 @@
 using System.Globalization;
-using System.Text.Json.Serialization;
-
-
 using IAConector.Api.Commands;
 using IAConector.Api.Endpoints;
-using IAConector.Api.Filters;
 using IAConector.Api.Services.Chat;
-using IAConector.Api.Services.Security;
-using IAConector.Api.Setup;
 using IAConector.Application;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
@@ -24,17 +18,9 @@ using IAConector.Infra.WhatsApp;
 using IAConector.Abstractions.Mcp;
 using IAConector.Application.Services.Hosting;
 using IAConector.Application.Services.Maintenance;
-using IAConector.Application.Services.ResponseEnrichment;
-using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Infra.EntityFramework;
 using IAConector.Infra.EntityFramework.Seeds;
-
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using Microsoft.OpenApi;
 
 using Serilog;
 using Serilog.Events;
@@ -87,8 +73,6 @@ if(instanceOptions.SingleInstance) {
 }
 using var heldInstanceLock = instanceLock;
 
-builder.Services.AddEndpointsApiExplorer();
-builder.Services.AddRegionalSettings(builder.Configuration);
 builder.Services.AddChatAssistant(builder.Configuration);
 builder.Services.AddChatAccess(builder.Configuration);
 builder.Services.AddApplicationServiceLayer();
@@ -110,7 +94,6 @@ builder.Services.AddHostedService<AgentJobProcessorService>();
 builder.Services.AddHostedService<HerdrDelegationWatcherService>();
 builder.Services.AddHostedService<HerdrActivityWatcherService>();
 builder.Services.AddHostedService<HerdrControllerWatcherService>();
-builder.Services.AddScoped<ICurrentUserContext, CurrentUserContext>();
 builder.Services.AddPersistenceSqlite(databasePath);
 builder.Services.Configure<RetentionOptions>(builder.Configuration.GetSection(RetentionOptions.SectionName));
 builder.Services.AddHostedService<DataRetentionService>();
@@ -125,87 +108,16 @@ builder.Services.AddHerdrClient(builder.Configuration);
 // Cifra credenciales en reposo (token de MCP servers). Las claves persisten en
 // %LOCALAPPDATA%\ASP.NET\DataProtection-Keys por defecto en Windows.
 builder.Services.AddDataProtection();
-builder.Services.AddHttpContextAccessor();
 builder.Host.UseSerilog();
 builder.Configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;
 builder.Services.AddAllElasticApm();
-builder.Services.AddSingleton<LocalDatesEnrichingConverterFactory>();
-builder.Services.AddSingleton<IPostConfigureOptions<Microsoft.AspNetCore.Mvc.JsonOptions>, ConfigureLocalDatesJsonOptions>();
-builder.Services.AddSingleton<IPostConfigureOptions<Microsoft.AspNetCore.Http.Json.JsonOptions>, ConfigureLocalDatesHttpJsonOptions>();
-
-builder.Services.AddAntiforgery(options => {
-    options.HeaderName = "X-XSRF-TOKEN";
-});
-
-var corsOptions = builder.Configuration.GetSection(ApiCorsOptions.SectionName).Get<ApiCorsOptions>() ?? new ApiCorsOptions();
-builder.Services.AddCors(options => {
-    options.AddPolicy("ConfiguredOrigins", builder => {
-        builder.SetIsOriginAllowed(corsOptions.IsOriginAllowed)
-               .AllowAnyMethod()
-               .AllowAnyHeader();
-    });
-});
-
-builder.Services.AddSwaggerGen(c => {
-    c.SwaggerDoc("v1", new OpenApiInfo {
-        Title = $"{ServiceInfo.ServiceName} API",
-        Version = "v1"
-    });
-
-    c.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme {
-        Description = $"Ingrese su API Key en el encabezado utilizando el formato '{ServiceInfo.ApiKeyHeaderName}: {{api_key}}'",
-        Name = ServiceInfo.ApiKeyHeaderName,
-        In = ParameterLocation.Header,
-        Type = SecuritySchemeType.ApiKey
-    });
-
-    c.AddSecurityRequirement(document => new OpenApiSecurityRequirement {
-        [new OpenApiSecuritySchemeReference("ApiKey", document)] = []
-    });
-});
-
-builder.Services.AddControllers(options => {
-    options.Filters.Add(typeof(CustomExceptionBehaviour));
-
-}).AddJsonOptions(options => {
-    AppJsonSerializerOptions.Configure(options.JsonSerializerOptions);
-});
-
 builder.Services.ConfigureHttpJsonOptions(options => {
     AppJsonSerializerOptions.Configure(options.SerializerOptions);
 });
 
 var app = builder.Build();
 
-app.UseCors("ConfiguredOrigins");
-app.UseSwagger(options => {
-    options.OpenApiVersion = OpenApiSpecVersion.OpenApi3_0;
-    options.PreSerializeFilters.Add((document, request) => {
-        var scheme = request.Scheme;
-        var host = request.Host.Value;
-        document.Servers = [
-            new OpenApiServer { Url = $"{scheme}://{host}" }
-        ];
-    });
-});
-app.UseSwaggerUI(options => {
-    options.SwaggerEndpoint("/swagger/v1/swagger.json", $"{ServiceInfo.ServiceName} API v1");
-    options.RoutePrefix = "swagger";
-    options.DisplayRequestDuration();
-    options.ConfigObject.TryItOutEnabled = true;
-});
-
-app.UseMiddleware<ApiKeyMiddleware>();
-app.UseMiddleware<LoggingMiddleware>();
-app.UseMiddleware<CustomErrorHandlingMiddleware>();
-if(!app.Environment.IsDevelopment()) {
-    app.UseHttpsRedirection();
-}
 app.UseRouting();
-if(!app.Environment.IsDevelopment()) {
-    app.UseAntiforgery();
-}
-app.UseWebSockets();
 
 app.Logger.LogInformation("Base de datos SQLite: {DatabasePath}", databasePath);
 if(!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("DefaultConnection"))) {
@@ -228,16 +140,8 @@ using(var scope = app.Services.CreateScope()) {
     }
 }
 
-#region Controllers (opcional — descomentar UsersController.cs y comentar MapUserEndpoints)
-app.MapControllers();
-#endregion
-
-#region Endpoints (por defecto — Minimal APIs)
-app.MapUserEndpoints();
-app.MapClaudeTestEndpoints();
 app.MapChatWebhookEndpoints();
 app.MapMcpOAuthEndpoints();
-#endregion
 
 app.Run();
 return Environment.ExitCode;

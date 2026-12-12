@@ -30,7 +30,7 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | Sección | Para qué | Claves que importan |
 |---------|----------|---------------------|
 | `Database` | Base SQLite (un archivo, sin servidor) | `Path` (vacío: `iaconector.db` en la carpeta de datos del usuario: `%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux; una ruta relativa se toma desde esa carpeta; la carpeta se crea si falta). `ConnectionStrings:DefaultConnection` ya no se usa: si sigue en tu appsettings, el log lo avisa y puedes borrarla |
-| `Retention` | Limpieza del historial | `Days` (7 por defecto; `0` la apaga). Cada hora borra lo anterior a esa cantidad de días: historial de chat (`chat_interactions`), sesiones del asistente cerradas con sus mensajes, trabajos terminados o fallidos de la cola, auditoría de tools, `data_log` y delegaciones de herdr ya terminadas. Nunca borra usuarios, personas, identidades, grupos, temas de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente |
+| `Retention` | Limpieza del historial | `Days` (7 por defecto; `0` la apaga). Cada hora borra lo anterior a esa cantidad de días: historial de chat (`chat_interactions`), sesiones del asistente cerradas con sus mensajes, trabajos terminados o fallidos de la cola, auditoría de tools y delegaciones de herdr ya terminadas. Nunca borra personas, identidades, grupos, temas de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente |
 | `Anthropic` | Chat con Claude | `ApiKey` (obligatoria), `Model`, `TimeoutSeconds` |
 | `ChatAssistant` | Comportamiento del chat | `TriggerKeywords` en grupos, `HistoryMaxMessages`, `SessionIdleTimeoutMinutes`, límites de adjuntos y respuesta, `Effort` |
 | `ChatAccess` | Quién puede usar el bot | `Owners`, `Conversations`, `DefaultRole`, `MinimumRole`, `AutoRegisterUnknown`, `NotifyPending` |
@@ -47,25 +47,20 @@ Al agregar una clave nueva al código, agrégala también al template con un val
 | `Herdr` | Integración con herdr | `Enabled`, `ExecutablePath` (como el de `ClaudeCode`), `TimeoutSeconds` (espera máxima por comando de herdr, 15 por defecto), `ListCacheMilliseconds` (cuánto se comparte el listado de agentes, pestañas y workspaces entre quienes lo piden; 1500 por defecto, 0 lo apaga; cualquier escritura lo invalida), `AllowedRootPath`, `WritableMode` (qué sesiones puede escribir el bot: delegar, responder, cerrar, cambiar modo. `Names` por defecto: solo las de `WritableSessionNames`, por nombre de pestaña o de agente, y con la lista vacía ninguna; `All`: toda sesión con Claude Code. Las que abre el bot y la sesión controlador son writable en ambos modos), `WritableSessionNames`, `AllowCreateSessions` (permite abrir sesiones nuevas: `/nuevo <carpeta> [nombre]` desde General, solo owner, y la tool de crear sesión; la carpeta debe quedar dentro de `AllowedRootPath` ya resueltos los enlaces y `..`, y solo ahí `/nuevo` acepta sola la pregunta de Claude Code «¿confías en esta carpeta?» (con la tool llega al chat con botones); `false` por defecto), `CreateSessionsWorkspaceId` (workspace de herdr donde `/nuevo` y la tool de crear sesión abren la pestaña; vacío: el de la sesión enfocada o la de actividad más reciente, y sin sesiones el que elija herdr), `ActivityPollSeconds` (cada cuánto se revisa herdr para avisos, temas e íconos; 5 por defecto y mínimo), `DirectTopicMessages` (texto del tema de una sesión directo al agente, por defecto `true`), `MirrorTerminalTurns` (los turnos que no pidió el chat, escritos en la terminal o empezados por el agente, llegan al tema de la sesión leídos del transcript, enteros y con su pie; por defecto `true`; con `false` el aviso de fin sale de la pantalla, recortado), `ProgressAfterSeconds` (segundos trabajando antes de dejar en el tema de la sesión un solo mensaje de avance con tiempo, pasos y último paso, que se edita cada minuto (una sola vez mientras espera un permiso) y queda con el resumen al terminar; 90 por defecto, 0 lo apaga; mientras trabaja, el tema además muestra «escribiendo…»), `ClaudeProjectsPath` (transcripts de Claude Code; vacío: `~/.claude/projects`; si la carpeta no se puede recorrer, la respuesta sale de la pantalla y el log lo avisa una vez), `AskStepMilliseconds` (pausa tras cada tecla al responder una pregunta del agente desde el chat, antes de releer la pantalla; 300 por defecto), `DelegationReplyChars` (tope de la respuesta de una delegación cuando se lee de la pantalla, o del transcript en canales que mandan un solo mensaje como WhatsApp y Google Chat; en Telegram la del transcript va completa, partida en mensajes), `Controller` (sesión controlador: una pestaña con Claude Code que el bot mantiene abierta para hablarle desde su tema sin comandos. `Enabled` (`false` por defecto; necesita `Herdr:Enabled` y no depende de `AllowCreateSessions`), `Name` (nombre de la pestaña y del agente, `controlador` por defecto; se reconoce por él sin distinguir mayúsculas y, desde que el bot la ve, por su terminal), `Folder` (dónde arranca Claude, completa o relativa a `AllowedRootPath`; vacío: la raíz; si queda fuera de la raíz ya resueltos los enlaces y `..`, o no existe, el log lo dice una vez, no se abre nada y ninguna pestaña con ese nombre pasa a ser writable), `WorkspaceId` (vacío: como `/nuevo`, el de la sesión enfocada o la más reciente), `CheckIntervalSeconds` (cada cuánto se revisa, 60 por defecto y mínimo 15). Si falta dos revisiones seguidas, abre la pestaña y acepta solo el aviso de confianza de Claude Code; si Claude no arranca, cierra esa pestaña y reintenta esperando el doble cada vez, hasta 30 min, con un aviso en el log por racha y otro al recuperarse. Una pestaña con ese nombre pero sin Claude no se duplica ni se toca. Es writable aun con `WritableMode: Names` y tiene su tema como cualquier sesión) |
 | `AgentJobProcessor` | Cola de turnos | `MaxConcurrency`, `PollingIntervalSeconds`, `LeaseDurationMinutes` (se renueva cada tercio mientras el turno corre, así que un turno largo no se repite; solo fija cuánto tarda en volver a la cola el job de un worker caído) |
 | `Bot` | Instancia única | `SingleInstance` (por defecto `true`: si otra instancia tiene el candado, la API sale con código 3 sin arrancar; `false` lo apaga), `InstanceLockPath` (vacío: `iaconector.lock` en la carpeta local de IAConector (`%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux); una ruta relativa se toma desde esa carpeta, no desde el directorio actual). Ver [INSTALACION.md](INSTALACION.md), arranque automático |
-| `Cors` | Orígenes de navegador que pueden llamar a la API | `AllowedOrigins` (orígenes exactos, por ejemplo `https://panel.midominio.cl`), `AllowLoopbackOrigins` (por defecto `true`: se aceptan localhost, 127.0.0.1 y ::1 en cualquier puerto; cualquier otro origen se rechaza) |
-| `RegionalSettings` | Zona horaria | `TimeZoneId` (default `America/Santiago`) |
-| `ApiKeys` | Llaves de la API HTTP | Arreglo de claves; vacío (como viene en la plantilla) deja cerradas las rutas que la piden |
 | `ElasticApm` | Trazas (opcional) | `Enabled`, `ServiceName` |
 
 El detalle de cada clave está en las clases `*Options` del código (cada una documenta sus propiedades).
 
-## API Key
+## Rutas HTTP
 
-`ApiKeyMiddleware` está **activo**: las llamadas HTTP necesitan el header con una de las claves de `ApiKeys`.
+La API no tiene endpoints de administración, Swagger ni llaves de API: solo atiende lo que llega de afuera y cada ruta
+se autentica con su propio mecanismo.
 
-```http
-POST /api/v1/claude/test HTTP/1.1
-X-API-KEY-IAConector: tu-clave
-```
-
-- Varias claves: un elemento por clave en el arreglo, o varias separadas por `;`.
-- Quedan fuera los webhooks de los canales y `/api/v1/mcp/oauth-callback`.
-- `/swagger` se abre sin llave solo en desarrollo.
-- Para cambiar las rutas excluidas: `BuildExcludedRoutes` en `IAConector.Api/Filters/ApiKeyMiddleware.cs`.
+| Ruta | Quién la llama | Cómo se autentica |
+|------|----------------|-------------------|
+| `POST /api/v1/webhooks/telegram` | Telegram, con `UsePolling: false` | `WebhookSecretToken` |
+| `GET/POST /api/v1/webhooks/whatsapp` | Meta | `VerifyToken` al registrar y firma HMAC con `AppSecret` |
+| `POST /api/v1/webhooks/google-chat` | Google Chat | JWT del request |
+| `GET /api/v1/mcp/oauth-callback` | Tu navegador, al conectar un MCP por OAuth | `state` de un solo uso que vence en 10 minutos |
 
 Con Telegram en modo polling no necesitas exponer la API: el bot sale a buscar los mensajes.
