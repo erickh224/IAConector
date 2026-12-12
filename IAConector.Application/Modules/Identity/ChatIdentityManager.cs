@@ -13,26 +13,38 @@ internal class ChatIdentityManager : IChatIdentityManager {
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<ChatIdentity?> ResolveIdentityAsync(string channel, string externalUserId, string? displayName, bool autoRegister, CancellationToken cancellationToken = default) {
+    public async Task<ChatIdentity?> FindIdentityAsync(string channel, string externalUserId, string? displayName, string? username, CancellationToken cancellationToken = default) {
         var identity = await FindIdentityAsync(channel, externalUserId, cancellationToken);
-        if(identity != null) {
-            if(!string.IsNullOrWhiteSpace(displayName) && !string.Equals(identity.DisplayName, displayName, StringComparison.Ordinal)) {
-                identity.DisplayName = displayName;
-                await _unitOfWork.Repository<ChatIdentity>().UpdateAsync(identity, cancellationToken);
-                await _unitOfWork.SaveChangesAsync(cancellationToken);
-            }
-            return identity;
-        }
-
-        if(!autoRegister) {
+        if(identity == null) {
             return null;
         }
 
-        identity = new ChatIdentity {
+        var changed = false;
+        if(!string.IsNullOrWhiteSpace(displayName) && !string.Equals(identity.DisplayName, displayName, StringComparison.Ordinal)) {
+            identity.DisplayName = displayName;
+            changed = true;
+        }
+
+        if(!string.IsNullOrWhiteSpace(username) && !string.Equals(identity.Username, username, StringComparison.Ordinal)) {
+            identity.Username = username;
+            changed = true;
+        }
+
+        if(changed) {
+            await _unitOfWork.Repository<ChatIdentity>().UpdateAsync(identity, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return identity;
+    }
+
+    public async Task<ChatIdentity> RegisterPendingAsync(string channel, string externalUserId, string? displayName, string? username, CancellationToken cancellationToken = default) {
+        var identity = new ChatIdentity {
             Id = Guid.NewGuid(),
             Channel = channel,
             ExternalUserId = externalUserId,
             DisplayName = displayName,
+            Username = username,
             Status = ChatIdentityStatus.Pending,
             CreatedAt = DateTime.UtcNow
         };
@@ -40,6 +52,61 @@ internal class ChatIdentityManager : IChatIdentityManager {
         await _unitOfWork.Repository<ChatIdentity>().AddAsync(identity, cancellationToken);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
         return identity;
+    }
+
+    public Task<int> CountPendingAsync(CancellationToken cancellationToken = default) {
+        var spec = new GenericSpecification<ChatIdentity>(x => x.Status == ChatIdentityStatus.Pending && x.PrincipalId == null, limit: 0);
+        return _unitOfWork.Repository<ChatIdentity>().CountAsync(spec, cancellationToken);
+    }
+
+    public Task<ChatIdentity?> GetIdentityAsync(Guid identityId, CancellationToken cancellationToken = default) {
+        var spec = new GenericSpecification<ChatIdentity>(x => x.Id == identityId, limit: 1);
+        spec.AddIncludes(x => x.Principal!);
+        return _unitOfWork.Repository<ChatIdentity>().FirstOrDefaultAsync(spec, cancellationToken);
+    }
+
+    public Task<List<ChatIdentity>> ListIdentitiesAsync(bool pendingOnly, int limit, CancellationToken cancellationToken = default) {
+        var spec = pendingOnly
+            ? new GenericSpecification<ChatIdentity>(x => x.Status == ChatIdentityStatus.Pending && x.PrincipalId == null, limit: limit)
+            : new GenericSpecification<ChatIdentity>(x => true, limit: limit);
+        spec.AddIncludes(x => x.Principal!);
+        spec.AddOrderByDescending(x => x.LastSeenAt ?? x.CreatedAt);
+        return _unitOfWork.Repository<ChatIdentity>().ListAsync(spec, cancellationToken);
+    }
+
+    public async Task ApplyRoleAsync(ChatIdentity identity, string role, string approvedBy, CancellationToken cancellationToken = default) {
+        var utcNow = DateTime.UtcNow;
+        if(identity.Principal == null) {
+            var principal = new ChatPrincipal {
+                Id = Guid.NewGuid(),
+                DisplayName = identity.DisplayName,
+                Role = role,
+                Status = ChatPrincipalStatus.Active,
+                CreatedAt = utcNow,
+                ApprovedBy = approvedBy,
+                ApprovedAt = utcNow
+            };
+            await _unitOfWork.Repository<ChatPrincipal>().AddAsync(principal, cancellationToken);
+            identity.PrincipalId = principal.Id;
+            identity.Principal = principal;
+        } else {
+            identity.Principal.Role = role;
+            identity.Principal.Status = ChatPrincipalStatus.Active;
+            identity.Principal.ApprovedBy = approvedBy;
+            identity.Principal.ApprovedAt = utcNow;
+            await _unitOfWork.Repository<ChatPrincipal>().UpdateAsync(identity.Principal, cancellationToken);
+        }
+
+        identity.Status = ChatIdentityStatus.Active;
+        identity.PendingNoticeAt = null;
+        await _unitOfWork.Repository<ChatIdentity>().UpdateAsync(identity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task BlockAsync(ChatIdentity identity, CancellationToken cancellationToken = default) {
+        identity.Status = ChatIdentityStatus.Blocked;
+        await _unitOfWork.Repository<ChatIdentity>().UpdateAsync(identity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     public async Task<ChatIdentity> EnsureOwnerAsync(string channel, string externalUserId, string? displayName, CancellationToken cancellationToken = default) {
@@ -110,12 +177,6 @@ internal class ChatIdentityManager : IChatIdentityManager {
         }
 
         return identity;
-    }
-
-    public Task<List<ChatIdentity>> GetPendingIdentitiesAsync(int limit, CancellationToken cancellationToken = default) {
-        var spec = new GenericSpecification<ChatIdentity>(x => x.Status == ChatIdentityStatus.Pending, limit: limit);
-        spec.AddOrderByDescending(x => x.LastSeenAt);
-        return _unitOfWork.Repository<ChatIdentity>().ListAsync(spec, cancellationToken);
     }
 
     public Task<ChatConversation?> GetConversationAsync(string channel, string externalConversationId, CancellationToken cancellationToken = default) {

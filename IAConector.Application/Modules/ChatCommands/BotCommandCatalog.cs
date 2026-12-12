@@ -11,6 +11,9 @@ public enum BotCommandPlace {
 /// <param name="Name">Sin la barra, en minúsculas y sin tildes: así lo exige el menú de Telegram.</param>
 /// <param name="Aliases">Otros nombres que el bot entiende; no salen en el menú.</param>
 public sealed record BotCommand(string Name, string Usage, string Description, BotCommandPlace Place, params string[] Aliases) {
+    /// <summary>Solo para owners: no sale en el menú general ni en la /ayuda de los demás.</summary>
+    public bool OwnerOnly { get; init; }
+
     public bool AppliesTo(bool inSessionTopic) {
         return Place.HasFlag(inSessionTopic ? BotCommandPlace.Topic : BotCommandPlace.General);
     }
@@ -43,6 +46,7 @@ public static class BotCommandCatalog {
     public const string Limpiar = "limpiar";
     public const string Resumir = "resumir";
     public const string Monitor = "monitor";
+    public const string Acceso = "acceso";
 
     public static readonly IReadOnlyList<BotCommand> All = [
         new(Nuevo, "[carpeta] [nombre]", "Sin nada, conversación nueva. Con carpeta, abre una sesión de Claude Code con su tema. En un tema, igual que /limpiar", BotCommandPlace.Both),
@@ -64,6 +68,7 @@ public static class BotCommandCatalog {
         new(QuienSoy, "", "Tu identidad y rol", BotCommandPlace.Both),
         new(Mcp, "", "Los servers MCP remotos y si están prendidos", BotCommandPlace.General),
         new(Agente, "[on|off]", "Modo agente: Claude Code local procesa cada mensaje", BotCommandPlace.General),
+        new(Acceso, "[pendientes]", "Quién usa el bot: aprueba, cambia el rol o bloquea (en tu chat privado)", BotCommandPlace.General) { OwnerOnly = true },
         new(Ayuda, "", "Esta ayuda", BotCommandPlace.Both, "help", "start")
     ];
 
@@ -89,8 +94,9 @@ public static class BotCommandCatalog {
         return Menu(BotCommandPlace.Topic);
     }
 
-    public static IReadOnlyList<(string Command, string Description)> Menu(BotCommandPlace place) {
-        return All.Where(c => (c.Place & place) != 0)
+    /// <param name="forOwner">Con los comandos de owner: el menú que se publica en el chat privado de cada owner.</param>
+    public static IReadOnlyList<(string Command, string Description)> Menu(BotCommandPlace place, bool forOwner = false) {
+        return All.Where(c => (c.Place & place) != 0 && (forOwner || !c.OwnerOnly))
             .Select(c => (c.Name, c.Description.Length <= 256 ? c.Description : c.Description[..255] + "…"))
             .ToList();
     }

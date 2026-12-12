@@ -58,7 +58,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrActivityMonitor = herdrActivityMonitor;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
-            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, ChatCommandButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
+            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
         _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
     }
@@ -125,6 +125,11 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
         if(callback.Data.StartsWith(ChatCommandButtons.Prefix, StringComparison.Ordinal)) {
             await HandleCommandButtonAsync(callback, answer, cancellationToken);
+            return;
+        }
+
+        if(callback.Data.StartsWith(AccessButtons.Prefix, StringComparison.Ordinal)) {
+            await HandleAccessButtonAsync(callback, answer, cancellationToken);
             return;
         }
 
@@ -205,6 +210,23 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         }
 
         var outcome = await scope.ServiceProvider.GetRequiredService<IChatCommandManager>().HandleButtonAsync(presser, callback.Data, cancellationToken);
+        await answer.AnswerAsync(outcome.Ack, cancellationToken);
+        if(outcome.ReplacementText != null) {
+            await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);
+        }
+    }
+
+    /// <summary>Botones de /acceso y del aviso de solicitud: el manager exige que quien aprieta sea el owner al que se le mostraron.</summary>
+    private async Task HandleAccessButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {
+        using var scope = _scopeFactory.CreateScope();
+        var presser = _callbackGuard.ToAccessProbe(callback);
+        var access = await scope.ServiceProvider.GetRequiredService<IChatAccessAppService>().AuthorizeAsync(presser, cancellationToken);
+        if(!access.Allowed) {
+            await answer.AnswerAsync(TelegramCallbackGuard.NotAllowedAck, cancellationToken);
+            return;
+        }
+
+        var outcome = await scope.ServiceProvider.GetRequiredService<IAccessAdminManager>().HandleButtonAsync(presser, callback.Data, cancellationToken);
         await answer.AnswerAsync(outcome.Ack, cancellationToken);
         if(outcome.ReplacementText != null) {
             await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, outcome.ReplacementText, cancellationToken);

@@ -2,6 +2,7 @@ using System.Reflection;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
@@ -44,6 +45,8 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<IHerdrActivityMonitor, HerdrActivityMonitor>();
         services.AddSingleton<TopicScreenSettings>();
         services.AddSingleton<ChatCommandButtons>();
+        services.AddSingleton<AccessButtons>();
+        services.AddSingleton<IAccessRequestNotifier, AccessRequestNotifier>();
         services.AddSingleton<ClaudeSkillCatalog>();
         services.AddSingleton<ISessionAttachmentInbox, SessionAttachmentInbox>();
         services.AddSingleton<ISessionMediaSender, SessionMediaSender>();

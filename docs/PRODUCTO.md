@@ -18,7 +18,7 @@ haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir a
 | Chat con Claude con historial, adjuntos y notas de voz | Hecho |
 | Telegram privado (polling, sin URL pública) | Hecho, el canal principal |
 | Modo Forum: un tema por sesión de herdr, sincronizado solo | Hecho |
-| Control de acceso: owners, roles, pendientes, grupos | Hecho; la aprobación de pendientes todavía es por config o SQL |
+| Control de acceso: owners, roles, pendientes, grupos | Hecho; el owner aprueba o bloquea desde Telegram con botones y `/acceso` |
 | Conectores MCP remotos (token u OAuth) y locales (stdio) | Hecho; los que fallan quedan «hay que reconectarlo» |
 | Política de tools con botones de aprobación y auditoría | Hecho |
 | Modo agente con Claude Code local | Hecho |
@@ -32,7 +32,6 @@ haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir a
 
 El tablero completo, con prioridades y estado, está en [Todo/BACKLOG.md](Todo/BACKLOG.md). Lo más relevante:
 
-- Comandos de administración para aprobar y bloquear usuarios desde el chat.
 - Que solo el dueño de un turno pueda aprobar sus botones en un grupo.
 - Rate limit por usuario.
 - Streaming y más tokens para tareas largas.

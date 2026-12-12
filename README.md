@@ -26,7 +26,7 @@ systemd). Detalle, desinstalación e instalación manual desde el código: **[do
 | Chat con Claude | Conversa con historial por chat; `/nuevo` empieza de cero y `/estado` muestra tokens y modelo |
 | Adjuntos | Fotos, PDF y documentos de texto van a Claude; las notas de voz se transcriben (OpenAI) |
 | Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
-| Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`), desconocidos quedan pendientes |
+| Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
 | Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
 | Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
@@ -55,6 +55,7 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 | `/limpiar`, `/resumir` | Mandan `/clear` (con confirmación) y `/compact` al agente |
 | `/modo [auto\|manual]` | Ve o cambia el modo de permisos de la sesión |
 | `/estado`, `/quiensoy`, `/mcp`, `/agente` | Del asistente: tokens de la conversación, tu rol, conectores MCP y modo agente |
+| `/acceso [pendientes]` | Solo owner, en el chat privado: quién usa el bot, con botones para aprobar, cambiar el rol o bloquear |
 
 En el tema de una sesión, lo demás va al agente: un `/comando` que no es del bot (`/compact`, `/help`, una skill) va tal
 cual, y con `//` va al agente aunque el bot tenga uno igual (`//estado` llega como `/estado`). El mensaje entregado se

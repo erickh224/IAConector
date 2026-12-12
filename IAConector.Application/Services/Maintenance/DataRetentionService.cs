@@ -1,5 +1,6 @@
 using IAConector.Abstractions.Persistence;
 using IAConector.Application.Options;
+using IAConector.Domain.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -46,7 +47,8 @@ public sealed class DataRetentionService : BackgroundService {
         try {
             using var scope = _scopeFactory.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<IDataRetentionStore>();
-            var result = await store.PurgeOlderThanAsync(cutoff, cancellationToken);
+            var pendingCutoff = _timeProvider.GetUtcNow().UtcDateTime - ChatIdentityLimits.PendingLifetime;
+            var result = await store.PurgeOlderThanAsync(cutoff, pendingCutoff, cancellationToken);
             if(result.Total > 0) {
                 _logger.LogInformation(
                     "Retención de {Days} días: se borraron {Total} registros anteriores a {Cutoff:u} ({Result}).", _options.Days, result.Total, cutoff, result);

@@ -57,14 +57,14 @@ public class ChatAccessForumTests {
 
         decision.Allowed.Should().BeFalse();
         decision.ReplyText.Should().BeNull();
-        _identities.Verify(x => x.ResolveIdentityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()), Times.Never);
+        _identities.Verify(x => x.FindIdentityAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
     public async Task Forum_whitelisted_user_goes_through_the_normal_identity_checks() {
         var forum = Forum();
         forum.ForumAllowedUserIds.Add("3003");
-        _identities.Setup(x => x.ResolveIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        _identities.Setup(x => x.FindIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ActiveIdentity("3003", ChatRoles.Reader));
 
         var decision = await Service(forum).AuthorizeAsync(Message("3003", ForumChatId, isGroup: true));
@@ -93,6 +93,7 @@ public class ChatAccessForumTests {
         };
         return new ChatAccessAppService(
             _identities.Object,
+            Mock.Of<IAccessRequestNotifier>(),
             _currentUser.Object,
             Microsoft.Extensions.Options.Options.Create(access),
             Microsoft.Extensions.Options.Options.Create(forum),

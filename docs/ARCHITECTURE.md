@@ -105,7 +105,8 @@ sequenceDiagram
   mismo.
 - SQLite guarda las fechas como texto en un formato fijo: ordenar y comparar por fecha funciona, y al leerlas vuelven
   marcadas como UTC.
-- `DataRetentionService` borra cada hora el historial y la auditoría anteriores a `Retention:Days`.
+- `DataRetentionService` borra cada hora el historial y la auditoría anteriores a `Retention:Days`, y las solicitudes
+  de acceso sin aprobar de más de 30 días.
 - Consultas con Ardalis.Specification sobre `IRepositoryAsync<T>`.
 - Auditoría de fechas en UTC aplicada por el `DbContext` al guardar.
 
@@ -125,7 +126,9 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
 
 ## Seguridad
 
-- **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes.
+- **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes
+  (máximo 20, se borran a los 30 días) y los owners los aprueban o bloquean con botones (`AccessButtons`, en memoria,
+  con vencimiento y versión del estado de la persona) o con `/acceso`.
 - **API HTTP**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
   (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
   lo abre `OnDemandHttpServer` (reemplaza a Kestrel fijo) solo si hay un webhook habilitado o una conexión OAuth en

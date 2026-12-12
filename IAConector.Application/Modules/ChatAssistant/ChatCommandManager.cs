@@ -4,6 +4,7 @@ using IAConector.Application.Modules.AgentSessions;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Http;
@@ -30,6 +31,7 @@ internal class ChatCommandManager : IChatCommandManager {
     private readonly IConversationScopeResolver _scopeResolver;
     private readonly IAgentSessionCommandManager _agentCommands;
     private readonly IAgentSessionCreationManager _sessionCreator;
+    private readonly IAccessAdminManager _accessAdmin;
     private readonly TopicScreenSettings _screenSettings;
     private readonly McpOptions _mcpOptions;
     private readonly HerdrSessionsOptions _herdrOptions;
@@ -47,6 +49,7 @@ internal class ChatCommandManager : IChatCommandManager {
         IConversationScopeResolver scopeResolver,
         IAgentSessionCommandManager agentCommands,
         IAgentSessionCreationManager sessionCreator,
+        IAccessAdminManager accessAdmin,
         TopicScreenSettings screenSettings,
         IOptions<McpOptions> mcpOptions,
         IOptions<HerdrSessionsOptions> herdrOptions,
@@ -62,6 +65,7 @@ internal class ChatCommandManager : IChatCommandManager {
         _scopeResolver = scopeResolver;
         _agentCommands = agentCommands;
         _sessionCreator = sessionCreator;
+        _accessAdmin = accessAdmin;
         _screenSettings = screenSettings;
         _mcpOptions = mcpOptions.Value;
         _herdrOptions = herdrOptions.Value;
@@ -93,7 +97,8 @@ internal class ChatCommandManager : IChatCommandManager {
             BotCommandCatalog.Sesiones => ChatCommandResult.Text(await ListHerdrSessionsAsync(cancellationToken)),
             BotCommandCatalog.Leer => ChatCommandResult.Text(await ReadHerdrSessionAsync(WithTopicScreen(arguments, topic, message.ConversationId), cancellationToken)),
             BotCommandCatalog.Modo => ChatCommandResult.Text(await ExecutePermissionModeAsync(WithTopicSessionForMode(arguments, topic), cancellationToken)),
-            BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic)),
+            BotCommandCatalog.Acceso => await _accessAdmin.ExecuteAsync(arguments, message, cancellationToken),
+            BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic, _currentChatUser.IsAtLeast(ChatRoles.Owner))),
             _ => await _agentCommands.ExecuteAsync(command.Name, arguments, message, topic, cancellationToken)
         };
     }

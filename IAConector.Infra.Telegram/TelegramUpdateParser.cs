@@ -98,6 +98,7 @@ public static class TelegramUpdateParser {
 
         string senderId = "unknown";
         string? displayName = null;
+        string? username = null;
         if(messageElement.TryGetProperty("from", out var from)) {
             if(from.TryGetProperty("id", out var fromIdProp)) {
                 senderId = fromIdProp.ValueKind == JsonValueKind.Number
@@ -107,7 +108,7 @@ public static class TelegramUpdateParser {
 
             var first = from.TryGetProperty("first_name", out var firstProp) ? firstProp.GetString() : null;
             var last = from.TryGetProperty("last_name", out var lastProp) ? lastProp.GetString() : null;
-            var username = from.TryGetProperty("username", out var userProp) ? userProp.GetString() : null;
+            username = from.TryGetProperty("username", out var userProp) ? userProp.GetString() : null;
             displayName = string.Join(' ', new[] { first, last }.Where(x => !string.IsNullOrWhiteSpace(x)));
             if(string.IsNullOrWhiteSpace(displayName)) {
                 displayName = username;
@@ -169,7 +170,7 @@ public static class TelegramUpdateParser {
             Channel = ChatChannel.Telegram,
             ConversationId = new ChatAddress(conversationId, threadId).ToString(),
             ThreadId = threadId,
-            Sender = new ChatUser { Id = senderId, DisplayName = displayName },
+            Sender = new ChatUser { Id = senderId, DisplayName = displayName, Username = username },
             Text = text,
             Attachments = attachments,
             IsBotMentioned = mentioned,

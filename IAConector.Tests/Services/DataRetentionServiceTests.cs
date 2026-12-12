@@ -15,12 +15,12 @@ public class DataRetentionServiceTests {
 
     [Fact]
     public async Task Purges_what_is_older_than_the_configured_days() {
-        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DataRetentionResult(1, 2, 1, 0, 0, 0));
+        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DataRetentionResult(1, 2, 1, 0, 0, 0));
 
         var result = await Service(days: 7).PurgeOnceAsync(CancellationToken.None);
 
         result!.Total.Should().Be(4);
-        _store.Verify(x => x.PurgeOlderThanAsync(_time.GetUtcNow().UtcDateTime.AddDays(-7), It.IsAny<CancellationToken>()), Times.Once);
+        _store.Verify(x => x.PurgeOlderThanAsync(_time.GetUtcNow().UtcDateTime.AddDays(-7), _time.GetUtcNow().UtcDateTime.AddDays(-30), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -37,7 +37,7 @@ public class DataRetentionServiceTests {
 
     [Fact]
     public async Task A_failed_purge_is_logged_and_does_not_stop_the_service() {
-        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("database is locked"));
+        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("database is locked"));
 
         (await Service(days: 7).PurgeOnceAsync(CancellationToken.None)).Should().BeNull();
     }

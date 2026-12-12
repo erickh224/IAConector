@@ -23,6 +23,14 @@ public class TelegramUpdateParserTests {
     }
 
     [Fact]
+    public void The_sender_keeps_its_name_and_username() {
+        var message = Parse("""{"message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001,"first_name":"Ana","last_name":"Pérez","username":"anap"},"text":"hola"}}""", Forum);
+
+        message!.Sender.DisplayName.Should().Be("Ana Pérez");
+        message.Sender.Username.Should().Be("anap");
+    }
+
+    [Fact]
     public void Topic_message_in_the_forum_carries_its_thread_and_needs_no_mention() {
         var message = Parse(TopicMessage(ForumChatId, threadId: 45, text: "en qué vas"), Forum);
 

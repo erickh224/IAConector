@@ -71,6 +71,16 @@ public class ChatCommandTextTests {
         ChatCommandHelp.Build(inSessionTopic: false).Should().Contain("/si <número>").And.Contain("/mcp").And.NotContain("/monitor");
     }
 
+    [Fact]
+    public void Access_admin_is_only_in_the_owner_menu_and_the_owner_help() {
+        BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().NotContain(BotCommandCatalog.Acceso);
+        BotCommandCatalog.ForumMenu().Select(c => c.Command).Should().NotContain(BotCommandCatalog.Acceso);
+        BotCommandCatalog.Menu(BotCommandPlace.General, forOwner: true).Select(c => c.Command).Should().Contain([BotCommandCatalog.Acceso, BotCommandCatalog.Mcp]);
+        ChatCommandHelp.Build(inSessionTopic: false).Should().NotContain("/acceso");
+        ChatCommandHelp.Build(inSessionTopic: false, isOwner: true).Should().Contain("/acceso [pendientes]");
+        ChatCommandHelp.Build(inSessionTopic: true, isOwner: true).Should().NotContain("/acceso");
+    }
+
     [Theory]
     [InlineData("down enter", new[] { "down", "enter" })]
     [InlineData("1", new[] { "1" })]

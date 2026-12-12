@@ -402,6 +402,10 @@ namespace IAConector.Infra.EntityFramework.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("message_count");
 
+                    b.Property<DateTime?>("PendingNoticeAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("pending_notice_at");
+
                     b.Property<Guid?>("PrincipalId")
                         .HasColumnType("TEXT")
                         .HasColumnName("principal_id");
@@ -415,6 +419,11 @@ namespace IAConector.Infra.EntityFramework.Migrations
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
+
+                    b.Property<string>("Username")
+                        .HasMaxLength(64)
+                        .HasColumnType("TEXT")
+                        .HasColumnName("username");
 
                     b.HasKey("Id")
                         .HasName("pk_chat_identities");

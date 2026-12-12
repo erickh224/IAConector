@@ -27,6 +27,10 @@ public class ChatIdentity : IHasCreationTime, IHasModificationTime {
     [MaxLength(200)]
     public string? DisplayName { get; set; }
 
+    /// <summary>El @usuario del canal, sin la arroba. Solo para reconocer a la persona: puede cambiar, nunca autoriza.</summary>
+    [MaxLength(64)]
+    public string? Username { get; set; }
+
     /// <summary>Ver <see cref="ChatIdentityStatus"/>.</summary>
     [MaxLength(30)]
     public string Status { get; set; } = ChatIdentityStatus.Pending;
@@ -46,4 +50,7 @@ public class ChatIdentity : IHasCreationTime, IHasModificationTime {
     public string? LastDeniedOutcome { get; set; }
 
     public DateTime? LastDeniedAt { get; set; }
+
+    /// <summary>Última vez que se le avisó a una identidad pendiente que espera aprobación: a lo más una vez al día.</summary>
+    public DateTime? PendingNoticeAt { get; set; }
 }

@@ -7,6 +7,7 @@ using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
+using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.Mcp.Dtos;
 using IAConector.Application.Options;
@@ -77,6 +78,7 @@ public class McpConnectHttpGateTests {
             new ConversationScopeResolver(new InMemorySessionTopicMap(), Mock.Of<IHerdrSessionManager>(), new StaticOptions<TelegramForumOptions>(new TelegramForumOptions()), NullLogger<ConversationScopeResolver>.Instance),
             new NoAgentCommands(),
             new NoSessionCreator(),
+            Mock.Of<IAccessAdminManager>(),
             new TopicScreenSettings(),
             MsOptions.Create(new McpOptions { PublicBaseUrl = "http://localhost:5180" }),
             MsOptions.Create(new HerdrSessionsOptions()),

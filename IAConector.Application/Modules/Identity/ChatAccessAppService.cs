@@ -19,6 +19,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
     private static int _insecureModeWarned;
 
     private readonly IChatIdentityManager _identityManager;
+    private readonly IAccessRequestNotifier _requestNotifier;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly ChatAccessOptions _options;
     private readonly TelegramForumOptions _forumOptions;
@@ -26,11 +27,13 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
     public ChatAccessAppService(
         IChatIdentityManager identityManager,
+        IAccessRequestNotifier requestNotifier,
         ICurrentChatUser currentChatUser,
         IOptions<ChatAccessOptions> options,
         IOptions<TelegramForumOptions> forumOptions,
         ILogger<ChatAccessAppService> logger) {
         _identityManager = identityManager;
+        _requestNotifier = requestNotifier;
         _currentChatUser = currentChatUser;
         _options = options.Value;
         _forumOptions = forumOptions.Value;
@@ -61,12 +64,17 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
         var identity = IsConfiguredOwner(channel, externalUserId)
             ? await _identityManager.EnsureOwnerAsync(channel, externalUserId, displayName, cancellationToken)
-            : await _identityManager.ResolveIdentityAsync(channel, externalUserId, displayName, _options.AutoRegisterUnknown, cancellationToken);
+            : await _identityManager.FindIdentityAsync(channel, externalUserId, displayName, message.Sender?.Username, cancellationToken);
 
+        var isNewRequest = false;
         if(identity == null) {
-            LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.Unknown);
-            return ChatAccessDecision.Deny(ChatAccessOutcome.Unknown, "Identidad desconocida y AutoRegisterUnknown=false",
-                _options.NotifyUnauthorized ? UnauthorizedReply() : null);
+            var stranger = await AdmitStrangerAsync(message, channel, externalUserId, displayName, isForumChat, cancellationToken);
+            if(stranger.Denied != null) {
+                return stranger.Denied;
+            }
+
+            identity = stranger.Identity!;
+            isNewRequest = true;
         }
 
         if(string.Equals(identity.Status, ChatIdentityStatus.Blocked, StringComparison.OrdinalIgnoreCase)) {
@@ -76,7 +84,21 @@ internal class ChatAccessAppService : IChatAccessAppService {
         }
 
         if(!string.Equals(identity.Status, ChatIdentityStatus.Active, StringComparison.OrdinalIgnoreCase) || identity.PrincipalId == null) {
+            var utcNow = DateTime.UtcNow;
+            var noticeDue = identity.PendingNoticeAt == null || utcNow - identity.PendingNoticeAt >= ChatIdentityLimits.PendingNoticeInterval;
+            if(noticeDue) {
+                identity.PendingNoticeAt = utcNow;
+            }
+
             await _identityManager.TrackAccessAsync(identity, false, ChatAccessOutcome.Pending, cancellationToken);
+            if(isNewRequest) {
+                await _requestNotifier.NotifyOwnersAsync(identity, cancellationToken);
+            }
+
+            if(!noticeDue) {
+                return ChatAccessDecision.Deny(ChatAccessOutcome.Pending, "Identidad pendiente de aprobación (ya se le avisó hoy)");
+            }
+
             LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.Pending);
             return ChatAccessDecision.Deny(ChatAccessOutcome.Pending, "Identidad pendiente de aprobación",
                 _options.NotifyPending ? PendingReply() : null);
@@ -154,10 +176,45 @@ internal class ChatAccessAppService : IChatAccessAppService {
         if(_options.Enabled && _options.Owners.Count == 0) {
             _logger.LogWarning(
                 "ChatAccess está activo pero no hay owners configurados. Nadie podrá usar el bot hasta que agregues tu id " +
-                "en ChatAccess:Owners. Escribile al bot y copiá el user_id que aparece en el log de acceso denegado.");
+                "en ChatAccess:Owners. Escríbele al bot y copia el user_id que aparece en el log de acceso denegado.");
         }
 
         await LogPendingIdentitiesAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Un desconocido que escribe: se registra como pendiente una sola vez, salvo que el registro esté apagado, que escriba
+    /// desde un grupo no autorizado o que ya haya demasiadas solicitudes esperando. En esos casos se lo ignora sin registrarlo.
+    /// </summary>
+    private async Task<(ChatIdentity? Identity, ChatAccessDecision? Denied)> AdmitStrangerAsync(InboundChatMessage message, string channel, string externalUserId, string? displayName, bool isForumChat, CancellationToken cancellationToken) {
+        if(!_options.AutoRegisterUnknown) {
+            LogDenied(channel, externalUserId, displayName, message, ChatAccessOutcome.Unknown);
+            return (null, ChatAccessDecision.Deny(ChatAccessOutcome.Unknown, "Identidad desconocida y AutoRegisterUnknown=false",
+                _options.NotifyUnauthorized ? UnauthorizedReply() : null));
+        }
+
+        if(message.IsGroupConversation && !isForumChat && !_options.AllowUnlistedGroups) {
+            var conversation = await _identityManager.GetConversationAsync(channel, ContainerConversationId(message), cancellationToken);
+            if(conversation == null || !string.Equals(conversation.Status, ChatConversationStatus.Allowed, StringComparison.OrdinalIgnoreCase)) {
+                LogDeniedConversation(channel, message);
+                return (null, ChatAccessDecision.Deny(ChatAccessOutcome.ConversationNotAllowed, $"Desconocido en una conversación grupal no autorizada: {message.ConversationId}"));
+            }
+        }
+
+        if(await _identityManager.CountPendingAsync(cancellationToken) >= ChatIdentityLimits.MaxPending) {
+            if(_requestNotifier.TryClaimPendingFullWarning()) {
+                _logger.LogWarning(
+                    "Ya hay {Max} solicitudes de acceso pendientes: los desconocidos nuevos se ignoran sin registrarlos hasta que apruebes o bloquees " +
+                    "alguna con /acceso pendientes, o hasta que la retención borre las de más de {Days} días.",
+                    ChatIdentityLimits.MaxPending, ChatIdentityLimits.PendingLifetime.Days);
+            }
+
+            return (null, ChatAccessDecision.Deny(ChatAccessOutcome.Unknown, "Cupo de solicitudes pendientes lleno"));
+        }
+
+        _requestNotifier.ResetPendingFullWarning();
+        var identity = await _identityManager.RegisterPendingAsync(channel, externalUserId, displayName, message.Sender?.Username, cancellationToken);
+        return (identity, null);
     }
 
     /// <summary>
@@ -165,7 +222,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
     /// el warning del rechazo en el scroll de la consola.
     /// </summary>
     private async Task LogPendingIdentitiesAsync(CancellationToken cancellationToken) {
-        var pending = await _identityManager.GetPendingIdentitiesAsync(20, cancellationToken);
+        var pending = await _identityManager.ListIdentitiesAsync(pendingOnly: true, ChatIdentityLimits.MaxPending, cancellationToken);
         if(pending.Count == 0) {
             return;
         }
@@ -175,7 +232,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
 
         _logger.LogWarning(
             "Identidades pendientes de aprobación ({Count}): {Identities}. " +
-            "Para autorizar a alguna, agregala a ChatAccess:Owners o asignale un principal en la tabla chat_principals.",
+            "Apruébalas o bloquéalas con /acceso pendientes en tu chat privado con el bot.",
             pending.Count, detail);
     }
 
@@ -190,9 +247,7 @@ internal class ChatAccessAppService : IChatAccessAppService {
     }
 
     private bool IsConfiguredOwner(string channel, string externalUserId) {
-        return _options.Owners.Any(x =>
-            string.Equals(x.Channel?.Trim(), channel, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.ExternalUserId?.Trim(), externalUserId, StringComparison.Ordinal));
+        return _options.IsOwner(channel, externalUserId);
     }
 
     private void PublishCurrentUser(InboundChatMessage message, string channel, string externalUserId, string? displayName, string role, Guid? principalId) {
@@ -210,8 +265,8 @@ internal class ChatAccessAppService : IChatAccessAppService {
     private void LogDenied(string channel, string externalUserId, string? displayName, InboundChatMessage message, string outcome) {
         _logger.LogWarning(
             "Acceso denegado ({Outcome}): canal={Channel} usuario={UserId} nombre={DisplayName} conversacion={ConversationId}. " +
-            "Para autorizarlo agrega a ChatAccess:Owners → {{ \"channel\": \"{Channel}\", \"externalUserId\": \"{UserId}\" }} " +
-            "o aprueba la identidad en la tabla chat_identities.",
+            "Si es pendiente, apruébalo con /acceso pendientes en tu chat privado con el bot; si eres tú, agrégate a " +
+            "ChatAccess:Owners → {{ \"channel\": \"{Channel}\", \"externalUserId\": \"{UserId}\" }}.",
             outcome, channel, externalUserId, displayName ?? "(sin nombre)", message.ConversationId, channel, externalUserId);
     }
 

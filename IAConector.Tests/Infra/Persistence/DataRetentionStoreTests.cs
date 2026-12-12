@@ -12,6 +12,7 @@ public class DataRetentionStoreTests : IDisposable {
     private static readonly DateTime Cutoff = new(2026, 12, 4, 12, 0, 0, DateTimeKind.Utc);
     private static readonly DateTime Old = Cutoff.AddDays(-3);
     private static readonly DateTime Recent = Cutoff.AddHours(1);
+    private static readonly DateTime PendingCutoff = Cutoff.AddDays(-30);
 
     private readonly SqliteTestDatabase _database = new();
 
@@ -96,6 +97,29 @@ public class DataRetentionStoreTests : IDisposable {
         (await context.HerdrDelegations.SingleAsync()).Id.Should().Be("enCurso");
     }
 
+    [Fact]
+    public async Task Access_requests_nobody_answered_in_a_month_are_deleted() {
+        var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Reader, CreatedAt = Old };
+        await SeedAsync(context => {
+            context.ChatPrincipals.Add(principal);
+            context.ChatIdentities.AddRange(
+                Identity("viejo", ChatIdentityStatus.Pending, PendingCutoff.AddDays(-1)),
+                Identity("nuevo", ChatIdentityStatus.Pending, PendingCutoff.AddDays(1)),
+                Identity("bloqueado", ChatIdentityStatus.Blocked, PendingCutoff.AddDays(-5)),
+                Identity("aprobado", ChatIdentityStatus.Active, PendingCutoff.AddDays(-5), principal.Id));
+        });
+
+        var result = await PurgeAsync();
+
+        result.PendingIdentities.Should().Be(1);
+        await using var context = _database.CreateContext();
+        (await context.ChatIdentities.Select(x => x.ExternalUserId).ToListAsync()).Should().BeEquivalentTo(["nuevo", "bloqueado", "aprobado"]);
+    }
+
+    private static ChatIdentity Identity(string externalUserId, string status, DateTime createdAt, Guid? principalId = null) => new() {
+        Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = externalUserId, Status = status, PrincipalId = principalId, CreatedAt = createdAt
+    };
+
     private async Task SeedAsync(Action<IAConectorDbContext> seed) {
         await using var context = _database.CreateContext();
         seed(context);
@@ -104,7 +128,7 @@ public class DataRetentionStoreTests : IDisposable {
 
     private async Task<IAConector.Abstractions.Persistence.DataRetentionResult> PurgeAsync() {
         await using var context = _database.CreateContext();
-        return await new DataRetentionStore(context).PurgeOlderThanAsync(Cutoff);
+        return await new DataRetentionStore(context).PurgeOlderThanAsync(Cutoff, PendingCutoff);
     }
 
     private static ChatInteraction Interaction(DateTime createdAt) => new() {

@@ -478,10 +478,17 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 
 ## 9. Dar acceso a otras personas
 
-- Quien le escribe al bot sin acceso queda **pendiente** (se le avisa si `ChatAccess:NotifyPending` es `true`).
-- Al arrancar, el log lista los pendientes con su canal e id.
-- Para autorizarlo: agrégalo a `ChatAccess:Owners`, asígnale un rol en la tabla `chat_principals` o, en el
-  grupo Forum, suma su id a `Telegram:ForumAllowedUserIds`.
+- Quien le escribe al bot sin acceso, en privado o en un grupo permitido, queda **pendiente** (se le avisa una vez al
+  día si `ChatAccess:NotifyPending` es `true`).
+- A tu chat privado con el bot llega un aviso con su nombre, @usuario, id y canal, y tres botones: **Lector**,
+  **Operador** o **Bloquear**. A quien bloqueas, el bot lo ignora sin avisarle. Si apruebas a alguien de Telegram, el
+  bot le avisa que ya tiene acceso.
+- `/acceso` lista a todas las personas con su rol y estado, con botones para cambiarlo; `/acceso pendientes`, solo las
+  solicitudes. Funciona solo para owners y solo en el chat privado con el bot.
+- Las solicitudes que nadie aprueba se borran a los 30 días, y no se aceptan más de 20 a la vez. Con
+  `ChatAccess:AutoRegisterUnknown: false` a los desconocidos se los ignora en silencio.
+- Para darle a alguien acceso de owner, agrégalo a `ChatAccess:Owners`. En el grupo Forum, además, suma su id a
+  `Telegram:ForumAllowedUserIds`.
 - Grupos normales (no Forum): agrégalos a `ChatAccess:Conversations` con su chat_id.
 
 ## 10. Problemas comunes

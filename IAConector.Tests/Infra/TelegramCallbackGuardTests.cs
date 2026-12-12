@@ -72,7 +72,7 @@ public class TelegramCallbackGuardTests {
 
     [Fact]
     public async Task Blocked_user_is_rejected_in_its_own_private_chat() {
-        _identities.Setup(x => x.ResolveIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<bool>(), It.IsAny<CancellationToken>()))
+        _identities.Setup(x => x.FindIdentityAsync("Telegram", "3003", It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Identity("3003", ChatRoles.Owner, ChatIdentityStatus.Blocked));
 
         var verdict = await Guard().AuthorizeAsync(Callback("3003", "3003", "approval:approve:x"), CancellationToken.None);
@@ -94,6 +94,7 @@ public class TelegramCallbackGuardTests {
     private TelegramCallbackGuard Guard() {
         var access = new ChatAccessAppService(
             _identities.Object,
+            Mock.Of<IAccessRequestNotifier>(),
             new Mock<ICurrentChatUser>().Object,
             Options.Create(new ChatAccessOptions { Owners = [new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OwnerId }] }),
             Options.Create(_forum),

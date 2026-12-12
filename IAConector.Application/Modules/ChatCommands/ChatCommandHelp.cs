@@ -12,8 +12,8 @@ public static class ChatCommandHelp {
         BotCommandCatalog.Estado, BotCommandCatalog.QuienSoy, BotCommandCatalog.Mcp, BotCommandCatalog.Agente, BotCommandCatalog.Ayuda
     };
 
-    public static string Build(bool inSessionTopic) {
-        return inSessionTopic ? ForTopic() : ForGeneral();
+    public static string Build(bool inSessionTopic, bool isOwner = false) {
+        return inSessionTopic ? ForTopic() : ForGeneral(isOwner);
     }
 
     private static string ForTopic() {
@@ -28,13 +28,20 @@ public static class ChatCommandHelp {
         return string.Join("\n", lines);
     }
 
-    private static string ForGeneral() {
-        var general = BotCommandCatalog.All.Where(c => c.AppliesTo(false)).ToList();
+    private static string ForGeneral(bool isOwner) {
+        var general = BotCommandCatalog.All.Where(c => c.AppliesTo(false) && !c.OwnerOnly).ToList();
         var lines = new List<string> { "*Sesiones de Claude Code (herdr, solo owner)*" };
         lines.AddRange(general.Where(c => !AssistantCommands.Contains(c.Name)).Select(c => BotCommandCatalog.HelpLine(SessionCommands.Contains(c.Name) ? WithNumber(c) : c)));
         lines.Add("");
         lines.Add("*Asistente*");
         lines.AddRange(general.Where(c => AssistantCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
+        if(isOwner) {
+            lines.Add("");
+            lines.Add("*Acceso (solo owner)*");
+            lines.AddRange(BotCommandCatalog.All.Where(c => c.OwnerOnly).Select(BotCommandCatalog.HelpLine));
+            lines.Add("Cuando alguien nuevo escribe, te llega un aviso con botones para aprobarlo o bloquearlo.");
+        }
+
         lines.Add("");
         lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. Cualquier otro mensaje va al asistente.");
         return string.Join("\n", lines);

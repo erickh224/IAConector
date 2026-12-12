@@ -11,6 +11,7 @@ using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
+using IAConector.Application.Modules.Identity;
 using IAConector.Application.Services.Http;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
@@ -142,6 +143,7 @@ public class ChatCommandRoutingTests {
             resolver,
             _agentCommands,
             _creator,
+            Mock.Of<IAccessAdminManager>(),
             _screenSettings,
             MsOptions.Create(new McpOptions()),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true, DirectTopicMessages = true }),
