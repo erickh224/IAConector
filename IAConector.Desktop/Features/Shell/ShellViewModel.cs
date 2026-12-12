@@ -56,7 +56,7 @@ public sealed partial class ShellViewModel : ObservableObject {
 
     partial void OnSelectedPageChanged(ShellPage value) {
         if(value == SetupPage) {
-            Setup.Load();
+            Setup.Resume();
         } else if(value == PeoplePage) {
             _ = PeopleAdmin.ActivateAsync();
         } else if(value == StatusPage) {

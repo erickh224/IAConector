@@ -119,6 +119,14 @@ public sealed partial class SetupViewModel : ObservableObject {
 
     public long? ChosenForumChatId { get; private set; }
 
+    public void Resume() {
+        if(BotReady || Busy) {
+            return;
+        }
+
+        Load();
+    }
+
     public void Load() {
         var snapshot = _setup.Load();
         ConfigPath = snapshot.ConfigPath;
