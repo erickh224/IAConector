@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -17,6 +16,8 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
     public const int MaxFileNameChars = 60;
     public const string NoBrowserReply = "⚠️ Para armar el PDF necesito Microsoft Edge o Google Chrome en este equipo. Instala uno o indica la ruta completa en Pdf:BrowserPath.";
 
+    public const string BusyPdfAck = "Estoy armando otro PDF; vuelve a apretarlo cuando llegue.";
+
     private const string PdfMimeType = "application/pdf";
     private const int MaxCaptionChars = 1024;
 
@@ -26,7 +27,8 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
     private readonly IMarkdownPdfRenderer _pdf;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<HerdrTurnActions> _logger;
-    private readonly ConcurrentDictionary<string, byte> _pdfsInProgress = new(StringComparer.Ordinal);
+    private readonly Lock _pdfGate = new();
+    private string? _pdfInProgress;
 
     public HerdrTurnActions(
         ClaudeTranscriptLocator transcripts,
@@ -72,8 +74,12 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
         }
 
         var key = $"{press.ConversationId}|{press.CallbackData}";
-        if(!_pdfsInProgress.TryAdd(key, 0)) {
-            return "Ya lo estoy armando…";
+        lock(_pdfGate) {
+            if(_pdfInProgress != null) {
+                return _pdfInProgress == key ? "Ya lo estoy armando…" : BusyPdfAck;
+            }
+
+            _pdfInProgress = key;
         }
 
         try {
@@ -91,7 +97,9 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
             await ReplyAsync(press, $"⚠️ No pude armar el PDF: {ex.Message}", cancellationToken);
             return "No pude armar el PDF.";
         } finally {
-            _pdfsInProgress.TryRemove(key, out _);
+            lock(_pdfGate) {
+                _pdfInProgress = null;
+            }
         }
     }
 

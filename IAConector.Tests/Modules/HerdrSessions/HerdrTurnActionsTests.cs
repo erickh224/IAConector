@@ -167,6 +167,27 @@ public sealed class HerdrTurnActionsTests : IDisposable {
         _documents.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task While_a_pdf_renders_another_pdf_press_is_turned_away_at_once_instead_of_holding_a_button_worker() {
+        var (from, to) = TurnWithTools();
+        var release = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+        _pdf.Setup(x => x.RenderAsync(It.IsAny<MarkdownPdfRequest>(), It.IsAny<CancellationToken>())).Returns(release.Task);
+        var sut = CreateSut();
+        var press = Press(HerdrTurnButtons.PdfAction, from, to);
+
+        var first = sut.HandleButtonAsync(press);
+        var samePress = await sut.HandleButtonAsync(press);
+        var otherTopic = await sut.HandleButtonAsync(press with { ConversationId = "-100123:46" });
+
+        samePress.Should().Be("Ya lo estoy armando…");
+        otherTopic.Should().Be(HerdrTurnActions.BusyPdfAck);
+        _pdf.Verify(x => x.RenderAsync(It.IsAny<MarkdownPdfRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+
+        release.SetResult("%PDF-1.7 fake"u8.ToArray());
+        (await first.WaitAsync(TimeSpan.FromSeconds(5))).Should().Be("Listo.");
+        (await sut.HandleButtonAsync(press with { ConversationId = "-100123:46" })).Should().Be("Listo.");
+    }
+
     [Theory]
     [InlineData("Plan: a/b \\ c?*<>|\"x\"", "Plan a b c x.pdf")]
     [InlineData("...", "respuesta.pdf")]
