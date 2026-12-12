@@ -28,19 +28,16 @@ using Microsoft.AspNetCore.Hosting.Server;
 using Serilog;
 using Serilog.Events;
 
-if(SetupCommand.IsRequested(args)) {
-    return await SetupCommand.RunAsync(args);
+if(CliRouter.Find(args) is { } cliCommand) {
+    return await cliCommand(args);
 }
 
-var builder = WebApplication.CreateBuilder(new WebApplicationOptions {
-    Args = args,
-    ContentRootPath = AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory)
-});
-var userConfigPath = UserConfigFile.ResolvePath();
-UserConfigFile.AddTo(builder.Configuration, userConfigPath);
-
-var databaseOptions = builder.Configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
-var databasePath = SqliteOptionsConfigurator.ResolvePath(databaseOptions.Path);
+var logPath = AppLogFile.DefaultPath();
+try {
+    AppLogFile.PrepareDirectory(logPath);
+} catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+    Console.Error.WriteLine($"No pude preparar la carpeta del log {Path.GetDirectoryName(logPath)}: {ex.Message}");
+}
 
 var configLog = new LoggerConfiguration()
     .MinimumLevel.Warning()
@@ -56,9 +53,27 @@ var configLog = new LoggerConfiguration()
     .Enrich.WithMachineName()
     .Enrich.WithEnvironmentUserName()
     .WriteTo.Console()
+    .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles,
+        outputTemplate: "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}")
     .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
 
 Log.Logger = configLog.CreateLogger();
+AppDomain.CurrentDomain.UnhandledException += (_, e) => {
+    Log.Fatal(e.ExceptionObject as Exception, "IAConector se cayó por un error no controlado.");
+    Log.CloseAndFlush();
+};
+
+var builder = WebApplication.CreateBuilder(new WebApplicationOptions {
+    Args = args,
+    ContentRootPath = AppContentRoot.Resolve(Directory.GetCurrentDirectory(), AppContext.BaseDirectory)
+});
+var userConfigPath = UserConfigFile.ResolvePath();
+UserConfigFile.AddTo(builder.Configuration, userConfigPath);
+
+var databaseOptions = builder.Configuration.GetSection(DatabaseOptions.SectionName).Get<DatabaseOptions>() ?? new DatabaseOptions();
+var databasePath = SqliteOptionsConfigurator.ResolvePath(databaseOptions.Path);
+
+Log.ForContext(Serilog.Core.Constants.SourceContextPropertyName, "IAConector.Startup").Information("{Banner:l} arrancando. Log: {LogPath:l}", AppVersion.Banner, logPath);
 if(!File.Exists(userConfigPath) && !builder.Configuration.GetValue<bool>("Telegram:Enabled")) {
     Log.Warning("Telegram está apagado y no hay configuración de usuario en {UserConfigPath:l}. Para configurarlo, corre: IAConector setup", userConfigPath);
 }

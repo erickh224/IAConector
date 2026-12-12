@@ -27,16 +27,17 @@ de tu sistema.
 
 ## macOS y Linux
 
-- Los scripts de `scripts/*.ps1` (supervisor, tarea programada, publicación para el supervisor) son de Windows. Para
-  correr el bot desde el código usa `dotnet run --project IAConector.Api`.
+- Para correr el bot desde el código usa `dotnet run --project IAConector.Api`; para dejarlo corriendo, instálalo con
+  `sh scripts/publish.sh --install --autostart` (launchd o systemd), igual que `publish.ps1 -Install -Autostart` en
+  Windows.
 - Las comparaciones de rutas distinguen mayúsculas solo en Linux (`PathComparison`): en Windows y macOS
   `Repos` y `repos` son la misma carpeta.
 - En Linux, el ejecutable publicado necesita `libicu` (viene en casi todas las distribuciones de escritorio).
 
 ## Paquetes de instalación
 
-`scripts/publish.ps1 -Package` (Windows) o `sh scripts/publish.sh` (macOS y Linux) arman los paquetes autocontenidos
-de los cinco runtimes desde cualquier sistema. Detalle en
+`scripts/publish.ps1` (Windows) o `sh scripts/publish.sh` (macOS y Linux) arman los paquetes autocontenidos de los
+cinco runtimes desde cualquier sistema, con `SHA256SUMS`. Los releases los arma GitHub Actions al subir un tag `vX.Y.Z`. Detalle en
 [INSTALACION.md](INSTALACION.md#armar-los-paquetes).
 
 ## Editor

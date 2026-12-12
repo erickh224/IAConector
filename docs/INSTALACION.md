@@ -1,6 +1,7 @@
 # Instalación y configuración
 
-La forma corta: descargas el paquete de tu sistema, corres el instalador y le hablas al bot. No necesitas .NET ni
+La forma corta: descargas el paquete de tu sistema de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest), corres el
+instalador y le hablas al bot. No necesitas .NET ni
 configurar una base de datos (es un archivo local que IAConector crea solo). Más abajo está la
 [instalación manual desde el código](#instalación-manual-desde-el-código), para desarrollar o ajustar todo a mano.
 
@@ -9,7 +10,7 @@ una cuenta de Telegram.
 
 ## Windows
 
-1. **Descarga** `iaconector-win-x64.zip` y descomprímelo.
+1. **Descarga** `iaconector-win-x64.zip` de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y descomprímelo.
 2. **Instala**: en esa carpeta abre PowerShell y corre
 
    ```powershell
@@ -21,17 +22,23 @@ una cuenta de Telegram.
 
 ## macOS
 
-1. **Descarga** `iaconector-osx-arm64.tar.gz` (Apple Silicon) o `iaconector-osx-x64.tar.gz` (Intel) y descomprímelo:
+1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) `iaconector-osx-arm64.tar.gz` (Apple Silicon) o
+   `iaconector-osx-x64.tar.gz` (Intel) y descomprímelo:
    `tar -xzf iaconector-osx-arm64.tar.gz`.
 2. **Instala**: `sh iaconector-osx-arm64/install.sh`
 3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
 
 ## Linux
 
-1. **Descarga** `iaconector-linux-x64.tar.gz` (o `iaconector-linux-arm64.tar.gz`) y descomprímelo:
+1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) `iaconector-linux-x64.tar.gz` (o
+   `iaconector-linux-arm64.tar.gz`) y descomprímelo:
    `tar -xzf iaconector-linux-x64.tar.gz`.
 2. **Instala**: `sh iaconector-linux-x64/install.sh`
 3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
+
+Cada release trae `SHA256SUMS`: para comprobar la descarga, `sha256sum -c SHA256SUMS --ignore-missing` (Linux),
+`shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS) o `Get-FileHash iaconector-win-x64.zip` (Windows, y compara con
+la línea de ese archivo).
 
 ## Qué hace el instalador
 
@@ -89,18 +96,69 @@ borra las claves que hayas agregado a mano. La variable `IACONECTOR_CONFIG` apun
 Para que el bot quede corriendo en segundo plano y vuelva solo al iniciar sesión o si se cae, agrega `-Autostart`
 (Windows) o `--autostart` (macOS y Linux) al instalador:
 
-| Sistema | Cómo queda | Log |
-|---------|-----------|-----|
-| Windows | Tarea programada `IAConector-app` de tu usuario: al iniciar sesión, al desbloquear, al despertar y cada 15 min si se cayó | `%LOCALAPPDATA%\IAConector\logs\iaconector-app.log` |
-| macOS | Agente de launchd `com.iaconector.agent` (`~/Library/LaunchAgents`), que lo relanza si termina | `~/Library/Application Support/IAConector/logs/iaconector.log` |
-| Linux | Unidad `iaconector.service` de `systemd --user`, con `Restart=always` | `journalctl --user -u iaconector -f` |
+| Sistema | Cómo queda |
+|---------|-----------|
+| Windows | Tarea programada `IAConector-app` de tu usuario: al iniciar sesión, al desbloquear, al despertar y cada 15 min si se cayó |
+| macOS | Agente de launchd `com.iaconector.agent` (`~/Library/LaunchAgents`), que lo relanza si termina |
+| Linux | Unidad `iaconector.service` de `systemd --user`, con `Restart=always` |
+
+Es la única forma de arranque automático: si tenías la tarea `IAConector` de una versión anterior (la que corría
+`scripts\supervisor.ps1`), el instalador con `-Autostart` la quita.
 
 En Linux, para que siga corriendo sin una sesión abierta: `loginctl enable-linger $USER`.
 
+### Estado, reinicio y detención
+
+```sh
+iaconector status     # versión, si corre (y su PID), si hay arranque automático, la configuración y el final del log
+iaconector restart    # lo reinicia con el mismo gestor (tarea, launchd o systemd); sin arranque automático, lo lanza en segundo plano
+iaconector stop       # lo detiene; en Windows además desactiva la tarea hasta el próximo restart
+iaconector --version  # la versión instalada
+```
+
+`restart` y `stop` aceptan `--dry-run`: muestran lo que harían sin hacerlo. En macOS y Linux, un bot detenido vuelve
+al iniciar sesión otra vez (launchd y systemd cargan el agente); en Windows, hasta `iaconector restart`. `/version` en
+el tema General (o el final de `/ayuda`) dice qué versión está corriendo.
+
+## Log
+
+El bot escribe su log en un archivo que rota solo: al llegar a 5 MB empieza `iaconector_001.log`, `iaconector_002.log`
+y así, y guarda los 5 más nuevos. Lo hace igual si lo arrancas a mano, desde el IDE o con el arranque automático:
+
+| Sistema | Carpeta |
+|---------|---------|
+| Windows | `%LOCALAPPDATA%\IAConector\logs` |
+| macOS | `~/Library/Application Support/IAConector/logs` |
+| Linux | `~/.local/share/IAConector/logs` |
+
+`iaconector status` muestra las últimas líneas. Para seguirlo en vivo: `Get-Content
+"$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait` (Windows) o `tail -f
+~/.local/share/IAConector/logs/iaconector.log` (Linux). Si rotó, el más nuevo es el de número más alto. El log nunca
+trae el token del bot, pero sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los `iaconector-app.log` y `iaconector.log.1` que dejaban las versiones anteriores se pueden
+borrar.
+
+## Avisos desde la terminal (`iaconector notify`)
+
+Para que un script o una tarea larga te avise por Telegram, con el bot corriendo o no:
+
+```sh
+iaconector notify general "Terminó el respaldo"
+iaconector notify Soportes "Deploy listo en dev"
+make test 2>&1 | tail -n 20 | iaconector notify "Generic · Soportes" -
+```
+
+Escribe en el grupo con temas (`Telegram:ForumChatId`) con el token de tu configuración. El tema se elige por su
+nombre: `general` es el tema General; si no, el nombre exacto, la pestaña sola (lo que va después de « · ») o una parte
+que calce con un solo tema, sin distinguir mayúsculas ni tildes. Si calza con varios o con ninguno, no envía nada y
+lista los temas abiertos. Solo usa los temas que el bot ya creó (los lee de su base, sin modificarla); no crea temas.
+Con `-` (o sin texto y con una tubería) lee el texto de la entrada estándar. Sale con 0 si lo envió, 1 si Telegram o
+el tema fallaron y 2 si falta configuración o el texto.
+
 ## Actualizar
 
-Descarga el paquete nuevo y corre el instalador otra vez: reemplaza el programa (si el bot corría desde ahí, lo detiene
-o lo reinicia) y conserva tu configuración.
+Descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: reemplaza el
+programa (si el bot corría desde ahí, lo detiene y, con arranque automático, lo vuelve a levantar con la versión nueva)
+y conserva tu configuración. `iaconector --version` confirma la versión instalada.
 
 ## Desinstalar
 
@@ -115,30 +173,39 @@ Quita el arranque automático, el comando, el PATH y la carpeta del programa. Tu
 
 ## Armar los paquetes
 
-Desde la raíz del repo, con el SDK de .NET 10:
+Los paquetes de cada versión los arma GitHub Actions: al subir un tag `vX.Y.Z` (o `vX.Y.Z-rc.1`, que queda como
+prerelease), `.github/workflows/release.yml` corre las pruebas, publica los cinco paquetes con esa versión y
+`SHA256SUMS`, y crea el release. `.github/workflows/ci.yml` compila y corre las pruebas en cada push y pull request.
+
+Para armarlos a mano, desde la raíz del repo y con el SDK de .NET 10:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Package                      # todos
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Package -Runtime win-x64,linux-x64
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1                                # todos
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Runtime win-x64 -Version 1.4.0
 ```
 
 ```sh
-sh scripts/publish.sh                     # todos, en macOS o Linux
-sh scripts/publish.sh osx-arm64 --dist /tmp/dist
+sh scripts/publish.sh                                  # todos, en macOS o Linux
+sh scripts/publish.sh osx-arm64 --dist /tmp/dist --version 1.4.0
 ```
 
 Deja en `dist/` un `iaconector-<runtime>.zip` (Windows) o `.tar.gz` (macOS y Linux) por runtime: `win-x64`,
-`osx-arm64`, `osx-x64`, `linux-x64` y `linux-arm64`. Cada uno trae un ejecutable autocontenido de un solo archivo
-(~50 MB comprimido, sin necesidad de .NET en el equipo de destino), `appsettings.json` (la plantilla, sin credenciales),
-el instalador, el desinstalador, un README y `config.example.json`. Nunca copia los appsettings de tu carpeta del
-proyecto. Desde Windows el `.tar.gz` sale sin permisos de ejecución: el instalador se los pone.
+`osx-arm64`, `osx-x64`, `linux-x64` y `linux-arm64`, más `SHA256SUMS`. Cada uno trae un ejecutable autocontenido de un
+solo archivo (~50 MB comprimido, sin necesidad de .NET en el equipo de destino), `appsettings.json` (la plantilla, sin
+credenciales), el instalador, el desinstalador, un README, `config.example.json` y `VERSION`. Nunca copia los
+appsettings de tu carpeta del proyecto. Desde Windows el `.tar.gz` sale sin permisos de ejecución: el instalador se los
+pone. `-Version` / `--version` queda en el ejecutable (lo muestran `iaconector --version`, `/version` y el log al
+arrancar); sin él, la versión es la del proyecto con la fecha.
+
+Para probar un cambio en tu equipo, `-Install` / `--install` arma solo el paquete de tu sistema y corre su instalador
+(sin la configuración guiada): reemplaza el programa instalado y, si tenías arranque automático, reinicia el bot con
+la versión nueva.
 
 ---
 
 # Instalación manual desde el código
 
-Para desarrollar o dejarlo corriendo desde el repo: bot de Telegram, grupo con temas, permisos y appsettings. El
-supervisor y la tarea programada de esta parte son de Windows; en macOS y Linux corre `dotnet run` o usa el instalador.
+Para desarrollar o dejarlo corriendo desde el repo: bot de Telegram, grupo con temas, permisos y appsettings.
 Ningún paso necesita subir credenciales al repo.
 
 ## 1. Requisitos
@@ -321,150 +388,35 @@ Si ya hay otra corriendo, la nueva escribe `Ya hay otra instancia de IAConector 
 **código 3** sin arrancar nada. Para ver cuál es: `tasklist | findstr IAConector`. El candado lo suelta Windows
 cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano (en macOS y Linux, igual).
 
-## 7. Arranque automático desde el repo (Windows)
+## 7. Dejarlo corriendo desde el repo
 
-Esto es para correr el bot desde el código. Si lo instalaste con el paquete, usa `-Autostart` del instalador
-([arriba](#arranque-automático-opcional)); la tarea `IAConector-app` del instalador es otra y no choca con esta.
-
-Para que el bot vuelva solo si se cae, si Windows lo mata o si el PC se suspende, registra la tarea programada
-`IAConector`. Desde la raíz del repo:
+El arranque automático es uno solo, el del instalador. Para dejar corriendo tu versión del código, arma el paquete de
+tu sistema e instálalo con arranque automático:
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Install -Autostart
 ```
 
-- Es una tarea **de tu usuario**: no pide permisos de administrador y corre solo con tu sesión abierta.
-- Corre `scripts\supervisor.ps1` sin ventana. Se dispara al iniciar sesión, al desbloquear el PC, al volver de
-  suspensión o hibernación, y cada 15 min desde el momento en que la instalas (no hace falta cerrar sesión). Si
-  ya está corriendo, el disparo no hace nada, y el supervisor también es de instancia única: nunca quedan dos.
-- Qué corre el supervisor, en este orden:
-  1. con `-ExePath`, ese ejecutable;
-  2. si no, la versión publicada con `scripts\publish.ps1` (`%LOCALAPPDATA%\IAConector\app\IAConector.Api.exe`, u
-     otra carpeta con `-PublishedAppPath`), si existe (ver
-     [Publicar y reiniciar](#publicar-y-reiniciar-tras-un-cambio-de-código));
-  3. si no hay versión publicada, o si instalas con `-UseDotnetRun`, `dotnet run --project IAConector.Api
-     --launch-profile http`, que compila en cada arranque.
-
-  Con `-NoStart` registra la tarea sin arrancarla.
-- Si el bot termina, lo relanza: espera 5 s, y el doble cada vez que vuelve a caerse, hasta 5 min. Si alcanzó a
-  estar arriba 10 min, la espera vuelve a 5 s.
-- Si el bot se cae (sale con un código distinto de 0) 3 veces en 2 min, o si `dotnet run` no compila, el
-  supervisor deja una línea `ALERTA` en el log y sigue reintentando. Los reinicios que pide `publish.ps1 -Restart`
-  no cuentan como caídas.
-- Si otra instancia tiene el candado (o el bot sale con **código 3**), el supervisor **queda en reserva**: revisa
-  el candado cada 60 s, sin lanzar nada, y arranca el bot apenas se libera. Si el otro bot se cae, el de la tarea
-  toma su lugar en un minuto como máximo.
-
-Si ya tienes un bot levantado a mano al instalarla, ese sigue y el supervisor queda en reserva.
-
-Si prefieres no usar la tarea, corre el supervisor en una terminal propia (por ejemplo, una pestaña de herdr),
-no como tarea de fondo de Claude Code: esas las puede matar el limpiador de memoria.
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\supervisor.ps1
+```sh
+sh scripts/publish.sh --install --autostart
 ```
 
-### Logs
+Después de cada cambio basta `publish.ps1 -Install` / `publish.sh --install` (sin `-Autostart`): reemplaza el programa
+y reinicia el bot con la versión nueva.
+Lee la misma configuración de usuario (`iaconector setup`) que el código que corres con `dotnet run`; el
+`appsettings.Development.json` del repo solo lo usa `dotnet run`.
 
-Todo queda en `%LOCALAPPDATA%\IAConector\logs\iaconector.log`: la salida del bot y las líneas `[supervisor]`
-(cuándo lo lanzó, con qué código terminó y cuánto espera para relanzarlo). Pasados 10 MB se rota a
-`iaconector.log.1`, también con el bot corriendo. El supervisor es el único que escribe ese archivo: lo que lance
-el bot (`claude`, servidores MCP, herdr) no lo hereda, así que si algo queda vivo tras una caída no traba el
-relanzamiento. Si otro programa tiene el log tomado, el supervisor escribe en `iaconector-<fecha>-<hora>.log`, en
-la misma carpeta. Para seguirlo en vivo:
+Las versiones anteriores traían `scripts\install-autostart.ps1` y `scripts\supervisor.ps1`, con la tarea `IAConector`
+que corría `dotnet run` o la versión publicada en `%LOCALAPPDATA%\IAConector\app`. Ya no existen: el instalador con
+`-Autostart` quita esa tarea y su supervisor. La carpeta `%LOCALAPPDATA%\IAConector\app` (y `app.old`, `app.next`) que
+dejaba `publish.ps1` se puede borrar; tus datos (`iaconector.db`, `logs`) quedan en `%LOCALAPPDATA%\IAConector`.
 
-```powershell
-Get-Content "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait
-```
+### Correr desde el IDE con el bot instalado
 
-### Detener el bot
-
-Baja el supervisor con todo su árbol (`dotnet` e `IAConector.Api`):
-
-```powershell
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
-  Where-Object CommandLine -like '*supervisor.ps1*' |
-  ForEach-Object { taskkill /PID $_.ProcessId /T /F }
-```
-
-Eso lo apaga solo hasta el próximo disparo de la tarea (15 min como máximo). Para que no vuelva a levantarse,
-desactiva la tarea antes de bajarlo y actívala cuando quieras retomarlo:
-
-```powershell
-Disable-ScheduledTask -TaskName IAConector
-Enable-ScheduledTask -TaskName IAConector
-Start-ScheduledTask -TaskName IAConector
-```
-
-`Stop-ScheduledTask -TaskName IAConector` también detiene la tarea; si después `tasklist | findstr IAConector`
-sigue mostrando el bot, bájalo con el comando de arriba.
-
-### Publicar y reiniciar tras un cambio de código
-
-Lo recomendado es que el supervisor corra una versión publicada: arranca más rápido y, si el código nuevo no
-compila, el bot sigue con la versión que tenía en vez de quedar caído. Desde la raíz del repo:
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -Restart
-```
-
-- Compila `IAConector.Api` en Release en `%LOCALAPPDATA%\IAConector\app.building` y, solo si sale bien, la deja
-  lista en `app.next`. Si la compilación falla, no cambia nada y te muestra el error: el bot sigue con su versión y,
-  si ya había una versión esperando en `app.next`, esa sigue lista.
-- Si ningún bot corre desde `%LOCALAPPDATA%\IAConector\app`, la versión nueva reemplaza a la anterior de inmediato. Si
-  hay uno corriendo, `-Restart` lo baja y el supervisor lo relanza en 5 s con la versión nueva; ese reinicio no
-  cuenta como caída ni alarga la espera. Sin `-Restart`, la versión nueva espera y el supervisor la aplica la
-  próxima vez que lance el bot. Si no hay supervisor corriendo, `-Restart` no baja el bot (nadie lo volvería a
-  levantar) y te avisa.
-- La versión anterior queda en `%LOCALAPPDATA%\IAConector\app.old`. El log del supervisor dice qué versión aplicó
-  (commit y fecha).
-- La publicación copia los `appsettings` de `IAConector.Api`: si cambias la configuración, vuelve a publicar.
-- La primera vez, si el bot corría con `dotnet run`, el script te indica cómo bajarlo para que el supervisor pase
-  a la versión publicada.
-
-Para volver a la versión anterior: desactiva la tarea y baja el supervisor (arriba), cambia el nombre de `app.old`
-a `app` (y el de la `app` mala a otro) y vuelve a activar y arrancar la tarea.
-
-Si prefieres que el supervisor compile en cada arranque, instala la tarea con `-UseDotnetRun` (o borra la carpeta
-`app`) y reinicia bajando **solo** el bot; el supervisor corre otra vez `dotnet run`, que compila los cambios:
-
-```powershell
-Stop-Process -Name IAConector.Api
-```
-
-No corras `dotnet run` a mano mientras la tarea esté activa: compite con el supervisor. Si el supervisor gana, el
-tuyo sale con código 3 o falla al compilar porque `IAConector.Api.exe` está en uso; si ganas tú, el supervisor
-queda en reserva y vuelve a levantar el bot cuando cierres el tuyo.
-
-#### Publicar en otra carpeta
-
-Con `-OutputPath` publicas en otra carpeta, pero el supervisor tiene que lanzar el bot desde esa misma carpeta para
-aplicar la versión nueva: instala la tarea con `-PublishedAppPath` apuntando a ella (o con `-ExePath` y el
-`IAConector.Api.exe` de esa carpeta; el supervisor aplica la versión que espere en `<carpeta>.next` también en ese
-caso):
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-autostart.ps1 -PublishedAppPath D:\IAConector\app
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\publish.ps1 -OutputPath D:\IAConector\app -Restart
-```
-
-Si publicas en una carpeta distinta de la por defecto, el script te lo recuerda.
-
-### Desinstalar
-
-```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File scripts\uninstall-autostart.ps1
-```
-
-Borra la tarea y baja el supervisor y el bot que levantó. Con `-KeepRunning` solo borra la tarea: lo que esté
-corriendo sigue, pero ya nadie lo vuelve a levantar si se cae.
-
-### Correr desde el IDE con la tarea activa
-
-Si la tarea tiene un bot corriendo, el que lances desde Visual Studio o `dotnet run` sale con código 3. Detén el
-de la tarea (arriba) antes de depurar. `Bot:SingleInstance: false` apaga el candado, pero dos procesos con el
-mismo token de Telegram se pisan (409); úsalo solo con otro bot o sin Telegram. Para dos bots distintos en el
-mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se toma desde
+Si el bot instalado está corriendo, el que lances desde Visual Studio o `dotnet run` sale con código 3. Detenlo con
+`iaconector stop` antes de depurar y vuelve con `iaconector restart`. `Bot:SingleInstance: false` apaga el candado,
+pero dos procesos con el mismo token de Telegram se pisan (409); úsalo solo con otro bot o sin Telegram. Para dos bots
+distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se toma desde
 `%LOCALAPPDATA%\IAConector`, no desde la carpeta desde la que se lanza el bot).
 
 ## 8. Probarlo
@@ -498,10 +450,11 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
 |---------|----------------|
 | `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
 | La API sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
-| El bot se cae y no vuelve | La tarea `IAConector` no está instalada o está desactivada; revisa el log del supervisor |
-| `ALERTA: el bot no compila` en el log | El supervisor corre `dotnet run` y el código no compila: corrígelo, o publica una versión que compile con `scripts\publish.ps1` |
-| `ALERTA: el bot se cayó 3 veces en 2 min` | El bot falla al arrancar (por ejemplo, configuración inválida); la causa está en las líneas anteriores del log |
-| `quedo en reserva` en el log | Otra instancia tiene el candado; el supervisor arranca el bot cuando esa se cierre |
+| El bot se cae y no vuelve | No tiene arranque automático o quedó detenido con `iaconector stop`: `iaconector status` lo dice y `iaconector restart` lo levanta |
+| El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`). Si el log no dice nada (falta `libicu`, por ejemplo), en Linux el error queda en `journalctl --user -u iaconector` |
+| «No pude procesar tu mensaje» en Telegram | La base no respondió varias veces seguidas al recibirlo; envíalo de nuevo y revisa el log |
+| «No sé si tu instrucción llegó» | El bot se cortó mientras le escribía a la sesión y la instrucción quedó a la vista sin saber si se envió: revísala con `/leer` antes de repetirla |
+| `iaconector notify` dice que ningún tema se llama así | El tema no está abierto o se llama distinto: el mensaje lista los abiertos; `general` siempre funciona |
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |

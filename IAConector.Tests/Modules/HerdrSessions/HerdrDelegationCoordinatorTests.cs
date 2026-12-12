@@ -992,7 +992,7 @@ public partial class HerdrDelegationCoordinatorTests {
         }
 
         _store.Rows.Keys.Should().BeEquivalentTo(good);
-        badAttempts.Should().Be(6);
+        badAttempts.Should().Be(7);
         logger.Entries.Should().ContainSingle(e => e.Level == LogLevel.Error).Which.Message.Should().Contain("dejo de intentar guardarla");
     }
 

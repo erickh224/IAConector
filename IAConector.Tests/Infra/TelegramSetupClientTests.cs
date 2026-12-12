@@ -68,6 +68,37 @@ public sealed class TelegramSetupClientTests {
         result.Error.Should().StartWith("No pude conectarme con Telegram").And.NotContain(Token);
     }
 
+    [Fact]
+    public async Task SendMessage_goes_to_the_topic_as_plain_text() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":{"message_id":9}}""");
+
+        var result = await Client(handler).SendMessageAsync(Token, "-1001", 42, "Terminó el deploy <b>", CancellationToken.None);
+
+        result.Ok.Should().BeTrue();
+        handler.LastUri!.AbsolutePath.Should().Be($"/bot{Token}/sendMessage");
+        handler.LastBody.Should().Contain("\"chat_id\":\"-1001\"").And.Contain("\"message_thread_id\":42").And.NotContain("parse_mode");
+    }
+
+    [Fact]
+    public async Task SendMessage_to_general_has_no_thread_and_a_long_text_goes_in_parts() {
+        var handler = new StaticHandler(HttpStatusCode.OK, """{"ok":true,"result":{"message_id":9}}""");
+
+        var result = await Client(handler).SendMessageAsync(Token, "-1001", null, new string('a', TelegramSetupClient.MaxMessageChars + 1), CancellationToken.None);
+
+        result.Value.Should().Be(2);
+        handler.LastBody.Should().NotContain("message_thread_id").And.Contain("\"text\":\"a\"");
+    }
+
+    [Fact]
+    public async Task SendMessage_to_a_deleted_topic_reports_the_telegram_error_without_the_token() {
+        var handler = new StaticHandler(HttpStatusCode.BadRequest, """{"ok":false,"error_code":400,"description":"Bad Request: message thread not found"}""");
+
+        var result = await Client(handler).SendMessageAsync(Token, "-1001", 42, "hola", CancellationToken.None);
+
+        result.Ok.Should().BeFalse();
+        result.Error.Should().Be("Bad Request: message thread not found").And.NotContain(Token);
+    }
+
     private static TelegramSetupClient Client(HttpMessageHandler handler) {
         return new TelegramSetupClient(new HttpClient(handler));
     }

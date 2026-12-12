@@ -33,6 +33,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private const string EnterChoice = "enter";
     private const int MaxInstructionChars = 16000;
     private const int PermissionScreenLines = 40;
+    private const int PromptMatchChars = 40;
     private const int ResumeGraceSeconds = 5;
     private const int MaxListedActions = 6;
     private const int MaxButtonLabelChars = 48;
@@ -152,6 +153,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         var target = await RequireWritableSessionAsync(session, cancellationToken);
         HerdrDelegationTicket ticket;
         using(await EnterLaneAsync(target.Key, cancellationToken)) {
+            if(FindRepeatedRequest(text, requester, direct, target) is { } repeated) {
+                return repeated;
+            }
+
             var delegation = new HerdrDelegation {
                 Id = NewId(),
                 PaneId = target.Agent.PaneId,
@@ -176,6 +181,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     await SendPromptAsync(delegation, target, cancellationToken);
                 } catch(InvalidOperationException) {
                     Remove(delegation);
+                    _journal.Stage([delegation], IsTracked);
                     throw;
                 }
 
@@ -192,6 +198,50 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
         await SaveFromChatAsync(cancellationToken);
         return ticket;
+    }
+
+    /// <summary>
+    /// El mismo mensaje del chat que vuelve a llegar a la misma sesión (el trabajo que lo atendía se reintentó después de
+    /// escribirlo) no se le escribe de nuevo al agente: se responde con la delegación que ya lo lleva, siga o haya
+    /// terminado. Un mismo mensaje puede delegar la misma instrucción a varias sesiones, y cada una la recibe.
+    /// </summary>
+    private HerdrDelegationTicket? FindRepeatedRequest(string text, HerdrRequester requester, bool direct, HerdrSession target) {
+        if(requester.MessageId == null) {
+            return null;
+        }
+
+        HerdrDelegationTicket? ticket = null;
+        lock(_sync) {
+            var same = _delegations.FirstOrDefault(d => !d.IsWatch && d.Key == target.Key && IsSameRequest(d.Requester, d.Instruction, d.Direct, requester, text, direct));
+            if(same != null) {
+                var queued = same.State == HerdrDelegationState.Queued;
+                var position = queued ? _delegations.Where(d => d.Key == same.Key && d.State != HerdrDelegationState.Finished).TakeWhile(d => d != same).Count() + 1 : 0;
+                ticket = new HerdrDelegationTicket(same.Id, target, queued, position);
+            }
+        }
+
+        if(ticket == null && _ended.Values.FirstOrDefault(e => KeyOf(e.TerminalId, e.PaneId) == target.Key && IsSameRequest(e.Requester, e.Instruction, e.Direct, requester, text, direct)) is { } ended) {
+            ticket = new HerdrDelegationTicket(ended.Id, target, false, 0);
+        }
+
+        if(ticket != null) {
+            _logger.LogInformation("El mensaje {MessageId} ya lo lleva la delegación {Id}: no se le vuelve a escribir a {Session}.", requester.MessageId, ticket.Id, target.DisplayName);
+        }
+
+        return ticket;
+    }
+
+    private static string KeyOf(string terminalId, string paneId) {
+        return terminalId.Length > 0 ? terminalId : paneId;
+    }
+
+    private static bool IsSameRequest(HerdrRequester existing, string existingText, bool existingDirect, HerdrRequester requester, string text, bool direct) {
+        return existing.MessageId != null
+            && existing.Channel == requester.Channel
+            && existingDirect == direct
+            && string.Equals(existing.MessageId, requester.MessageId, StringComparison.Ordinal)
+            && string.Equals(existing.ConversationId, requester.ConversationId, StringComparison.Ordinal)
+            && string.Equals(existingText, text, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -326,7 +376,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     d.IsWatch ? WatchLabel : d.Instruction,
                     now - d.CreatedAt,
                     d.TerminalId,
-                    d.State is HerdrDelegationState.Sent or HerdrDelegationState.Blocked,
+                    d.State is HerdrDelegationState.Typing or HerdrDelegationState.Sent or HerdrDelegationState.Blocked,
                     d.IsWatch,
                     d.State == HerdrDelegationState.Queued))
                 .ToList();
@@ -411,6 +461,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
 
         var active = pending.FirstOrDefault(d => d.State != HerdrDelegationState.Queued);
+        if(active is { State: HerdrDelegationState.Typing }) {
+            await SettleInterruptedPromptAsync(active, session, cancellationToken);
+            return;
+        }
+
         if(active != null) {
             await AdvanceAsync(active, session, cancellationToken);
             return;
@@ -929,17 +984,117 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return reactions != null && requester.MessageId != null && await reactions.ReactAsync(requester.ConversationId, requester.MessageId, emoji, cancellationToken);
     }
 
+    /// <summary>
+    /// Antes de escribir se guarda la delegación como <see cref="HerdrDelegationState.Typing"/>, con el tamaño del
+    /// transcript: si el bot se cae a mitad del envío, al volver se revisa si llegó en vez de escribirla de nuevo. Si la
+    /// base no responde a tiempo se escribe igual, como antes.
+    /// </summary>
     private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
         var hint = delegation.Direct ? null : Options.DelegationReplyHint?.Trim();
         var prompt = string.IsNullOrEmpty(hint) ? delegation.Instruction : $"{delegation.Instruction}\n\n{hint}";
         delegation.TranscriptFile = _transcripts.Find(session.Agent.AgentSessionId);
         delegation.TranscriptMark = ClaudeTranscript.Size(delegation.TranscriptFile);
-        await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
+        delegation.State = HerdrDelegationState.Typing;
+        delegation.SentAt = _timeProvider.GetUtcNow();
+        _journal.Stage([delegation], IsTracked);
+        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        try {
+            await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
+        } catch(InvalidOperationException) {
+            delegation.State = HerdrDelegationState.Queued;
+            delegation.SentAt = null;
+            throw;
+        }
+
+        MarkSent(delegation, session);
+    }
+
+    private void MarkSent(HerdrDelegation delegation, HerdrSession session) {
         _marks.Claim(session.Key, delegation.TranscriptFile, delegation.TranscriptMark);
         delegation.State = HerdrDelegationState.Sent;
         delegation.SentAt = _timeProvider.GetUtcNow();
         delegation.SentSeq = session.Agent.StateSeq;
         delegation.SawActivity = false;
+    }
+
+    /// <summary>
+    /// Una instrucción que quedó escribiéndose no se vuelve a escribir a ciegas. Llegó si el transcript ya tiene ese
+    /// turno o si el agente está trabajando o pidiendo un permiso. Con un estado que herdr no reconoce se espera al ciclo
+    /// siguiente. Con el agente quieto, si la pantalla la muestra no se sabe si se envió: se descarta y se avisa para
+    /// revisarla. Solo si no aparece en ninguna parte se escribe de nuevo.
+    /// </summary>
+    private async Task SettleInterruptedPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
+        if(delegation.TranscriptFile == null && _transcripts.Find(session.Agent.AgentSessionId) is { } found) {
+            delegation.TranscriptFile = found;
+            delegation.TranscriptMark = 0;
+        }
+
+        var busy = HerdrAgentStatus.IsBusy(HerdrAgentStatus.Normalize(session.Agent.Status));
+        if(busy || TranscriptHasPrompt(delegation)) {
+            _logger.LogInformation("La instrucción de la delegación {Id} ya había llegado a {Session}: no se vuelve a escribir.", delegation.Id, session.DisplayName);
+            MarkSent(delegation, session);
+            delegation.SawActivity = busy;
+            return;
+        }
+
+        if(!IsReady(session.Agent.Status)) {
+            return;
+        }
+
+        string screen;
+        try {
+            screen = await ReadPermissionScreenAsync(session.Agent.PaneId, cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning(ex, "No pude leer la pantalla de {Session} para ver si llegó la delegación {Id}; lo reviso en el próximo ciclo.", session.DisplayName, delegation.Id);
+            return;
+        }
+
+        if(ScreenShows(screen, delegation.Instruction)) {
+            await EndAsync(delegation, $"⚠️ No sé si tu instrucción llegó a {session.DisplayName} (#{session.Number}): el envío se cortó y la veo en la pantalla. Revísala con /leer {session.Number} antes de repetirla.\n📝 {Preview(delegation.Instruction)}", cancellationToken);
+            return;
+        }
+
+        _logger.LogInformation("La instrucción de la delegación {Id} no llegó a {Session}: se escribe de nuevo.", delegation.Id, session.DisplayName);
+        try {
+            await SendPromptAsync(delegation, session, cancellationToken);
+        } catch(InvalidOperationException ex) {
+            await EndAsync(delegation, $"⚠️ No pude enviar la instrucción a {session.DisplayName}: {ex.Message}", cancellationToken);
+            return;
+        }
+
+        _journal.Stage([delegation], IsTracked);
+        await _journal.FlushAsync(InteractiveStoreBudget, cancellationToken);
+        await _marks.FlushAsync(InteractiveStoreBudget, cancellationToken);
+    }
+
+    private bool TranscriptHasPrompt(HerdrDelegation delegation) {
+        if(delegation.TranscriptFile == null) {
+            return false;
+        }
+
+        var start = PromptStart(delegation.Instruction);
+        try {
+            return ClaudeTranscript.ReadTurnsAfter(delegation.TranscriptFile, delegation.TranscriptMark).Turns
+                .Any(t => t.Prompt != null && CollapseSpaces(t.Prompt).Contains(start, StringComparison.Ordinal));
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            _logger.LogWarning(ex, "No se pudo leer el transcript {File} para ver si llegó la delegación {Id}.", delegation.TranscriptFile, delegation.Id);
+            return false;
+        }
+    }
+
+    /// <summary>La pantalla corta las líneas largas: se busca el comienzo de la instrucción sin contar los saltos ni los espacios.</summary>
+    private static bool ScreenShows(string screen, string instruction) {
+        var start = PromptStart(instruction).Replace(" ", string.Empty, StringComparison.Ordinal);
+        return start.Length > 0 && CollapseSpaces(screen).Replace(" ", string.Empty, StringComparison.Ordinal).Contains(start, StringComparison.Ordinal);
+    }
+
+    private static string PromptStart(string instruction) {
+        var collapsed = CollapseSpaces(instruction);
+        return collapsed.Length > PromptMatchChars ? collapsed[..PromptMatchChars] : collapsed;
+    }
+
+    private static string CollapseSpaces(string text) {
+        return string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
     }
 
     /// <summary>
@@ -1300,14 +1455,23 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
 
             int resumed;
+            List<HerdrDelegation> repeated;
             lock(_sync) {
                 var older = stored
                     .Where(r => r.EndedAt == null && !_forgottenBeforeLoad.Contains(r.Id) && _delegations.All(d => d.Id != r.Id))
                     .Select(HerdrDelegation.FromStored)
                     .ToList();
+                repeated = _delegations
+                    .Where(d => d.State == HerdrDelegationState.Queued && !d.IsWatch
+                        && stored.Any(r => r.Id != d.Id && KeyOf(r.TerminalId, r.PaneId) == d.Key && IsSameRequest(new HerdrRequester(r.Channel, r.ConversationId, r.UserId, r.ReplyToMessageId), r.Instruction, r.Direct, d.Requester, d.Instruction, d.Direct)))
+                    .ToList();
+                foreach(var duplicate in repeated) {
+                    _delegations.Remove(duplicate);
+                }
+
                 _delegations.InsertRange(0, older);
                 resumed = older.Count;
-                foreach(var delegation in older.Where(d => !d.IsWatch && d.State is HerdrDelegationState.Sent or HerdrDelegationState.Blocked)) {
+                foreach(var delegation in older.Where(d => !d.IsWatch && d.State is HerdrDelegationState.Typing or HerdrDelegationState.Sent or HerdrDelegationState.Blocked)) {
                     _marks.Claim(delegation.Key, delegation.TranscriptFile, delegation.TranscriptMark);
                 }
 
@@ -1321,6 +1485,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
             if(resumed > 0) {
                 _logger.LogInformation("Retomé {Count} delegación(es) guardadas antes del reinicio.", resumed);
+            }
+
+            if(repeated.Count > 0) {
+                _journal.Stage(repeated, IsTracked);
+                _logger.LogInformation("Descarté {Count} instrucción(es) en cola que repetían un mensaje ya delegado antes del reinicio.", repeated.Count);
             }
         } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
             _nextLoadAttemptAt = _timeProvider.GetUtcNow() + LoadRetryDelay;
@@ -1515,6 +1684,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     private static string StateLabel(HerdrDelegationState state) {
         return state switch {
             HerdrDelegationState.Queued => "en cola",
+            HerdrDelegationState.Typing => "enviando la instrucción",
             HerdrDelegationState.Sent => "trabajando",
             HerdrDelegationState.Finished => "entregando el aviso final",
             _ => "esperando tu permiso"

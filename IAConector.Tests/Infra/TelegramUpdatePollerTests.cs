@@ -24,14 +24,102 @@ public sealed class TelegramUpdatePollerTests : IDisposable {
     }
 
     [Fact]
-    public async Task Update_that_fails_is_logged_and_the_next_one_is_still_handled() {
+    public async Task Message_that_could_not_be_queued_is_not_confirmed_and_stops_the_batch_to_keep_the_order() {
         _sink.FailOnMessageId = "1";
         var poller = Poller();
 
-        await poller.DispatchAsync([MessageUpdate(10, messageId: 1), MessageUpdate(11, messageId: 2)], CancellationToken.None);
+        var dispatched = await poller.DispatchAsync([MessageUpdate(9, messageId: 0), MessageUpdate(10, messageId: 1), MessageUpdate(11, messageId: 2)], CancellationToken.None);
 
-        _sink.Messages.Select(m => m.MessageId).Should().Equal("2");
+        dispatched.Should().BeFalse();
+        _sink.Messages.Select(m => m.MessageId).Should().Equal("0");
+        poller.Offset.Should().Be(10);
+        Poller().Offset.Should().Be(10);
+    }
+
+    [Fact]
+    public async Task Message_queued_on_a_later_attempt_is_handled_once_and_confirmed() {
+        _sink.FailOnMessageId = "1";
+        var poller = Poller();
+        await poller.DispatchAsync([MessageUpdate(10, messageId: 1)], CancellationToken.None);
+        _sink.FailOnMessageId = null;
+
+        var dispatched = await poller.DispatchAsync([MessageUpdate(10, messageId: 1), MessageUpdate(11, messageId: 2)], CancellationToken.None);
+
+        dispatched.Should().BeTrue();
+        _sink.Messages.Select(m => m.MessageId).Should().Equal("1", "2");
         poller.Offset.Should().Be(12);
+        _botApi.Verify(x => x.SendTextAsync(It.IsAny<string>(), It.IsAny<long?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task After_the_last_attempt_the_sender_is_told_in_its_topic_and_the_poller_moves_on() {
+        _sink.FailOnMessageId = "7";
+        var poller = Poller();
+        var update = Json("""{"update_id":50,"message":{"message_id":7,"message_thread_id":42,"is_topic_message":true,"chat":{"id":-1001,"type":"supergroup","is_forum":true},"from":{"id":1001},"text":"hola"}}""");
+
+        for(var attempt = 1; attempt < TelegramUpdatePoller.MaxHandOffAttempts; attempt++) {
+            (await poller.DispatchAsync([update], CancellationToken.None)).Should().BeFalse();
+            poller.Offset.Should().Be(0);
+        }
+
+        (await poller.DispatchAsync([update, MessageUpdate(51, messageId: 8)], CancellationToken.None)).Should().BeTrue();
+
+        poller.Offset.Should().Be(52);
+        _sink.Messages.Select(m => m.MessageId).Should().Equal("8");
+        _botApi.Verify(x => x.SendTextAsync("-1001", 42, TelegramUpdatePoller.NotProcessedNotice, "7", null, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Failure_to_tell_the_sender_does_not_block_the_poller() {
+        _sink.FailOnMessageId = "1";
+        _botApi.Setup(x => x.SendTextAsync(It.IsAny<string>(), It.IsAny<long?>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("red caída"));
+        var poller = Poller();
+
+        for(var attempt = 1; attempt <= TelegramUpdatePoller.MaxHandOffAttempts; attempt++) {
+            await poller.DispatchAsync([MessageUpdate(10, messageId: 1)], CancellationToken.None);
+        }
+
+        poller.Offset.Should().Be(11);
+    }
+
+    [Fact]
+    public async Task Callback_that_fails_is_logged_and_skipped() {
+        var sink = new Mock<ITelegramUpdateSink>();
+        sink.Setup(x => x.OnCallbackAsync(It.IsAny<TelegramCallbackQuery>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("botón roto"));
+        var poller = new TelegramUpdatePoller(_botApi.Object, new TelegramUpdateOffsetStore(_offsetPath), sink.Object, Monitor(_options),
+            Monitor(new TelegramForumOptions()), TimeProvider.System, NullLogger.Instance);
+
+        var dispatched = await poller.DispatchAsync([Json("""{"update_id":7,"callback_query":{"id":"cb","data":"approval:approve:x","from":{"id":1001},"message":{"message_id":5,"chat":{"id":1001,"type":"private"}}}}""")], CancellationToken.None);
+
+        dispatched.Should().BeTrue();
+        poller.Offset.Should().Be(8);
+    }
+
+    [Fact]
+    public async Task Poll_loop_asks_again_from_the_message_that_could_not_be_queued() {
+        using var cts = new CancellationTokenSource();
+        var offsets = new List<long>();
+        var call = 0;
+        _sink.FailOnMessageId = "1";
+        _botApi.Setup(x => x.GetUpdatesAsync(It.IsAny<long>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Returns((long offset, int _, CancellationToken token) => {
+                offsets.Add(offset);
+                call++;
+                if(call == 2) {
+                    _sink.FailOnMessageId = null;
+                }
+
+                return call <= 2
+                    ? Task.FromResult<IReadOnlyList<JsonElement>>([MessageUpdate(20, messageId: 1), MessageUpdate(21, messageId: 2)])
+                    : Cancel(cts, token);
+            });
+
+        var act = () => Poller().RunAsync(cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+        offsets.Should().Equal(0, 0, 22);
+        _sink.Messages.Select(m => m.MessageId).Should().Equal("1", "2");
     }
 
     [Fact]

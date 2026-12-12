@@ -32,7 +32,7 @@ public sealed class SingleInstanceLock : IDisposable {
 
     /// <summary>
     /// Una ruta relativa se resuelve contra la carpeta por defecto del candado, no contra el directorio actual: este
-    /// cambia según quién lance el bot (supervisor, IDE, ejecutable publicado) y cada uno tomaría un archivo distinto.
+    /// cambia según quién lance el bot (arranque automático, IDE, comando iaconector) y cada uno tomaría un archivo distinto.
     /// </summary>
     public static string ResolvePath(string? configuredPath) {
         var directory = DefaultDirectory();
@@ -66,9 +66,30 @@ public sealed class SingleInstanceLock : IDisposable {
     }
 
     /// <summary>
+    /// Si otro proceso tiene el candado tomado, sin tomarlo: abrir el archivo sin compartir falla solo mientras alguien
+    /// lo tiene, así que un archivo que dejó un bot detenido no cuenta. El PID sale del archivo en Windows; en macOS y
+    /// Linux el dueño no deja leerlo y queda null.
+    /// </summary>
+    public static bool IsHeld(string path, out int? ownerProcessId) {
+        var fullPath = Path.GetFullPath(path);
+        ownerProcessId = null;
+        try {
+            using var probe = new FileStream(fullPath, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            return false;
+        } catch(IOException ex) when(ex is FileNotFoundException or DirectoryNotFoundException) {
+            return false;
+        } catch(IOException ex) when(IsHeldByAnotherProcess(ex)) {
+            ownerProcessId = ReadOwnerProcessId(fullPath);
+            return true;
+        } catch(UnauthorizedAccessException) {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Solo una violación de uso compartido o de bloqueo significa que otro proceso tiene el candado. Cualquier otro
     /// error de E/S (unidad no disponible, error del dispositivo) se propaga: el proceso cae con un código distinto de
-    /// 3 y el supervisor lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
+    /// 3 y el arranque automático lo reintenta en vez de rendirse. En Unix el candado es un flock y su fallo llega como
     /// IOException sin un código de Windows.
     /// </summary>
     internal static bool IsHeldByAnotherProcess(IOException exception) {

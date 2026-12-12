@@ -8,6 +8,7 @@ using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Http;
+using IAConector.Application.Services.Hosting;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Abstractions.Chat.Models;
@@ -99,6 +100,7 @@ internal class ChatCommandManager : IChatCommandManager {
             BotCommandCatalog.Modo => ChatCommandResult.Text(await ExecutePermissionModeAsync(WithTopicSessionForMode(arguments, topic), cancellationToken)),
             BotCommandCatalog.Acceso => await _accessAdmin.ExecuteAsync(arguments, message, cancellationToken),
             BotCommandCatalog.Ayuda => ChatCommandResult.Text(ChatCommandHelp.Build(inSessionTopic, _currentChatUser.IsAtLeast(ChatRoles.Owner))),
+            BotCommandCatalog.Version => ChatCommandResult.Text(AppVersion.Banner),
             _ => await _agentCommands.ExecuteAsync(command.Name, arguments, message, topic, cancellationToken)
         };
     }
