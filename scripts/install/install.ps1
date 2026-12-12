@@ -11,8 +11,9 @@ Con -Autostart registra además la tarea programada "IAConector-app" de tu usuar
 sesión, al desbloquear, al volver de suspensión y cada 15 min si se cayó. Sin -Autostart no se registra nada: arrancas el
 bot cuando quieras con "iaconector". La salida del bot queda en %LOCALAPPDATA%\IAConector\logs\iaconector-app.log.
 
-Si el bot ya corre desde -InstallPath, lo detiene para reemplazarlo. Volver a correrlo actualiza la instalación; tu
-configuración (%APPDATA%\IAConector\config.json) no se toca. -WhatIf muestra lo que haría sin cambiar nada.
+Si el bot ya corre desde -InstallPath, lo detiene para reemplazarlo; si la tarea "IAConector-app" ya estaba instalada,
+la vuelve a arrancar con la versión nueva. Volver a correrlo actualiza la instalación; tu configuración
+(%APPDATA%\IAConector\config.json) no se toca. -WhatIf muestra lo que haría sin cambiar nada.
 
 Para desinstalar: uninstall.ps1, que queda copiado en -InstallPath.
 
@@ -219,8 +220,15 @@ if(-not $NoSetup -and $PSCmdlet.ShouldProcess($targetExe, 'Correr la configuraci
     }
 }
 
+$existingTask = $null
+if(-not $Autostart) {
+    $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+}
 if($Autostart) {
     Register-Autostart
+} elseif($existingTask -and $PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Arrancar la versión nueva')) {
+    Start-ScheduledTask -TaskName $TaskName
+    Write-Host "La tarea `"$TaskName`" ya estaba instalada: arranqué el bot con la versión nueva."
 }
 
 Write-Host ''
@@ -228,7 +236,7 @@ Write-Host 'Listo.'
 if($pathAdded) {
     Write-Host 'Abre una terminal nueva para usar el comando "iaconector" (el PATH se actualiza en las ventanas nuevas).'
 }
-if($Autostart) {
+if($Autostart -or $existingTask) {
     Write-Host 'El bot ya corre en segundo plano y vuelve solo al iniciar sesión.'
 } else {
     Write-Host 'Arranca el bot con: iaconector    (para que arranque solo al iniciar sesión, repite con -Autostart)'
