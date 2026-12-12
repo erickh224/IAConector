@@ -1,12 +1,9 @@
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Application.Modules.ChatAssistant;
-using IAConector.Application.Options;
-using IAConector.Domain.Models;
+using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
-using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace IAConector.Application.Modules.Identity;
 
@@ -16,20 +13,14 @@ internal class AccessAdminManager : IAccessAdminManager {
 
     public const int MaxAckLength = 200;
 
-    private readonly IChatIdentityManager _identityManager;
+    private readonly IAccessAdministrationManager _administration;
     private readonly AccessButtons _buttons;
     private readonly ICurrentChatUser _currentChatUser;
-    private readonly IEnumerable<IChatOutboundClient> _outboundClients;
-    private readonly ChatAccessOptions _options;
-    private readonly ILogger<AccessAdminManager> _logger;
 
-    public AccessAdminManager(IChatIdentityManager identityManager, AccessButtons buttons, ICurrentChatUser currentChatUser, IEnumerable<IChatOutboundClient> outboundClients, IOptions<ChatAccessOptions> options, ILogger<AccessAdminManager> logger) {
-        _identityManager = identityManager;
+    public AccessAdminManager(IAccessAdministrationManager administration, AccessButtons buttons, ICurrentChatUser currentChatUser) {
+        _administration = administration;
         _buttons = buttons;
         _currentChatUser = currentChatUser;
-        _outboundClients = outboundClients;
-        _options = options.Value;
-        _logger = logger;
     }
 
     public async Task<ChatCommandResult> ExecuteAsync(string arguments, InboundChatMessage message, CancellationToken cancellationToken = default) {
@@ -47,18 +38,19 @@ internal class AccessAdminManager : IAccessAdminManager {
         }
 
         var pendingOnly = filter.Length > 0;
-        var people = await _identityManager.ListIdentitiesAsync(pendingOnly, MaxListed, cancellationToken);
+        var people = await _administration.ListAsync(pendingOnly, MaxListed, cancellationToken);
         if(people.Count == 0) {
             return ChatCommandResult.Text(pendingOnly ? "No hay solicitudes pendientes." : "Todavía no hay nadie registrado.");
         }
 
+        var actor = ActorFor(message);
         var lines = new List<string> { pendingOnly ? "Solicitudes pendientes:" : "Personas registradas:" };
         var rows = new List<IReadOnlyList<ChatButton>>();
         for(var i = 0; i < people.Count; i++) {
             var number = i + 1;
             var person = people[i];
             lines.Add($"{number}. {AccessText.Summary(person)}");
-            if(!IsProtected(person, message)) {
+            if(!_administration.IsProtected(person, actor)) {
                 rows.Add(_buttons.For(person, message.Sender.Id, number));
             }
         }
@@ -86,40 +78,29 @@ internal class AccessAdminManager : IAccessAdminManager {
             return new ChatButtonOutcome("Este botón no es para ti.", null);
         }
 
-        var person = await _identityManager.GetIdentityAsync(action.IdentityId, cancellationToken);
-        if(person == null) {
-            _buttons.Forget(callbackData);
-            return Outcome(action, "Esa solicitud ya no existe.", "Esa solicitud ya no existe: la borró la retención o se resolvió de otra forma.");
+        var command = action.Choice == AccessButtons.Block
+            ? new AccessCommand(action.IdentityId, AccessOperation.Block, ExpectedVersion: action.Version)
+            : new AccessCommand(action.IdentityId, AccessOperation.SetRole, action.Choice == AccessButtons.Operator ? ChatRoles.Operator : ChatRoles.Reader, action.Version);
+        var change = await _administration.ApplyAsync(command, ActorFor(presser), cancellationToken);
+        switch(change.Outcome) {
+            case AccessChangeOutcome.NotFound:
+                _buttons.Forget(callbackData);
+                return Outcome(action, "Esa solicitud ya no existe.", "Esa solicitud ya no existe: la borró la retención o se resolvió de otra forma.");
+            case AccessChangeOutcome.Stale or AccessChangeOutcome.Unchanged:
+                _buttons.Forget(callbackData);
+                return Outcome(action, "Esto ya cambió.", $"Esto ya cambió: {AccessText.Summary(change.Person!)}. Usa /acceso para decidir de nuevo.");
+            case AccessChangeOutcome.Changed:
+                _buttons.Forget(callbackData);
+                return action.Choice == AccessButtons.Block
+                    ? Outcome(action, "Bloqueado.", $"🚫 {AccessText.Name(change.Person!)} quedó bloqueado: el bot lo ignora sin avisarle.")
+                    : Outcome(action, "Listo.", $"✅ {AccessText.Name(change.Person!)} ahora es {AccessText.Role(change.Person!.Role)}.");
+            default:
+                return new ChatButtonOutcome("No puedes cambiar tu acceso ni el de otro owner.", null);
         }
+    }
 
-        if(AccessButtons.VersionOf(person) != action.Version) {
-            _buttons.Forget(callbackData);
-            return Outcome(action, "Esto ya cambió.", $"Esto ya cambió: {AccessText.Summary(person)}. Usa /acceso para decidir de nuevo.");
-        }
-
-        if(IsProtected(person, presser)) {
-            return new ChatButtonOutcome("No puedes cambiar tu acceso ni el de otro owner.", null);
-        }
-
-        var wasWaiting = person.Principal == null;
-        if(action.Choice == AccessButtons.Block) {
-            await _identityManager.BlockAsync(person, cancellationToken);
-        } else {
-            await _identityManager.ApplyRoleAsync(person, action.Choice == AccessButtons.Operator ? ChatRoles.Operator : ChatRoles.Reader, presser.Sender.Id, cancellationToken);
-        }
-
-        _buttons.Forget(callbackData);
-        _logger.LogInformation("Acceso cambiado por {Owner}: {Channel}/{UserId} → {Choice}.", presser.Sender.Id, person.Channel, person.ExternalUserId, action.Choice);
-
-        if(action.Choice == AccessButtons.Block) {
-            return Outcome(action, "Bloqueado.", $"🚫 {AccessText.Name(person)} quedó bloqueado: el bot lo ignora sin avisarle.");
-        }
-
-        if(wasWaiting) {
-            await WelcomeAsync(person, cancellationToken);
-        }
-
-        return Outcome(action, "Listo.", $"✅ {AccessText.Name(person)} ahora es {AccessText.Role(person)}.");
+    private AccessActor ActorFor(InboundChatMessage message) {
+        return AccessActor.ChatOwner(message.Channel.ToString(), message.Sender.Id, _currentChatUser.PrincipalId);
     }
 
     private static ChatButtonOutcome Outcome(AccessButtonAction action, string ack, string result) {
@@ -128,28 +109,5 @@ internal class AccessAdminManager : IAccessAdminManager {
         }
 
         return new ChatButtonOutcome(result.Length <= MaxAckLength ? result : result[..(MaxAckLength - 1)] + "…", null);
-    }
-
-    private bool IsProtected(ChatIdentity person, InboundChatMessage presser) {
-        var isSelf = (string.Equals(person.Channel, presser.Channel.ToString(), StringComparison.OrdinalIgnoreCase) && person.ExternalUserId == presser.Sender.Id)
-            || (person.PrincipalId != null && person.PrincipalId == _currentChatUser.PrincipalId);
-        return isSelf || person.Principal?.Role == ChatRoles.Owner || _options.IsOwner(person.Channel, person.ExternalUserId);
-    }
-
-    private async Task WelcomeAsync(ChatIdentity person, CancellationToken cancellationToken) {
-        if(!string.Equals(person.Channel, ChatChannel.Telegram.ToString(), StringComparison.Ordinal)
-            || _outboundClients.FirstOrDefault(c => c.Channel == ChatChannel.Telegram) is not { } client) {
-            return;
-        }
-
-        try {
-            await client.SendTextAsync(new OutboundChatMessage {
-                Channel = ChatChannel.Telegram,
-                ConversationId = person.ExternalUserId,
-                Text = "Ya tienes acceso al asistente. Escribe /ayuda para ver lo que puedo hacer."
-            }, cancellationToken);
-        } catch(Exception ex) when(!cancellationToken.IsCancellationRequested) {
-            _logger.LogWarning("No pude avisarle a {UserId} que ya tiene acceso: {Error}", person.ExternalUserId, ex.Message);
-        }
     }
 }

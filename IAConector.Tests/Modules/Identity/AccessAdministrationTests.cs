@@ -1,0 +1,229 @@
+using FluentAssertions;
+using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
+using IAConector.Application.Modules.Identity;
+using IAConector.Application.Modules.Identity.Dtos;
+using IAConector.Application.Options;
+using IAConector.Domain.Models;
+using IAConector.Domain.Tools;
+using IAConector.Infra.EntityFramework.UnitOfWorks;
+using IAConector.Tests.Infra.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using MsOptions = Microsoft.Extensions.Options.Options;
+
+namespace IAConector.Tests.Modules.Identity;
+
+public class AccessAdministrationTests : IDisposable {
+
+    private const string Owner = "1001";
+    private const string OtherOwner = "1002";
+
+    private readonly SqliteTestDatabase _database = new();
+    private readonly RecordingOutbound _outbound = new();
+    private readonly ChatAccessOptions _options = new() {
+        Owners = [
+            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = Owner },
+            new ChatAccessOwnerOptions { Channel = "Telegram", ExternalUserId = OtherOwner }
+        ]
+    };
+
+    public void Dispose() => _database.Dispose();
+
+    [Fact]
+    public async Task The_local_admin_approves_a_pending_person_who_gets_welcomed_and_owners_are_told() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+
+        var change = await ApplyAsync(new AccessCommand(ana, AccessOperation.Approve, ChatRoles.Reader), AccessActor.LocalAdmin);
+
+        change.Outcome.Should().Be(AccessChangeOutcome.Changed);
+        change.WasWaiting.Should().BeTrue();
+        change.Person!.State.Should().Be(AccessStates.Active);
+        change.Person.Role.Should().Be(ChatRoles.Reader);
+        (await PrincipalOfAsync("5005")).ApprovedBy.Should().Be("local admin");
+        _outbound.Sent.Should().Contain(x => x.ConversationId == "5005" && x.Text.Contains("Ya tienes acceso"));
+        _outbound.Sent.Where(x => x.Text.StartsWith("🖥️")).Select(x => x.ConversationId).Should().Equal(Owner, OtherOwner);
+        _outbound.Sent.Single(x => x.ConversationId == Owner).Text.Should().Contain("Ana").And.Contain("lector");
+    }
+
+    [Fact]
+    public async Task A_change_made_from_a_chat_does_not_send_the_PC_notice() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+
+        await ApplyAsync(new AccessCommand(ana, AccessOperation.SetRole, ChatRoles.Operator), AccessActor.ChatOwner("Telegram", Owner, null));
+
+        _outbound.Sent.Should().OnlyContain(x => x.ConversationId == "5005");
+    }
+
+    [Fact]
+    public async Task Approve_only_works_on_pending_people_and_change_role_only_on_active_ones() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+
+        (await ApplyAsync(new AccessCommand(ana, AccessOperation.ChangeRole, ChatRoles.Operator), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.InvalidState);
+        (await ApplyAsync(new AccessCommand(ana, AccessOperation.Approve, ChatRoles.Reader), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.Changed);
+        (await ApplyAsync(new AccessCommand(ana, AccessOperation.Approve, ChatRoles.Reader), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.InvalidState);
+        (await ApplyAsync(new AccessCommand(ana, AccessOperation.ChangeRole, ChatRoles.Reader), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.Unchanged);
+
+        var promoted = await ApplyAsync(new AccessCommand(ana, AccessOperation.ChangeRole, ChatRoles.Operator), AccessActor.LocalAdmin);
+
+        promoted.Outcome.Should().Be(AccessChangeOutcome.Changed);
+        promoted.Person!.Role.Should().Be(ChatRoles.Operator);
+    }
+
+    [Theory]
+    [InlineData(ChatRoles.Owner)]
+    [InlineData(ChatRoles.Guest)]
+    [InlineData("root")]
+    [InlineData(null)]
+    public async Task Nobody_can_be_made_owner_or_given_an_unknown_role(string? role) {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+
+        var change = await ApplyAsync(new AccessCommand(ana, AccessOperation.Approve, role), AccessActor.LocalAdmin);
+
+        change.Outcome.Should().Be(AccessChangeOutcome.InvalidRole);
+        (await IdentityAsync("5005")).PrincipalId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Block_and_unblock_bring_an_approved_person_back_with_the_same_role() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+        await ApplyAsync(new AccessCommand(ana, AccessOperation.Approve, ChatRoles.Operator), AccessActor.LocalAdmin);
+
+        var blocked = await ApplyAsync(new AccessCommand(ana, AccessOperation.Block), AccessActor.LocalAdmin);
+        var again = await ApplyAsync(new AccessCommand(ana, AccessOperation.Block), AccessActor.LocalAdmin);
+        var unblocked = await ApplyAsync(new AccessCommand(ana, AccessOperation.Unblock), AccessActor.LocalAdmin);
+
+        blocked.Person!.State.Should().Be(AccessStates.Blocked);
+        again.Outcome.Should().Be(AccessChangeOutcome.Unchanged);
+        unblocked.Outcome.Should().Be(AccessChangeOutcome.Changed);
+        unblocked.Person!.State.Should().Be(AccessStates.Active);
+        unblocked.Person.Role.Should().Be(ChatRoles.Operator);
+        _outbound.Sent.Last().Text.Should().Contain("desbloqueado").And.Contain("operador");
+    }
+
+    [Fact]
+    public async Task Unblocking_someone_never_approved_puts_the_request_back_to_pending() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Blocked);
+
+        var change = await ApplyAsync(new AccessCommand(ana, AccessOperation.Unblock), AccessActor.LocalAdmin);
+
+        change.Person!.State.Should().Be(AccessStates.Pending);
+        (await IdentityAsync("5005")).Status.Should().Be(ChatIdentityStatus.Pending);
+        (await ApplyAsync(new AccessCommand(ana, AccessOperation.Unblock), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.InvalidState);
+    }
+
+    [Fact]
+    public async Task Configured_owners_are_read_only_for_everyone() {
+        var owner = await AddOwnerAsync(OtherOwner);
+
+        foreach(var command in new[] {
+            new AccessCommand(owner, AccessOperation.Block),
+            new AccessCommand(owner, AccessOperation.ChangeRole, ChatRoles.Reader),
+            new AccessCommand(owner, AccessOperation.SetRole, ChatRoles.Reader)
+        }) {
+            (await ApplyAsync(command, AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.Protected);
+            (await ApplyAsync(command, AccessActor.ChatOwner("Telegram", Owner, null))).Outcome.Should().Be(AccessChangeOutcome.Protected);
+        }
+
+        (await IdentityAsync(OtherOwner)).Status.Should().Be(ChatIdentityStatus.Active);
+        _outbound.Sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_configured_owner_still_shows_as_owner_even_if_the_database_says_otherwise() {
+        var id = await AddAsync(OtherOwner, "Otro", ChatIdentityStatus.Pending);
+
+        var people = await AdministrationAsync(admin => admin.ListAsync(pendingOnly: false, 10));
+
+        people.Single(x => x.Id == id).IsOwner.Should().BeTrue();
+        (await ApplyAsync(new AccessCommand(id, AccessOperation.Approve, ChatRoles.Reader), AccessActor.LocalAdmin)).Outcome.Should().Be(AccessChangeOutcome.Protected);
+    }
+
+    [Fact]
+    public async Task Nobody_can_change_their_own_access() {
+        var bea = await AddAsync("6006", "Bea", ChatIdentityStatus.Pending);
+        await ApplyAsync(new AccessCommand(bea, AccessOperation.Approve, ChatRoles.Operator), AccessActor.LocalAdmin);
+        var principal = (await IdentityAsync("6006")).PrincipalId;
+
+        var byChannel = await ApplyAsync(new AccessCommand(bea, AccessOperation.Block), AccessActor.ChatOwner("Telegram", "6006", null));
+        var byPrincipal = await ApplyAsync(new AccessCommand(bea, AccessOperation.Block), AccessActor.ChatOwner("WhatsApp", "56900000000", principal));
+
+        byChannel.Outcome.Should().Be(AccessChangeOutcome.Protected);
+        byPrincipal.Outcome.Should().Be(AccessChangeOutcome.Protected);
+    }
+
+    [Fact]
+    public async Task A_stale_version_or_an_unknown_person_changes_nothing() {
+        var ana = await AddAsync("5005", "Ana", ChatIdentityStatus.Pending);
+
+        var stale = await ApplyAsync(new AccessCommand(ana, AccessOperation.Block, ExpectedVersion: "old"), AccessActor.LocalAdmin);
+        var missing = await ApplyAsync(new AccessCommand(Guid.NewGuid(), AccessOperation.Block), AccessActor.LocalAdmin);
+
+        stale.Outcome.Should().Be(AccessChangeOutcome.Stale);
+        missing.Outcome.Should().Be(AccessChangeOutcome.NotFound);
+        (await IdentityAsync("5005")).Status.Should().Be(ChatIdentityStatus.Pending);
+    }
+
+    [Fact]
+    public async Task The_list_carries_what_the_desktop_needs() {
+        await AddAsync("5005", "Ana", ChatIdentityStatus.Pending, "anap");
+        var bea = await AddAsync("6006", "Bea", ChatIdentityStatus.Pending);
+        await ApplyAsync(new AccessCommand(bea, AccessOperation.Approve, ChatRoles.Reader), AccessActor.LocalAdmin);
+
+        var all = await AdministrationAsync(admin => admin.ListAsync(pendingOnly: false, 10));
+        var pending = await AdministrationAsync(admin => admin.ListAsync(pendingOnly: true, 10));
+        var count = await AdministrationAsync(admin => admin.CountPendingAsync());
+
+        all.Should().HaveCount(2);
+        var ana = all.Single(x => x.ExternalUserId == "5005");
+        ana.Should().BeEquivalentTo(new { DisplayName = "Ana", Username = "anap", Channel = "Telegram", State = AccessStates.Pending, Role = (string?)null, IsOwner = false });
+        pending.Select(x => x.ExternalUserId).Should().Equal("5005");
+        count.Should().Be(1);
+    }
+
+    private async Task<AccessChange> ApplyAsync(AccessCommand command, AccessActor actor) {
+        return await AdministrationAsync(admin => admin.ApplyAsync(command, actor));
+    }
+
+    private async Task<T> AdministrationAsync<T>(Func<AccessAdministrationManager, Task<T>> action) {
+        await using var context = _database.CreateContext();
+        var admin = new AccessAdministrationManager(new ChatIdentityManager(new UnitOfWork(context)), [_outbound], MsOptions.Create(_options), NullLogger<AccessAdministrationManager>.Instance);
+        return await action(admin);
+    }
+
+    private async Task<Guid> AddAsync(string externalUserId, string name, string status, string? username = null) {
+        await using var context = _database.CreateContext();
+        var identity = new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = externalUserId, DisplayName = name, Username = username, Status = status, CreatedAt = DateTime.UtcNow };
+        context.ChatIdentities.Add(identity);
+        await context.SaveChangesAsync();
+        return identity.Id;
+    }
+
+    private async Task<Guid> AddOwnerAsync(string externalUserId) {
+        await using var context = _database.CreateContext();
+        var identity = await new ChatIdentityManager(new UnitOfWork(context)).EnsureOwnerAsync("Telegram", externalUserId, "Owner");
+        return identity.Id;
+    }
+
+    private async Task<ChatIdentity> IdentityAsync(string externalUserId) {
+        await using var context = _database.CreateContext();
+        return await context.ChatIdentities.Include(x => x.Principal).SingleAsync(x => x.ExternalUserId == externalUserId);
+    }
+
+    private async Task<ChatPrincipal> PrincipalOfAsync(string externalUserId) {
+        return (await IdentityAsync(externalUserId)).Principal!;
+    }
+
+    private sealed class RecordingOutbound : IChatOutboundClient {
+        public List<OutboundChatMessage> Sent { get; } = [];
+
+        public ChatChannel Channel => ChatChannel.Telegram;
+
+        public Task SendTextAsync(OutboundChatMessage message, CancellationToken cancellationToken = default) {
+            Sent.Add(message);
+            return Task.CompletedTask;
+        }
+
+        public Task SendDocumentAsync(OutboundChatDocument document, CancellationToken cancellationToken = default) => Task.CompletedTask;
+    }
+}

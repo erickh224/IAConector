@@ -17,6 +17,8 @@ public interface IChatIdentityManager {
 
     Task BlockAsync(ChatIdentity identity, CancellationToken cancellationToken = default);
 
+    Task UnblockAsync(ChatIdentity identity, CancellationToken cancellationToken = default);
+
     /// <summary>Crea o actualiza un owner declarado en configuración. Idempotente.</summary>
     Task<ChatIdentity> EnsureOwnerAsync(string channel, string externalUserId, string? displayName, CancellationToken cancellationToken = default);
 
