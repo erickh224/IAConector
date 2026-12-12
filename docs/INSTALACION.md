@@ -154,6 +154,59 @@ lista los temas abiertos. Solo usa los temas que el bot ya creó (los lee de su 
 Con `-` (o sin texto y con una tubería) lee el texto de la entrada estándar. Sale con 0 si lo envió, 1 si Telegram o
 el tema fallaron y 2 si falta configuración o el texto.
 
+## Administrar el acceso desde el PC
+
+Además de `/acceso` en Telegram, puedes ver el estado del bot y decidir quién entra desde una terminal del mismo PC,
+con el bot corriendo. Es la base de la futura app de escritorio, que usará el mismo canal.
+
+```sh
+iaconector admin estado                    # cómo está el bot; no pide PIN
+iaconector admin pin                       # crea el PIN la primera vez; después lo cambia
+iaconector admin pendientes                # solicitudes sin aprobar
+iaconector admin personas                  # todas las personas, con un id corto
+iaconector admin aprobar 1a2b3c4d          # aprueba como lector
+iaconector admin aprobar @anap operador    # aprueba como operador
+iaconector admin rol 5005 lector           # cambia el rol de alguien activo
+iaconector admin bloquear 1a2b3c4d         # el bot lo ignora sin avisarle
+iaconector admin desbloquear 1a2b3c4d      # vuelve a su rol, o a pendiente si nunca se aprobó
+```
+
+A la persona la nombras con el id corto que muestra la lista, con su id del canal (por ejemplo el número de Telegram) o
+con su @usuario. Las reglas son las mismas de `/acceso`: los owners de `ChatAccess:Owners` se ven pero no se tocan, y
+solo se dan los roles lector y operador. Cada cambio queda en el log como «local admin», y los owners reciben en su
+chat privado de Telegram un aviso corto («🖥️ Desde el PC: Ana ahora es lector»). Si apruebas a alguien de Telegram,
+el bot le avisa que ya tiene acceso, igual que con los botones.
+
+**El PIN.** Todo lo que no es `estado` pide un PIN de 4 a 12 dígitos, que se escribe sin que se vea en pantalla. Hasta
+que lo crees con `iaconector admin pin`, esas operaciones se niegan. El bot no guarda el PIN: guarda una huella
+(**PBKDF2-SHA256**: el PIN se mezcla con un valor al azar, la *sal*, y se pasa 600 000 veces por SHA-256, así que
+probar PIN uno por uno es lento aunque alguien copie el archivo). La huella va en `admin-pin.json`, junto a la base, en
+un archivo que solo tu usuario puede leer. Con el PIN correcto, el bot abre una sesión que dura 15 minutos sin uso
+(`LocalControl:SessionIdleMinutes`) y como máximo 8 horas; cada comando de la terminal abre la suya y la cierra al
+terminar. Tras 5 PIN incorrectos seguidos hay que esperar 1 minuto, y cada pausa siguiente dura el doble (2, 4, 8
+minutos…, hasta 24 horas); la cuenta sobrevive a un reinicio y un PIN correcto la pone en cero. Cambiar el PIN cierra
+todas las sesiones abiertas con el anterior.
+
+**Si olvidas el PIN.** En una terminal con tu usuario del PC, con el bot corriendo o detenido:
+
+```sh
+iaconector admin pin --reset
+```
+
+Borra `admin-pin.json`, con lo que se cierran todas las sesiones abiertas, y lo anota en `admin-audit.log`, en la misma
+carpeta. Después creas uno nuevo con `iaconector admin pin`. Que baste con tu usuario del PC es a propósito: el PIN
+protege la administración de quien se siente frente al PC con tu sesión abierta, no de un programa que ya corre como
+tú (ese podría leer la base o el archivo igual). Para eso está la cuenta del sistema operativo.
+
+**Códigos de salida**: 0 listo (o sin cambios), 1 la operación no se pudo (persona no encontrada, owner, estado que no
+corresponde), 2 uso incorrecto, 4 el bot no responde y 5 problema con el PIN (sin crear, incorrecto, en pausa o sesión
+vencida).
+
+`iaconector admin` habla con el bot por un **canal local**: en Windows una *tubería con nombre* (named pipe, un buzón
+del sistema que solo existe dentro del PC y que aquí solo tu usuario puede abrir), y en macOS y Linux un *socket Unix*
+(un archivo especial, `control/admin.sock` en la carpeta de la base, con permisos solo para ti). Ninguno es un puerto
+de red: nadie de afuera puede conectarse. Cómo funciona y por qué no es HTTP: [ARCHITECTURE.md](ARCHITECTURE.md#canal-local-de-administración).
+
 ## Actualizar
 
 Descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: reemplaza el
@@ -444,6 +497,8 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 - Las solicitudes que nadie aprueba se borran a los 30 días (salvo con `Retention:Days: 0`, que apaga toda la
   limpieza), y no se aceptan más de 20 a la vez. Con
   `ChatAccess:AutoRegisterUnknown: false` a los desconocidos se los ignora en silencio.
+- Desde una terminal del PC haces lo mismo con `iaconector admin` (pide un PIN): ver
+  [Administrar el acceso desde el PC](#administrar-el-acceso-desde-el-pc).
 - Para darle a alguien acceso de owner, agrégalo a `ChatAccess:Owners`. En el grupo Forum, además, suma su id a
   `Telegram:ForumAllowedUserIds`.
 - Grupos normales (no Forum): agrégalos a `ChatAccess:Conversations` con su chat_id.
@@ -458,6 +513,8 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`). Si el log no dice nada (falta `libicu`, por ejemplo), en Linux el error queda en `journalctl --user -u iaconector` |
 | «No pude procesar tu mensaje» en Telegram | La base no respondió varias veces seguidas al recibirlo; envíalo de nuevo y revisa el log |
 | «No sé si tu instrucción llegó» | El bot se cortó mientras le escribía a la sesión y la instrucción quedó a la vista sin saber si se envió: revísala con `/leer` antes de repetirla |
+| `iaconector admin` dice que no pudo hablar con el bot | El bot no está corriendo, corre con otra carpeta de datos (`Database:Path`) o tiene `LocalControl:Enabled: false`; el log dice al arrancar dónde abrió el canal local |
+| `iaconector admin` pide esperar antes de probar el PIN | Hubo 5 PIN incorrectos seguidos; espera lo que dice o bórralo con `iaconector admin pin --reset` |
 | `iaconector notify` dice que ningún tema se llama así | El tema no está abierto o se llama distinto: el mensaje lista los abiertos; `general` siempre funciona |
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |

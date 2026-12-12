@@ -29,6 +29,7 @@ desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](
 | Adjuntos | Fotos, PDF y documentos de texto van a Claude; las notas de voz se transcriben (OpenAI) |
 | Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
 | Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
+| Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio. Es la base de la futura app de escritorio |
 | Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
 | Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
 | Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
@@ -108,6 +109,7 @@ IAConector.sln
 ├── IAConector.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
 ├── IAConector.Infra.Mcp                → Servidores MCP locales (stdio)
 ├── IAConector.Infra.Herdr              → Cliente de la CLI de herdr
+├── IAConector.Infra.LocalControl       → Canal local de administración (tubería o socket Unix) y su cliente
 ├── IAConector.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
 ├── IAConector.Infra.OpenAi             → Transcripción de voz
 ├── IAConector.Infra.Documents          → Extracción de texto de adjuntos
@@ -148,7 +150,7 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y las rutas HTTP |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Capas, flujo de un mensaje, módulos y persistencia |
