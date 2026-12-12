@@ -11,12 +11,21 @@ FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
-COPY ["IAConector.sln", "./"]
+COPY ["IAConector.sln", "Directory.Build.props", "global.json", "./"]
 COPY ["IAConector.Worker/IAConector.Worker.csproj", "IAConector.Worker/"]
 COPY ["IAConector.Application/IAConector.Application.csproj", "IAConector.Application/"]
 COPY ["IAConector.Domain/IAConector.Domain.csproj", "IAConector.Domain/"]
 COPY ["IAConector.Abstractions/IAConector.Abstractions.csproj", "IAConector.Abstractions/"]
+COPY ["IAConector.Infra.Anthropic/IAConector.Infra.Anthropic.csproj", "IAConector.Infra.Anthropic/"]
+COPY ["IAConector.Infra.ClaudeCode/IAConector.Infra.ClaudeCode.csproj", "IAConector.Infra.ClaudeCode/"]
+COPY ["IAConector.Infra.Documents/IAConector.Infra.Documents.csproj", "IAConector.Infra.Documents/"]
 COPY ["IAConector.Infra.EntityFramework/IAConector.Infra.EntityFramework.csproj", "IAConector.Infra.EntityFramework/"]
+COPY ["IAConector.Infra.GoogleChat/IAConector.Infra.GoogleChat.csproj", "IAConector.Infra.GoogleChat/"]
+COPY ["IAConector.Infra.Herdr/IAConector.Infra.Herdr.csproj", "IAConector.Infra.Herdr/"]
+COPY ["IAConector.Infra.Mcp/IAConector.Infra.Mcp.csproj", "IAConector.Infra.Mcp/"]
+COPY ["IAConector.Infra.OpenAi/IAConector.Infra.OpenAi.csproj", "IAConector.Infra.OpenAi/"]
+COPY ["IAConector.Infra.Telegram/IAConector.Infra.Telegram.csproj", "IAConector.Infra.Telegram/"]
+COPY ["IAConector.Infra.WhatsApp/IAConector.Infra.WhatsApp.csproj", "IAConector.Infra.WhatsApp/"]
 
 RUN dotnet restore "IAConector.Worker/IAConector.Worker.csproj"
 
@@ -44,12 +53,10 @@ COPY --from=publish /app/publish .
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl \
     && rm -rf /var/lib/apt/lists/* \
-    && groupadd --system --gid 1000 appgroup \
-    && useradd --system --uid 1000 --gid appgroup --home-dir /app appuser \
     && mkdir -p /data \
-    && chown -R appuser:appgroup /app /data
+    && chown -R $APP_UID /data
 
-USER appuser
+USER $APP_UID
 
 ENV DOTNET_ENVIRONMENT=Production \
     Http__BindAddress=0.0.0.0 \
