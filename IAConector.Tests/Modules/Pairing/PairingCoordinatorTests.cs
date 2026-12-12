@@ -51,6 +51,7 @@ public sealed class PairingCoordinatorTests : IDisposable {
 
         (await _host.Pairing.HandleAsync(PrivateStart(CodeOf(pairing)))).Should().BeTrue();
 
+        _host.Pairing.OwnerPaired.Should().BeTrue();
         _host.ConfigWriter.Owners.Should().Equal((_ownerUserId, "Ana Pérez"));
         var status = (await _host.Pairing.StatusAsync(pairing.Id))!;
         status.State.Should().Be(PairingStates.Done);

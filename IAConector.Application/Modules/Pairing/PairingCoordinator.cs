@@ -47,6 +47,8 @@ public sealed class PairingCoordinator : ITelegramPairingInbox {
         return kind is PairingKinds.Owner or PairingKinds.Group;
     }
 
+    public bool OwnerPaired { get; private set; }
+
     public int ActiveCount {
         get {
             _gate.Wait();
@@ -218,6 +220,7 @@ public sealed class PairingCoordinator : ITelegramPairingInbox {
             _logger.LogWarning(ex, "Guardé el owner en la configuración, pero no pude registrarlo en la base; queda listo al reiniciar el bot.");
         }
 
+        OwnerPaired = true;
         session.RestartRequired = true;
         Finish(session, PairingStates.Done, _time.GetUtcNow());
         _logger.LogInformation("Owner de Telegram vinculado: usuario {UserId}.", userId);

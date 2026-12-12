@@ -135,9 +135,12 @@ recibe en Telegram una respuesta neutra («Este enlace no es válido o ya venci�
 vuelve a arrancar. La app lo reinicia en el último paso y `iaconector vincular` al terminar.
 
 **Quién puede vincular.** Si hay un PIN de administración, vincular lo pide (abre una sesión, igual que «Personas»). Si
-no hay PIN y el bot arrancó sin owners, es la primera instalación: se puede vincular sin PIN, porque el canal local ya
-es solo de tu usuario del PC, que de todos modos puede editar `config.json`. Si el bot ya tiene owners y no hay PIN, se
-niega y te pide crear el PIN primero, para que nadie más que use el PC con tu sesión se agregue como dueño.
+no hay PIN y el bot arrancó sin owners, es la primera instalación: puedes vincularte como dueño sin PIN, porque el
+canal local ya es solo de tu usuario del PC, que de todos modos puede editar `config.json`. En cuanto hay un dueño (en
+la configuración o recién vinculado), empezar otra vinculación sin PIN se niega y te pide crear el PIN primero, para que
+nadie más que use el PC con tu sesión se agregue como dueño o cambie el grupo. Por eso, en una instalación nueva, la app
+te pide crear el PIN al pasar al grupo, y `iaconector vincular` sin nada se detiene después del dueño hasta que lo creas
+con `iaconector admin pin`.
 
 ### Desde la terminal
 

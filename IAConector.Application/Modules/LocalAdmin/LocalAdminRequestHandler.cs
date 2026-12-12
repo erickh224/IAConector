@@ -161,7 +161,7 @@ public sealed class LocalAdminRequestHandler : ILocalControlHandler {
             if(!_sessions.Validate(request.Token, state.Stamp)) {
                 return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.Unauthorized, "La sesión no existe o venció: ingresa el PIN otra vez.");
             }
-        } else if(_startedWithOwners) {
+        } else if(_startedWithOwners || (request.Op == LocalControlOperations.PairingStart && _pairing.OwnerPaired)) {
             return LocalControlResponse.Failure(request.Id, LocalControlErrorCodes.PinNotSet, "Este bot ya tiene owners: crea un PIN de administración antes de vincular algo más.");
         }
 

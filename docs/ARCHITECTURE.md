@@ -192,7 +192,7 @@ prueba y la instalada, nunca comparten canal. `LocalControl:Endpoint` cambia el 
 | `session.end` | Cierra la sesión | No |
 | `people.list`, `people.pending` | Personas (hasta 100), con nombre, @usuario, canal, id del canal, rol, estado, última vez y si es owner | Sí |
 | `access.approve`, `access.role`, `access.block`, `access.unblock` | Los cambios de acceso, con las reglas de `AccessAdministrationManager` | Sí |
-| `pairing.start`, `pairing.status`, `pairing.cancel` | Vincular con Telegram: `kind` `owner` o `group` devuelve el deep link y cuándo vence; el estado (`waiting`, `needs_topics`, `needs_rights`, `done`, `expired`, `cancelled`, `error`) con el dueño o el grupo vinculado, si tiene temas y qué permisos faltan; cancelar | Con PIN, sí; sin PIN, solo si el bot arrancó sin owners |
+| `pairing.start`, `pairing.status`, `pairing.cancel` | Vincular con Telegram: `kind` `owner` o `group` devuelve el deep link y cuándo vence; el estado (`waiting`, `needs_topics`, `needs_rights`, `done`, `expired`, `cancelled`, `error`) con el dueño o el grupo vinculado, si tiene temas y qué permisos faltan; cancelar | Con PIN, sí; sin PIN, solo si el bot arrancó sin owners, y `pairing.start` además solo mientras no se vincule ninguno |
 
 Límites: un pedido de más de 64 KB se responde con `too_large` y se cierra la conexión; un JSON roto, sin versión o con
 tipos equivocados recibe `bad_request` y la conexión sigue; una operación desconocida, `unknown_operation`; un error

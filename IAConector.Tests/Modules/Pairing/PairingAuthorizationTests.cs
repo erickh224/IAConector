@@ -1,5 +1,6 @@
 using AwesomeAssertions;
 using IAConector.Abstractions.LocalControl;
+using IAConector.Abstractions.Pairing;
 using IAConector.Tests.Modules.LocalAdmin;
 
 namespace IAConector.Tests.Modules.Pairing;
@@ -20,6 +21,24 @@ public sealed class PairingAuthorizationTests : IDisposable {
         var status = await _host.SendAsync(LocalControlOperations.PairingStatus, pairingId: started.Pairing!.Id);
         status.Pairing!.State.Should().Be(PairingStates.Waiting);
         (await _host.SendAsync(LocalControlOperations.PairingCancel, pairingId: started.Pairing.Id)).Pairing!.State.Should().Be(PairingStates.Cancelled);
+    }
+
+    [Fact]
+    public async Task Without_PIN_a_first_install_cannot_start_another_pairing_once_an_owner_was_paired() {
+        _host.AccessOptions.Owners.Clear();
+        var owner = (await _host.SendAsync(LocalControlOperations.PairingStart, kind: PairingKinds.Owner)).Pairing!;
+        var code = owner.Link![(owner.Link.IndexOf('=') + 1)..];
+        await _host.Pairing.HandleAsync(new TelegramStartCommand(777, TelegramChatTypes.Private, null, 777, "Ana", null, null, code));
+
+        var status = await _host.SendAsync(LocalControlOperations.PairingStatus, pairingId: owner.Id);
+        var another = await _host.SendAsync(LocalControlOperations.PairingStart, kind: PairingKinds.Owner);
+        var group = await _host.SendAsync(LocalControlOperations.PairingStart, kind: PairingKinds.Group);
+
+        status.Pairing!.State.Should().Be(PairingStates.Done);
+        another.Error!.Code.Should().Be(LocalControlErrorCodes.PinNotSet);
+        group.Error!.Code.Should().Be(LocalControlErrorCodes.PinNotSet);
+        var token = await _host.LoginAsync();
+        (await _host.SendAsync(LocalControlOperations.PairingStart, token: token, kind: PairingKinds.Group)).Ok.Should().BeTrue();
     }
 
     [Fact]
