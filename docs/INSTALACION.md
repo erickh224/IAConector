@@ -485,7 +485,8 @@ mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se
   bot le avisa que ya tiene acceso.
 - `/acceso` lista a todas las personas con su rol y estado, con botones para cambiarlo; `/acceso pendientes`, solo las
   solicitudes. Funciona solo para owners y solo en el chat privado con el bot.
-- Las solicitudes que nadie aprueba se borran a los 30 días, y no se aceptan más de 20 a la vez. Con
+- Las solicitudes que nadie aprueba se borran a los 30 días (salvo con `Retention:Days: 0`, que apaga toda la
+  limpieza), y no se aceptan más de 20 a la vez. Con
   `ChatAccess:AutoRegisterUnknown: false` a los desconocidos se los ignora en silencio.
 - Para darle a alguien acceso de owner, agrégalo a `ChatAccess:Owners`. En el grupo Forum, además, suma su id a
   `Telegram:ForumAllowedUserIds`.
