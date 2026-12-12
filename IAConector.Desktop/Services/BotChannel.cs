@@ -59,8 +59,7 @@ internal sealed class LocalControlBotChannel : IBotChannel {
     public LocalControlBotChannel(LocalControlEndpoint endpoint) : this(endpoint, ExchangeAsync) {
     }
 
-    internal LocalControlBotChannel(LocalControlEndpoint endpoint, Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> exchange)
-        : this(() => endpoint, () => null, exchange) {
+    internal LocalControlBotChannel(LocalControlEndpoint endpoint, Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> exchange) : this(() => endpoint, () => null, exchange) {
     }
 
     private LocalControlBotChannel(Func<LocalControlEndpoint?> endpoint, Func<string?> endpointProblem, Func<LocalControlEndpoint, LocalControlRequest, CancellationToken, Task<LocalControlResponse>> exchange) {
