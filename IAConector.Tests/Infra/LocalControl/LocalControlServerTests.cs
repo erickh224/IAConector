@@ -196,6 +196,28 @@ public class LocalControlServerTests : IAsyncLifetime {
         intruder.Listening.IsFaulted.Should().BeTrue();
     }
 
+    [Theory]
+    [InlineData(1)]
+    [InlineData(4)]
+    public async Task The_pipe_name_is_never_left_free_for_another_process_between_connections(int maxConnections) {
+        if(!OperatingSystem.IsWindows()) {
+            return;
+        }
+
+        var endpoint = LocalControlEndpoint.Resolve(_directory, null);
+        await using var listener = new NamedPipeListener(endpoint.Name, maxConnections);
+        for(var i = 0; i < 3; i++) {
+            await using var client = new NamedPipeClientStream(".", endpoint.Name, PipeDirection.InOut, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+            var accepted = listener.AcceptAsync(CancellationToken.None);
+            await client.ConnectAsync(5_000);
+            await (await accepted).DisposeAsync();
+
+            // A squatter would create the first instance of a free name and then receive our clients or join our server.
+            var squat = () => NamedPipeServerStreamAcl.Create(endpoint.Name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.FirstPipeInstance, 0, 0, null).Dispose();
+            squat.Should().Throw<Exception>();
+        }
+    }
+
     private async Task<LocalControlEndpoint> StartAsync(ILocalControlHandler handler, LocalControlServerOptions? options = null) {
         var endpoint = LocalControlEndpoint.Resolve(_directory, null);
         var server = new LocalControlServer(endpoint, handler, options ?? new LocalControlServerOptions(), NullLogger.Instance);

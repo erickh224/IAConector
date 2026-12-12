@@ -148,6 +148,8 @@ decide quién tiene acceso. No hay una API HTTP para eso. El bot abre un canal q
   operativo entre programas del mismo PC. Se crea con `NamedPipeServerStreamAcl` y una lista de permisos propia: solo
   tu usuario de Windows puede abrirla, se niega a cualquier conexión que llegue por la red y la primera instancia se
   crea con `FirstPipeInstance`, así que si otro programa ya tomó ese nombre, el bot no lo comparte y avisa en el log.
+  Mientras corre, siempre deja una instancia esperando antes de entregar la que acaba de conectarse, para que el nombre
+  nunca quede libre entre una conexión y otra y ningún otro usuario pueda ocuparlo.
   El cliente se conecta con `PipeOptions.CurrentUserOnly`, que verifica que la tubería sea de tu usuario.
 - **macOS y Linux**: un *socket Unix*, `control/admin.sock` dentro de la carpeta de la base. Es un archivo especial que
   hace de enchufe entre programas; la carpeta queda en `700` y el socket en `600`, así que solo tu usuario llega a él.

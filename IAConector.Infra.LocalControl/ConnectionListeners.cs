@@ -19,23 +19,27 @@ internal sealed class NamedPipeListener : IConnectionListener {
     private readonly PipeSecurity _security;
     private NamedPipeServerStream? _pending;
 
-    public NamedPipeListener(string name, int maxInstances) {
+    public NamedPipeListener(string name, int maxConnections) {
         _name = name;
-        _maxInstances = maxInstances;
+        _maxInstances = maxConnections + 1;
         _security = CurrentUserOnly();
         _pending = Create(PipeOptions.FirstPipeInstance);
     }
 
     public async Task<Stream> AcceptAsync(CancellationToken cancellationToken) {
-        var pipe = _pending ?? Create(PipeOptions.None);
-        _pending = null;
+        var pipe = _pending ??= Create(PipeOptions.None);
         try {
             await pipe.WaitForConnectionAsync(cancellationToken);
-            return pipe;
+        } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
+            throw;
         } catch {
+            _pending = TryCreate();
             await pipe.DisposeAsync();
             throw;
         }
+
+        _pending = TryCreate();
+        return pipe;
     }
 
     public ValueTask DisposeAsync() {
@@ -51,6 +55,14 @@ internal sealed class NamedPipeListener : IConnectionListener {
         security.AddAccessRule(new PipeAccessRule(user, PipeAccessRights.FullControl, AccessControlType.Allow));
         security.AddAccessRule(new PipeAccessRule(new SecurityIdentifier(WellKnownSidType.NetworkSid, null), PipeAccessRights.FullControl, AccessControlType.Deny));
         return security;
+    }
+
+    private NamedPipeServerStream? TryCreate() {
+        try {
+            return Create(PipeOptions.None);
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            return null;
+        }
     }
 
     private NamedPipeServerStream Create(PipeOptions extra) {
