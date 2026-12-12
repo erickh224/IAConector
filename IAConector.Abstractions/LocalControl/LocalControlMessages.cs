@@ -1,6 +1,9 @@
+using System.Text.Json.Serialization;
+
 namespace IAConector.Abstractions.LocalControl;
 
-public sealed class LocalControlRequest {
+public sealed record LocalControlRequest {
+    [JsonRequired]
     public int V { get; init; } = LocalControlProtocol.Version;
 
     public string? Id { get; init; }
