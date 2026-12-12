@@ -206,6 +206,14 @@ public sealed class HerdrTurnActionsTests : IDisposable {
     }
 
     [Fact]
+    public void A_comment_inside_a_code_block_is_not_taken_as_the_pdf_title() {
+        var turn = new ClaudeTranscriptTurn("arregla el build", "Corre esto:\n\n```bash\n# instala dependencias\nnpm ci\n```\n\n~~~\n## tampoco\n~~~\n", 0, [], null, null, false, string.Empty);
+
+        HerdrTurnActions.PdfTitle(turn).Should().Be("arregla el build");
+        HerdrTurnActions.PdfTitle(turn with { Answer = turn.Answer + "\n## Resultado\n" }).Should().Be("Resultado");
+    }
+
+    [Fact]
     public void A_turn_without_tools_says_so_and_a_long_list_is_capped() {
         HerdrTurnActions.FormatSteps([]).Should().Be("🔍 Este turno no usó herramientas.");
 

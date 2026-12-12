@@ -113,14 +113,39 @@ internal sealed partial class HerdrTurnActions : IHerdrTurnActions {
     }
 
     internal static string PdfTitle(ClaudeTranscriptTurn turn) {
-        var heading = HeadingLine().Match(turn.Answer);
-        var title = heading.Success ? heading.Groups["text"].Value.Replace("*", string.Empty).Replace("`", string.Empty).Replace("_", " ") : turn.Prompt ?? string.Empty;
+        var heading = FirstHeading(turn.Answer);
+        var title = heading != null ? heading.Replace("*", string.Empty).Replace("`", string.Empty).Replace("_", " ") : turn.Prompt ?? string.Empty;
         title = WhiteSpace().Replace(title, " ").Trim();
         if(title.Length == 0) {
             return "Respuesta de Claude Code";
         }
 
         return title.Length <= MaxTitleChars ? title : title[..(MaxTitleChars - 1)].TrimEnd() + "…";
+    }
+
+    private static string? FirstHeading(string markdown) {
+        string? fence = null;
+        foreach(var line in markdown.Split('\n')) {
+            var trimmed = line.Trim();
+            if(fence != null) {
+                if(trimmed.Length >= fence.Length && trimmed.All(c => c == fence[0])) {
+                    fence = null;
+                }
+
+                continue;
+            }
+
+            if(line.Length - line.TrimStart().Length <= 3 && (trimmed.StartsWith("```", StringComparison.Ordinal) || trimmed.StartsWith("~~~", StringComparison.Ordinal))) {
+                fence = new string(trimmed[0], trimmed.TakeWhile(c => c == trimmed[0]).Count());
+                continue;
+            }
+
+            if(HeadingLine().Match(line.TrimEnd('\r')) is { Success: true } heading) {
+                return heading.Groups["text"].Value;
+            }
+        }
+
+        return null;
     }
 
     internal static string PdfFileName(string title) {
