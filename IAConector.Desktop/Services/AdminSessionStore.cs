@@ -17,6 +17,8 @@ public sealed class AdminSessionStore {
 
     public bool IsOpen => Token != null;
 
+    public TimeSpan? IdleTime => IsOpen ? _idle : null;
+
     public void Open(AdminSessionInfo session) {
         Token = session.Token;
         _expiresAt = session.ExpiresAt;

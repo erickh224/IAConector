@@ -38,12 +38,27 @@ public sealed class NavRail : TemplatedControl {
 
     public static readonly StyledProperty<bool> IsCompactProperty = AvaloniaProperty.Register<NavRail, bool>(nameof(IsCompact));
 
+    public static readonly StyledProperty<bool> ShowsCompactLabelsProperty = AvaloniaProperty.Register<NavRail, bool>(nameof(ShowsCompactLabels));
+
+    public static readonly DirectProperty<NavRail, bool> ShowsLabelsBelowProperty =
+        AvaloniaProperty.RegisterDirect<NavRail, bool>(nameof(ShowsLabelsBelow), rail => rail.ShowsLabelsBelow);
+
+    public static readonly DirectProperty<NavRail, Thickness> ItemPaddingProperty =
+        AvaloniaProperty.RegisterDirect<NavRail, Thickness>(nameof(ItemPadding), rail => rail.ItemPadding);
+
+    private static readonly Thickness _itemPadding = new(12, 0);
+    private static readonly Thickness _labeledItemPadding = new(2, 8);
+
+    private bool _showsLabelsBelow;
+    private Thickness _currentItemPadding = _itemPadding;
+
     public static readonly StyledProperty<object?> HeaderProperty = AvaloniaProperty.Register<NavRail, object?>(nameof(Header));
 
     public static readonly StyledProperty<object?> FooterProperty = AvaloniaProperty.Register<NavRail, object?>(nameof(Footer));
 
     static NavRail() {
-        IsCompactProperty.Changed.AddClassHandler<NavRail>((rail, _) => rail.PseudoClasses.Set(":compact", rail.IsCompact));
+        IsCompactProperty.Changed.AddClassHandler<NavRail>((rail, _) => rail.UpdateMode());
+        ShowsCompactLabelsProperty.Changed.AddClassHandler<NavRail>((rail, _) => rail.UpdateMode());
     }
 
     public IEnumerable? ItemsSource {
@@ -61,6 +76,21 @@ public sealed class NavRail : TemplatedControl {
         set => SetValue(IsCompactProperty, value);
     }
 
+    public bool ShowsCompactLabels {
+        get => GetValue(ShowsCompactLabelsProperty);
+        set => SetValue(ShowsCompactLabelsProperty, value);
+    }
+
+    public bool ShowsLabelsBelow {
+        get => _showsLabelsBelow;
+        private set => SetAndRaise(ShowsLabelsBelowProperty, ref _showsLabelsBelow, value);
+    }
+
+    public Thickness ItemPadding {
+        get => _currentItemPadding;
+        private set => SetAndRaise(ItemPaddingProperty, ref _currentItemPadding, value);
+    }
+
     public object? Header {
         get => GetValue(HeaderProperty);
         set => SetValue(HeaderProperty, value);
@@ -69,5 +99,12 @@ public sealed class NavRail : TemplatedControl {
     public object? Footer {
         get => GetValue(FooterProperty);
         set => SetValue(FooterProperty, value);
+    }
+
+    private void UpdateMode() {
+        PseudoClasses.Set(":compact", IsCompact);
+        PseudoClasses.Set(":labeled", IsCompact && ShowsCompactLabels);
+        ShowsLabelsBelow = IsCompact && ShowsCompactLabels;
+        ItemPadding = ShowsLabelsBelow ? _labeledItemPadding : _itemPadding;
     }
 }
