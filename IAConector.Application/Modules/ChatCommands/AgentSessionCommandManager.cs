@@ -77,7 +77,7 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         }
 
         if(command == BotCommandCatalog.Monitor) {
-            return ChatCommandResult.Text(SetScreenLines(message.ConversationId, arguments));
+            return ChatCommandResult.Text(Monitor(message.ConversationId, arguments));
         }
 
         if(command == BotCommandCatalog.Agentes) {
@@ -462,19 +462,57 @@ internal sealed partial class AgentSessionCommandManager : IAgentSessionCommandM
         }
     }
 
-    private string SetScreenLines(string conversationId, string arguments) {
-        if(arguments.Length == 0) {
-            var current = _screenSettings.LinesFor(conversationId) ?? _options.DefaultReadLines;
-            return $"En este tema /pantalla y /leer muestran {current} líneas. Cámbialo con /monitor <{TopicScreenSettings.MinLines}-{TopicScreenSettings.MaxLines}>.";
+    private string Monitor(string conversationId, string arguments) {
+        var words = arguments.ToLowerInvariant().Split((char[])[' ', '\t', '\n'], StringSplitOptions.RemoveEmptyEntries);
+        if(words.Length == 0) {
+            return MonitorStatus(conversationId);
         }
 
-        if(!int.TryParse(arguments, NumberStyles.None, CultureInfo.InvariantCulture, out var lines)
+        if(words[0] == "avance") {
+            return words.Length == 2 && OnOff(words[1]) is { } on ? SetProgress(conversationId, on) : "Usa /monitor avance on o /monitor avance off.";
+        }
+
+        if(words.Length == 1 && OnOff(words[0]) is { } shortcut) {
+            return SetProgress(conversationId, shortcut);
+        }
+
+        if(words.Length != 1 || !int.TryParse(words[0], NumberStyles.None, CultureInfo.InvariantCulture, out var lines)
             || lines < TopicScreenSettings.MinLines || lines > TopicScreenSettings.MaxLines) {
-            return $"Tiene que ser un número entre {TopicScreenSettings.MinLines} y {TopicScreenSettings.MaxLines}. Ejemplo: /monitor 80";
+            return $"Las líneas tienen que ser un número entre {TopicScreenSettings.MinLines} y {TopicScreenSettings.MaxLines}. Ejemplo: /monitor 80. El avance se prende y apaga con /monitor avance on|off.";
         }
 
         _screenSettings.Set(conversationId, lines);
         return $"Listo: en este tema /pantalla y /leer muestran {lines} líneas.";
+    }
+
+    private static bool? OnOff(string word) {
+        return word switch {
+            "on" or "si" or "sí" => true,
+            "off" or "no" => false,
+            _ => null
+        };
+    }
+
+    private string SetProgress(string conversationId, bool on) {
+        _screenSettings.SetProgress(conversationId, on);
+        if(!on) {
+            return "Listo: en este tema ya no edito el mensaje de avance mientras la sesión trabaja. Lo vuelves a prender con /monitor avance on.";
+        }
+
+        return _options.ProgressAfterSeconds > 0
+            ? $"Listo: si la sesión trabaja más de {ClaudeTranscript.Elapsed(TimeSpan.FromSeconds(_options.ProgressAfterSeconds))}, dejo un mensaje de avance que edito cada minuto."
+            : "Lo dejé prendido en este tema, pero el avance está apagado en la configuración (Herdr:ProgressAfterSeconds en 0).";
+    }
+
+    private string MonitorStatus(string conversationId) {
+        var lines = _screenSettings.LinesFor(conversationId) ?? _options.DefaultReadLines;
+        var progress = !_screenSettings.ProgressOn(conversationId)
+            ? "apagado"
+            : _options.ProgressAfterSeconds > 0
+                ? $"prendido (tras {ClaudeTranscript.Elapsed(TimeSpan.FromSeconds(_options.ProgressAfterSeconds))} trabajando, un mensaje con tiempo, pasos y último paso que se edita cada minuto)"
+                : "apagado en la configuración (Herdr:ProgressAfterSeconds en 0)";
+        return $"📡 En este tema:\n• /pantalla y /leer muestran {lines} líneas. Cámbialo con /monitor <{TopicScreenSettings.MinLines}-{TopicScreenSettings.MaxLines}>.\n"
+            + $"• Avance mientras la sesión trabaja: {progress}. Cámbialo con /monitor avance on|off.";
     }
 
     private static string StatusIcon(string status) {

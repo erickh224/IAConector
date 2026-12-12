@@ -11,4 +11,6 @@ public sealed class OutboundChatMessage {
 
     /// <summary>Partes de este mismo texto que ya se entregaron en un intento anterior: el reintento manda solo las que faltan.</summary>
     public int SkipParts { get; init; }
+
+    public IReadOnlyList<ChatButton> Buttons { get; init; } = [];
 }

@@ -84,7 +84,7 @@ public partial class HerdrActivityMonitorTests {
             new HerdrTopicIcons([_gateway], scopes, forum, _time, NullLogger<HerdrTopicIcons>.Instance),
             router,
             new HerdrTurnMirror(locator, Marks, ReplyFiles, outbound, router, options, _time, NullLogger<HerdrTurnMirror>.Instance),
-            new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, options, _time, NullLogger<HerdrTurnProgress>.Instance),
+            new HerdrTurnProgress([_progressReporter], [_typingKeeper], locator, _screenSettings, options, _time, NullLogger<HerdrTurnProgress>.Instance),
             _screenSettings,
             options,
             _time,

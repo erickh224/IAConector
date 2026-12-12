@@ -212,6 +212,64 @@ public sealed class ClaudeTranscriptTests : IDisposable {
     }
 
     [Fact]
+    public void The_last_step_of_a_command_shows_the_command() {
+        Append(User("compila"), Assistant(null, Tool("t1", "Bash", """{"command":"dotnet build\n  --no-restore"}""")));
+
+        ClaudeTranscript.ReadTurnsAfter(_file, 0).Turns.Single().LastStep.Should().Be("Bash dotnet build --no-restore");
+    }
+
+    [Fact]
+    public void Each_turn_ends_where_the_next_one_starts_and_the_last_at_the_end_of_the_read() {
+        Append(User("primero"), Assistant(null, Text("uno")), User("segundo"), Assistant(null, Text("dos")));
+
+        var read = ClaudeTranscript.ReadTurnsAfter(_file, 0);
+
+        read.Turns.Should().HaveCount(2);
+        read.Turns[0].End.Should().Be(read.Turns[1].Start);
+        read.Turns[1].End.Should().Be(read.End);
+    }
+
+    [Fact]
+    public void Steps_of_a_turn_come_in_order_with_what_each_tool_touched() {
+        Append(User("antes"), Assistant(null, Tool("t0", "Read", """{"file_path":"C:\\repo\\Viejo.cs"}""")));
+        var from = ClaudeTranscript.Size(_file);
+        Append(
+            User("arregla el login"),
+            Assistant(null, Text("Reviso."), Tool("t1", "Grep", """{"pattern":"Login\\(","path":"src"}""")),
+            Result("t1"),
+            Assistant(null, Tool("t2", "Read", """{"file_path":"C:\\repo\\Login.cs"}"""), Tool("t3", "Edit", """{"file_path":"/repo/src/Login.cs","old_string":"a"}""")),
+            Result("t2"),
+            Result("t3"),
+            Assistant(null, Tool("t4", "Bash", """{"command":"dotnet test","description":"Corre los tests"}""")),
+            Result("t4"),
+            Assistant(null, Tool("t5", "mcp__linear__get_issue", """{"id":"PG-1"}"""), Tool("t6", "TodoWrite", """{"todos":[]}""")),
+            Assistant(null, Text("Listo.")));
+        var to = ClaudeTranscript.Size(_file);
+        Append(User("después"), Assistant(null, Tool("t7", "Write", """{"file_path":"C:\\repo\\Nuevo.cs"}""")));
+
+        var steps = ClaudeTranscript.ReadSteps(_file, from, to);
+
+        steps.Select(s => s.Label()).Should().Equal(@"Grep Login\(", "Read Login.cs", "Edit Login.cs", "Bash dotnet test", "linear get_issue", "TodoWrite");
+        steps.Select(s => s.Icon).Should().Equal("🔎", "📖", "✏️", "🖥️", "🔌", "📝");
+    }
+
+    [Fact]
+    public void A_step_argument_is_one_line_without_control_characters_and_cut_short() {
+        var command = "echo \u001b[31m hola\r\n\tmundo " + new string('y', 200);
+        Append(User("x"), Assistant(null, Tool("t1", "Bash", "{\"command\":" + Json(command) + "}")));
+
+        var step = ClaudeTranscript.ReadSteps(_file, 0, ClaudeTranscript.Size(_file)).Single();
+
+        step.Argument.Should().StartWith("echo [31m hola mundo y").And.NotContainAny("\u001b", "\n", "\t");
+        step.Label().Should().HaveLength("Bash ".Length + ClaudeToolStep.MaxArgumentChars).And.EndWith("…");
+    }
+
+    [Fact]
+    public void Steps_of_an_empty_range_are_empty() {
+        ClaudeTranscript.ReadSteps(_file, 0, 0).Should().BeEmpty();
+    }
+
+    [Fact]
     public void Footer_lists_up_to_three_files() {
         var turn = new ClaudeTranscriptTurn("p", "a", 1, ["a.cs", "b.cs", "c.cs", "d.cs", "e.cs"], null, null, false, string.Empty);
 

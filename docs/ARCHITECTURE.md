@@ -38,7 +38,7 @@ Reglas:
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
 | `IChatInboundAdapter`, `IChatOutboundClient`, `IChatTopicGateway`, botones y aprobaciones | `IAConector.Infra.Telegram`, `IAConector.Infra.WhatsApp`, `IAConector.Infra.GoogleChat` |
 | Transcripción de voz | `IAConector.Infra.OpenAi` |
-| `IDocumentTextExtractor`, `ILocalKnowledgeStore` | `IAConector.Infra.Documents` |
+| `IDocumentTextExtractor`, `ILocalKnowledgeStore`, `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
 | Servidores MCP locales | `IAConector.Infra.Mcp` (stdio) |
 
 ## Flujo de un mensaje
@@ -89,7 +89,7 @@ sequenceDiagram
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
-| `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad |
+| `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
 | `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram |
 | `Mcp` | Servidores MCP remotos: alta desde config, OAuth, «hay que reconectarlo» |
 | `ToolPolicy` / `ToolAudit` | Reglas de aprobación y auditoría de tools |

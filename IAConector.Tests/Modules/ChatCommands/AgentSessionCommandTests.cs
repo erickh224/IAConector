@@ -233,6 +233,43 @@ public class AgentSessionCommandTests : IDisposable {
         _screenSettings.LinesFor(Conversation).Should().BeNull();
     }
 
+    [Theory]
+    [InlineData("avance off", false)]
+    [InlineData("AVANCE no", false)]
+    [InlineData("off", false)]
+    [InlineData("avance on", true)]
+    [InlineData("sí", true)]
+    public async Task Monitor_turns_the_topic_progress_on_or_off(string arguments, bool expected) {
+        _screenSettings.SetProgress(Conversation, !expected);
+
+        var reply = await Run(BotCommandCatalog.Monitor, arguments, Topic());
+
+        _screenSettings.ProgressOn(Conversation).Should().Be(expected);
+        reply.Should().StartWith("Listo");
+    }
+
+    [Theory]
+    [InlineData("avance")]
+    [InlineData("avance quizás")]
+    [InlineData("avance on 80")]
+    public async Task Monitor_explains_how_to_switch_the_progress_when_the_value_is_unclear(string arguments) {
+        var reply = await Run(BotCommandCatalog.Monitor, arguments, Topic());
+
+        reply.Should().Be("Usa /monitor avance on o /monitor avance off.");
+        _screenSettings.ProgressOn(Conversation).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Monitor_without_arguments_shows_the_lines_and_the_progress_of_the_topic() {
+        await Run(BotCommandCatalog.Monitor, "60", Topic());
+        var on = await Run(BotCommandCatalog.Monitor, "", Topic());
+        await Run(BotCommandCatalog.Monitor, "avance off", Topic());
+        var off = await Run(BotCommandCatalog.Monitor, "", Topic());
+
+        on.Should().Contain("muestran 60 líneas").And.Contain("Avance mientras la sesión trabaja: prendido").And.Contain("/monitor avance on|off");
+        off.Should().Contain("Avance mientras la sesión trabaja: apagado");
+    }
+
     [Fact]
     public async Task Ultimo_sends_the_last_finished_answer_whole_with_its_footer() {
         var longAnswer = string.Concat(Enumerable.Repeat("bloque de respuesta larga. ", 400));

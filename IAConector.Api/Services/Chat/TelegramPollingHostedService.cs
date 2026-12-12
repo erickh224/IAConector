@@ -30,6 +30,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly IHerdrActivityMonitor _herdrActivityMonitor;
+    private readonly IHerdrTurnActions _herdrTurnActions;
     private readonly ILogger<TelegramPollingHostedService> _logger;
     private readonly TelegramCallbackDispatcher _callbacks;
     private readonly TelegramCallbackGuard _callbackGuard;
@@ -45,6 +46,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
+        IHerdrTurnActions herdrTurnActions,
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
@@ -56,9 +58,10 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
+        _herdrTurnActions = herdrTurnActions;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
-            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
+            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
         _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, CallbackWorkers);
     }
@@ -120,6 +123,12 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
         if(callback.Data.StartsWith(HerdrActivityButtons.Prefix, StringComparison.Ordinal)) {
             await HandleHerdrActivityButtonAsync(callback, answer, cancellationToken);
+            return;
+        }
+
+        if(callback.Data.StartsWith(HerdrTurnButtons.Prefix, StringComparison.Ordinal)) {
+            var press = new HerdrTurnPress(callback.Data, ChatChannel.Telegram, callback.FromId, callback.Address.ToString(), callback.MessageId.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            await answer.AnswerAsync(await _herdrTurnActions.HandleButtonAsync(press, cancellationToken), cancellationToken);
             return;
         }
 

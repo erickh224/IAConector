@@ -206,6 +206,30 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
+    public async Task A_reply_from_the_transcript_carries_its_turn_buttons() {
+        var messages = new List<OutboundChatMessage>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => messages.Add(m))
+            .Returns(Task.CompletedTask);
+        _transcriptFile = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():D}.jsonl");
+        File.WriteAllText(_transcriptFile, string.Empty);
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("w1:p2", "arma la tabla", Requester);
+        AppendTranscript(
+            """{"type":"user","message":{"content":"arma la tabla"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"tool_use","id":"t1","name":"Read","input":{"file_path":"C:/src/datos.csv"}}]}}""",
+            """{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"t1"}]}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"| a | b |\n|---|---|\n| 1 | 2 |"}]}}""");
+
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+        await FinishTurnAsync(sut);
+
+        messages.Should().ContainSingle().Which.Buttons.Select(b => b.Text).Should().Equal("🔍 Pasos", "📄 PDF");
+        File.Delete(_transcriptFile);
+    }
+
+    [Fact]
     public async Task Approved_delegation_keeps_its_header_and_adds_the_transcript_footer() {
         _transcriptFile = NewTranscript();
         var sut = CreateSut();

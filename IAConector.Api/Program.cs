@@ -98,6 +98,7 @@ builder.Services.AddClaude(builder.Configuration);
 builder.Services.AddOpenAiSpeechToText(builder.Configuration);
 builder.Services.AddDocumentExtraction();
 builder.Services.AddLocalKnowledge(builder.Configuration);
+builder.Services.AddPdfRendering(builder.Configuration);
 builder.Services.AddWhatsApp(builder.Configuration);
 builder.Services.AddGoogleChat(builder.Configuration);
 builder.Services.AddTelegram(builder.Configuration);
