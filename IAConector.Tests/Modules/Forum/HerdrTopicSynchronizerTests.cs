@@ -327,6 +327,66 @@ public class HerdrTopicSynchronizerTests {
             ("w3:pE", 101L, SessionTopicState.Open));
     }
 
+    [Fact]
+    public async Task A_topic_reserved_for_a_new_tab_becomes_its_topic_instead_of_a_new_one() {
+        var sut = Sut();
+
+        var reserved = await sut.ReserveForNewTabAsync("w3:pD", 45, "Mi tema");
+        await sut.SyncAsync([_soportes.WithTerminal("term_a")]);
+
+        reserved.Should().BeTrue();
+        _gateway.Calls.Should().Equal("rename 45 w3 · Soportes");
+        _map.Links.Should().ContainSingle().Which.Value.Should().Be(new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+    }
+
+    [Fact]
+    public async Task A_topic_that_already_has_a_session_is_not_reserved_again() {
+        var sut = Sut();
+        await sut.SyncAsync([_soportes]);
+
+        var reserved = await sut.ReserveForNewTabAsync("w3:pZ", 100, "Otro");
+
+        reserved.Should().BeFalse();
+        _map.Links.Should().ContainSingle().Which.Key.Should().Be("w3:pD");
+    }
+
+    [Fact]
+    public async Task A_released_reservation_leaves_the_topic_without_a_session_and_untouched() {
+        var sut = Sut();
+        await sut.ReserveForNewTabAsync("w3:pD", 45, "Mi tema");
+
+        await sut.ReleaseReservationAsync(45);
+        await MissingForAMinuteAsync(sut, _otra);
+
+        _map.Links.Should().ContainSingle().Which.Key.Should().Be("w3:pE");
+        _gateway.Calls.Should().Equal("create 100 w3 · Otra");
+    }
+
+    [Fact]
+    public async Task A_tab_whose_topic_was_deleted_can_be_bound_to_a_topic_made_by_hand() {
+        var sut = Sut();
+        var session = _soportes.WithTerminal("term_a");
+        await _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 100, "w3 · Soportes", SessionTopicState.Silenced, true, "term_a"));
+
+        var bound = await sut.BindExistingAsync(session, 45, "Mi tema");
+        await sut.SyncAsync([session]);
+
+        bound.Should().BeTrue();
+        _gateway.Calls.Should().Equal("rename 45 w3 · Soportes");
+        _map.Links.Should().ContainSingle().Which.Value.Should().Be(new SessionTopicLink("w3:pD", 45, "w3 · Soportes", SessionTopicState.Open, TerminalId: "term_a"));
+    }
+
+    [Fact]
+    public async Task A_tab_that_still_has_its_topic_is_not_moved_to_another() {
+        var sut = Sut();
+        await sut.SyncAsync([_soportes]);
+
+        var bound = await sut.BindExistingAsync(_soportes, 45, "Mi tema");
+
+        bound.Should().BeFalse();
+        _map.Links["w3:pD"].ThreadId.Should().Be(100);
+    }
+
     private HerdrTopicSynchronizer Sut() {
         var services = new ServiceCollection();
         services.AddSingleton<ISessionTopicMap>(_map);

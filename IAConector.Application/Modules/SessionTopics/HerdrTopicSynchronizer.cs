@@ -135,6 +135,92 @@ internal sealed class HerdrTopicSynchronizer : IHerdrTopicSynchronizer {
         }
     }
 
+    public async Task<bool> ReserveForNewTabAsync(string paneId, long threadId, string name, CancellationToken cancellationToken = default) {
+        var options = _options.CurrentValue;
+        if(!options.IsForumEnabled) {
+            return false;
+        }
+
+        var chatId = options.ForumChatId.Trim();
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
+            if(await map.FindByThreadAsync(_channel, chatId, threadId, cancellationToken) != null) {
+                return false;
+            }
+
+            await map.SaveAsync(_channel, chatId, new SessionTopicLink(paneId, threadId, name, SessionTopicState.Open), cancellationToken);
+            _logger.LogInformation("El tema {ThreadId} queda reservado para la pestaña nueva {PaneId}.", threadId, paneId);
+            return true;
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public async Task ReleaseReservationAsync(long threadId, CancellationToken cancellationToken = default) {
+        var options = _options.CurrentValue;
+        if(!options.IsForumEnabled) {
+            return;
+        }
+
+        var chatId = options.ForumChatId.Trim();
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
+            var link = await map.FindByThreadAsync(_channel, chatId, threadId, cancellationToken);
+            if(link is { TerminalId.Length: 0 }) {
+                await map.RemoveAsync(_channel, chatId, link, cancellationToken);
+                _missing.Remove(threadId);
+            }
+        } finally {
+            _gate.Release();
+        }
+    }
+
+    public async Task<bool> BindExistingAsync(HerdrSession session, long threadId, string name, CancellationToken cancellationToken = default) {
+        var options = _options.CurrentValue;
+        var gateway = Gateway();
+        if(!options.IsForumEnabled || gateway == null) {
+            return false;
+        }
+
+        var chatId = options.ForumChatId.Trim();
+        await _gate.WaitAsync(cancellationToken);
+        try {
+            using var scope = _scopeFactory.CreateScope();
+            var map = scope.ServiceProvider.GetRequiredService<ISessionTopicMap>();
+            var current = await map.FindBySessionAsync(_channel, chatId, session.Agent.TerminalId, session.Agent.PaneId, cancellationToken);
+            if(current is { State: SessionTopicState.Open or SessionTopicState.Closed }
+                || await map.FindByThreadAsync(_channel, chatId, threadId, cancellationToken) != null) {
+                return false;
+            }
+
+            var link = new SessionTopicLink(session.Agent.PaneId, threadId, name, SessionTopicState.Open, TerminalId: session.Agent.TerminalId);
+            if(!HerdrTopicNamer.WorkspaceNameUnknown(session, options.WorkspaceNames)) {
+                try {
+                    link = await RenameIfNeededAsync(gateway, chatId, link, HerdrTopicNamer.Name(session, options.WorkspaceNames), cancellationToken);
+                } catch(ChatTopicNotFoundException) {
+                    return false;
+                } catch(Exception ex) when(ex is InvalidOperationException or HttpRequestException) {
+                    _logger.LogWarning(ex, "No pude renombrar el tema {ThreadId} al vincularlo; lo intenta la próxima sincronización.", threadId);
+                }
+            }
+
+            if(current != null) {
+                await map.RemoveAsync(_channel, chatId, current, cancellationToken);
+            }
+
+            await map.SaveAsync(_channel, chatId, link, cancellationToken);
+            _missing.Remove(threadId);
+            _logger.LogInformation("El tema {ThreadId} queda vinculado a la sesión {PaneId}.", threadId, session.Agent.PaneId);
+            return true;
+        } finally {
+            _gate.Release();
+        }
+    }
+
     private IChatTopicGateway? Gateway() {
         return _gateways.FirstOrDefault(g => g.Channel == ChatChannel.Telegram);
     }
