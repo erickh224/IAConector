@@ -84,7 +84,7 @@ Reglas:
 | Port (IAConector.Abstractions) | Adaptador |
 |----------------------------|-----------|
 | `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola, retención | `IAConector.Infra.EntityFramework` (SQLite) |
-| `IClaudeClient` | `IAConector.Infra.Anthropic` (Messages API) |
+| `IClaudeClient` | `IAConector.Infra.Anthropic` (Messages API; sus errores llegan como `ClaudeApiException`, ya clasificados: sin saldo, clave, permiso, límite, sobrecarga) |
 | `ILocalAgentRunner` | `IAConector.Infra.ClaudeCode` (ejecuta `claude -p`) |
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
 | `IChatInboundAdapter`, `IChatOutboundClient`, `IChatTopicGateway`, botones y aprobaciones | `IAConector.Infra.Telegram`, `IAConector.Infra.WhatsApp`, `IAConector.Infra.GoogleChat` |
@@ -143,7 +143,7 @@ sequenceDiagram
 | Módulo | Qué contiene |
 |--------|--------------|
 | `ChatAssistant` | Orquestación del turno, comandos del chat, conectores MCP en el turno |
-| `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
+| `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…), apertura de sesiones con /nuevo y los temas sin sesión (`UnboundTopicManager`: avisa una vez, no llama al asistente y ofrece abrir o vincular ahí una pestaña) |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
 | `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |

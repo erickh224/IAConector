@@ -48,7 +48,7 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 
 | Comando | Qué hace |
 |---------|----------|
-| `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; solo owner y con `Herdr:AllowCreateSessions`. En un tema, igual que `/limpiar` |
+| `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; si lo escribes en un tema que creaste a mano y no tiene sesión, la sesión queda en ese tema. Solo owner y con `Herdr:AllowCreateSessions`. En el tema de una sesión, igual que `/limpiar` |
 | `/agentes`, `/sesiones` | Las sesiones con su estado; `/agentes` pone primero las que esperan permiso y trae un botón a cada tema |
 | `/pantalla`, `/leer` | La pantalla actual de la sesión |
 | `/monitor` | Lo que se ve en ese tema. `/monitor 10-200` fija cuántas líneas leen `/pantalla`, `/leer`, el botón «👀 Ver» y la respuesta final o el aviso de fin cuando salen de la pantalla (sin transcript); `/monitor avance on\|off` prende o apaga el mensaje de avance que se edita cada minuto en los turnos largos (si lo apagas a mitad de un turno, deja de editarse y al terminar igual queda con el resumen). `/monitor` solo muestra cómo está. Se pierde al reiniciar |
@@ -83,6 +83,17 @@ como respuesta a tu mensaje.
 - **WhatsApp y Google Chat son MVP**: funcionan, pero el canal más probado es Telegram. El modo Forum es solo de Telegram.
 - **Borrar un tema en Telegram no toca herdr.** La sesión sigue viva; el bot recrea el tema una vez y, si lo
   vuelves a borrar, lo deja en silencio.
+- **Un tema sin sesión no va al asistente.** Si creas un tema a mano y escribes en él, el bot no se lo pasa a la API de
+  Anthropic: avisa una vez (y otra vez cada 6 horas) que el tema no tiene sesión. Al owner, con
+  `Herdr:AllowCreateSessions`, le ofrece «Abrir sesión aquí»: eliges la carpeta con un botón (las de las sesiones
+  abiertas, los repos conocidos y las carpetas recientes de `Herdr:AllowedRootPath`) o la escribes, y la pestaña nueva
+  queda en ese tema, sin crear otro. También ofrece vincular ahí una pestaña de herdr que se quedó sin tema (porque
+  borraste el suyo). El tema toma el nombre de siempre, `<workspace> · <pestaña>`, y la pestaña lleva el nombre que le
+  diste al tema.
+- **Si la API de Anthropic falla, el bot lo dice en corto.** Sin saldo, clave inválida o revocada, sin permiso, límite
+  de consultas o Anthropic sobrecargado: responde qué pasó y qué hacer, y el log guarda una línea con el request id,
+  sin la traza. Sin `Anthropic:ApiKey`, los mensajes fuera de las sesiones reciben una respuesta que lo explica; las
+  sesiones de herdr siguen funcionando igual.
 - **Límites de Telegram**: los mensajes largos se parten (4096 caracteres) y solo el primero suena; en grupos se respetan
   ~20 mensajes por minuto. El bot solo puede bajar archivos de hasta 20 MB.
 

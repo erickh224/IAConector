@@ -408,7 +408,9 @@ Sin owners nadie puede usar el bot: el acceso es cerrado por defecto.
 | `SessionMissingCyclesBeforeClose` | Además, revisiones seguidas (cada ~5 s) en que debe faltar (mínimo 2) |
 | `TopicStatusIcons` | Ícono del tema según el estado del agente: trabajando, esperando, terminó, quieto. Cada valor es un emoji de los que Telegram admite para temas o su `custom_emoji_id`. Vacío: ese estado no cambia el ícono y queda el último puesto. `Enabled: false` lo apaga y los temas conservan el ícono que tenían |
 
-Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias nombres en herdr.
+Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias nombres en herdr. Si creas un tema a mano,
+el bot no lo usa para el asistente: te ofrece abrir ahí una sesión (con `Herdr:AllowCreateSessions`) o vincularle una
+pestaña que no tenga tema, y desde ese momento el tema toma ese mismo formato de nombre.
 
 ### Opcionales
 
@@ -519,6 +521,11 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
+| En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: el bot no le pasa ese texto al asistente. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema |
+| «La cuenta de Anthropic no tiene saldo» | La API de Anthropic respondió que no hay créditos (`credit balance is too low`): carga créditos en console.anthropic.com o quita `Anthropic:ApiKey` para usar solo las sesiones de herdr. El log trae el request id para soporte |
+| «Anthropic no aceptó la clave» | `Anthropic:ApiKey` está mal copiada o la revocaron: crea otra en console.anthropic.com |
+| «Anthropic está limitando las consultas» o «está sobrecargado» | Límite de la cuenta o carga de Anthropic: espera unos minutos; no hace falta reiniciar el bot |
+| «No hay una clave de Anthropic configurada» | Falta `Anthropic:ApiKey`: el asistente de General está apagado; las sesiones de herdr funcionan igual |
 | «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |
 | Error al arrancar por la base | La carpeta de `Database:Path` no existe o no tiene permiso de escritura; el log dice qué archivo intentó abrir |
 | `database is locked` en el log | Otro programa tiene la base abierta con un candado (por ejemplo, un visor de SQLite con un cambio sin guardar); ciérralo |
