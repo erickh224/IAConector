@@ -140,6 +140,32 @@ public class TelegramOutboundClientTests {
     }
 
     [Fact]
+    public async Task Buttons_of_a_long_reply_go_in_one_row_under_its_last_part_only() {
+        var message = new OutboundChatMessage {
+            Channel = ChatChannel.Telegram,
+            ConversationId = "-100123:45",
+            Text = LongText(3),
+            Buttons = [new ChatButton("🔍 Pasos", "ht:p:x"), new ChatButton("📄 PDF", "ht:f:x")]
+        };
+
+        await _client.SendTextAsync(message);
+
+        _handler.Bodies.Should().HaveCount(3);
+        _handler.Bodies.Take(2).Select(b => b.TryGetProperty("reply_markup", out _)).Should().AllBeEquivalentTo(false);
+        var rows = _handler.Bodies[2].GetProperty("reply_markup").GetProperty("inline_keyboard");
+        rows.GetArrayLength().Should().Be(1);
+        rows[0].EnumerateArray().Select(b => b.GetProperty("callback_data").GetString()).Should().Equal("ht:p:x", "ht:f:x");
+        _handler.Bodies[2].GetProperty("parse_mode").GetString().Should().Be("HTML");
+    }
+
+    [Fact]
+    public async Task A_reply_without_buttons_has_no_keyboard() {
+        await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "hola" });
+
+        _handler.Bodies.Should().ContainSingle().Which.TryGetProperty("reply_markup", out _).Should().BeFalse();
+    }
+
+    [Fact]
     public async Task Silent_message_never_rings() {
         await _client.SendTextAsync(new OutboundChatMessage { Channel = ChatChannel.Telegram, ConversationId = "-100123:45", Text = "hola", Silent = true });
 

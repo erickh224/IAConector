@@ -57,6 +57,17 @@ public interface ITelegramBotApi {
         bool disableNotification,
         CancellationToken cancellationToken = default);
 
+    /// <summary>Como el anterior, con un teclado inline debajo; sin filas, sin teclado.</summary>
+    Task SendFormattedTextAsync(
+        string chatId,
+        long? messageThreadId,
+        string html,
+        string plainFallback,
+        string? replyToMessageId,
+        bool disableNotification,
+        IReadOnlyList<IReadOnlyList<TelegramInlineButton>> keyboard,
+        CancellationToken cancellationToken = default);
+
     Task SendTextAsync(string chatId, long? messageThreadId, string text, string? replyToMessageId, string? parseMode = null, CancellationToken cancellationToken = default);
 
     Task SendDocumentAsync(string chatId, long? messageThreadId, string fileName, byte[] content, string? caption, string? replyToMessageId, string? mimeType, CancellationToken cancellationToken = default);

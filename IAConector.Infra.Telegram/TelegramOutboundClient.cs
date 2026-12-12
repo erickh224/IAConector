@@ -34,10 +34,14 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         var parts = TelegramMarkdown.Split(TelegramBoxTables.ToMarkdown(message.Text, out _), FormattedChunkChars).Where(chunk => chunk.Length > 0).ToList();
         var first = Math.Clamp(message.SkipParts, 0, parts.Count);
         var replyTo = first == 0 ? message.ReplyToMessageId : null;
+        IReadOnlyList<IReadOnlyList<TelegramInlineButton>> keyboard = message.Buttons.Count > 0
+            ? [message.Buttons.Select(b => new TelegramInlineButton(b.Text, b.Url == null ? b.CallbackData : null, b.Url)).ToList()]
+            : [];
         for(var index = first; index < parts.Count; index++) {
             var silent = message.Silent || index > 0;
             try {
-                await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(parts[index]), parts[index], replyTo, silent, cancellationToken);
+                var buttons = index == parts.Count - 1 ? keyboard : [];
+                await _botApi.SendFormattedTextAsync(address.ChatId, address.ThreadId, TelegramMarkdown.ToHtml(parts[index]), parts[index], replyTo, silent, buttons, cancellationToken);
             } catch(Exception ex) when(index > first && !cancellationToken.IsCancellationRequested && ex is not ChatTopicNotFoundException) {
                 throw new ChatPartialDeliveryException(index, parts.Count, ex);
             }
