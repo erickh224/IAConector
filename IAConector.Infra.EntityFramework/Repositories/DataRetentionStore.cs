@@ -24,7 +24,6 @@ public sealed class DataRetentionStore : IDataRetentionStore {
                 .Where(x => (x.Status == AgentJobStatus.Completed || x.Status == AgentJobStatus.Failed) && (x.CompletedAt ?? x.CreatedAt) < cutoffUtc)
                 .ExecuteDeleteAsync(cancellationToken),
             ToolExecutionAudits: await _dbContext.ToolExecutionAudits.Where(x => x.CreatedAt < cutoffUtc).ExecuteDeleteAsync(cancellationToken),
-            DataLogs: await _dbContext.DataLogs.Where(x => x.DateOccurrence < cutoffUtc).ExecuteDeleteAsync(cancellationToken),
             HerdrDelegations: await _dbContext.HerdrDelegations.Where(x => x.EndedAt != null && x.EndedAt < cutoffUtc).ExecuteDeleteAsync(cancellationToken));
 
         await transaction.CommitAsync(cancellationToken);

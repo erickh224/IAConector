@@ -587,55 +587,6 @@ namespace IAConector.Infra.EntityFramework.Migrations
                     b.ToTable("chat_principals", (string)null);
                 });
 
-            modelBuilder.Entity("IAConector.Domain.Models.DataLog", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("id");
-
-                    b.Property<DateTime>("DateOccurrence")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("date_occurrence");
-
-                    b.Property<string>("Entity")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("entity");
-
-                    b.Property<string>("InnerException")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("inner_exception");
-
-                    b.Property<string>("Message")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("message");
-
-                    b.Property<string>("Source")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("source");
-
-                    b.Property<string>("StackTrace")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("stack_trace");
-
-                    b.Property<string>("Title")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("title");
-
-                    b.Property<string>("TraceIdentifier")
-                        .HasMaxLength(500)
-                        .HasColumnType("TEXT")
-                        .HasColumnName("trace_identifier");
-
-                    b.HasKey("Id")
-                        .HasName("pk_data_log");
-
-                    b.ToTable("data_log", (string)null);
-                });
-
             modelBuilder.Entity("IAConector.Domain.Models.HerdrDelegationRecord", b =>
                 {
                     b.Property<string>("Id")
@@ -1037,45 +988,6 @@ namespace IAConector.Infra.EntityFramework.Migrations
                         .HasDatabaseName("ix_tool_execution_audits_channel_conversation_id_created_at");
 
                     b.ToTable("tool_execution_audits", (string)null);
-                });
-
-            modelBuilder.Entity("IAConector.Domain.Models.User", b =>
-                {
-                    b.Property<int>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("id");
-
-                    b.Property<DateTime>("CreatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("created_at");
-
-                    b.Property<int?>("CreatorUserId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("creator_user_id");
-
-                    b.Property<string>("Email")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("email");
-
-                    b.Property<int?>("LastModifiedUserId")
-                        .HasColumnType("INTEGER")
-                        .HasColumnName("last_modified_user_id");
-
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasColumnType("TEXT")
-                        .HasColumnName("name");
-
-                    b.Property<DateTime?>("UpdatedAt")
-                        .HasColumnType("TEXT")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("Id")
-                        .HasName("pk_users");
-
-                    b.ToTable("users", (string)null);
                 });
 
             modelBuilder.Entity("IAConector.Domain.Models.AgentMessage", b =>

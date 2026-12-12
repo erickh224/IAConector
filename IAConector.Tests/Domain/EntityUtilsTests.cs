@@ -7,8 +7,8 @@ namespace IAConector.Tests.Domain;
 public class EntityUtilsTests {
 
     [Fact]
-    public void GetTableName_User_ReturnsTableFromAttribute() {
-        EntityUtils.GetTableName<User>().Should().Be("users");
+    public void GetTableName_ReturnsTableFromAttribute() {
+        EntityUtils.GetTableName<ChatIdentity>().Should().Be("chat_identities");
     }
 
     [Fact]

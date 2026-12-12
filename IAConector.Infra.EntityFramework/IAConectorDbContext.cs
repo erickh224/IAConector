@@ -1,7 +1,6 @@
 using System.Reflection;
 using IAConector.Domain.Models;
 using IAConector.Domain.Models.Auditing;
-using IAConector.Domain.Services.Security;
 using IAConector.Infra.EntityFramework.Sqlite;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,13 +8,7 @@ namespace IAConector.Infra.EntityFramework;
 
 public class IAConectorDbContext : DbContext {
 
-    private readonly ICurrentUserContext? _currentUserContext;
-
     public IAConectorDbContext(DbContextOptions<IAConectorDbContext> options) : base(options) {
-    }
-
-    public IAConectorDbContext(DbContextOptions<IAConectorDbContext> options, ICurrentUserContext currentUserContext) : base(options) {
-        _currentUserContext = currentUserContext;
     }
 
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder) {
@@ -39,8 +32,6 @@ public class IAConectorDbContext : DbContext {
     }
 
     #region Entities
-    public DbSet<DataLog> DataLogs { get; set; }
-    public DbSet<User> Users { get; set; }
     public DbSet<ChatInteraction> ChatInteractions { get; set; }
     public DbSet<ChatPrincipal> ChatPrincipals { get; set; }
     public DbSet<ChatIdentity> ChatIdentities { get; set; }
@@ -69,7 +60,6 @@ public class IAConectorDbContext : DbContext {
 
     private void ApplyAuditInfo() {
         var utcNow = DateTime.UtcNow;
-        var currentUserId = _currentUserContext?.UserId;
 
         foreach(var entry in ChangeTracker.Entries()) {
             if(entry.Entity is IHasCreationTime hasCreation && entry.State == EntityState.Added) {
@@ -78,16 +68,8 @@ public class IAConectorDbContext : DbContext {
                 }
             }
 
-            if(entry.Entity is ICreationAudited creationAudited && entry.State == EntityState.Added) {
-                creationAudited.CreatorUserId = currentUserId;
-            }
-
             if(entry.Entity is IHasModificationTime hasModification && entry.State == EntityState.Modified) {
                 hasModification.UpdatedAt = utcNow;
-            }
-
-            if(entry.Entity is IModificationAudited modificationAudited && entry.State == EntityState.Modified) {
-                modificationAudited.LastModifiedUserId = currentUserId;
             }
 
             if(entry.Entity is ISoftDelete softDelete && entry.State == EntityState.Deleted) {

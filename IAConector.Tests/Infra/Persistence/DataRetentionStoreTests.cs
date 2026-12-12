@@ -22,18 +22,15 @@ public class DataRetentionStoreTests : IDisposable {
         await SeedAsync(context => {
             context.ChatInteractions.AddRange(Interaction(Old), Interaction(Recent));
             context.ToolExecutionAudits.AddRange(Audit(Old), Audit(Recent));
-            context.DataLogs.AddRange(Log(Old), Log(Recent));
         });
 
         var result = await PurgeAsync();
 
         result.ChatInteractions.Should().Be(1);
         result.ToolExecutionAudits.Should().Be(1);
-        result.DataLogs.Should().Be(1);
         await using var context = _database.CreateContext();
         (await context.ChatInteractions.SingleAsync()).CreatedAt.Should().Be(Recent);
         (await context.ToolExecutionAudits.SingleAsync()).CreatedAt.Should().Be(Recent);
-        (await context.DataLogs.SingleAsync()).DateOccurrence.Should().Be(Recent);
     }
 
     [Fact]
@@ -75,7 +72,6 @@ public class DataRetentionStoreTests : IDisposable {
     public async Task What_the_bot_needs_to_run_is_never_deleted() {
         var principal = new ChatPrincipal { Id = Guid.NewGuid(), Role = ChatRoles.Owner, CreatedAt = Old };
         await SeedAsync(context => {
-            context.Users.Add(new User { Name = "Erick", Email = "erick@example.com", CreatedAt = Old });
             context.ChatPrincipals.Add(principal);
             context.ChatIdentities.Add(new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = "1", PrincipalId = principal.Id, CreatedAt = Old, LastSeenAt = Old });
             context.ChatConversations.Add(new ChatConversation { Id = Guid.NewGuid(), Channel = "Telegram", ExternalConversationId = "-100", CreatedAt = Old, LastSeenAt = Old });
@@ -90,7 +86,6 @@ public class DataRetentionStoreTests : IDisposable {
 
         result.HerdrDelegations.Should().Be(1);
         await using var context = _database.CreateContext();
-        (await context.Users.CountAsync()).Should().Be(1);
         (await context.ChatPrincipals.CountAsync()).Should().Be(1);
         (await context.ChatIdentities.CountAsync()).Should().Be(1);
         (await context.ChatConversations.CountAsync()).Should().Be(1);
@@ -120,7 +115,6 @@ public class DataRetentionStoreTests : IDisposable {
         Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", SenderId = "1", ToolName = "herdr_list_sessions", PolicyDecision = "allow", Outcome = "ok", CreatedAt = createdAt
     };
 
-    private static DataLog Log(DateTime occurredAt) => new() { Id = Guid.NewGuid(), Entity = "users", DateOccurrence = occurredAt };
 
     // Las sesiones activas quedan con actividad vieja a propósito: solo se borran las cerradas.
     private static AgentSession Session(string status, DateTime? closedAt) => new() {

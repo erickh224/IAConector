@@ -18,7 +18,8 @@ public class SqliteDatabaseTests {
         (await context.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
         context.Database.HasPendingModelChanges().Should().BeFalse();
         var tables = await context.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table'").ToListAsync();
-        tables.Should().Contain(["users", "chat_principals", "chat_identities", "session_topics", "agent_mode_states", "mcp_server_configs", "agent_jobs", "herdr_delegations", "herdr_transcript_marks"]);
+        tables.Should().Contain(["chat_principals", "chat_identities", "session_topics", "agent_mode_states", "mcp_server_configs", "agent_jobs", "herdr_delegations", "herdr_transcript_marks"]);
+        tables.Should().NotContain(["users", "data_log"]);
     }
 
     [Fact]
