@@ -212,8 +212,8 @@ Esos archivos están en `.gitignore`: quedan en tu máquina y **no se suben**.
 Además, la API lee tu archivo de configuración de usuario, el que escribe la configuración guiada
 (`%APPDATA%\IAConector\config.json` en Windows; ver [La configuración guiada](#la-configuración-guiada-iaconector-setup)).
 Va justo después de `appsettings.json`: pisa sus valores, pero `appsettings.<Entorno>.json`, las variables de entorno
-y la línea de comandos lo pisan a él. Si arrancas desde una carpeta sin `appsettings*.json`, la API los lee de la
-carpeta del ejecutable.
+y la línea de comandos lo pisan a él. Con `dotnet run` desde `IAConector.Api` lee los appsettings de esa carpeta; el
+programa instalado, los de su propia carpeta, aunque lo lances desde otra.
 
 ### Mínimo para que funcione
 

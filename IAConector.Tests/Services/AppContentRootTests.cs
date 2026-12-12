@@ -35,4 +35,21 @@ public sealed class AppContentRootTests : IDisposable {
         AppContentRoot.Resolve(_current, _executable).Should().Be(_executable);
         AppContentRoot.Resolve(Path.Combine(_dir, "no-existe"), _executable).Should().Be(_executable);
     }
+
+    [Fact]
+    public void Appsettings_of_another_project_in_the_current_folder_do_not_replace_the_installed_ones() {
+        File.WriteAllText(Path.Combine(_executable, "appsettings.json"), "{}");
+        File.WriteAllText(Path.Combine(_current, "appsettings.json"), "{}");
+
+        AppContentRoot.Resolve(_current, _executable).Should().Be(_executable);
+    }
+
+    [Fact]
+    public void Dotnet_run_from_the_project_folder_reads_the_project_appsettings() {
+        File.WriteAllText(Path.Combine(_executable, "appsettings.json"), "{}");
+        File.WriteAllText(Path.Combine(_current, "appsettings.json"), "{}");
+        File.WriteAllText(Path.Combine(_current, "IAConector.Api.csproj"), "<Project />");
+
+        AppContentRoot.Resolve(_current, _executable).Should().Be(_current);
+    }
 }
