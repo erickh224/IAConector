@@ -269,5 +269,5 @@ __pycache__/
 /.env.Development
 /.env
 
-# Paquetes de instalación (scripts/publish.ps1 -Package, scripts/publish.sh)
+# Paquetes de instalación (scripts/publish.ps1, scripts/publish.sh)
 /dist/
