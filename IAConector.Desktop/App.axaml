@@ -6,6 +6,7 @@
              xmlns:pin="using:IAConector.Desktop.Features.Pin"
              xmlns:pairing="using:IAConector.Desktop.Features.Pairing"
              x:Class="IAConector.Desktop.App"
+             Name="IAConector"
              RequestedThemeVariant="Default">
 
     <Application.DataTemplates>
@@ -26,8 +27,29 @@
         </DataTemplate>
     </Application.DataTemplates>
 
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Tokens.axaml" />
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Icons.axaml" />
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Feedback.axaml" />
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Content.axaml" />
+                <ResourceInclude Source="avares://iaconector-desktop/Theme/Controls/Navigation.axaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+
     <Application.Styles>
-        <FluentTheme />
-        <StyleInclude Source="avares://iaconector-desktop/Styles.axaml" />
+        <FluentTheme>
+            <FluentTheme.Palettes>
+                <ColorPaletteResources x:Key="Light" Accent="#4B3FD6" RegionColor="#F5F6F8" />
+                <ColorPaletteResources x:Key="Dark" Accent="#8F87FF" RegionColor="#111318" />
+            </FluentTheme.Palettes>
+        </FluentTheme>
+        <StyleInclude Source="avares://iaconector-desktop/Theme/Typography.axaml" />
+        <StyleInclude Source="avares://iaconector-desktop/Theme/Buttons.axaml" />
+        <StyleInclude Source="avares://iaconector-desktop/Theme/Inputs.axaml" />
+        <StyleInclude Source="avares://iaconector-desktop/Theme/Cards.axaml" />
+        <StyleInclude Source="avares://iaconector-desktop/Theme/ControlStyles.axaml" />
     </Application.Styles>
 </Application>

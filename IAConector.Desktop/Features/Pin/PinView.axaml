@@ -1,27 +1,29 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:pin="using:IAConector.Desktop.Features.Pin"
+             xmlns:c="using:IAConector.Desktop.Controls"
              x:Class="IAConector.Desktop.Features.Pin.PinView"
              x:DataType="pin:PinViewModel">
 
-    <Border Classes="card" MaxWidth="460" HorizontalAlignment="Left" VerticalAlignment="Top">
-        <StackPanel Spacing="10">
-            <TextBlock Classes="section" Text="Administración con PIN" />
-            <StackPanel Spacing="8" IsVisible="{Binding IsUnlocking}">
-                <TextBlock Classes="hint" Text="Ingresa el PIN de administración para ver y cambiar quién tiene acceso." />
-                <TextBox PasswordChar="●" PlaceholderText="PIN" Text="{Binding Pin}" />
-                <Button Classes="accent" Content="Desbloquear" Command="{Binding UnlockCommand}" IsDefault="True" />
+    <c:Card Header="Administración con PIN" Icon="{StaticResource Icon.LockClosed}" MaxWidth="460" HorizontalAlignment="Left" VerticalAlignment="Top">
+        <StackPanel Spacing="16">
+            <StackPanel Spacing="12" IsVisible="{Binding IsUnlocking}">
+                <TextBlock Classes="Body Secondary" Text="Ingresa el PIN de administración para ver y cambiar quién tiene acceso." />
+                <TextBox PasswordChar="●" PlaceholderText="PIN" Text="{Binding Pin}" AutomationProperties.Name="PIN de administración" />
+                <Button Classes="primary" Content="Desbloquear" c:ButtonAssist.Icon="{StaticResource Icon.LockOpen}" Command="{Binding UnlockCommand}" IsDefault="True" />
             </StackPanel>
-            <StackPanel Spacing="8" IsVisible="{Binding IsCreating}">
-                <TextBlock Classes="hint" Text="Todavía no hay PIN. Créalo: lo pide cada vez que administres el acceso desde este PC." />
-                <TextBlock Classes="hint" Text="{Binding PinRule}" />
-                <TextBox PasswordChar="●" PlaceholderText="PIN nuevo" Text="{Binding Pin}" />
-                <TextBox PasswordChar="●" PlaceholderText="Repítelo" Text="{Binding PinConfirmation}" />
-                <Button Classes="accent" Content="Crear el PIN" Command="{Binding CreateCommand}" />
+            <StackPanel Spacing="12" IsVisible="{Binding IsCreating}">
+                <TextBlock Classes="Body Secondary" Text="Todavía no hay PIN. Créalo: lo pide cada vez que administres el acceso desde este PC." />
+                <TextBlock Classes="Caption" Text="{Binding PinRule}" />
+                <TextBox PasswordChar="●" PlaceholderText="PIN nuevo" Text="{Binding Pin}" AutomationProperties.Name="PIN nuevo" />
+                <TextBox PasswordChar="●" PlaceholderText="Repítelo" Text="{Binding PinConfirmation}" AutomationProperties.Name="Repite el PIN" />
+                <Button Classes="primary" Content="Crear el PIN" Command="{Binding CreateCommand}" />
             </StackPanel>
-            <TextBlock Classes="message error" Text="{Binding LockoutMessage}" IsVisible="{Binding IsLockedOut}" />
-            <TextBlock Classes="message" Text="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
-            <TextBlock Classes="hint" Text="¿Lo olvidaste? En una terminal: iaconector admin pin --reset" />
+            <c:InlineMessage Severity="Error" Message="{Binding LockoutMessage}" IsVisible="{Binding IsLockedOut}" />
+            <c:InlineMessage Severity="Info" Message="{Binding Message}" IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <TextBlock Classes="Caption">
+                <Run Text="¿Lo olvidaste? En una terminal: " /><Run Text="iaconector admin pin --reset" FontFamily="{DynamicResource MonoFontFamily}" />
+            </TextBlock>
         </StackPanel>
-    </Border>
+    </c:Card>
 </UserControl>

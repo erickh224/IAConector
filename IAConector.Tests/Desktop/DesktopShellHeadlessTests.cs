@@ -17,11 +17,9 @@ namespace IAConector.Tests.Desktop;
 
 public sealed class DesktopShellHeadlessTests {
 
-    private static readonly Lazy<HeadlessUnitTestSession> _session = new(() => HeadlessUnitTestSession.StartNew(typeof(HeadlessDesktopApp)));
-
     [Fact]
     public async Task The_real_views_render_every_screen_without_binding_errors() {
-        var texts = await _session.Value.Dispatch(async () => {
+        var texts = await DesktopHeadless.Session.Dispatch(async () => {
             var channel = new FakeBotChannel { People = [new(Guid.NewGuid(), "Ana", "anap", "Telegram", "5005", null, "pending", null, false)] };
             var environment = new FakeEnvironment();
             var ticker = new ManualTicker();
@@ -31,7 +29,7 @@ public sealed class DesktopShellHeadlessTests {
                 DesktopTestFactory.Pairing(channel, session, ticker),
                 new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
                 new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-                environment);
+                environment, new DialogService(), new ToastService(ticker));
             var window = new MainWindow { DataContext = shell };
             window.Show();
             await shell.StartAsync();
@@ -67,7 +65,7 @@ public sealed class DesktopShellHeadlessTests {
 
     [Fact]
     public async Task Ctrl_clicking_the_current_screen_in_the_sidebar_keeps_it_open() {
-        var selected = await _session.Value.Dispatch(async () => {
+        var selected = await DesktopHeadless.Session.Dispatch(async () => {
             var channel = new FakeBotChannel();
             var environment = new FakeEnvironment();
             var ticker = new ManualTicker();
@@ -77,7 +75,7 @@ public sealed class DesktopShellHeadlessTests {
                 DesktopTestFactory.Pairing(channel, session, ticker),
                 new SetupViewModel(new FakeSetupService(), new FakeServiceController()),
                 new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-                environment);
+                environment, new DialogService(), new ToastService(ticker));
             var window = new MainWindow { DataContext = shell };
             window.Show();
             await Task.Delay(50);
@@ -95,11 +93,5 @@ public sealed class DesktopShellHeadlessTests {
 
         selected.Should().NotBeNull();
         selected!.Title.Should().Be("Estado");
-    }
-
-    public static class HeadlessDesktopApp {
-        public static AppBuilder BuildAvaloniaApp() {
-            return AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
-        }
     }
 }

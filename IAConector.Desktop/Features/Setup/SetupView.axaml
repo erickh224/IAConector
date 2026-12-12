@@ -1,101 +1,106 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:setup="using:IAConector.Desktop.Features.Setup"
+             xmlns:c="using:IAConector.Desktop.Controls"
              x:Class="IAConector.Desktop.Features.Setup.SetupView"
              x:DataType="setup:SetupViewModel">
 
-    <ScrollViewer>
-        <StackPanel Spacing="16" MaxWidth="760" HorizontalAlignment="Left">
-            <StackPanel Spacing="4">
-                <TextBlock Classes="title" Text="Configuración guiada" />
-                <TextBlock Classes="hint" Text="{Binding ConfigPath, StringFormat='Se guarda en {0}. Son los mismos pasos que «iaconector setup».'}" />
-                <TextBlock Classes="message error" Text="{Binding LoadProblem}" IsVisible="{Binding LoadProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
+    <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="20" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch" Margin="0,0,0,32">
+            <StackPanel Spacing="6">
+                <TextBlock Classes="Title" Text="Configuración guiada" AutomationProperties.HeadingLevel="1" />
+                <TextBlock Classes="Body Secondary" Text="{Binding ConfigPath, StringFormat='Se guarda en {0}. Son los mismos pasos que «iaconector setup».'}" />
+                <c:InlineMessage Severity="Error" Message="{Binding LoadProblem}" IsVisible="{Binding LoadProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
 
-            <Border Classes="card">
-                <StackPanel Spacing="4">
-                    <TextBlock Classes="section" Text="Herramientas" />
+            <c:Card Header="Herramientas" Icon="{StaticResource Icon.WindowConsole}">
+                <StackPanel Spacing="8">
                     <ItemsControl ItemsSource="{Binding Tools}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Spacing="4" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="x:String">
-                                <TextBlock Classes="message" Text="{Binding}" />
+                                <TextBlock Classes="Body" Text="{Binding}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                    <TextBlock Classes="hint" Text="{Binding ToolsNote}" IsVisible="{Binding ToolsNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <c:InlineMessage Severity="Warning" Message="{Binding ToolsNote}" IsVisible="{Binding ToolsNote, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>
-            </Border>
+            </c:Card>
 
-            <Border Classes="card">
-                <StackPanel Spacing="8">
-                    <TextBlock Classes="section" Text="1. Bot de Telegram" />
+            <c:Card Header="1. Bot de Telegram" Icon="{StaticResource Icon.Bot}">
+                <StackPanel Spacing="12">
                     <StackPanel Spacing="8" IsVisible="{Binding HasSavedBot}">
-                        <TextBlock Classes="message" Text="Ya tienes un bot configurado." />
-                        <StackPanel Classes="actions">
+                        <TextBlock Classes="Body" Text="Ya tienes un bot configurado." />
+                        <WrapPanel ItemSpacing="16" LineSpacing="8">
                             <Button Content="Mantener el bot actual" Command="{Binding KeepSavedBotCommand}" />
                             <CheckBox Content="Usar otro bot" IsChecked="{Binding UseAnotherBot}" />
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
-                    <StackPanel Spacing="8" IsVisible="{Binding AskForToken}">
-                        <TextBlock Classes="hint" Text="En Telegram abre @BotFather, envíale /newbot y pega aquí el token que te entrega." />
-                        <StackPanel Classes="actions">
-                            <TextBox Width="420" PasswordChar="●" PlaceholderText="Token del bot" Text="{Binding Token}" />
-                            <Button Content="Validar" Command="{Binding ValidateTokenCommand}" />
-                        </StackPanel>
+                    <StackPanel IsVisible="{Binding AskForToken}">
+                        <TextBlock Classes="FieldLabel" Text="Token del bot" />
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <c:SecretBox Text="{Binding Token}" PlaceholderText="Pega aquí el token de @BotFather" AutomationProperties.Name="Token del bot" />
+                            <Button Grid.Column="1" Classes="primary" Content="Validar" Command="{Binding ValidateTokenCommand}" VerticalAlignment="Top" />
+                        </Grid>
+                        <TextBlock Classes="FieldHelp" Text="En Telegram abre @BotFather, envíale /newbot y pega aquí el token que te entrega." />
                     </StackPanel>
-                    <TextBlock Classes="message" Classes.error="{Binding BotFailed}" Text="{Binding BotMessage}"
-                               IsVisible="{Binding BotMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <c:InlineMessage Severity="{Binding BotFailed, Converter={x:Static c:FailedToSeverityConverter.ErrorOrSuccess}}" Message="{Binding BotMessage}"
+                                     IsVisible="{Binding BotMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>
-            </Border>
+            </c:Card>
 
-            <Border Classes="card" IsEnabled="{Binding BotReady}">
-                <StackPanel Spacing="8">
-                    <TextBlock Classes="section" Text="2. Grupo con temas" />
-                    <TextBlock Classes="message" Text="{Binding ChatInstructions}" IsVisible="{Binding ChatInstructions, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <Button Content="Buscar mi mensaje" Command="{Binding SearchChatsCommand}" />
-                    <TextBlock Classes="message" Text="{Binding ChatMessage}" IsVisible="{Binding ChatMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                    <TextBox Width="260" HorizontalAlignment="Left" PlaceholderText="Tu id de usuario" Text="{Binding OwnerIdText}" IsVisible="{Binding NeedsOwnerId}" />
-                    <StackPanel Classes="actions" IsVisible="{Binding ChatQuestionPending}">
-                        <Button Classes="accent" Content="Sí, es correcto" Command="{Binding AcceptChatCommand}" />
-                        <Button Content="No, buscar de nuevo" Command="{Binding RejectChatCommand}" />
-                    </StackPanel>
-                    <TextBlock Classes="message" FontWeight="SemiBold" Text="{Binding ChosenChat}" IsVisible="{Binding ChosenChat, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                </StackPanel>
-            </Border>
-
-            <Border Classes="card" IsEnabled="{Binding BotReady}">
+            <c:Card Header="2. Grupo con temas" Icon="{StaticResource Icon.Chat}" IsEnabled="{Binding BotReady}">
                 <StackPanel Spacing="12">
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="section" Text="3. Carpeta de trabajo" />
-                        <TextBlock Classes="hint" Text="El bot solo ve y abre sesiones de herdr dentro de esta carpeta (y sus subcarpetas)." />
-                        <TextBox Text="{Binding Folder}" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="section" Text="4. Sesiones a las que el bot puede escribir" />
-                        <TextBlock Classes="hint" Text="Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede." />
-                        <TextBox Text="{Binding WritableSessions}" />
-                        <TextBlock Classes="hint" Text="{Binding WritableHint}" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="section" Text="5. Tu asistente central" />
-                        <TextBlock Classes="hint" Text="Una pestaña de herdr con Claude Code que el bot mantiene siempre abierta, con su tema en Telegram. Escribe «-» para no tenerla." />
-                        <TextBox Text="{Binding AssistantName}" />
-                    </StackPanel>
-                    <StackPanel Spacing="4">
-                        <TextBlock Classes="section" Text="6. Llave de la API de Anthropic (opcional)" />
-                        <TextBlock Classes="hint" Text="Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr." />
-                        <TextBox PasswordChar="●" Text="{Binding AnthropicKey}" PlaceholderText="{Binding AnthropicHint}" />
-                    </StackPanel>
+                    <TextBlock Classes="Body" Text="{Binding ChatInstructions}" IsVisible="{Binding ChatInstructions, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Button Content="Buscar mi mensaje" c:ButtonAssist.Icon="{StaticResource Icon.Search}" Command="{Binding SearchChatsCommand}" />
+                    <TextBlock Classes="Body" Text="{Binding ChatMessage}" IsVisible="{Binding ChatMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBox Width="260" HorizontalAlignment="Left" PlaceholderText="Tu id de usuario" Text="{Binding OwnerIdText}" IsVisible="{Binding NeedsOwnerId}"
+                             AutomationProperties.Name="Tu id de usuario" />
+                    <WrapPanel ItemSpacing="8" LineSpacing="8" IsVisible="{Binding ChatQuestionPending}">
+                        <Button Classes="primary" Content="Sí, es correcto" Command="{Binding AcceptChatCommand}" />
+                        <Button Content="No, buscar de nuevo" Command="{Binding RejectChatCommand}" />
+                    </WrapPanel>
+                    <c:InlineMessage Severity="Success" Message="{Binding ChosenChat}" IsVisible="{Binding ChosenChat, Converter={x:Static ObjectConverters.IsNotNull}}" />
                 </StackPanel>
-            </Border>
+            </c:Card>
 
-            <StackPanel Spacing="8">
-                <StackPanel Classes="actions">
-                    <Button Classes="accent" Content="Guardar la configuración" Command="{Binding SaveCommand}" />
-                    <Button Content="Reiniciar el bot ahora" Command="{Binding RestartBotCommand}" IsVisible="{Binding Saved}" />
+            <c:Card Header="Espacio de trabajo" Icon="{StaticResource Icon.Folder}" IsEnabled="{Binding BotReady}">
+                <StackPanel Spacing="20">
+                    <StackPanel>
+                        <TextBlock Classes="FieldLabel" Text="3. Carpeta de trabajo" />
+                        <c:FolderField Path="{Binding Folder}" AutomationProperties.Name="Carpeta de trabajo" />
+                        <TextBlock Classes="FieldHelp" Text="El bot solo ve y abre sesiones de herdr dentro de esta carpeta (y sus subcarpetas)." />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="FieldLabel" Text="4. Sesiones a las que el bot puede escribir" />
+                        <TextBox Text="{Binding WritableSessions}" AutomationProperties.Name="Sesiones a las que el bot puede escribir" />
+                        <TextBlock Classes="FieldHelp" Text="Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede." />
+                        <TextBlock Classes="FieldHelp" Text="{Binding WritableHint}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="FieldLabel" Text="5. Tu asistente central" />
+                        <TextBox Text="{Binding AssistantName}" AutomationProperties.Name="Tu asistente central" />
+                        <TextBlock Classes="FieldHelp" Text="Una pestaña de herdr con Claude Code que el bot mantiene siempre abierta, con su tema en Telegram. Escribe «-» para no tenerla." />
+                    </StackPanel>
+                    <StackPanel>
+                        <TextBlock Classes="FieldLabel" Text="6. Llave de la API de Anthropic (opcional)" />
+                        <c:SecretBox Text="{Binding AnthropicKey}" PlaceholderText="{Binding AnthropicHint}" AutomationProperties.Name="Llave de la API de Anthropic" />
+                        <TextBlock Classes="FieldHelp" Text="Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr." />
+                    </StackPanel>
                 </StackPanel>
-                <TextBlock Classes="message" Classes.error="{Binding SaveFailed}" Text="{Binding SaveMessage}"
-                           IsVisible="{Binding SaveMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            </c:Card>
+
+            <StackPanel Spacing="12">
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <Button Classes="primary" Content="Guardar la configuración" Command="{Binding SaveCommand}" />
+                    <Button Content="Reiniciar el bot ahora" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}" Command="{Binding RestartBotCommand}" IsVisible="{Binding Saved}" />
+                </WrapPanel>
+                <c:InlineMessage Severity="{Binding SaveFailed, Converter={x:Static c:FailedToSeverityConverter.ErrorOrSuccess}}" Message="{Binding SaveMessage}"
+                                 IsVisible="{Binding SaveMessage, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

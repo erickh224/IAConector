@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Controls;
 using IAConector.Desktop.Features.Pairing;
 using IAConector.Desktop.Features.People;
 using IAConector.Desktop.Features.Setup;
@@ -8,22 +9,33 @@ using IAConector.Desktop.Services;
 
 namespace IAConector.Desktop.Features.Shell;
 
-public sealed record ShellPage(string Title, string Subtitle, object Content);
+public sealed class ShellPage : NavRailItem {
+
+    public ShellPage(string title, string iconKey, object content) : base(title, iconKey) {
+        Content = content;
+    }
+
+    public string Title => Label;
+
+    public object Content { get; }
+}
 
 public sealed partial class ShellViewModel : ObservableObject {
 
     private readonly IBotEnvironment _environment;
 
-    public ShellViewModel(StatusViewModel status, PairingViewModel pairing, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment) {
+    public ShellViewModel(StatusViewModel status, PairingViewModel pairing, SetupViewModel setup, PeopleViewModel people, IBotEnvironment environment, DialogService dialogs, ToastService toasts) {
         _environment = environment;
+        Dialogs = dialogs;
+        Toasts = toasts;
         Status = status;
         Pairing = pairing;
         Setup = setup;
         PeopleAdmin = people;
-        StatusPage = new ShellPage("Estado", "Cómo está el bot", status);
-        PairingPage = new ShellPage("Vincular con Telegram", "Con códigos QR, sin escribir ids", pairing);
-        SetupPage = new ShellPage("Configuración manual", "Bot, grupo y carpeta a mano", setup);
-        PeoplePage = new ShellPage("Personas", "Quién tiene acceso (con PIN)", people);
+        StatusPage = new ShellPage("Estado", "Icon.Home", status);
+        PairingPage = new ShellPage("Vincular con Telegram", "Icon.QrCode", pairing);
+        SetupPage = new ShellPage("Configuración manual", "Icon.Settings", setup);
+        PeoplePage = new ShellPage("Personas", "Icon.People", people);
         Pages = [StatusPage, PairingPage, SetupPage, PeoplePage];
         status.SetupRequested += (_, _) => SelectedPage = PairingPage;
         setup.ConfigurationSaved += (_, _) => UpdateTitle(_environment.Reload());
@@ -31,6 +43,10 @@ public sealed partial class ShellViewModel : ObservableObject {
         UpdateTitle(environment.Current);
         SelectedPage = StatusPage;
     }
+
+    public DialogService Dialogs { get; }
+
+    public ToastService Toasts { get; }
 
     public StatusViewModel Status { get; }
 

@@ -1,37 +1,41 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:people="using:IAConector.Desktop.Features.People"
+             xmlns:c="using:IAConector.Desktop.Controls"
              x:Class="IAConector.Desktop.Features.People.PeopleView"
              x:DataType="people:PeopleViewModel">
 
     <Grid>
-        <StackPanel Spacing="16" IsVisible="{Binding IsLocked}">
-            <TextBlock Classes="title" Text="Personas" />
+        <StackPanel Spacing="20" IsVisible="{Binding IsLocked}">
+            <TextBlock Classes="Title" Text="Personas" AutomationProperties.HeadingLevel="1" />
             <ContentControl Content="{Binding Pin}" />
         </StackPanel>
 
         <DockPanel IsVisible="{Binding IsUnlocked}">
-            <StackPanel DockPanel.Dock="Top" Spacing="10" Margin="0,0,0,12">
-                <TextBlock Classes="title" Text="Personas" />
-                <StackPanel Classes="actions">
-                    <ComboBox Width="170" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}">
+            <StackPanel DockPanel.Dock="Top" Spacing="12" Margin="0,0,0,16">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="Title" Text="Personas" AutomationProperties.HeadingLevel="1" />
+                    <Button Grid.Column="1" Content="Bloquear administración" c:ButtonAssist.Icon="{StaticResource Icon.LockClosed}"
+                            Command="{Binding LockNowCommand}" ToolTip.Tip="Cierra la sesión de administración" VerticalAlignment="Center" />
+                </Grid>
+                <WrapPanel ItemSpacing="8" LineSpacing="8">
+                    <ComboBox Width="180" ItemsSource="{Binding Filters}" SelectedItem="{Binding SelectedFilter}" AutomationProperties.Name="Filtro">
                         <ComboBox.ItemTemplate>
                             <DataTemplate x:DataType="people:PeopleFilterOption">
                                 <TextBlock Text="{Binding Label}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Content="Actualizar" Command="{Binding RefreshCommand}" />
-                    <Button Content="Bloquear" Command="{Binding LockNowCommand}" ToolTip.Tip="Cierra la sesión de administración" />
-                </StackPanel>
-                <TextBlock Classes="hint" Text="{Binding Summary}" />
-                <TextBlock Classes="hint" Text="Los owners vienen de la configuración (ChatAccess:Owners) y aquí son solo de lectura." IsVisible="{Binding HasOwners}" />
-                <TextBlock Classes="message" Classes.error="{Binding MessageFailed}" Text="{Binding Message}"
-                           IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <Button Classes="subtle" Content="Actualizar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}" Command="{Binding RefreshCommand}" />
+                </WrapPanel>
+                <TextBlock Classes="Caption" Text="{Binding Summary}" />
+                <TextBlock Classes="Caption" Text="Los dueños vienen de la configuración y aquí son solo de lectura." IsVisible="{Binding HasOwners}" />
+                <c:InlineMessage Severity="{Binding MessageFailed, Converter={x:Static c:FailedToSeverityConverter.ErrorOrSuccess}}" Message="{Binding Message}"
+                                 IsVisible="{Binding Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>
 
-            <ScrollViewer>
-                <ItemsControl ItemsSource="{Binding People}">
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding People}" Margin="0,0,0,32">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
                             <StackPanel Spacing="8" />
@@ -39,14 +43,14 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="people:PersonRowViewModel">
-                            <Border Classes="card" Padding="14,10">
-                                <Grid ColumnDefinitions="*,Auto">
-                                    <StackPanel Spacing="2">
+                            <Border Classes="Card" Padding="16,12">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                                    <StackPanel Spacing="2" VerticalAlignment="Center">
                                         <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
-                                            <TextBlock Classes="hint" Text="{Binding Username}" VerticalAlignment="Center" />
+                                            <TextBlock Classes="BodyStrong" Text="{Binding Name}" />
+                                            <TextBlock Classes="Caption" Text="{Binding Username}" VerticalAlignment="Center" />
                                         </StackPanel>
-                                        <TextBlock Classes="hint">
+                                        <TextBlock Classes="Caption">
                                             <Run Text="{Binding Channel}" />
                                             <Run Text=" · rol: " />
                                             <Run Text="{Binding Role}" />
@@ -56,15 +60,16 @@
                                             <Run Text="{Binding LastSeen}" />
                                         </TextBlock>
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Classes="actions" VerticalAlignment="Center">
-                                        <TextBlock Classes="hint" Text="Owner: solo lectura" IsVisible="{Binding IsOwner}" VerticalAlignment="Center" />
-                                        <Button Content="Aprobar como lector" Command="{Binding ApproveAsReaderCommand}" IsVisible="{Binding CanApprove}" />
-                                        <Button Content="Aprobar como operador" Command="{Binding ApproveAsOperatorCommand}" IsVisible="{Binding CanApprove}" />
-                                        <Button Content="Hacer lector" Command="{Binding MakeReaderCommand}" IsVisible="{Binding CanMakeReader}" />
-                                        <Button Content="Hacer operador" Command="{Binding MakeOperatorCommand}" IsVisible="{Binding CanMakeOperator}" />
-                                        <Button Content="Bloquear" Command="{Binding BlockCommand}" IsVisible="{Binding CanBlock}" />
-                                        <Button Content="Desbloquear" Command="{Binding UnblockCommand}" IsVisible="{Binding CanUnblock}" />
-                                    </StackPanel>
+                                    <WrapPanel Grid.Column="1" ItemSpacing="8" LineSpacing="8" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                        <c:StatusPill Kind="Info" Text="Dueño" Icon="{StaticResource Icon.LockClosedFilled}" IsVisible="{Binding IsOwner}"
+                                                      ToolTip.Tip="Los dueños vienen de la configuración y no se cambian aquí" />
+                                        <Button Classes="small primary" Content="Aprobar como lector" Command="{Binding ApproveAsReaderCommand}" IsVisible="{Binding CanApprove}" />
+                                        <Button Classes="small" Content="Aprobar como operador" Command="{Binding ApproveAsOperatorCommand}" IsVisible="{Binding CanApprove}" />
+                                        <Button Classes="small" Content="Hacer lector" Command="{Binding MakeReaderCommand}" IsVisible="{Binding CanMakeReader}" />
+                                        <Button Classes="small" Content="Hacer operador" Command="{Binding MakeOperatorCommand}" IsVisible="{Binding CanMakeOperator}" />
+                                        <Button Classes="small" Content="Bloquear" Command="{Binding BlockCommand}" IsVisible="{Binding CanBlock}" />
+                                        <Button Classes="small" Content="Desbloquear" Command="{Binding UnblockCommand}" IsVisible="{Binding CanUnblock}" />
+                                    </WrapPanel>
                                 </Grid>
                             </Border>
                         </DataTemplate>

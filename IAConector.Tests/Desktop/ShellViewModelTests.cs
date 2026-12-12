@@ -23,7 +23,7 @@ public sealed class ShellViewModelTests {
             DesktopTestFactory.Pairing(channel, session, ticker),
             new SetupViewModel(_setupService, new FakeServiceController()),
             new PeopleViewModel(channel, session, new PinViewModel(channel, session, TimeProvider.System, ticker), ticker),
-            environment);
+            environment, new DialogService(), new ToastService(ticker));
     }
 
     [Fact]

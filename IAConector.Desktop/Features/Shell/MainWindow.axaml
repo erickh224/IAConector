@@ -1,30 +1,30 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="using:IAConector.Desktop.Features.Shell"
+        xmlns:c="using:IAConector.Desktop.Controls"
         x:Class="IAConector.Desktop.Features.Shell.MainWindow"
         x:DataType="shell:ShellViewModel"
         Title="{Binding Title}"
-        Width="1000" Height="700"
-        MinWidth="760" MinHeight="520"
+        Icon="/Assets/iaconector.ico"
+        Width="1040" Height="720"
+        MinWidth="640" MinHeight="480"
         WindowStartupLocation="CenterScreen">
 
-    <Grid ColumnDefinitions="230,*" RowDefinitions="*,Auto">
-        <Border Grid.Column="0" Grid.RowSpan="2" Classes="card" CornerRadius="0" Padding="12,16">
-            <DockPanel>
-                <TextBlock DockPanel.Dock="Top" Classes="title" Text="{Binding Title}" TextWrapping="Wrap" Margin="8,0,8,16" />
-                <TextBlock DockPanel.Dock="Bottom" Classes="hint" Text="{Binding Version}" Margin="8,8,8,0" />
-                <ListBox ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}" SelectionMode="AlwaysSelected" Background="Transparent">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate x:DataType="shell:ShellPage">
-                            <StackPanel Margin="0,4">
-                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding Subtitle}" Classes="hint" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                </ListBox>
-            </DockPanel>
-        </Border>
-        <ContentControl Grid.Column="1" Grid.RowSpan="2" Content="{Binding SelectedPage.Content}" Margin="24,20" />
-    </Grid>
+    <c:DialogHost Request="{Binding Dialogs.Current}">
+        <Panel>
+            <Grid ColumnDefinitions="Auto,*">
+                <c:NavRail Name="Rail" ItemsSource="{Binding Pages}" SelectedItem="{Binding SelectedPage}">
+                    <c:NavRail.Header>
+                        <c:AppLogo />
+                    </c:NavRail.Header>
+                    <c:NavRail.Footer>
+                        <TextBlock Classes="Caption" Text="{Binding Version}" />
+                    </c:NavRail.Footer>
+                </c:NavRail>
+                <ContentControl Name="Page" Grid.Column="1" Content="{Binding SelectedPage.Content}" Margin="32,28,32,0"
+                                AutomationProperties.LandmarkType="Main" />
+            </Grid>
+            <c:ToastHost ItemsSource="{Binding Toasts.Items}" />
+        </Panel>
+    </c:DialogHost>
 </Window>
