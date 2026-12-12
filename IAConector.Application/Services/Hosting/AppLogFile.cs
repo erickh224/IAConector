@@ -4,6 +4,8 @@ public static class AppLogFile {
 
     public const string FileName = "iaconector.log";
 
+    public const string PathVariable = "IACONECTOR_LOG";
+
     public const long MaxFileBytes = 5 * 1024 * 1024;
 
     public const int RetainedFiles = 5;
@@ -27,6 +29,11 @@ public static class AppLogFile {
     }
 
     public static string DefaultPath() {
+        var configured = Environment.GetEnvironmentVariable(PathVariable);
+        if(!string.IsNullOrWhiteSpace(configured)) {
+            return Path.GetFullPath(Environment.ExpandEnvironmentVariables(configured));
+        }
+
         var localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         var root = string.IsNullOrEmpty(localAppData) ? Path.GetTempPath() : localAppData;
         return Path.Combine(root, "IAConector", "logs", FileName);
