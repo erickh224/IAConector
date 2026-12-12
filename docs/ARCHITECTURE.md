@@ -22,7 +22,9 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
   conexión OAuth de MCP espera su callback, y lo cierra cuando ya nadie lo necesita. Para eso el proyecto referencia
   el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
 - **Un solo ejecutable.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
-  `--version`), que hacen su trabajo y salen sin levantar el host.
+  `admin`, `--version`), que hacen su trabajo y salen sin levantar el host.
+- **La administración local no es HTTP.** `iaconector admin` y la futura app de escritorio hablan con el bot por el
+  [canal local](#canal-local-de-administración), una tubería con nombre o un socket Unix: tampoco abre un puerto.
 - **El entorno** sale de `DOTNET_ENVIRONMENT` (también se acepta `ASPNETCORE_ENVIRONMENT`, por compatibilidad); el
   perfil `worker` de `launchSettings.json` lo deja en `Development`.
 
@@ -32,9 +34,9 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
 |---------|--------------|
 | `Program.cs` | Corto: un subcomando, o el host (log, configuración, candado de instancia única, servicios, migraciones y `RunAsync`) |
 | `Commands` | Los subcomandos del ejecutable y la configuración que leen sin levantar el host |
-| `Hosting` | Cómo se arma el host: log rotado, fuentes de configuración, candado, registro de servicios y preparación de la base |
+| `Hosting` | Cómo se arma el host: log rotado, fuentes de configuración, candado, registro de servicios (también el del canal local) y preparación de la base |
 | `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y las rutas de webhooks y del callback OAuth |
-| `Services` | Los hosted services del chat y de herdr, y el registro de los conectores de canal |
+| `Services` | Los hosted services del chat, de herdr y del canal local (`Admin`), y el registro de los conectores de canal |
 
 El ejecutable se llama `iaconector` (`AssemblyName`): es el mismo comando que se usa en la terminal. Al actualizar, el
 instalador de Windows borra el `IAConector.Api.exe` y el acceso `iaconector.cmd` de versiones anteriores.
@@ -75,6 +77,7 @@ Reglas:
 | Transcripción de voz | `IAConector.Infra.OpenAi` |
 | `IDocumentTextExtractor`, `ILocalKnowledgeStore`, `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
 | Servidores MCP locales | `IAConector.Infra.Mcp` (stdio) |
+| `ILocalControlHandler` y los contratos del protocolo (los implementa `Application`; el transporte los llama) | `IAConector.Infra.LocalControl` (tubería con nombre o socket Unix, y el cliente) |
 
 ## Flujo de un mensaje
 
@@ -119,6 +122,7 @@ sequenceDiagram
 | `TelegramCommandMenuService` | Publica una vez, al arrancar, el menú «/» del bot |
 | `DataRetentionService` | Borra cada hora lo que pasó de `Retention:Days` |
 | `OnDemandHttpServer` | Abre y cierra el puerto HTTP según lo necesiten los webhooks o una conexión OAuth de MCP |
+| `LocalControlHostedService` | Atiende el canal local de administración mientras corre el bot; si no puede abrirlo, lo dice en el log y el bot sigue |
 
 ## Módulos de Application
 
@@ -126,13 +130,83 @@ sequenceDiagram
 |--------|--------------|
 | `ChatAssistant` | Orquestación del turno, comandos del chat, conectores MCP en el turno |
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…) y apertura de sesiones con /nuevo |
-| `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap |
+| `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
+| `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`) y el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) |
 | `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
 | `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram |
 | `Mcp` | Servidores MCP remotos: alta desde config, OAuth, «hay que reconectarlo» |
 | `ToolPolicy` / `ToolAudit` | Reglas de aprobación y auditoría de tools |
 | `Workspaces` | Repositorios conocidos para el modo agente |
+
+## Canal local de administración
+
+`iaconector admin` (y, más adelante, la app de escritorio) administra el bot que ya está corriendo: ve su estado y
+decide quién tiene acceso. No hay una API HTTP para eso. El bot abre un canal que solo existe dentro del PC:
+
+- **Windows**: una *tubería con nombre* (named pipe), `\\.\pipe\iaconector-admin-<huella>`. Es un buzón del sistema
+  operativo entre programas del mismo PC. Se crea con `NamedPipeServerStreamAcl` y una lista de permisos propia: solo
+  tu usuario de Windows puede abrirla, se niega a cualquier conexión que llegue por la red y la primera instancia se
+  crea con `FirstPipeInstance`, así que si otro programa ya tomó ese nombre, el bot no lo comparte y avisa en el log.
+  Mientras corre, siempre deja una instancia esperando antes de entregar la que acaba de conectarse, para que el nombre
+  nunca quede libre entre una conexión y otra y ningún otro usuario pueda ocuparlo.
+  El cliente se conecta con `PipeOptions.CurrentUserOnly`, que verifica que la tubería sea de tu usuario.
+- **macOS y Linux**: un *socket Unix*, `control/admin.sock` dentro de la carpeta de la base. Es un archivo especial que
+  hace de enchufe entre programas; la carpeta queda en `700` y el socket en `600`, así que solo tu usuario llega a él.
+
+La *huella* sale de la carpeta donde está la base (`Database:Path`): dos copias del bot con bases distintas, como una
+prueba y la instalada, nunca comparten canal. `LocalControl:Endpoint` cambia el nombre. Todo vive en
+`IAConector.Infra.LocalControl` (transporte, nombre del canal y `LocalControlClient`); los contratos del protocolo
+(`LocalControlRequest`, `LocalControlResponse`, operaciones y códigos de error) están en
+`IAConector.Abstractions/LocalControl`, así la app de escritorio reutiliza el cliente sin referenciar `Application`.
+
+**Protocolo.** Cada pedido es un objeto JSON en una línea, en `snake_case`, con la versión (`"v": 1`, obligatoria), un
+`id` que la respuesta repite y la operación (`op`):
+
+```json
+{"v":1,"id":"1","op":"pin.verify","pin":"2468"}
+{"v":1,"id":"1","ok":true,"session":{"token":"…","expires_at":"…","idle_minutes":15}}
+{"v":1,"id":"2","op":"access.approve","token":"…","person_id":"…","role":"reader"}
+{"v":1,"id":"2","ok":false,"error":{"code":"protected","message":"Los owners de la configuración no se cambian desde aquí."}}
+```
+
+| Operación | Qué hace | Pide sesión |
+|-----------|----------|-------------|
+| `ping`, `status` | Responde; estado del bot: versión, PID, tiempo corriendo, Telegram (modo y conexión), herdr (responde, sesiones), controlador, solicitudes pendientes, si hay PIN y el último error del log | No |
+| `pin.status`, `pin.set`, `pin.verify`, `pin.change` | Si hay PIN y si está en pausa; crearlo (solo si no existe); verificarlo; cambiarlo con el actual. Los tres últimos devuelven una sesión | No |
+| `session.end` | Cierra la sesión | No |
+| `people.list`, `people.pending` | Personas (hasta 100), con nombre, @usuario, canal, id del canal, rol, estado, última vez y si es owner | Sí |
+| `access.approve`, `access.role`, `access.block`, `access.unblock` | Los cambios de acceso, con las reglas de `AccessAdministrationManager` | Sí |
+
+Límites: un pedido de más de 64 KB se responde con `too_large` y se cierra la conexión; un JSON roto, sin versión o con
+tipos equivocados recibe `bad_request` y la conexión sigue; una operación desconocida, `unknown_operation`; un error
+dentro del bot, `internal` sin detalle (el detalle va al log). Una conexión sin pedidos se cierra a los 2 minutos, y un
+pedido que empieza y no termina, a los 10 segundos. Se atienden hasta `LocalControl:MaxConnections` conexiones a la vez
+(4); las demás esperan.
+
+**PIN y sesiones.** El PIN (4 a 12 dígitos) se guarda como una huella PBKDF2-SHA256 con sal al azar y 600 000
+iteraciones en `admin-pin.json`, junto a la base, en un archivo solo para tu usuario (`600` en Unix; en Windows, una
+lista de permisos con solo tu usuario y sin herencia); se compara en tiempo constante. Tras 5 fallos seguidos hay una
+pausa de 1 minuto que se dobla en cada pausa siguiente, hasta 24 horas; se guarda en el mismo archivo, así que reiniciar
+el bot no la borra. Un PIN correcto abre una sesión: un token al azar que el bot guarda solo en memoria (su SHA-256, no
+el token), que vence a los 15 minutos sin uso y a las 8 horas en total, y que muere si el PIN cambia o se borra (cada
+sesión recuerda con qué PIN se abrió). `iaconector admin pin --reset` borra el archivo sin hablar con el bot, por eso
+funciona con el bot apagado, y lo anota en `admin-audit.log`. El PIN no protege de un programa que ya corre con tu
+usuario (ese puede leer la base); protege la administración de quien use el PC con tu sesión abierta.
+
+**Reglas compartidas.** El canal y `/acceso` llaman al mismo `AccessAdministrationManager`: nadie cambia su propio
+acceso ni el de un owner (los de `ChatAccess:Owners` siempre son de solo lectura), solo se dan los roles `reader` y
+`operator`, aprobar es solo para pendientes y cambiar el rol solo para activos. Cada cambio queda en el log con quién lo
+hizo (`local admin` desde el PC, el id del owner desde Telegram); los que se hacen desde el PC además se avisan a cada
+owner de Telegram en su chat privado. Los cambios se aplican de a uno dentro del bot: si un botón de `/acceso` y el PC
+tocan a la misma persona a la vez, el segundo ve lo que hizo el primero (el botón responde «Esto ya cambió») en vez de
+pisarlo.
+
+**Por qué no HTTP.** Un servidor HTTP en `127.0.0.1` lo puede abrir cualquier programa del PC, de cualquier usuario, y
+también una página web que tu navegador visite (con trucos como el *DNS rebinding*); habría que agregarle
+autenticación, CORS y protección CSRF, y el bot dejaría de cumplir que no abre puertos si no hay un webhook. La tubería
+y el socket los protege el sistema operativo con los permisos de tu usuario, no se ven desde la red y no necesitan
+ninguna dependencia fuera de .NET (`System.IO.Pipes`, `Socket` con `UnixDomainSocketEndPoint`, `System.Text.Json`).
 
 ## Persistencia
 
@@ -168,6 +242,8 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
 - **Acceso al bot**: cerrado por defecto. Sin owners configurados no pasa nadie; los desconocidos quedan pendientes
   (máximo 20, se borran a los 30 días) y los owners los aprueban o bloquean con botones (`AccessButtons`, en memoria,
   con vencimiento y versión del estado de la persona) o con `/acceso`.
+- **Administración local**: por el [canal local](#canal-local-de-administración), no por HTTP: solo tu usuario del
+  sistema lo abre, y los cambios de acceso piden un PIN con pausa creciente tras los fallos.
 - **HTTP de entrada**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
   (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
   lo abre `OnDemandHttpServer` solo si hay un webhook habilitado o una conexión OAuth en curso, y por defecto en

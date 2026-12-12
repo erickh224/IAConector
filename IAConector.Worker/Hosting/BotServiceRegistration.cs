@@ -1,3 +1,4 @@
+using IAConector.Abstractions.Diagnostics;
 using IAConector.Application;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
@@ -22,9 +23,10 @@ namespace IAConector.Worker.Hosting;
 
 internal static class BotServiceRegistration {
 
-    public static HostApplicationBuilder AddBotServices(this HostApplicationBuilder builder) {
+    public static HostApplicationBuilder AddBotServices(this HostApplicationBuilder builder, BotHealth health) {
         var services = builder.Services;
         var configuration = builder.Configuration;
+        services.AddSingleton(health);
         services.AddChatChannels(configuration);
         services.AddChatBackgroundServices(configuration);
         services.AddBotPersistence(configuration);
@@ -33,6 +35,7 @@ internal static class BotServiceRegistration {
         services.AddSerilog();
         services.AddTracing(configuration);
         services.AddOnDemandHttp(configuration);
+        services.AddLocalControl(configuration);
         return builder;
     }
 

@@ -39,6 +39,7 @@
 		<ProjectReference Include="..\IAConector.Infra.ClaudeCode\IAConector.Infra.ClaudeCode.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.GoogleChat\IAConector.Infra.GoogleChat.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.LocalControl\IAConector.Infra.LocalControl.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Mcp\IAConector.Infra.Mcp.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.WhatsApp\IAConector.Infra.WhatsApp.csproj" />

@@ -109,6 +109,17 @@ internal class ChatIdentityManager : IChatIdentityManager {
         await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UnblockAsync(ChatIdentity identity, CancellationToken cancellationToken = default) {
+        identity.Status = identity.Principal != null ? ChatIdentityStatus.Active : ChatIdentityStatus.Pending;
+        if(identity.Principal is { Status: ChatPrincipalStatus.Blocked } principal) {
+            principal.Status = ChatPrincipalStatus.Active;
+            await _unitOfWork.Repository<ChatPrincipal>().UpdateAsync(principal, cancellationToken);
+        }
+
+        await _unitOfWork.Repository<ChatIdentity>().UpdateAsync(identity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task<ChatIdentity> EnsureOwnerAsync(string channel, string externalUserId, string? displayName, CancellationToken cancellationToken = default) {
         var identity = await FindIdentityAsync(channel, externalUserId, cancellationToken);
         var utcNow = DateTime.UtcNow;

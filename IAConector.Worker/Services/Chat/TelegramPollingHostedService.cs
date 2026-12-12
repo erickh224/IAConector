@@ -7,6 +7,8 @@ using IAConector.Application.Services.Approvals;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Diagnostics;
+using IAConector.Abstractions.LocalControl;
 using IAConector.Abstractions.Chat.Models;
 using Microsoft.Extensions.Options;
 
@@ -30,6 +32,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly ILogger<TelegramPollingHostedService> _logger;
     private readonly TelegramCallbackDispatcher _callbacks;
     private readonly TelegramCallbackGuard _callbackGuard;
+    private readonly BotHealth _health;
 
     public TelegramPollingHostedService(
         IServiceScopeFactory scopeFactory,
@@ -43,6 +46,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
         IHerdrTurnActions herdrTurnActions,
+        BotHealth health,
         ILogger<TelegramPollingHostedService> logger) {
         _scopeFactory = scopeFactory;
         _options = options;
@@ -55,6 +59,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
         _herdrTurnActions = herdrTurnActions;
+        _health = health;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
             [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
@@ -74,6 +79,9 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private async Task PollAsync(CancellationToken stoppingToken) {
         while(!stoppingToken.IsCancellationRequested) {
             var options = _options.CurrentValue;
+            _health.SetTelegramMode(!options.Enabled || string.IsNullOrWhiteSpace(options.BotToken) ? TelegramModes.Disabled
+                : options.UsePolling ? TelegramModes.Polling
+                : TelegramModes.Webhook);
             if(!options.Enabled || !options.UsePolling || string.IsNullOrWhiteSpace(options.BotToken)) {
                 await Task.Delay(TimeSpan.FromSeconds(5), stoppingToken);
                 continue;
@@ -81,7 +89,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
 
             try {
                 LogForumMode();
-                var poller = new TelegramUpdatePoller(_botApi, _offsetStore, this, _options, _forumOptions, _timeProvider, _logger);
+                var poller = new TelegramUpdatePoller(_botApi, _offsetStore, this, _options, _forumOptions, _timeProvider, _logger) { Health = _health };
                 await poller.RunAsync(stoppingToken);
             } catch(OperationCanceledException) when(stoppingToken.IsCancellationRequested) {
                 break;

@@ -307,7 +307,7 @@ public class AccessApprovalTests : IDisposable {
         var identities = new ChatIdentityManager(new UnitOfWork(context));
         var user = new CurrentChatUser();
         var access = new ChatAccessAppService(identities, _notifier, user, MsOptions.Create(_options), MsOptions.Create(new TelegramForumOptions()), NullLogger<ChatAccessAppService>.Instance);
-        var admin = new AccessAdminManager(identities, _buttons, user, [_outbound], MsOptions.Create(_options), NullLogger<AccessAdminManager>.Instance);
+        var admin = new AccessAdminManager(new AccessAdministrationManager(identities, [_outbound], MsOptions.Create(_options), NullLogger<AccessAdministrationManager>.Instance), _buttons, user);
         return new AccessScope(context, access, admin);
     }
 

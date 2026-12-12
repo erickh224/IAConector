@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using IAConector.Abstractions.Chat;
+using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Domain.Models;
 using IAConector.Domain.Tools;
 
@@ -27,10 +28,13 @@ public sealed class AccessButtons {
     }
 
     public IReadOnlyList<ChatButton> For(ChatIdentity identity, string ownerUserId, int? listNumber = null) {
-        var version = VersionOf(identity);
+        return For(AccessPerson.From(identity, isConfiguredOwner: false), ownerUserId, listNumber);
+    }
+
+    public IReadOnlyList<ChatButton> For(AccessPerson person, string ownerUserId, int? listNumber = null) {
         var labelPrefix = listNumber is { } number ? $"{number} · " : "";
-        return Choices(identity)
-            .Select(choice => new ChatButton(labelPrefix + Label(choice), Register(new AccessButtonAction(identity.Id, choice, ownerUserId, version, _timeProvider.GetUtcNow() + Lifetime, listNumber != null))))
+        return Choices(person)
+            .Select(choice => new ChatButton(labelPrefix + Label(choice), Register(new AccessButtonAction(person.Id, choice, ownerUserId, person.Version, _timeProvider.GetUtcNow() + Lifetime, listNumber != null))))
             .ToList();
     }
 
@@ -53,10 +57,6 @@ public sealed class AccessButtons {
         }
     }
 
-    public static string VersionOf(ChatIdentity identity) {
-        return $"{identity.Status}|{identity.PrincipalId}|{identity.Principal?.Role}|{identity.Principal?.Status}";
-    }
-
     public static string Label(string choice) {
         return choice switch {
             Reader => "Lector",
@@ -76,18 +76,17 @@ public sealed class AccessButtons {
         return Prefix + id;
     }
 
-    private static IEnumerable<string> Choices(ChatIdentity identity) {
-        var active = identity.Status == ChatIdentityStatus.Active && identity.Principal?.Status == ChatPrincipalStatus.Active;
-        var role = identity.Principal?.Role;
-        if(!active || role != ChatRoles.Reader) {
+    private static IEnumerable<string> Choices(AccessPerson person) {
+        var active = person.State == AccessStates.Active;
+        if(!active || person.Role != ChatRoles.Reader) {
             yield return Reader;
         }
 
-        if(!active || role != ChatRoles.Operator) {
+        if(!active || person.Role != ChatRoles.Operator) {
             yield return Operator;
         }
 
-        if(identity.Status != ChatIdentityStatus.Blocked) {
+        if(person.State != AccessStates.Blocked) {
             yield return Block;
         }
     }

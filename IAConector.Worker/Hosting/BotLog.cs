@@ -1,3 +1,5 @@
+using System.Globalization;
+using IAConector.Abstractions.Diagnostics;
 using IAConector.Application.Services.Hosting;
 using IAConector.Domain.Tools;
 using Serilog;
@@ -12,10 +14,10 @@ internal static class BotLog {
     private const string StartupSource = "IAConector.Startup";
     private const string FileLineTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
 
-    public static string Start() {
+    public static string Start(BotHealth health) {
         var logPath = AppLogFile.DefaultPath();
         PrepareFolder(logPath);
-        Log.Logger = CreateLogger(logPath);
+        Log.Logger = CreateLogger(logPath, health);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
             Log.Fatal(e.ExceptionObject as Exception, "IAConector se cayó por un error no controlado.");
             Log.CloseAndFlush();
@@ -35,7 +37,7 @@ internal static class BotLog {
         }
     }
 
-    private static Logger CreateLogger(string logPath) {
+    private static Logger CreateLogger(string logPath, BotHealth health) {
         return new LoggerConfiguration()
             .MinimumLevel.Warning()
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
@@ -47,8 +49,17 @@ internal static class BotLog {
             .Enrich.WithMachineName()
             .Enrich.WithEnvironmentUserName()
             .WriteTo.Console()
+            .WriteTo.Sink(new LastErrorSink(health))
             .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles, outputTemplate: FileLineTemplate)
             .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName)
             .CreateLogger();
+    }
+
+    private sealed class LastErrorSink(BotHealth health) : ILogEventSink {
+        public void Emit(LogEvent logEvent) {
+            if(logEvent.Level >= LogEventLevel.Error) {
+                health.RecordError(logEvent.Timestamp, logEvent.RenderMessage(CultureInfo.InvariantCulture));
+            }
+        }
     }
 }
