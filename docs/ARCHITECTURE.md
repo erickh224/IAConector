@@ -222,7 +222,8 @@ pisarlo.
 con el prefijo `iac`, 35 caracteres de los 64 que permite Telegram) y el enlace `t.me/<bot>?start=<código>` o
 `?startgroup=<código>&admin=manage_topics+delete_messages`. El bot guarda solo su SHA-256, en memoria, lo compara en
 tiempo constante, lo consume una sola vez y lo olvida a los 10 minutos; hay como máximo un código vivo por tipo (uno
-nuevo cancela el anterior) y ninguno llega al log. El sondeo de Telegram (`TelegramUpdatePoller`) y el webhook le pasan
+nuevo cancela el anterior) y ninguno llega al log. Un código que llega al tipo de chat equivocado (el de dueño en un
+grupo, el del grupo en un privado) se anula, porque pudo verlo alguien más. El sondeo de Telegram (`TelegramUpdatePoller`) y el webhook le pasan
 primero cada update a `ITelegramPairingInbox`: `/start <código>` en un privado registra al owner con
 `IChatIdentityManager.EnsureOwnerAsync` (activo de inmediato) y en `ChatAccess:Owners`; en un grupo, consulta
 `getChat` (`is_forum`) y `getChatMember` del bot (`can_manage_topics`, `can_delete_messages`) y, cuando el grupo tiene

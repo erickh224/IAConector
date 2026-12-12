@@ -112,7 +112,9 @@ Dos palabras que conviene tener claras:
 
 El código del enlace es un valor al azar que sirve **una sola vez** y vence a los **10 minutos**. El bot lo guarda solo
 en memoria (si se reinicia, el código deja de servir) y nunca lo escribe en el log. Un enlace usado, vencido o falso
-recibe en Telegram una respuesta neutra («Este enlace no es válido o ya venció…») y no cambia nada.
+recibe en Telegram una respuesta neutra («Este enlace no es válido o ya venció…») y no cambia nada. Si un código llega
+a un chat que no le corresponde (el de dueño escrito en un grupo, donde otros lo pueden ver, o el del grupo en un
+privado), el bot lo anula y tienes que generar otro.
 
 ### Paso a paso en la app
 

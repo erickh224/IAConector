@@ -15,6 +15,12 @@ public static class PairingText {
         return $"{greeting} Quedaste vinculado como dueño de este asistente. Ya puedes escribirme aquí.";
     }
 
+    public static string WrongChat(string kind) {
+        return kind == PairingKinds.Owner
+            ? "El código de dueño llegó a un grupo y no al chat privado con el bot, así que lo anulé: alguien más pudo verlo. Genera uno nuevo."
+            : "El código del grupo llegó a un chat privado y no a un grupo, así que lo anulé. Genera uno nuevo.";
+    }
+
     public static string GroupNotice(string state, IReadOnlyList<string> missingRights) {
         return state switch {
             PairingStates.NeedsTopics => "¡Hola! Ya estoy en este grupo. Para terminar, activa «Temas» en la configuración del grupo "

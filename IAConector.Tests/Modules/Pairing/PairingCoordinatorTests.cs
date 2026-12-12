@@ -105,14 +105,30 @@ public sealed class PairingCoordinatorTests : IDisposable {
     }
 
     [Fact]
-    public async Task An_owner_code_used_in_a_group_is_refused_without_burning_it() {
+    public async Task An_owner_code_seen_in_a_group_is_burned_so_no_member_can_redeem_it() {
         var pairing = await StartAsync(PairingKinds.Owner);
 
         await _host.Pairing.HandleAsync(GroupStart(CodeOf(pairing), _basicGroupId));
-        await _host.Pairing.HandleAsync(PrivateStart(CodeOf(pairing)));
+        await _host.Pairing.HandleAsync(PrivateStart(CodeOf(pairing), userId: 999));
 
-        _host.PairingApi.Sent[0].Text.Should().Be(PairingText.InvalidCode);
-        _host.ConfigWriter.Owners.Should().ContainSingle();
+        _host.PairingApi.Sent.Select(s => s.Text).Should().Equal(PairingText.InvalidCode, PairingText.InvalidCode);
+        _host.ConfigWriter.Owners.Should().BeEmpty();
+        var status = (await _host.Pairing.StatusAsync(pairing.Id))!;
+        status.State.Should().Be(PairingStates.Error);
+        status.Message.Should().Be(PairingText.WrongChat(PairingKinds.Owner));
+        _host.Pairing.OwnerPaired.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task A_group_code_used_in_a_private_chat_is_burned_and_stores_no_group() {
+        var pairing = await StartAsync(PairingKinds.Group);
+
+        await _host.Pairing.HandleAsync(PrivateStart(CodeOf(pairing)));
+        await _host.Pairing.HandleAsync(GroupStart(CodeOf(pairing), _supergroupId, TelegramChatTypes.Supergroup));
+
+        _host.PairingApi.Sent.Select(s => s.Text).Should().Equal(PairingText.InvalidCode, PairingText.InvalidCode);
+        _host.ConfigWriter.ForumGroups.Should().BeEmpty();
+        (await _host.Pairing.StatusAsync(pairing.Id))!.State.Should().Be(PairingStates.Error);
     }
 
     [Fact]

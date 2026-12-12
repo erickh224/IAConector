@@ -178,9 +178,16 @@ public sealed class PairingCoordinator : ITelegramPairingInbox {
 
     private async Task RedeemAsync(TelegramStartCommand command, CancellationToken cancellationToken) {
         var session = _sessions.FirstOrDefault(s => s.State == PairingStates.Waiting && PairingCodes.Matches(s.CodeFingerprint, command.Payload));
-        var fits = session != null && (session.Kind == PairingKinds.Owner ? command.IsPrivateChat : command.IsGroupChat);
-        if(session == null || !fits) {
-            _logger.LogInformation("Llegó un código de vinculación que no sirve (vencido, usado o en otro tipo de chat: {ChatType}).", command.ChatType);
+        if(session == null) {
+            _logger.LogInformation("Llegó un código de vinculación que no sirve (vencido, usado o desconocido; chat {ChatType}).", command.ChatType);
+            await ReplyAsync(command.ChatId, PairingText.InvalidCode, cancellationToken);
+            return;
+        }
+
+        if(!(session.Kind == PairingKinds.Owner ? command.IsPrivateChat : command.IsGroupChat)) {
+            _logger.LogWarning("Llegó un código de vinculación ({Kind}) en un chat que no corresponde ({ChatType}); lo anulo.", session.Kind, command.ChatType);
+            session.Problem = PairingText.WrongChat(session.Kind);
+            Finish(session, PairingStates.Error, _time.GetUtcNow());
             await ReplyAsync(command.ChatId, PairingText.InvalidCode, cancellationToken);
             return;
         }
