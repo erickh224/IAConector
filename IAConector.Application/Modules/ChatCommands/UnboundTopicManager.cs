@@ -95,7 +95,7 @@ internal sealed class UnboundTopicManager : IUnboundTopicManager {
             return await CreateHereAsync(message.Text.Trim(), message.ConversationId, topic, cancellationToken);
         }
 
-        if(!_memory.ShouldHint(message.ConversationId, now)) {
+        if(!_memory.ShouldHint(message.ConversationId, _currentChatUser.IsAtLeast(ChatRoles.Owner), now)) {
             return ChatCommandResult.AlreadyAnswered;
         }
 

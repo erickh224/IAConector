@@ -8,17 +8,19 @@ public sealed class UnboundTopicMemory {
     public static readonly TimeSpan FolderPromptLifetime = TimeSpan.FromMinutes(15);
 
     private const int _maxRemembered = 500;
+    private const string _ownerAudience = "owner";
 
     private readonly ConcurrentDictionary<string, DateTimeOffset> _hints = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, string> _names = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, DateTimeOffset> _folderPrompts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, byte> _creating = new(StringComparer.Ordinal);
 
-    public bool ShouldHint(string conversationId, DateTimeOffset now) {
+    public bool ShouldHint(string conversationId, bool forOwner, DateTimeOffset now) {
+        var key = forOwner ? Key(conversationId, _ownerAudience) : conversationId;
         Trim(_hints, now - HintInterval);
         while(true) {
-            if(!_hints.TryGetValue(conversationId, out var last)) {
-                if(_hints.TryAdd(conversationId, now)) {
+            if(!_hints.TryGetValue(key, out var last)) {
+                if(_hints.TryAdd(key, now)) {
                     return true;
                 }
 
@@ -29,7 +31,7 @@ public sealed class UnboundTopicMemory {
                 return false;
             }
 
-            if(_hints.TryUpdate(conversationId, now, last)) {
+            if(_hints.TryUpdate(key, now, last)) {
                 return true;
             }
         }

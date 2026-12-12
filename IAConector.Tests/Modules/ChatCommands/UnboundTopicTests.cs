@@ -61,6 +61,20 @@ public sealed class UnboundTopicTests : IDisposable {
         later!.Reply.Should().NotBeNull();
     }
 
+    [Fact]
+    public async Task A_hint_given_to_a_reader_does_not_hide_the_button_from_the_owner() {
+        _fixture.Role = ChatRoles.Reader;
+        var reader = await _fixture.Create().TryHandleAsync(Message("hola"));
+        _fixture.Role = ChatRoles.Owner;
+
+        var owner = await _fixture.Create().TryHandleAsync(Message("¿y la sesión?"));
+        var ownerAgain = await _fixture.Create().TryHandleAsync(Message("¿hola?"));
+
+        reader!.Keyboard.Should().BeNull();
+        owner!.Keyboard!.Single().Single().Text.Should().Be("Abrir sesión aquí");
+        ownerAgain.Should().Be(ChatCommandResult.AlreadyAnswered);
+    }
+
     [Theory]
     [InlineData(ChatRoles.Reader)]
     [InlineData(ChatRoles.Operator)]
