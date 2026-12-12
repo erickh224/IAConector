@@ -1,6 +1,7 @@
 using FluentAssertions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Documents;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
@@ -22,6 +23,8 @@ public sealed class HerdrTurnActionsTests : IDisposable {
     private readonly Mock<IHerdrNotificationRouter> _router = new();
     private readonly List<OutboundChatMessage> _sent = [];
     private readonly List<OutboundChatDocument> _documents = [];
+    private readonly Mock<IMarkdownPdfRenderer> _pdf = new();
+    private readonly List<MarkdownPdfRequest> _pdfRequests = [];
 
     public HerdrTurnActionsTests() {
         Directory.CreateDirectory(Path.Combine(_root, "C--repo"));
@@ -35,6 +38,10 @@ public sealed class HerdrTurnActionsTests : IDisposable {
             .Callback<OutboundChatDocument, CancellationToken>((d, _) => _documents.Add(d))
             .Returns(Task.CompletedTask);
         _router.Setup(x => x.IsOwner(ChatChannel.Telegram, Owner)).Returns(true);
+        _pdf.SetupGet(x => x.IsAvailable).Returns(true);
+        _pdf.Setup(x => x.RenderAsync(It.IsAny<MarkdownPdfRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<MarkdownPdfRequest, CancellationToken>((r, _) => _pdfRequests.Add(r))
+            .ReturnsAsync("%PDF-1.7 fake"u8.ToArray());
     }
 
     public void Dispose() {
@@ -44,7 +51,7 @@ public sealed class HerdrTurnActionsTests : IDisposable {
     private HerdrTurnActions CreateSut() {
         var options = Mock.Of<IOptionsMonitor<HerdrSessionsOptions>>(m => m.CurrentValue == new HerdrSessionsOptions { ClaudeProjectsPath = _root });
         var locator = new ClaudeTranscriptLocator(options);
-        return new HerdrTurnActions(locator, [_outbound.Object], _router.Object, NullLogger<HerdrTurnActions>.Instance);
+        return new HerdrTurnActions(locator, [_outbound.Object], _router.Object, _pdf.Object, new ManualTimeProvider(), NullLogger<HerdrTurnActions>.Instance);
     }
 
     private HerdrTurnPress Press(string action, long from, long to, string user = Owner) {
@@ -109,6 +116,72 @@ public sealed class HerdrTurnActionsTests : IDisposable {
         (await sut.HandleButtonAsync(Press(HerdrTurnButtons.StepsAction, from, to))).Should().Be("No encontré el turno.");
 
         _sent.Should().HaveCount(2).And.OnlyContain(m => m.Text.StartsWith("⚠️ Ya no encuentro el transcript"));
+    }
+
+    [Fact]
+    public async Task The_pdf_renders_only_that_turn_answer_and_goes_as_a_document_reply_named_after_its_heading() {
+        Append(User("antes"), Assistant(Text("Respuesta vieja.")));
+        var from = ClaudeTranscript.Size(_file);
+        Append(
+            User("compara los planes"),
+            Assistant(Tool("t1", "Read", """{"file_path":"C:/repo/planes.md"}""")),
+            Assistant(Text("## Planes: Pro vs Max\n\n| Plan | Precio |\n|---|---|\n| Pro | 20 |")));
+        var to = ClaudeTranscript.Size(_file);
+        Append(User("después"), Assistant(Text("Otra cosa.")));
+
+        var ack = await CreateSut().HandleButtonAsync(Press(HerdrTurnButtons.PdfAction, from, to));
+
+        ack.Should().Be("Listo.");
+        var request = _pdfRequests.Should().ContainSingle().Subject;
+        request.Markdown.Should().StartWith("## Planes: Pro vs Max").And.NotContain("Otra cosa").And.NotContain("Respuesta vieja");
+        request.Title.Should().Be("Planes: Pro vs Max");
+        var document = _documents.Should().ContainSingle().Subject;
+        document.FileName.Should().Be("Planes Pro vs Max.pdf");
+        document.MimeType.Should().Be("application/pdf");
+        document.ReplyToMessageId.Should().Be("77");
+        document.ConversationId.Should().Be(Topic);
+        _sent.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Without_a_browser_the_pdf_button_explains_what_is_missing() {
+        var (from, to) = TurnWithTools();
+        _pdf.SetupGet(x => x.IsAvailable).Returns(false);
+
+        await CreateSut().HandleButtonAsync(Press(HerdrTurnButtons.PdfAction, from, to));
+
+        _sent.Should().ContainSingle().Which.Text.Should().Be(HerdrTurnActions.NoBrowserReply);
+        _pdfRequests.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_failed_render_is_explained_in_the_topic() {
+        var (from, to) = TurnWithTools();
+        _pdf.Setup(x => x.RenderAsync(It.IsAny<MarkdownPdfRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new PdfRenderingException("el navegador tardó más de 45 s en armar el PDF."));
+
+        var ack = await CreateSut().HandleButtonAsync(Press(HerdrTurnButtons.PdfAction, from, to));
+
+        ack.Should().Be("No pude armar el PDF.");
+        _sent.Should().ContainSingle().Which.Text.Should().Be("⚠️ No pude armar el PDF: el navegador tardó más de 45 s en armar el PDF.");
+        _documents.Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData("Plan: a/b \\ c?*<>|\"x\"", "Plan a b c x.pdf")]
+    [InlineData("...", "respuesta.pdf")]
+    [InlineData("con\u0007control", "con control.pdf")]
+    public void Pdf_file_names_drop_characters_that_are_not_allowed(string title, string expected) {
+        HerdrTurnActions.PdfFileName(title).Should().Be(expected);
+    }
+
+    [Fact]
+    public void Pdf_title_comes_from_the_first_heading_or_the_prompt_and_is_cut_short() {
+        var turn = new ClaudeTranscriptTurn(new string('p', 200), "Sin encabezado.", 0, [], null, null, false, string.Empty);
+
+        HerdrTurnActions.PdfTitle(turn).Should().HaveLength(HerdrTurnActions.MaxTitleChars).And.EndWith("…");
+        HerdrTurnActions.PdfTitle(turn with { Prompt = null }).Should().Be("Respuesta de Claude Code");
+        HerdrTurnActions.PdfTitle(turn with { Answer = "Intro\n\n# **Plan** para C# #\n" }).Should().Be("Plan para C#");
     }
 
     [Fact]
