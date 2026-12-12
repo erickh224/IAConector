@@ -19,6 +19,13 @@ public static class DesktopServices {
         services.AddSingleton<IFileLauncher, FileLauncher>();
         services.AddSingleton<ILinkLauncher, LinkLauncher>();
         services.AddSingleton<IQrCodeRenderer, QrCodeRenderer>();
+        services.AddSingleton<IThemePreferenceStore>(sp => new ThemePreferenceStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
+        services.AddSingleton<ThemeService>();
+        services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
+        services.AddSingleton<DialogService>();
+        services.AddSingleton<IDialogService>(sp => sp.GetRequiredService<DialogService>());
+        services.AddSingleton<ToastService>();
+        services.AddSingleton<IToastService>(sp => sp.GetRequiredService<ToastService>());
         services.AddSingleton<IBotChannel>(sp => new LocalControlBotChannel(sp.GetRequiredService<IBotEnvironment>()));
         services.AddSingleton<IBotServiceController, BotServiceController>();
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
@@ -32,6 +39,10 @@ public static class DesktopServices {
         services.AddSingleton<PairingViewModel>();
         services.AddSingleton<ShellViewModel>();
         return services;
+    }
+
+    public static string DesktopStateFolder(IBotEnvironment environment) {
+        return Path.GetDirectoryName(environment.Current.Locations.InstanceLockFile)!;
     }
 
     public static IBotEnvironment DefaultEnvironment() {

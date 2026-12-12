@@ -1,0 +1,49 @@
+<Styles xmlns="https://github.com/avaloniaui"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:c="using:IAConector.Desktop.Controls">
+
+    <Style Selector="c|NavRail:compact c|AppLogo">
+        <Setter Property="ShowWordmark" Value="False" />
+    </Style>
+
+    <Style Selector="c|Stepper Border.StepDot">
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepDot TextBlock.StepNumber">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepDot.current">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepDot.current TextBlock.StepNumber">
+        <Setter Property="Foreground" Value="{DynamicResource AccentSubtleTextBrush}" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepDot.done">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource OnAccentBrush}" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepDot.error">
+        <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+        <Setter Property="Background" Value="{DynamicResource DangerBrush}" />
+        <Setter Property="TextElement.Foreground" Value="{DynamicResource OnDangerBrush}" />
+    </Style>
+    <Style Selector="c|Stepper TextBlock.StepTitle">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+    </Style>
+    <Style Selector="c|Stepper TextBlock.StepTitle.done">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="c|Stepper TextBlock.StepTitle.current">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepLine">
+        <Setter Property="Background" Value="{DynamicResource DividerBrush}" />
+    </Style>
+    <Style Selector="c|Stepper Border.StepLine.done">
+        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+    </Style>
+</Styles>

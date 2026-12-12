@@ -1,0 +1,248 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:IAConector.Desktop.Controls">
+
+    <ControlTheme x:Key="{x:Type c:AppLogo}" TargetType="c:AppLogo">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <c:AppMark Width="{TemplateBinding MarkSize}" Height="{TemplateBinding MarkSize}" VerticalAlignment="Center" />
+                    <TextBlock FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{TemplateBinding ShowWordmark}"
+                               AutomationProperties.Name="IAConector">
+                        <Run Text="IA" Foreground="{DynamicResource AccentTextBrush}" /><Run Text="Conector" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </TextBlock>
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="NavRailItemTheme" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="MinHeight" Value="40" />
+        <Setter Property="Margin" Value="0,0,0,4" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <Border Name="PART_Background" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                            BorderThickness="2" BorderBrush="Transparent" />
+                    <Border Name="PART_Indicator" Width="3" Height="18" CornerRadius="2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                            Background="{DynamicResource AccentBrush}" IsVisible="False" />
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Padding="{TemplateBinding Padding}" Foreground="{TemplateBinding Foreground}"
+                                      HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                      VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentSubtleTextBrush}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Indicator">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:NavRail}" TargetType="c:NavRail">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="Width" Value="240" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0"
+                        AutomationProperties.LandmarkType="Navigation">
+                    <DockPanel Margin="12,16">
+                        <ContentPresenter Name="PART_Header" DockPanel.Dock="Top" Content="{TemplateBinding Header}" Margin="4,0,4,20" />
+                        <ContentPresenter Name="PART_Footer" DockPanel.Dock="Bottom" Content="{TemplateBinding Footer}" Margin="4,12,4,0" />
+                        <ListBox Name="PART_List" ItemsSource="{TemplateBinding ItemsSource}" SelectedItem="{TemplateBinding SelectedItem, Mode=TwoWay}"
+                                 SelectionMode="AlwaysSelected" Background="Transparent" BorderThickness="0" Padding="0"
+                                 ItemContainerTheme="{StaticResource NavRailItemTheme}" AutomationProperties.Name="Navegación">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="c:NavRailItem">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" ToolTip.Tip="{Binding Label}">
+                                        <Panel Width="20" Height="20">
+                                            <PathIcon Classes="NavIcon" Data="{Binding IconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                      IsVisible="{Binding !$parent[ListBoxItem].IsSelected}" />
+                                            <PathIcon Classes="NavIcon" Data="{Binding SelectedIconKey, Converter={x:Static c:IconKeyConverter.Instance}}"
+                                                      IsVisible="{Binding $parent[ListBoxItem].IsSelected}" />
+                                            <Border Classes="NavBadgeDot" Width="8" Height="8" CornerRadius="4" Background="{DynamicResource AccentBrush}"
+                                                    HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-2,-2,0" IsVisible="False" />
+                                        </Panel>
+                                        <TextBlock Classes="NavLabel" Grid.Column="1" Text="{Binding Label}" VerticalAlignment="Center" FontWeight="Medium"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <Border Classes="NavBadge" Grid.Column="2" MinWidth="20" Height="20" CornerRadius="10" Padding="6,0"
+                                                Background="{DynamicResource AccentBrush}" IsVisible="{Binding HasBadge}">
+                                            <TextBlock Text="{Binding BadgeText}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource OnAccentBrush}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Border>
+                                    </Grid>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:compact">
+            <Setter Property="Width" Value="56" />
+        </Style>
+        <Style Selector="^:compact /template/ DockPanel">
+            <Setter Property="Margin" Value="6,16" />
+        </Style>
+        <Style Selector="^:compact /template/ ContentPresenter#PART_Header">
+            <Setter Property="Margin" Value="0,0,0,20" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="^:compact /template/ ContentPresenter#PART_Footer">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:compact /template/ TextBlock.NavLabel">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:compact /template/ Border.NavBadge">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:compact /template/ ListBoxItem">
+            <Setter Property="Padding" Value="12,0" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="SegmentItemTheme" TargetType="ListBoxItem">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Padding" Value="12,0" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="CornerRadius" Value="{DynamicResource ControlCornerRadius}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Name="PART_Background" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                        BorderThickness="1" BorderBrush="Transparent" Padding="{TemplateBinding Padding}" MinHeight="{TemplateBinding MinHeight}">
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                      Foreground="{TemplateBinding Foreground}" VerticalAlignment="Center" />
+                </Border>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:selected">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:selected /template/ Border#PART_Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource ControlBorderBrush}" />
+            <Setter Property="BoxShadow" Value="0 1 2 0 #14000000" />
+        </Style>
+        <Style Selector="^:focus-visible /template/ Border#PART_Background">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:SegmentedFilter}" TargetType="c:SegmentedFilter">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="2"
+                        BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1">
+                    <ListBox ItemsSource="{TemplateBinding ItemsSource}" SelectedItem="{TemplateBinding SelectedItem, Mode=TwoWay}"
+                             SelectionMode="AlwaysSelected" Background="Transparent" BorderThickness="0" Padding="0"
+                             ItemContainerTheme="{StaticResource SegmentItemTheme}" AutomationProperties.Name="Filtro">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" Spacing="2" />
+                            </ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="c:SegmentedFilterItem">
+                                <StackPanel Orientation="Horizontal" Spacing="6" AutomationProperties.Name="{Binding AutomationName}">
+                                    <TextBlock Text="{Binding Label}" FontWeight="Medium" VerticalAlignment="Center" />
+                                    <Border MinWidth="18" Height="18" CornerRadius="9" Padding="5,0" Background="{DynamicResource DividerBrush}"
+                                            VerticalAlignment="Center" IsVisible="{Binding HasCount}">
+                                        <TextBlock Text="{Binding CountText}" FontSize="11" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </Border>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:WizardFrame}" TargetType="c:WizardFrame">
+        <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <DockPanel Background="{TemplateBinding Background}">
+                    <Border DockPanel.Dock="Top" Height="56" Padding="24,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                            Background="{DynamicResource SurfaceBrush}">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <c:AppLogo VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="subtle" Content="{TemplateBinding ExitText}" Command="{TemplateBinding ExitCommand}"
+                                    VerticalAlignment="Center"
+                                    IsVisible="{Binding ExitCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </Grid>
+                    </Border>
+                    <Border Name="PART_Footer" DockPanel.Dock="Bottom" Padding="24,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                            Background="{DynamicResource SurfaceBrush}">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Button Classes="secondary" c:ButtonAssist.Icon="{StaticResource Icon.ChevronLeft}" Content="{TemplateBinding BackText}"
+                                    Command="{TemplateBinding BackCommand}"
+                                    IsVisible="{Binding BackCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
+                                <c:ProgressRing VerticalAlignment="Center" IsActive="{TemplateBinding IsBusy}" />
+                                <ContentPresenter Content="{TemplateBinding SecondaryContent}" VerticalAlignment="Center" />
+                                <Button Name="PART_Primary" Classes="primary" IsDefault="True" c:ButtonAssist.Icon="{StaticResource Icon.ChevronRight}"
+                                        c:ButtonAssist.IconAfter="True" Content="{TemplateBinding PrimaryText}" Command="{TemplateBinding PrimaryCommand}"
+                                        IsVisible="{Binding PrimaryText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Name="PART_StepperPane" Width="240" Padding="24,32" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0"
+                                Background="{DynamicResource SurfaceAltBrush}" IsVisible="False">
+                            <c:Stepper Steps="{TemplateBinding Steps}" Orientation="Vertical" />
+                        </Border>
+                        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+                            <StackPanel Name="PART_Body" MaxWidth="{StaticResource WizardContentMaxWidth}" Margin="24,24" HorizontalAlignment="Stretch">
+                                <c:Stepper Name="PART_CompactStepper" Steps="{TemplateBinding Steps}" Orientation="Horizontal" Margin="0,0,0,24" IsVisible="False" />
+                                <TextBlock Name="PART_Title" Classes="Title" Text="{TemplateBinding Title}" Focusable="True"
+                                           AutomationProperties.HeadingLevel="1" />
+                                <TextBlock Classes="Body Secondary" Text="{TemplateBinding Description}" Margin="0,8,0,0" FontSize="15" LineHeight="22"
+                                           IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Margin="0,24,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                </DockPanel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:steps:wide /template/ Border#PART_StepperPane">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:steps:not(:wide) /template/ c|Stepper#PART_CompactStepper">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:wide /template/ StackPanel#PART_Body">
+            <Setter Property="Margin" Value="48,40" />
+        </Style>
+        <Style Selector="^:compact /template/ StackPanel#PART_Body">
+            <Setter Property="Margin" Value="16,16" />
+        </Style>
+        <Style Selector="^:compact /template/ Border#PART_Footer">
+            <Setter Property="Padding" Value="16,12" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>

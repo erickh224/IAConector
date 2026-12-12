@@ -1,0 +1,173 @@
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Styling;
+using Avalonia.VisualTree;
+using AwesomeAssertions;
+using CommunityToolkit.Mvvm.Input;
+using IAConector.Desktop.Controls;
+using IAConector.Desktop.Services;
+
+namespace IAConector.Tests.Desktop;
+
+public sealed class DesktopControlsTests {
+
+    [Fact]
+    public void The_stepper_summarises_the_current_step_and_its_progress() {
+        var stepper = new Stepper { Steps = ControlsGallery.SampleSteps(2) };
+
+        stepper.Summary.Should().Be("Paso 3 de 5 · Grupo");
+        stepper.Progress.Should().Be(60);
+        stepper.Entries.Select(entry => entry.StatusText).Should().Equal("Hecho", "Hecho", "Paso actual", "Pendiente", "Pendiente");
+        stepper.Entries[^1].IsLast.Should().BeTrue();
+    }
+
+    [Fact]
+    public void The_stepper_follows_a_live_list_of_steps() {
+        var steps = new System.Collections.ObjectModel.ObservableCollection<StepperStep>(ControlsGallery.SampleSteps(0));
+        var stepper = new Stepper { Steps = steps };
+
+        steps[0] = steps[0] with { State = StepState.Done };
+        steps[1] = steps[1] with { State = StepState.Current };
+
+        stepper.Summary.Should().Be("Paso 2 de 5 · Tú");
+    }
+
+    [Fact]
+    public void The_countdown_reads_minutes_and_seconds_until_the_code_expires() {
+        var now = new DateTimeOffset(2026, 12, 12, 10, 0, 0, TimeSpan.Zero);
+
+        QrCard.FormatRemaining(now.AddMinutes(9).AddSeconds(41), now).Should().Be("Vence en 9:41");
+        QrCard.FormatRemaining(now.AddSeconds(5), now).Should().Be("Vence en 0:05");
+        QrCard.FormatRemaining(now.AddSeconds(-1), now).Should().Be("El código venció");
+        QrCard.FormatRemaining(null, now).Should().BeNull();
+    }
+
+    [Fact]
+    public void The_qr_geometry_keeps_the_quiet_zone_and_encodes_the_link() {
+        var modules = QrCode.Encode(ControlsGallery.SampleLink)!;
+        var size = modules.GetLength(0);
+
+        size.Should().BeGreaterThan(25);
+        Enumerable.Range(0, size).Should().AllSatisfy(index => {
+            modules[0, index].Should().BeFalse();
+            modules[index, size - 1].Should().BeFalse();
+        });
+        modules[4, 4].Should().BeTrue("the finder pattern starts right after the 4-module quiet zone");
+        QrCode.Encode(string.Empty).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Toasts_disappear_after_four_seconds_and_never_pile_up() {
+        var ticker = new ManualTicker();
+        var toasts = new ToastService(ticker);
+
+        toasts.Show("Enlace copiado");
+        toasts.Show("Persona aprobada");
+        toasts.Show("Cambios guardados");
+        toasts.Show("Otro aviso", MessageSeverity.Info);
+
+        toasts.Items.Select(toast => toast.Text).Should().Equal("Persona aprobada", "Cambios guardados", "Otro aviso");
+        ticker.Fire(ToastService.Duration);
+        toasts.Items.Should().BeEmpty();
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task A_new_confirmation_cancels_the_one_still_open() {
+        var dialogs = new DialogService();
+        var first = dialogs.ConfirmAsync(new ConfirmRequest("¿Detienes el bot?", "Deja de responder.", "Detener el bot", isDestructive: true));
+        var second = dialogs.ConfirmAsync(new ConfirmRequest("¿Bloqueas a Ana?", "No podrá usar el bot.", "Bloquear", isDestructive: true));
+
+        (await first).Should().BeFalse();
+        dialogs.Current!.Title.Should().Be("¿Bloqueas a Ana?");
+        dialogs.Current.Complete(true);
+        (await second).Should().BeTrue();
+        dialogs.Current.Should().BeNull();
+    }
+
+    [Fact]
+    public void The_theme_preference_survives_a_restart_and_defaults_to_the_system() {
+        var folder = Path.Combine(Path.GetTempPath(), "iaconector-theme-" + Guid.NewGuid().ToString("N"));
+        try {
+            var store = new ThemePreferenceStore(folder);
+            store.Load().Should().Be(ThemePreference.System);
+
+            store.Save(ThemePreference.Dark);
+
+            new ThemePreferenceStore(folder).Load().Should().Be(ThemePreference.Dark);
+            File.ReadAllText(store.FilePath).Should().Contain("\"theme\": \"dark\"");
+            File.WriteAllText(store.FilePath, "{ roto");
+            new ThemePreferenceStore(folder).Load().Should().Be(ThemePreference.System);
+        } finally {
+            if(Directory.Exists(folder)) {
+                Directory.Delete(folder, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void Each_preference_maps_to_its_theme_variant() {
+        ThemeService.ToVariant(ThemePreference.System).Should().Be(ThemeVariant.Default);
+        ThemeService.ToVariant(ThemePreference.Light).Should().Be(ThemeVariant.Light);
+        ThemeService.ToVariant(ThemePreference.Dark).Should().Be(ThemeVariant.Dark);
+    }
+
+    [Fact]
+    public async Task Status_pills_and_messages_never_rely_on_color_alone() {
+        var (pillIcons, pillNames, live) = await DesktopHeadless.Session.Dispatch(() => {
+            var kinds = Enum.GetValues<StatusKind>().Select(kind => new StatusPill { Kind = kind, Text = kind.ToString() }).ToList();
+            var error = new InlineMessage { Severity = MessageSeverity.Error, Title = "El bot no respondió", Message = "Revisa el log." };
+            var panel = new StackPanel();
+            panel.Children.AddRange(kinds);
+            panel.Children.Add(error);
+            var window = DesktopHeadless.Show(panel, 400, 400, ThemeVariant.Light);
+            var icons = kinds.Select(pill => pill.ResolvedIcon != null).ToList();
+            var names = kinds.Select(pill => Avalonia.Automation.AutomationProperties.GetName(pill)).ToList();
+            var setting = Avalonia.Automation.AutomationProperties.GetLiveSetting(error);
+            window.Close();
+            return (icons, names, setting);
+        }, CancellationToken.None);
+
+        pillIcons.Should().AllSatisfy(hasIcon => hasIcon.Should().BeTrue());
+        pillNames.Should().Equal(Enum.GetNames<StatusKind>());
+        live.Should().Be(Avalonia.Automation.AutomationLiveSetting.Assertive);
+    }
+
+    [Fact]
+    public async Task The_secret_box_hides_the_text_until_revealed_and_keeps_two_way_text() {
+        var (hidden, revealed, invalidClass) = await DesktopHeadless.Session.Dispatch(() => {
+            var box = new SecretBox { Text = "123:abc", Validation = FieldValidation.Invalid, ValidationMessage = "Ese texto no parece un token" };
+            var window = DesktopHeadless.Show(box, 400, 120, ThemeVariant.Light);
+            var inner = box.GetVisualDescendants().OfType<TextBox>().First();
+            var wasHidden = inner.PasswordChar != default && !inner.RevealPassword;
+            box.IsRevealed = true;
+            window.UpdateLayout();
+            var nowRevealed = inner.RevealPassword;
+            inner.Text = "456:def";
+            var invalid = inner.Classes.Contains("invalid");
+            window.Close();
+            return (wasHidden, nowRevealed && box.Text == "456:def", invalid);
+        }, CancellationToken.None);
+
+        hidden.Should().BeTrue();
+        revealed.Should().BeTrue();
+        invalidClass.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Alt_left_in_the_wizard_runs_back() {
+        var backs = await DesktopHeadless.Session.Dispatch(() => {
+            var count = 0;
+            var frame = ControlsRenderingTests.SampleWizard();
+            frame.BackCommand = new RelayCommand(() => count++);
+            var window = DesktopHeadless.Show(frame, 1024, 700, ThemeVariant.Light);
+            frame.FocusTitle();
+            window.KeyPress(Key.Left, RawInputModifiers.Alt, PhysicalKey.ArrowLeft, null);
+            window.Close();
+            return count;
+        }, CancellationToken.None);
+
+        backs.Should().Be(1);
+    }
+}

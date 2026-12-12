@@ -8,7 +8,7 @@ public static class Program {
     [STAThread]
     public static int Main(string[] args) {
         var environment = DesktopServices.DefaultEnvironment();
-        using var instance = DesktopInstance.TryClaim(Path.GetDirectoryName(environment.Current.Locations.InstanceLockFile)!);
+        using var instance = DesktopInstance.TryClaim(DesktopServices.DesktopStateFolder(environment));
         if(instance == null) {
             return 0;
         }

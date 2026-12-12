@@ -7,6 +7,7 @@
 		<AssemblyName>iaconector-desktop</AssemblyName>
 		<RootNamespace>IAConector.Desktop</RootNamespace>
 		<ApplicationManifest>app.manifest</ApplicationManifest>
+		<ApplicationIcon>Assets\iaconector.ico</ApplicationIcon>
 		<AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
 		<VersionPrefix>1.0.0</VersionPrefix>
 		<VersionSuffix>$([System.DateTime]::UtcNow.ToString(yyyyMMddHHmm))</VersionSuffix>
@@ -26,6 +27,10 @@
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.LocalControl\IAConector.Infra.LocalControl.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
+	</ItemGroup>
+
+	<ItemGroup>
+		<AvaloniaResource Include="Assets\iaconector.ico" />
 	</ItemGroup>
 
 	<ItemGroup>

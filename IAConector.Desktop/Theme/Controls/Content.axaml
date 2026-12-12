@@ -1,0 +1,338 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:c="using:IAConector.Desktop.Controls">
+
+    <ControlTheme x:Key="{x:Type c:Card}" TargetType="c:Card">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource DividerBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="{DynamicResource OverlayCornerRadius}" />
+        <Setter Property="Padding" Value="{StaticResource CardPadding}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                        BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{TemplateBinding CornerRadius}"
+                        BoxShadow="{DynamicResource CardShadow}" Padding="{TemplateBinding Padding}">
+                    <DockPanel>
+                        <Grid Name="PART_Header" DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,16"
+                              IsVisible="{Binding Header, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <Border Width="32" Height="32" CornerRadius="{DynamicResource OverlayCornerRadius}" Background="{DynamicResource AccentSubtleBrush}"
+                                    VerticalAlignment="Top"
+                                    IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <PathIcon Data="{TemplateBinding Icon}" Width="18" Height="18" Foreground="{DynamicResource AccentSubtleTextBrush}" />
+                            </Border>
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                <TextBlock Classes="BodyLarge" Text="{TemplateBinding Header}" AutomationProperties.HeadingLevel="2" />
+                                <TextBlock Classes="Caption" Text="{TemplateBinding Description}"
+                                           IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            </StackPanel>
+                            <ContentPresenter Grid.Column="2" Content="{TemplateBinding HeaderActions}" VerticalAlignment="Center" />
+                        </Grid>
+                        <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" />
+                    </DockPanel>
+                </Border>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:EmptyState}" TargetType="c:EmptyState">
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel Spacing="8" MaxWidth="400" Margin="24">
+                    <Border Width="56" Height="56" CornerRadius="28" Background="{DynamicResource SurfaceAltBrush}" HorizontalAlignment="Center"
+                            Margin="0,0,0,8" IsVisible="{Binding Icon, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                        <PathIcon Data="{TemplateBinding Icon}" Width="24" Height="24" Foreground="{DynamicResource TextSecondaryBrush}" />
+                    </Border>
+                    <TextBlock Classes="BodyLarge" Text="{TemplateBinding Title}" TextAlignment="Center" HorizontalAlignment="Center" />
+                    <TextBlock Classes="Body Secondary" Text="{TemplateBinding Text}" TextAlignment="Center" HorizontalAlignment="Center"
+                               IsVisible="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <Button Classes="primary" HorizontalAlignment="Center" Margin="0,8,0,0" Content="{TemplateBinding ActionText}"
+                            Command="{TemplateBinding ActionCommand}"
+                            IsVisible="{Binding ActionText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:KeyValueRow}" TargetType="c:KeyValueRow">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="32">
+                    <TextBlock Classes="Body Secondary" Text="{TemplateBinding Label}" Width="{TemplateBinding LabelWidth}" VerticalAlignment="Center" />
+                    <SelectableTextBlock Name="PART_Value" Grid.Column="1" Text="{TemplateBinding Value}" FontSize="14" LineHeight="20" TextWrapping="Wrap"
+                                         VerticalAlignment="Center" ToolTip.Tip="{TemplateBinding Value}" />
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                        <Button Name="PART_Copy" Classes="icon" AutomationProperties.Name="Copiar" ToolTip.Tip="Copiar" IsVisible="{TemplateBinding CanCopy}">
+                            <PathIcon Data="{StaticResource Icon.Copy}" />
+                        </Button>
+                        <Button Classes="icon" Command="{TemplateBinding OpenCommand}" CommandParameter="{TemplateBinding Value}"
+                                AutomationProperties.Name="{TemplateBinding OpenText}" ToolTip.Tip="{TemplateBinding OpenText}"
+                                IsVisible="{Binding OpenCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <PathIcon Data="{StaticResource Icon.FolderOpen}" />
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[IsMono=True] /template/ SelectableTextBlock#PART_Value">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFontFamily}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+            <Setter Property="TextTrimming" Value="PrefixCharacterEllipsis" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:SecretBox}" TargetType="c:SecretBox">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel>
+                    <TextBox Name="PART_TextBox" Classes="Mono" Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                             PlaceholderText="{TemplateBinding PlaceholderText}" PasswordChar="●" RevealPassword="{TemplateBinding IsRevealed}"
+                             AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
+                             AutomationProperties.HelpText="{TemplateBinding ValidationMessage}">
+                        <TextBox.InnerRightContent>
+                            <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,2,0">
+                                <ToggleButton Name="PART_Reveal" Classes="icon" IsChecked="{Binding IsRevealed, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                              AutomationProperties.Name="Mostrar u ocultar" ToolTip.Tip="Mostrar u ocultar">
+                                    <Panel>
+                                        <PathIcon Name="PART_EyeIcon" Classes="Small" Data="{StaticResource Icon.Eye}" />
+                                        <PathIcon Name="PART_EyeOffIcon" Classes="Small" Data="{StaticResource Icon.EyeOff}" IsVisible="False" />
+                                    </Panel>
+                                </ToggleButton>
+                                <Button Name="PART_Paste" Classes="small subtle" IsVisible="{TemplateBinding CanPaste}" AutomationProperties.Name="Pegar">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <PathIcon Classes="Small" Data="{StaticResource Icon.ClipboardPaste}" />
+                                        <TextBlock Text="Pegar" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </TextBox.InnerRightContent>
+                    </TextBox>
+                    <StackPanel Name="PART_Validation" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
+                                IsVisible="{Binding ValidationMessage, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <PathIcon Name="PART_ValidationIcon" Classes="Small" Data="{StaticResource Icon.InfoFilled}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top" />
+                        <TextBlock Name="PART_ValidationText" Classes="Caption" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^[IsRevealed=True] /template/ PathIcon#PART_EyeIcon">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^[IsRevealed=True] /template/ PathIcon#PART_EyeOffIcon">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:invalid /template/ PathIcon#PART_ValidationIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.ErrorCircleFilled}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="^:invalid /template/ TextBlock#PART_ValidationText">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="^:valid /template/ PathIcon#PART_ValidationIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.CheckmarkCircleFilled}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="^:valid /template/ TextBlock#PART_ValidationText">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:FolderField}" TargetType="c:FolderField">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel>
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                        <TextBox Name="PART_TextBox" Classes="Mono" Text="{Binding Path, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                 PlaceholderText="{TemplateBinding PlaceholderText}"
+                                 AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}" />
+                        <Button Name="PART_Pick" Grid.Column="1" c:ButtonAssist.Icon="{StaticResource Icon.FolderOpen}" Content="{TemplateBinding PickText}" />
+                    </Grid>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
+                                IsVisible="{Binding ValidationMessage, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                        <PathIcon Name="PART_ValidationIcon" Classes="Small" Data="{StaticResource Icon.InfoFilled}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top" />
+                        <TextBlock Name="PART_ValidationText" Classes="Caption" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:invalid /template/ PathIcon#PART_ValidationIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.ErrorCircleFilled}" />
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="^:invalid /template/ TextBlock#PART_ValidationText">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="^:valid /template/ PathIcon#PART_ValidationIcon">
+            <Setter Property="Data" Value="{StaticResource Icon.CheckmarkCircleFilled}" />
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:ChecklistItem}" TargetType="c:ChecklistItem">
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Grid ColumnDefinitions="20,*" ColumnSpacing="12">
+                    <Panel Width="20" Height="20" VerticalAlignment="Top">
+                        <PathIcon Name="PART_Icon" Data="{TemplateBinding Icon}" Width="20" Height="20" Foreground="{DynamicResource TextTertiaryBrush}" />
+                        <c:ProgressRing Name="PART_Ring" Width="16" Height="16" IsActive="False" />
+                    </Panel>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Name="PART_Text" FontSize="14" LineHeight="20" TextWrapping="Wrap" Foreground="{TemplateBinding Foreground}">
+                            <Run Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}}" /><Run Text="{Binding Suffix, RelativeSource={RelativeSource TemplatedParent}}" Foreground="{DynamicResource TextTertiaryBrush}" />
+                        </TextBlock>
+                        <TextBlock Name="PART_Hint" Classes="Caption" Text="{TemplateBinding Hint}"
+                                   IsVisible="{Binding Hint, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    </StackPanel>
+                </Grid>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:active">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:active /template/ TextBlock#PART_Text">
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style Selector="^:active /template/ PathIcon#PART_Icon">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:active /template/ c|ProgressRing#PART_Ring">
+            <Setter Property="IsActive" Value="True" />
+        </Style>
+        <Style Selector="^:done">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:done /template/ PathIcon#PART_Icon">
+            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+        </Style>
+        <Style Selector="^:error">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="^:error /template/ PathIcon#PART_Icon">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+        <Style Selector="^:error /template/ TextBlock#PART_Hint">
+            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:QrCard}" TargetType="c:QrCard">
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="Template">
+            <ControlTemplate>
+                <StackPanel Spacing="12" Width="{TemplateBinding QrSize}">
+                    <Border Name="PART_Paper" Width="{TemplateBinding QrSize}" Height="{TemplateBinding QrSize}" CornerRadius="{DynamicResource OverlayCornerRadius}"
+                            Background="{DynamicResource QrPaperBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1" ClipToBounds="True">
+                        <Panel>
+                            <c:QrCode Name="PART_Code" Text="{TemplateBinding Link}" Ink="{DynamicResource QrInkBrush}" Paper="{DynamicResource QrPaperBrush}" Margin="6" />
+                            <c:ProgressRing Name="PART_Ring" Width="32" Height="32" Thickness="3" IsActive="False" />
+                            <StackPanel Name="PART_Expired" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="False">
+                                <TextBlock Text="{TemplateBinding ExpiredText}" Foreground="{DynamicResource QrInkBrush}" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                                <Button Classes="primary" HorizontalAlignment="Center" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}"
+                                        Content="{TemplateBinding RegenerateText}" Command="{TemplateBinding RegenerateCommand}" />
+                            </StackPanel>
+                            <StackPanel Name="PART_Done" Spacing="12" VerticalAlignment="Center" HorizontalAlignment="Center" Margin="16" IsVisible="False">
+                                <PathIcon Data="{StaticResource Icon.CheckmarkCircleFilled}" Width="64" Height="64" Foreground="{DynamicResource SuccessBrush}" />
+                                <TextBlock Classes="BodyStrong" Text="{TemplateBinding DoneText}" TextAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimaryBrush}" />
+                            </StackPanel>
+                        </Panel>
+                    </Border>
+                    <StackPanel Name="PART_Actions" Spacing="8">
+                        <TextBlock Text="{TemplateBinding Link}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" FontFamily="{DynamicResource MonoFontFamily}"
+                                   FontSize="12" ToolTip.Tip="{TemplateBinding Link}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8">
+                            <Button Name="PART_Copy" Classes="small" c:ButtonAssist.Icon="{StaticResource Icon.Copy}" Content="{TemplateBinding CopyText}"
+                                    Command="{TemplateBinding CopyCommand}" />
+                            <Button Classes="small" c:ButtonAssist.Icon="{StaticResource Icon.Open}" Content="{TemplateBinding OpenText}"
+                                    Command="{TemplateBinding OpenCommand}"
+                                    IsVisible="{Binding OpenCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        </WrapPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6"
+                                    IsVisible="{Binding ExpiresText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <PathIcon Classes="Small" Data="{StaticResource Icon.Circle}" Width="12" Height="12" Foreground="{DynamicResource TextTertiaryBrush}" />
+                            <TextBlock Classes="Caption" Text="{TemplateBinding ExpiresText}" />
+                        </StackPanel>
+                    </StackPanel>
+                </StackPanel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:loading /template/ c|QrCode#PART_Code">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:loading /template/ c|ProgressRing#PART_Ring">
+            <Setter Property="IsActive" Value="True" />
+        </Style>
+        <Style Selector="^:loading /template/ StackPanel#PART_Actions">
+            <Setter Property="Opacity" Value="0.4" />
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+        <Style Selector="^:expired /template/ c|QrCode#PART_Code">
+            <Setter Property="Opacity" Value="0.08" />
+        </Style>
+        <Style Selector="^:expired /template/ StackPanel#PART_Expired">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:expired /template/ StackPanel#PART_Actions">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:done /template/ Border#PART_Paper">
+            <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBgBrush}" />
+        </Style>
+        <Style Selector="^:done /template/ c|QrCode#PART_Code">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:done /template/ StackPanel#PART_Done">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^:done /template/ StackPanel#PART_Actions">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+    </ControlTheme>
+
+    <ControlTheme x:Key="{x:Type c:Stepper}" TargetType="c:Stepper">
+        <Setter Property="Template">
+            <ControlTemplate>
+                <Panel>
+                    <ItemsControl Name="PART_Vertical" ItemsSource="{TemplateBinding Entries}" AutomationProperties.Name="Pasos de la configuración">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="c:StepperEntry">
+                                <Grid ColumnDefinitions="28,*" RowDefinitions="28,Auto" ColumnSpacing="12"
+                                      AutomationProperties.Name="{Binding AutomationName}" AutomationProperties.ItemStatus="{Binding StatusText}">
+                                    <Border Classes="StepDot" Classes.done="{Binding IsDone}" Classes.current="{Binding IsCurrent}" Classes.error="{Binding IsError}"
+                                            Width="28" Height="28" CornerRadius="14" BorderThickness="2">
+                                        <Panel>
+                                            <TextBlock Classes="StepNumber" Text="{Binding NumberText}" IsVisible="{Binding ShowsNumber}"
+                                                       FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                            <PathIcon Data="{StaticResource Icon.Checkmark}" Width="14" Height="14" IsVisible="{Binding IsDone}" />
+                                            <TextBlock Text="!" FontWeight="Bold" FontSize="13" IsVisible="{Binding IsError}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                        </Panel>
+                                    </Border>
+                                    <TextBlock Grid.Column="1" Classes="StepTitle" Classes.current="{Binding IsCurrent}" Classes.done="{Binding IsDone}"
+                                               Text="{Binding Title}" VerticalAlignment="Center" />
+                                    <Border Grid.Row="1" Classes="StepLine" Classes.done="{Binding IsDone}" Width="2" Height="20" Margin="0,4"
+                                            HorizontalAlignment="Center" CornerRadius="1" IsVisible="{Binding !IsLast}" />
+                                </Grid>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Name="PART_Horizontal" Spacing="8" IsVisible="False">
+                        <TextBlock Classes="BodyStrong" Text="{TemplateBinding Summary}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <ProgressBar Value="{TemplateBinding Progress}" Minimum="0" Maximum="100" Height="4" MinHeight="4"
+                                     AutomationProperties.Name="{TemplateBinding Summary}" />
+                    </StackPanel>
+                </Panel>
+            </ControlTemplate>
+        </Setter>
+        <Style Selector="^:horizontal /template/ ItemsControl#PART_Vertical">
+            <Setter Property="IsVisible" Value="False" />
+        </Style>
+        <Style Selector="^:horizontal /template/ StackPanel#PART_Horizontal">
+            <Setter Property="IsVisible" Value="True" />
+        </Style>
+    </ControlTheme>
+</ResourceDictionary>
