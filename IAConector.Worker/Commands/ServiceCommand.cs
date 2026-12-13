@@ -18,26 +18,29 @@ internal static class ServiceCommand {
         var configuration = ClientConfiguration.Load(userConfigPath);
         var instance = configuration.GetSection(BotInstanceOptions.SectionName).Get<BotInstanceOptions>() ?? new BotInstanceOptions();
         var host = BotServiceControl.CurrentHost(Environment.ProcessPath ?? BotServiceControl.BotProcessName);
-        var bot = BotServiceControl.FindRunningBot(SingleInstanceLock.ResolvePath(instance.InstanceLockPath));
-        var autostart = await BotServiceControl.IsAutostartInstalledAsync(host);
+        var lockPath = SingleInstanceLock.ResolvePath(instance.InstanceLockPath);
+        var bot = BotServiceControl.FindRunningBot(lockPath);
+        var supervisor = BotServiceControl.FindRunningSupervisor(lockPath);
+        var autostartStatus = await BotServiceControl.GetAutostartStatusAsync(host);
+        var autostart = autostartStatus.Installed;
 
         if(string.Equals(args[0], Status, StringComparison.OrdinalIgnoreCase)) {
-            PrintStatus(userConfigPath, bot, autostart);
+            PrintStatus(userConfigPath, bot, supervisor, host.Platform, autostartStatus);
             return 0;
         }
 
         var action = string.Equals(args[0], Stop, StringComparison.OrdinalIgnoreCase) ? ServiceAction.Stop : ServiceAction.Restart;
-        var steps = ServiceControlPlanner.Plan(action, host, autostart, bot.ProcessId);
+        var steps = ServiceControlPlanner.Plan(action, host, autostart, bot.ProcessId, supervisor.ProcessId);
         var dryRun = args.Skip(1).Any(a => string.Equals(a, "--dry-run", StringComparison.OrdinalIgnoreCase));
         if(steps.Count == 0) {
-            Console.WriteLine(bot.Held
+            Console.WriteLine(bot.Held || supervisor.Held
                 ? "El bot está corriendo, pero no pude ver su PID: detenlo desde la terminal en que lo abriste."
                 : "El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
-            return bot.Held ? 1 : 0;
+            return bot.Held || supervisor.Held ? 1 : 0;
         }
 
         foreach(var step in steps) {
-            Console.WriteLine($"{(dryRun ? "[dry-run] " : string.Empty)}{step.Description}{Describe(step)}");
+            Console.WriteLine(ServiceStepText.Line(step, dryRun));
             if(dryRun) {
                 continue;
             }
@@ -71,18 +74,11 @@ internal static class ServiceCommand {
             : "Listo: el bot quedó detenido hasta «iaconector restart» o hasta que vuelvas a iniciar sesión.";
     }
 
-    private static string Describe(ServiceStep step) {
-        return step switch {
-            RunServiceStep run => $": {run.FileName} {string.Join(' ', run.Arguments)}",
-            StartDetachedStep start => $": {start.FileName} {string.Join(' ', start.Arguments)}",
-            _ => string.Empty
-        };
-    }
-
-    private static void PrintStatus(string userConfigPath, RunningBot bot, bool autostart) {
+    private static void PrintStatus(string userConfigPath, RunningBot bot, RunningSupervisor supervisor, UserConfigPlatform platform, AutostartStatus autostart) {
         Console.WriteLine(AppVersion.Banner);
         Console.WriteLine($"Bot: {(bot.ProcessId is { } pid ? $"corriendo (PID {pid})" : bot.Held ? "corriendo (no pude ver su PID)" : "no está corriendo")}");
-        Console.WriteLine($"Arranque automático: {(autostart ? "instalado" : "no instalado (instálalo con el instalador y -Autostart / --autostart)")}");
+        Console.WriteLine($"Supervisor: {(supervisor.Held && supervisor.ProcessId == null ? "corriendo (no pude ver su PID)" : AutostartCli.SupervisorText(supervisor.ProcessId))}");
+        Console.WriteLine($"Arranque automático: {AutostartCli.StatusText(platform, autostart)}");
         Console.WriteLine($"Configuración: {userConfigPath}{(File.Exists(userConfigPath) ? string.Empty : " (no existe: corre «iaconector setup»)")}");
         var log = AppLogFile.Latest(AppLogFile.DefaultPath());
         if(log == null) {

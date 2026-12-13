@@ -79,6 +79,44 @@ public sealed class ServiceControlPlannerTests {
         ServiceControlPlanner.Plan(ServiceAction.Stop, _linux, autostartInstalled: false, runningProcessId: null).Should().BeEmpty();
     }
 
+    [Fact]
+    public void Windows_stop_ends_the_supervisor_before_the_bot_so_it_cannot_bring_it_back() {
+        var steps = ServiceControlPlanner.Plan(ServiceAction.Stop, _windows, autostartInstalled: true, runningProcessId: 4242, supervisorProcessId: 4100);
+
+        Commands(steps).Should().Equal(
+            @"C:\Windows\System32\schtasks.exe /End /TN IAConector-app",
+            @"C:\Windows\System32\schtasks.exe /Change /TN IAConector-app /DISABLE",
+            "kill 4100",
+            "kill 4242");
+        steps[2].Description.Should().Be("Termino el supervisor (PID 4100) para que no vuelva a levantar el bot");
+    }
+
+    [Fact]
+    public void Windows_restart_with_a_supervisor_replaces_both_and_runs_the_task_again() {
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, _windows, autostartInstalled: true, runningProcessId: 4242, supervisorProcessId: 4100)).Should().Equal(
+            @"C:\Windows\System32\schtasks.exe /End /TN IAConector-app",
+            @"C:\Windows\System32\schtasks.exe /Change /TN IAConector-app /ENABLE",
+            "kill 4100",
+            "kill 4242",
+            @"C:\Windows\System32\schtasks.exe /Run /TN IAConector-app");
+    }
+
+    [Fact]
+    public void Without_autostart_stop_also_ends_a_supervisor_waiting_on_standby() {
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Stop, _linux, autostartInstalled: false, runningProcessId: null, supervisorProcessId: 900)).Should().Equal("kill 900");
+    }
+
+    [Fact]
+    public void Without_autostart_restart_keeps_the_supervisor_if_one_was_running() {
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, _windows, autostartInstalled: false, runningProcessId: 10, supervisorProcessId: 9)).Should().Equal(
+            "kill 9",
+            "kill 10",
+            @"start C:\Windows\System32\conhost.exe --headless C:\Users\u\AppData\Local\Programs\IAConector\iaconector.exe run --supervised");
+        Commands(ServiceControlPlanner.Plan(ServiceAction.Restart, _linux, autostartInstalled: false, runningProcessId: null, supervisorProcessId: 9)).Should().Equal(
+            "kill 9",
+            "start /bin/sh -c nohup \"$0\" \"$@\" >/dev/null 2>&1 & /home/u/.local/share/IAConector/app/iaconector run --supervised");
+    }
+
     private static IEnumerable<string> Commands(IReadOnlyList<ServiceStep> steps) {
         return steps.Select(step => step switch {
             RunServiceStep run => string.Join(' ', [run.FileName, .. run.Arguments]),

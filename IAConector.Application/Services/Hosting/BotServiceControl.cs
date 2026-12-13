@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 
 namespace IAConector.Application.Services.Hosting;
 
@@ -18,7 +19,6 @@ public static class BotServiceControl {
 
     public const string BotProcessName = "iaconector";
 
-    private static readonly TimeSpan _commandTimeout = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan _exitWait = TimeSpan.FromSeconds(15);
 
     public static ServiceHost CurrentHost(string botExecutablePath) {
@@ -41,46 +41,69 @@ public static class BotServiceControl {
             return new RunningBot(true, owner);
         }
 
+        var supervisor = SupervisorLock.Find(lockPath).ProcessId;
         var candidates = Process.GetProcessesByName(BotProcessName)
             .Select(p => {
                 using(p) {
                     return p.Id;
                 }
             })
-            .Where(id => id != Environment.ProcessId)
+            .Where(id => id != Environment.ProcessId && id != supervisor)
             .Distinct()
             .ToList();
         return new RunningBot(true, candidates.Count == 1 ? candidates[0] : null);
     }
 
-    public static async Task<bool> IsAutostartInstalledAsync(ServiceHost host) {
-        if(host.Platform != UserConfigPlatform.Windows) {
-            return File.Exists(host.AutostartDefinitionPath);
-        }
-
-        var result = await RunProcessAsync(Path.Combine(host.SystemDirectory, "schtasks.exe"), ["/Query", "/TN", AutostartNames.WindowsTask]);
-        return result.ExitCode == 0;
+    public static RunningSupervisor FindRunningSupervisor(string lockPath) {
+        return SupervisorLock.Find(lockPath);
     }
 
-    public static async Task<ServiceStepOutcome> ExecuteAsync(ServiceStep step) {
+    public static async Task<bool> IsAutostartInstalledAsync(ServiceHost host) {
+        return (await GetAutostartStatusAsync(host)).Installed;
+    }
+
+    public static Task<AutostartStatus> GetAutostartStatusAsync(ServiceHost host, CancellationToken cancellationToken = default) {
+        return AutostartStatusReader.ReadAsync(host, SystemCommands.Instance, cancellationToken);
+    }
+
+    public static AutostartRequest AutostartRequestFor(ServiceHost host, string lockPath) {
+        var supervisor = FindRunningSupervisor(lockPath).ProcessId;
+        var bot = FindRunningBot(lockPath).ProcessId;
+        var temporary = Path.Combine(Path.GetTempPath(), $"iaconector-autostart-{Guid.NewGuid():N}.xml");
+        var custom = PathsEqual(Path.GetFullPath(lockPath), SingleInstanceLock.ResolvePath(null)) ? null : Path.GetFullPath(lockPath);
+        return new AutostartRequest(host, CurrentUserSid() ?? string.Empty, DateTime.Now, Environment.GetEnvironmentVariable("PATH") ?? string.Empty, temporary, bot, supervisor, custom);
+    }
+
+    public static Task<ServiceStepOutcome> ExecuteAsync(ServiceStep step) {
+        return ExecuteAsync(step, SystemCommands.Instance);
+    }
+
+    public static async Task<ServiceStepOutcome> ExecuteAsync(ServiceStep step, ISystemCommands commands, CancellationToken cancellationToken = default) {
         switch(step) {
             case RunServiceStep run:
-                var result = await RunProcessAsync(run.FileName, run.Arguments);
+                var result = await commands.RunAsync(run.FileName, run.Arguments, cancellationToken);
                 return result.ExitCode == 0 || run.AllowFailure
                     ? ServiceStepOutcome.Done
                     : ServiceStepOutcome.Failed($"Falló (código {result.ExitCode}): {result.Output.Trim()}");
             case StopProcessStep stop:
-                return StopProcess(stop.ProcessId);
+                return StopProcess(stop.ProcessId, stop.EntireTree);
             case StartDetachedStep start:
-                try {
-                    using var process = Process.Start(new ProcessStartInfo(start.FileName, start.Arguments) { UseShellExecute = false, CreateNoWindow = true });
-                    return process != null ? ServiceStepOutcome.Done : ServiceStepOutcome.Failed(null);
-                } catch(Win32Exception ex) {
-                    return ServiceStepOutcome.Failed($"No pude arrancarlo: {ex.Message}");
-                }
+                return StartDetached(start);
+            case WriteFileStep write:
+                return WriteFile(write);
+            case DeleteFileStep delete:
+                return DeleteFile(delete.FilePath);
             default:
                 return ServiceStepOutcome.Failed(null);
         }
+    }
+
+    public static string? CurrentUserSid() {
+        return OperatingSystem.IsWindows() ? System.Security.Principal.WindowsIdentity.GetCurrent().User?.Value : null;
+    }
+
+    private static bool PathsEqual(string first, string second) {
+        return string.Equals(first, second, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
     }
 
     private static string XdgConfigHome(string home) {
@@ -88,7 +111,36 @@ public static class BotServiceControl {
         return !string.IsNullOrWhiteSpace(xdg) && Path.IsPathRooted(xdg) ? xdg : Path.Combine(home, ".config");
     }
 
-    private static ServiceStepOutcome StopProcess(int processId) {
+    private static ServiceStepOutcome StartDetached(StartDetachedStep start) {
+        try {
+            using var process = Process.Start(new ProcessStartInfo(start.FileName, start.Arguments) { UseShellExecute = false, CreateNoWindow = true });
+            return process != null ? ServiceStepOutcome.Done : ServiceStepOutcome.Failed(null);
+        } catch(Win32Exception ex) {
+            return ServiceStepOutcome.Failed($"No pude arrancarlo: {ex.Message}");
+        }
+    }
+
+    private static ServiceStepOutcome WriteFile(WriteFileStep write) {
+        try {
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(write.FilePath))!);
+            var encoding = write.WindowsTaskEncoding ? AutostartDefinitions.WindowsTaskEncoding : new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            File.WriteAllText(write.FilePath, write.Content, encoding);
+            return ServiceStepOutcome.Done;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            return ServiceStepOutcome.Failed($"No pude escribir {write.FilePath}: {ex.Message}");
+        }
+    }
+
+    private static ServiceStepOutcome DeleteFile(string path) {
+        try {
+            File.Delete(path);
+            return ServiceStepOutcome.Done;
+        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
+            return ServiceStepOutcome.Failed($"No pude borrar {path}: {ex.Message}");
+        }
+    }
+
+    private static ServiceStepOutcome StopProcess(int processId, bool entireTree) {
         Process process;
         try {
             process = Process.GetProcessById(processId);
@@ -98,7 +150,7 @@ public static class BotServiceControl {
 
         using(process) {
             try {
-                process.Kill(entireProcessTree: true);
+                process.Kill(entireTree);
             } catch(InvalidOperationException) {
                 return ServiceStepOutcome.Done;
             } catch(Win32Exception ex) {
@@ -111,31 +163,6 @@ public static class BotServiceControl {
         }
 
         return ServiceStepOutcome.Done;
-    }
-
-    private static async Task<(int ExitCode, string Output)> RunProcessAsync(string fileName, IReadOnlyList<string> arguments) {
-        var info = new ProcessStartInfo(fileName, arguments) {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-            RedirectStandardOutput = true,
-            RedirectStandardError = true
-        };
-        try {
-            using var process = Process.Start(info);
-            if(process == null) {
-                return (-1, $"No pude ejecutar {fileName}.");
-            }
-
-            using var timeout = new CancellationTokenSource(_commandTimeout);
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            return (process.ExitCode, (await stdout) + (await stderr));
-        } catch(Win32Exception ex) {
-            return (-1, $"No pude ejecutar {fileName}: {ex.Message}");
-        } catch(OperationCanceledException) {
-            return (-1, $"{fileName} no terminó en {_commandTimeout.TotalSeconds} s.");
-        }
     }
 
     [DllImport("libc", EntryPoint = "geteuid")]

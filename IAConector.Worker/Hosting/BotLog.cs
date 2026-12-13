@@ -15,9 +15,17 @@ internal static class BotLog {
     private const string _fileLineTemplate = "{Timestamp:yyyy-MM-dd HH:mm:ss.fff zzz} [{Level:u3}] {Message:lj}{NewLine}{Exception}";
 
     public static string Start(BotHealth health) {
+        return StartWith(new LastErrorSink(health));
+    }
+
+    public static string StartSupervisor() {
+        return StartWith(null);
+    }
+
+    private static string StartWith(ILogEventSink? lastError) {
         var logPath = AppLogFile.DefaultPath();
         PrepareFolder(logPath);
-        Log.Logger = CreateLogger(logPath, health);
+        Log.Logger = CreateLogger(logPath, lastError);
         AppDomain.CurrentDomain.UnhandledException += (_, e) => {
             Log.Fatal(e.ExceptionObject as Exception, "IAConector se cayó por un error no controlado.");
             Log.CloseAndFlush();
@@ -37,8 +45,8 @@ internal static class BotLog {
         }
     }
 
-    private static Logger CreateLogger(string logPath, BotHealth health) {
-        return new LoggerConfiguration()
+    private static Logger CreateLogger(string logPath, ILogEventSink? lastError) {
+        var configuration = new LoggerConfiguration()
             .MinimumLevel.Warning()
             .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
             .MinimumLevel.Override("Microsoft.EntityFrameworkCore.Database.Command", LogEventLevel.Error)
@@ -49,10 +57,13 @@ internal static class BotLog {
             .Enrich.WithMachineName()
             .Enrich.WithEnvironmentUserName()
             .WriteTo.Console()
-            .WriteTo.Sink(new LastErrorSink(health))
-            .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles, outputTemplate: _fileLineTemplate)
-            .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName)
-            .CreateLogger();
+            .WriteTo.File(logPath, fileSizeLimitBytes: AppLogFile.MaxFileBytes, rollOnFileSizeLimit: true, retainedFileCountLimit: AppLogFile.RetainedFiles, outputTemplate: _fileLineTemplate, shared: true)
+            .Enrich.WithProperty("Application", ServiceInfo.SerilogApplicationName);
+        if(lastError != null) {
+            configuration.WriteTo.Sink(lastError);
+        }
+
+        return configuration.CreateLogger();
     }
 
     private sealed class LastErrorSink(BotHealth health) : ILogEventSink {
