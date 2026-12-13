@@ -8,7 +8,9 @@ using IAConector.Abstractions.LocalControl;
 using IAConector.Desktop.Controls;
 using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.People;
+using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Features.Shell;
+using IAConector.Desktop.Services;
 
 namespace IAConector.Tests.Desktop;
 
@@ -156,6 +158,37 @@ public sealed class ScreensRenderingTests {
         }, CancellationToken.None);
 
         problems.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_wrong_pin_on_people_is_a_warning_with_the_same_reset_hint_as_the_wizard() {
+        var seen = await DesktopHeadless.Session.Dispatch(async () => {
+            var found = new List<(MessageSeverity Severity, string Hint)>();
+            foreach(var theme in DesktopHeadless.Themes) {
+                foreach(var (width, height) in new[] { (640, 480), (1280, 800) }) {
+                    var panel = new PanelHarness();
+                    panel.Channel.OnUnlock = _ => ChannelResult<AdminSessionInfo>.Failure(new LocalControlError(LocalControlErrorCodes.PinWrong, "PIN incorrecto. Te quedan 4 intentos.", 4));
+                    var window = Show(panel, width, height, theme);
+                    await panel.Shell.StartAsync();
+                    panel.Shell.SelectedPage = panel.Shell.PeoplePage;
+                    await Task.Delay(30);
+                    await panel.UnlockPeopleAsync();
+                    Settle(window);
+                    var message = window.GetVisualDescendants().OfType<InlineMessage>().Single(m => m.IsEffectivelyVisible);
+                    var hint = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.IsEffectivelyVisible && t.Text?.StartsWith("¿Lo olvidaste?", StringComparison.Ordinal) == true);
+                    found.Add((message.Severity, hint.Text!));
+                    DesktopHeadless.Capture(window, _area, $"personas-pin-incorrecto-{width}x{height}-{DesktopHeadless.ThemeName(theme)}");
+                    window.Close();
+                }
+            }
+
+            return found;
+        }, CancellationToken.None);
+
+        seen.Should().AllSatisfy(s => {
+            s.Severity.Should().Be(MessageSeverity.Warning);
+            s.Hint.Should().Be(PinViewModel.ResetHint);
+        });
     }
 
     [Fact]

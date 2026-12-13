@@ -23,6 +23,8 @@ public sealed partial class PinViewModel : ObservableObject, IDisposable {
 
     public event EventHandler? Unlocked;
 
+    public const string ResetHint = "¿Lo olvidaste? Bórralo desde una terminal y crea otro:";
+
     public static string PinRule => $"De {AdminPinFile.MinPinLength} a {AdminPinFile.MaxPinLength} dígitos, solo números.";
 
     [ObservableProperty]
