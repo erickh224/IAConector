@@ -398,10 +398,8 @@ public partial class HerdrActivityMonitorTests {
             .ReturnsAsync("● Listo.");
 
         var fromOwner = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.Telegram, _owner);
-        var fromOtherChannel = await CreateSut().HandleButtonAsync("ha:v:w1:p1", ChatChannel.WhatsApp, _owner);
 
         fromOwner.Reply.Should().NotBeNull();
-        fromOtherChannel.Reply.Should().BeNull();
     }
 
     [Fact]

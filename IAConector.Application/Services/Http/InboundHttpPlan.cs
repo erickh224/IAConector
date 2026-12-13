@@ -10,14 +10,6 @@ public static class InboundHttpPlan {
             reasons.Add("webhook de Telegram");
         }
 
-        if(configuration.GetValue<bool>("WhatsApp:Enabled")) {
-            reasons.Add("webhook de WhatsApp");
-        }
-
-        if(configuration.GetValue<bool>("GoogleChat:Enabled")) {
-            reasons.Add("webhook de Google Chat");
-        }
-
         return reasons;
     }
 }

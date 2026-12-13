@@ -15,12 +15,11 @@ public class InboundMessageDeduplicatorTests {
     }
 
     [Fact]
-    public void Same_message_id_in_another_chat_or_channel_is_a_different_message() {
+    public void Same_message_id_in_another_chat_is_a_different_message() {
         var deduplicator = new InboundMessageDeduplicator();
         deduplicator.TryRegister(Message("1001", "7"));
 
         deduplicator.TryRegister(Message("2002", "7")).Should().BeTrue();
-        deduplicator.TryRegister(Message("1001", "7", ChatChannel.WhatsApp)).Should().BeTrue();
     }
 
     [Fact]

@@ -63,10 +63,9 @@ public class HerdrTurnButtonsTests {
     }
 
     [Fact]
-    public void Channels_other_than_telegram_and_transcripts_not_named_by_session_get_no_buttons() {
+    public void Transcripts_not_named_by_session_get_no_buttons() {
         var turn = Turn("```\ncode\n```", steps: 2);
 
-        HerdrTurnButtons.For(ChatChannel.WhatsApp, _transcriptFile, turn).Should().BeEmpty();
         HerdrTurnButtons.For(ChatChannel.Telegram, Path.Combine("C:", "x", "notas.jsonl"), turn).Should().BeEmpty();
         HerdrTurnButtons.For(ChatChannel.Telegram, null, turn).Should().BeEmpty();
         HerdrTurnButtons.For(ChatChannel.Telegram, _transcriptFile, turn with { End = 0 }).Should().BeEmpty();

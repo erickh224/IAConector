@@ -61,16 +61,6 @@ public sealed class SessionMediaSenderTests : IDisposable {
         count.Should().Be(0);
     }
 
-    [Fact]
-    public async Task Channel_without_file_support_sends_nothing() {
-        File.WriteAllBytes(Path.Combine(_root, "a.png"), [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1]);
-
-        var count = await CreateSut().SendReferencedFilesAsync("a.png", _root, ChatChannel.WhatsApp, "5691234");
-
-        count.Should().Be(0);
-        _sent.Should().BeEmpty();
-    }
-
     private SessionMediaSender CreateSut() {
         return new SessionMediaSender([_sender.Object], new StaticOptions<HerdrSessionsOptions>(new HerdrSessionsOptions { AllowedRootPath = _root }), NullLogger<SessionMediaSender>.Instance);
     }

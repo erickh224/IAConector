@@ -23,11 +23,10 @@ public class InboundHttpTests {
     }
 
     [Fact]
-    public void Each_webhook_channel_keeps_the_port_open() {
-        var reasons = InboundHttpPlan.PermanentReasons(Config(
-            ("Telegram:Enabled", "true"), ("Telegram:UsePolling", "false"), ("WhatsApp:Enabled", "true"), ("GoogleChat:Enabled", "true")));
+    public void Telegram_webhook_mode_keeps_the_port_open() {
+        var reasons = InboundHttpPlan.PermanentReasons(Config(("Telegram:Enabled", "true"), ("Telegram:UsePolling", "false")));
 
-        reasons.Should().HaveCount(3);
+        reasons.Should().ContainSingle();
     }
 
     [Fact]

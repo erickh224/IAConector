@@ -8,12 +8,10 @@ using IAConector.Infra.Anthropic;
 using IAConector.Infra.ClaudeCode;
 using IAConector.Infra.Documents;
 using IAConector.Infra.EntityFramework;
-using IAConector.Infra.GoogleChat;
 using IAConector.Infra.Herdr;
 using IAConector.Infra.Mcp;
 using IAConector.Infra.OpenAi;
 using IAConector.Infra.Telegram;
-using IAConector.Infra.WhatsApp;
 using IAConector.Worker.Http;
 using IAConector.Worker.Services.Chat;
 using Microsoft.AspNetCore.DataProtection;
@@ -48,8 +46,6 @@ internal static class BotServiceRegistration {
         services.AddDocumentExtraction();
         services.AddLocalKnowledge(configuration);
         services.AddPdfRendering(configuration);
-        services.AddWhatsApp(configuration);
-        services.AddGoogleChat(configuration);
         services.AddTelegram(configuration);
         services.AddChatConnectors();
     }

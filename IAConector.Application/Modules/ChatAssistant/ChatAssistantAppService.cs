@@ -974,6 +974,6 @@ internal class ChatAssistantAppService : IChatAssistantAppService {
     }
 
     private static bool ShouldSendViaOutboundClient(ChatChannel channel) {
-        return channel is ChatChannel.WhatsApp or ChatChannel.Telegram;
+        return channel is ChatChannel.Telegram;
     }
 }

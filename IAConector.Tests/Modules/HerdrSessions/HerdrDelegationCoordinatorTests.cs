@@ -411,31 +411,6 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task Long_transcript_reply_to_a_channel_that_does_not_split_is_cut_to_the_reply_limit() {
-        var whatsAppTexts = new List<string>();
-        var whatsApp = new Mock<IChatOutboundClient>();
-        whatsApp.SetupGet(x => x.Channel).Returns(ChatChannel.WhatsApp);
-        whatsApp.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
-            .Callback<OutboundChatMessage, CancellationToken>((m, _) => whatsAppTexts.Add(m.Text))
-            .Returns(Task.CompletedTask);
-        _otherOutbound.Add(whatsApp.Object);
-        _transcriptFile = NewTranscript();
-        var sut = CreateSut();
-        await sut.DelegateDirectAsync("2", "explica", new HerdrRequester(ChatChannel.WhatsApp, "56911111111", _owner));
-        AppendTranscript(
-            """{"type":"user","message":{"content":"explica"}}""",
-            $$$"""{"type":"assistant","message":{"content":[{"type":"text","text":"{{{new string('x', 6000)}}}"}]}}""");
-        SetPrueba("working", 11);
-        await sut.TickAsync();
-
-        await FinishTurnAsync(sut);
-
-        var text = whatsAppTexts.Should().ContainSingle().Subject;
-        text.Length.Should().BeLessThan(3200);
-        text.Should().Contain("(respuesta truncada: usa /leer)");
-    }
-
-    [Fact]
     public async Task Final_reply_that_fails_to_send_is_kept_and_retried_until_delivered() {
         var sut = await WorkingDirectDelegationAsync("Listo.");
         FailNextTexts(2);
