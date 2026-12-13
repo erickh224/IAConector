@@ -69,10 +69,10 @@ public sealed partial class GroupStepViewModel : PairingStepViewModel {
 
     protected override string PairingKind => PairingKinds.Group;
 
-    protected override string WaitingText => "Esperando que agregues el bot a un grupo…";
+    protected override string WaitingText => "Esperando a que agregues el bot a un grupo…";
 
     protected override string? ProgressText(PairingInfo info) {
-        return info.State is PairingStates.NeedsTopics or PairingStates.NeedsRights ? "Esperando que lo cambies en Telegram…" : base.ProgressText(info);
+        return info.State is PairingStates.NeedsTopics or PairingStates.NeedsRights ? "Esperando a que lo cambies en Telegram…" : base.ProgressText(info);
     }
 
     protected override bool IsSettledByConfiguration() {

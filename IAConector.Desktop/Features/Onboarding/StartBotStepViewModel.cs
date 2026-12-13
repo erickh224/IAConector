@@ -168,7 +168,7 @@ public sealed partial class StartBotStepViewModel : OnboardingStepViewModel {
         StartState = ChecklistState.Done;
         ReplyState = ChecklistState.Active;
         Progress = 72;
-        PhaseText = "Esperando que responda…";
+        PhaseText = "Esperando a que responda…";
         for(var attempt = 1; attempt <= ReplyAttempts; attempt++) {
             cancellationToken.ThrowIfCancellationRequested();
             var status = await _channel.GetStatusAsync(cancellationToken);

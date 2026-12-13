@@ -27,7 +27,7 @@ public sealed class OwnerStepViewModel : PairingStepViewModel {
 
     protected override string PairingKind => PairingKinds.Owner;
 
-    protected override string WaitingText => "Esperando que toques «Iniciar» en Telegram…";
+    protected override string WaitingText => "Esperando a que toques «Iniciar» en Telegram…";
 
     protected override bool IsSettledByConfiguration() {
         OnPropertyChanged(nameof(OwnersText));

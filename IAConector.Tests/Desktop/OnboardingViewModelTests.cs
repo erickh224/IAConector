@@ -145,7 +145,7 @@ public sealed class OnboardingViewModelTests {
         _channel.Calls.Should().Contain("pairing.start:owner");
         Flow.Owner.Link.Should().Be("https://t.me/MiConectorBot?start=iacCODE");
         Flow.Owner.QrState.Should().Be(QrCardState.Active);
-        Flow.Owner.StatusText.Should().Be("Esperando que toques «Iniciar» en Telegram…");
+        Flow.Owner.StatusText.Should().Be("Esperando a que toques «Iniciar» en Telegram…");
         Flow.Owner.PrimaryCommand.CanExecute(null).Should().BeFalse();
         Flow.Steps!.Select(s => s.State).Should().Equal(StepState.Done, StepState.Current, StepState.Pending, StepState.Pending, StepState.Pending);
     }
