@@ -117,6 +117,36 @@ public sealed class ServiceControlPlannerTests {
             "start /bin/sh -c nohup \"$0\" \"$@\" >/dev/null 2>&1 & /home/u/.local/share/IAConector/app/iaconector run --supervised");
     }
 
+    [Fact]
+    public void Resuming_after_an_update_with_autostart_only_enables_and_runs_the_task() {
+        Commands(ServiceControlPlanner.PlanResume(BotRunMode.Autostart, _windows)).Should().Equal(
+            @"C:\Windows\System32\schtasks.exe /Change /TN IAConector-app /ENABLE",
+            @"C:\Windows\System32\schtasks.exe /Run /TN IAConector-app");
+        Commands(ServiceControlPlanner.PlanResume(BotRunMode.Autostart, _mac)).Should().Equal(
+            "/bin/launchctl bootstrap gui/501 /Users/u/Library/LaunchAgents/com.iaconector.agent.plist",
+            "/bin/launchctl kickstart -k gui/501/com.iaconector.agent");
+        Commands(ServiceControlPlanner.PlanResume(BotRunMode.Autostart, _linux)).Should().Equal("systemctl --user restart iaconector.service");
+    }
+
+    [Fact]
+    public void Resuming_after_an_update_without_autostart_launches_what_was_running_and_never_stops_anything() {
+        Commands(ServiceControlPlanner.PlanResume(BotRunMode.Supervisor, _windows)).Should().Equal(
+            @"start C:\Windows\System32\conhost.exe --headless C:\Users\u\AppData\Local\Programs\IAConector\iaconector.exe run --supervised");
+        Commands(ServiceControlPlanner.PlanResume(BotRunMode.Bot, _windows)).Should().Equal(
+            @"start C:\Windows\System32\conhost.exe --headless C:\Users\u\AppData\Local\Programs\IAConector\iaconector.exe");
+        ServiceControlPlanner.PlanResume(BotRunMode.NotRunning, _windows).Should().BeEmpty();
+    }
+
+    [Theory]
+    [InlineData(false, false, true, BotRunMode.NotRunning)]
+    [InlineData(true, true, true, BotRunMode.Autostart)]
+    [InlineData(false, true, true, BotRunMode.Autostart)]
+    [InlineData(true, true, false, BotRunMode.Supervisor)]
+    [InlineData(true, false, false, BotRunMode.Bot)]
+    public void The_run_mode_says_how_to_bring_the_bot_back(bool bot, bool supervisor, bool autostart, BotRunMode expected) {
+        BotRunModes.Detect(bot, supervisor, autostart).Should().Be(expected);
+    }
+
     private static IEnumerable<string> Commands(IReadOnlyList<ServiceStep> steps) {
         return steps.Select(step => step switch {
             RunServiceStep run => string.Join(' ', [run.FileName, .. run.Arguments]),

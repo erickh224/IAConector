@@ -54,6 +54,15 @@ public static class ServiceControlPlanner {
         return steps;
     }
 
+    public static IReadOnlyList<ServiceStep> PlanResume(BotRunMode mode, ServiceHost host) {
+        return mode switch {
+            BotRunMode.Autostart => ResumeAutostart(host),
+            BotRunMode.Supervisor => [StartDetachedSupervisor(host)],
+            BotRunMode.Bot => [StartDetached(host)],
+            _ => []
+        };
+    }
+
     public static StartDetachedStep StartDetached(ServiceHost host) {
         return host.Platform == UserConfigPlatform.Windows
             ? new StartDetachedStep("Arranco el bot en segundo plano, sin ventana", Path.Combine(host.SystemDirectory, "conhost.exe"), ["--headless", host.ExecutablePath])
@@ -65,6 +74,25 @@ public static class ServiceControlPlanner {
         return host.Platform == UserConfigPlatform.Windows
             ? new StartDetachedStep("Arranco el supervisor del bot en segundo plano, sin ventana", Path.Combine(host.SystemDirectory, "conhost.exe"), ["--headless", host.ExecutablePath, .. supervised])
             : new StartDetachedStep("Arranco el supervisor del bot en segundo plano", "/bin/sh", ["-c", "nohup \"$0\" \"$@\" >/dev/null 2>&1 &", host.ExecutablePath, .. supervised]);
+    }
+
+    private static IReadOnlyList<ServiceStep> ResumeAutostart(ServiceHost host) {
+        switch(host.Platform) {
+            case UserConfigPlatform.Windows:
+                var schtasks = Path.Combine(host.SystemDirectory, "schtasks.exe");
+                return [
+                    new RunServiceStep($"Activo la tarea {AutostartNames.WindowsTask}", schtasks, ["/Change", "/TN", AutostartNames.WindowsTask, "/ENABLE"]),
+                    new RunServiceStep($"Arranco la tarea {AutostartNames.WindowsTask}", schtasks, ["/Run", "/TN", AutostartNames.WindowsTask])
+                ];
+            case UserConfigPlatform.MacOS:
+                var domain = $"gui/{host.UserId}";
+                return [
+                    new RunServiceStep($"Cargo el agente {AutostartNames.LaunchdLabel} si estaba detenido", "/bin/launchctl", ["bootstrap", domain, host.AutostartDefinitionPath], AllowFailure: true),
+                    new RunServiceStep($"Reinicio el agente {AutostartNames.LaunchdLabel}", "/bin/launchctl", ["kickstart", "-k", $"{domain}/{AutostartNames.LaunchdLabel}"])
+                ];
+            default:
+                return [new RunServiceStep($"Reinicio {AutostartNames.SystemdUnit}", "systemctl", ["--user", "restart", AutostartNames.SystemdUnit])];
+        }
     }
 
     private static void PlanWindows(List<ServiceStep> steps, ServiceAction action, ServiceHost host, RunningProcesses running) {
