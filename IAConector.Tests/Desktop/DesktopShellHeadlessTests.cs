@@ -217,6 +217,50 @@ public sealed class DesktopShellHeadlessTests {
         selected.Should().Be("Configuración");
     }
 
+    [Fact]
+    public async Task Tab_goes_through_the_wizard_top_bar_then_the_step_and_ends_in_the_footer() {
+        var order = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness(onboarding: OnboardingFlowFactory.Real);
+            panel.Settings.Overview = FakeSettingsReader.Unconfigured;
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            await OnboardingViewModelTests.WaitForAsync(() => ((OnboardingViewModel)panel.Flow).IsActive);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var seen = new List<string>();
+            for(var press = 0; press < 3; press++) {
+                window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+                Dispatcher.UIThread.RunJobs();
+                seen.Add((window.FocusManager?.GetFocusedElement() as ContentControl)?.Content as string ?? "?");
+            }
+
+            window.Close();
+            return seen;
+        }, CancellationToken.None);
+
+        order.Should().Equal("Salir y terminar después", "Volver a revisar", "Comenzar");
+    }
+
+    [Fact]
+    public async Task Rail_items_are_announced_by_name_and_pending_count() {
+        var names = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            panel.Channel.Status = StatusViewModelTests.RunningStatus(pending: 3);
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var found = window.GetVisualDescendants().OfType<NavRail>().Single().GetVisualDescendants().OfType<ListBoxItem>()
+                .Select(item => Avalonia.Automation.AutomationProperties.GetName(item)).ToList();
+            window.Close();
+            return found;
+        }, CancellationToken.None);
+
+        names.Should().Equal("Inicio", "Personas, 3", "Configuración");
+    }
+
     private static IEnumerable<string> VisibleTexts(Window window) {
         return window.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? string.Empty)
             .Concat(window.GetVisualDescendants().OfType<ContentControl>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string ?? string.Empty));

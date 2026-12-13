@@ -96,11 +96,11 @@ public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingF
     internal TimeProvider Time { get; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackCommand), nameof(BackText), nameof(ExitCommand))]
+    [NotifyPropertyChangedFor(nameof(BackCommand), nameof(BackText), nameof(BackIsCancel), nameof(ExitCommand))]
     public partial OnboardingStepViewModel Current { get; private set; }
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(BackCommand), nameof(BackText), nameof(ExitCommand))]
+    [NotifyPropertyChangedFor(nameof(BackCommand), nameof(BackText), nameof(BackIsCancel), nameof(ExitCommand))]
     public partial bool IsShortFlow { get; private set; }
 
     [ObservableProperty]
@@ -108,7 +108,9 @@ public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingF
 
     public ICommand? BackCommand => HasBack() ? GoBackCommand : null;
 
-    public string BackText => IsShortFlow && Current.Kind != OnboardingStep.StartBot ? "Cancelar" : "Atrás";
+    public bool BackIsCancel => IsShortFlow && Current.Kind != OnboardingStep.StartBot;
+
+    public string BackText => BackIsCancel ? "Cancelar" : "Atrás";
 
     public ICommand? ExitCommand => IsShortFlow || Done.IsSaved ? null : LeaveCommand;
 
@@ -279,6 +281,7 @@ public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingF
     internal void RefreshChrome() {
         OnPropertyChanged(nameof(BackCommand));
         OnPropertyChanged(nameof(BackText));
+        OnPropertyChanged(nameof(BackIsCancel));
         OnPropertyChanged(nameof(ExitCommand));
         Steps = IsShortFlow || Current.Kind == OnboardingStep.Welcome ? null : BuildSteps();
     }

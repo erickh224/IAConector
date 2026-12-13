@@ -202,8 +202,8 @@
         <Setter Property="Background" Value="{DynamicResource CanvasBrush}" />
         <Setter Property="Template">
             <ControlTemplate>
-                <DockPanel Background="{TemplateBinding Background}">
-                    <Border DockPanel.Dock="Top" Height="56" Padding="24,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
+                <Grid RowDefinitions="Auto,*,Auto" Background="{TemplateBinding Background}">
+                    <Border Height="56" Padding="24,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
                             Background="{DynamicResource SurfaceBrush}">
                         <Grid ColumnDefinitions="*,Auto">
                             <c:AppLogo VerticalAlignment="Center" />
@@ -212,10 +212,28 @@
                                     IsVisible="{Binding ExitCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         </Grid>
                     </Border>
-                    <Border Name="PART_Footer" DockPanel.Dock="Bottom" Padding="24,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
+                    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+                        <Border Name="PART_StepperPane" Width="240" Padding="24,32" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0"
+                                Background="{DynamicResource SurfaceAltBrush}" IsVisible="False">
+                            <c:Stepper Steps="{TemplateBinding Steps}" Orientation="Vertical" />
+                        </Border>
+                        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled" AutomationProperties.LandmarkType="Main">
+                            <StackPanel Name="PART_Body" MaxWidth="{StaticResource WizardContentMaxWidth}" Margin="24,24" HorizontalAlignment="Stretch">
+                                <c:Stepper Name="PART_CompactStepper" Steps="{TemplateBinding Steps}" Orientation="Horizontal" Margin="0,0,0,24" IsVisible="False" />
+                                <TextBlock Name="PART_Title" Classes="Title" Text="{TemplateBinding Title}" Focusable="True" FocusAdorner="{x:Null}"
+                                           KeyboardNavigation.IsTabStop="False"
+                                           AutomationProperties.HeadingLevel="1" />
+                                <TextBlock Classes="Body Secondary" Text="{TemplateBinding Description}" Margin="0,8,0,0" FontSize="15" LineHeight="22"
+                                           IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
+                                                  Margin="0,24,0,0" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Grid>
+                    <Border Name="PART_Footer" Grid.Row="2" Padding="24,12" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,1,0,0"
                             Background="{DynamicResource SurfaceBrush}">
                         <Grid ColumnDefinitions="Auto,*,Auto">
-                            <Button Classes="secondary" c:ButtonAssist.Icon="{StaticResource Icon.ChevronLeft}" Content="{TemplateBinding BackText}"
+                            <Button Name="PART_Back" Classes="secondary" Content="{TemplateBinding BackText}"
                                     Command="{TemplateBinding BackCommand}"
                                     IsVisible="{Binding BackCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}" />
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
@@ -227,24 +245,7 @@
                             </StackPanel>
                         </Grid>
                     </Border>
-                    <Grid ColumnDefinitions="Auto,*">
-                        <Border Name="PART_StepperPane" Width="240" Padding="24,32" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,1,0"
-                                Background="{DynamicResource SurfaceAltBrush}" IsVisible="False">
-                            <c:Stepper Steps="{TemplateBinding Steps}" Orientation="Vertical" />
-                        </Border>
-                        <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Name="PART_Body" MaxWidth="{StaticResource WizardContentMaxWidth}" Margin="24,24" HorizontalAlignment="Stretch">
-                                <c:Stepper Name="PART_CompactStepper" Steps="{TemplateBinding Steps}" Orientation="Horizontal" Margin="0,0,0,24" IsVisible="False" />
-                                <TextBlock Name="PART_Title" Classes="Title" Text="{TemplateBinding Title}" Focusable="True" FocusAdorner="{x:Null}"
-                                           AutomationProperties.HeadingLevel="1" />
-                                <TextBlock Classes="Body Secondary" Text="{TemplateBinding Description}" Margin="0,8,0,0" FontSize="15" LineHeight="22"
-                                           IsVisible="{Binding Description, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-                                <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"
-                                                  Margin="0,24,0,0" />
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Grid>
-                </DockPanel>
+                </Grid>
             </ControlTemplate>
         </Setter>
         <Style Selector="^:steps:wide /template/ Border#PART_StepperPane">
@@ -261,6 +262,12 @@
         </Style>
         <Style Selector="^:compact /template/ Border#PART_Footer">
             <Setter Property="Padding" Value="16,12" />
+        </Style>
+        <Style Selector="^ /template/ Button#PART_Back">
+            <Setter Property="c:ButtonAssist.Icon" Value="{StaticResource Icon.ChevronLeft}" />
+        </Style>
+        <Style Selector="^[BackIsCancel=True] /template/ Button#PART_Back">
+            <Setter Property="c:ButtonAssist.Icon" Value="{x:Null}" />
         </Style>
     </ControlTheme>
 </ResourceDictionary>

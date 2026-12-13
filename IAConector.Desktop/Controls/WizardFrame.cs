@@ -23,6 +23,8 @@ public sealed class WizardFrame : ContentControl {
 
     public static readonly StyledProperty<ICommand?> BackCommandProperty = AvaloniaProperty.Register<WizardFrame, ICommand?>(nameof(BackCommand));
 
+    public static readonly StyledProperty<bool> BackIsCancelProperty = AvaloniaProperty.Register<WizardFrame, bool>(nameof(BackIsCancel));
+
     public static readonly StyledProperty<string?> PrimaryTextProperty = AvaloniaProperty.Register<WizardFrame, string?>(nameof(PrimaryText));
 
     public static readonly StyledProperty<ICommand?> PrimaryCommandProperty = AvaloniaProperty.Register<WizardFrame, ICommand?>(nameof(PrimaryCommand));
@@ -65,6 +67,11 @@ public sealed class WizardFrame : ContentControl {
     public ICommand? BackCommand {
         get => GetValue(BackCommandProperty);
         set => SetValue(BackCommandProperty, value);
+    }
+
+    public bool BackIsCancel {
+        get => GetValue(BackIsCancelProperty);
+        set => SetValue(BackIsCancelProperty, value);
     }
 
     public string? PrimaryText {

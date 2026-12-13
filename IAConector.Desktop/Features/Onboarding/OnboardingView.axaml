@@ -40,6 +40,7 @@
                    Description="{Binding Current.Description}"
                    Steps="{Binding Steps}"
                    BackText="{Binding BackText}"
+                   BackIsCancel="{Binding BackIsCancel}"
                    BackCommand="{Binding BackCommand}"
                    PrimaryText="{Binding Current.PrimaryText}"
                    PrimaryCommand="{Binding Current.PrimaryCommand}"

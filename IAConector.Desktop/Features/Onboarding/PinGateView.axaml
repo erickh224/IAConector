@@ -18,7 +18,11 @@
                 <StackPanel Grid.Column="1">
                     <TextBlock Name="RepeatPinLabel" Classes="FieldLabel" Text="Repítelo" />
                     <TextBox Classes="Mono" PasswordChar="●" Text="{Binding PinConfirmation}" AutomationProperties.Name="Repite el PIN"
-                             AutomationProperties.LabeledBy="{Binding #RepeatPinLabel}" />
+                             AutomationProperties.LabeledBy="{Binding #RepeatPinLabel}">
+                        <TextBox.KeyBindings>
+                            <KeyBinding Gesture="Enter" Command="{Binding CreateCommand}" />
+                        </TextBox.KeyBindings>
+                    </TextBox>
                 </StackPanel>
             </Grid>
             <Button Classes="primary" Content="Crear el PIN" c:ButtonAssist.Icon="{StaticResource Icon.LockClosed}" Command="{Binding CreateCommand}"
@@ -29,7 +33,11 @@
             <StackPanel>
                 <TextBlock Name="PinLabel" Classes="FieldLabel" Text="PIN de administración" />
                 <TextBox Classes="Mono" PasswordChar="●" Text="{Binding Pin}" MaxWidth="240" HorizontalAlignment="Left" MinWidth="200"
-                         AutomationProperties.Name="PIN de administración" AutomationProperties.LabeledBy="{Binding #PinLabel}" />
+                         AutomationProperties.Name="PIN de administración" AutomationProperties.LabeledBy="{Binding #PinLabel}">
+                    <TextBox.KeyBindings>
+                        <KeyBinding Gesture="Enter" Command="{Binding UnlockCommand}" />
+                    </TextBox.KeyBindings>
+                </TextBox>
             </StackPanel>
             <Button Classes="primary" Content="Desbloquear" c:ButtonAssist.Icon="{StaticResource Icon.LockOpen}" Command="{Binding UnlockCommand}"
                     HorizontalAlignment="Left" IsVisible="{Binding #Gate.ShowsActions}" />
