@@ -9,5 +9,4 @@ public interface IHerdrSessionManager {
 
     Task<HerdrSessionReading?> ReadAsync(string numberOrPaneId, int? lines, CancellationToken cancellationToken = default);
 
-    Task<IReadOnlyList<HerdrRadarEntry>> BuildRadarAsync(CancellationToken cancellationToken = default);
 }

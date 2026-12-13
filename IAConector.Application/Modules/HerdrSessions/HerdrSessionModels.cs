@@ -10,4 +10,3 @@ public sealed record HerdrSession(int Number, HerdrAgent Agent, string TabLabel 
 
 public sealed record HerdrSessionReading(HerdrSession Session, int Lines, string Text, bool Truncated);
 
-public sealed record HerdrRadarEntry(HerdrSession Session, string? Recap, string Tail);

@@ -13,17 +13,9 @@ public sealed class HerdrSessionsOptions {
 
     public int MaxReadChars { get; set; } = 3500;
 
-    public int RadarReadLines { get; set; } = 60;
-
-    public int RadarTailLines { get; set; } = 6;
-
-    public int RadarTailChars { get; set; } = 500;
-
     public HerdrWritableMode WritableMode { get; set; } = HerdrWritableMode.Names;
 
     public List<string> WritableSessionNames { get; set; } = [];
-
-    public string BotMaintenanceSessionName { get; set; } = "locator";
 
     public int DelegationPollSeconds { get; set; } = 3;
 

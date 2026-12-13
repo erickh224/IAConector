@@ -45,13 +45,6 @@ public class AgentScreenTrimmerTests {
     }
 
     [Fact]
-    public void ExtractRecap_JoinsIndentedContinuationLines() {
-        var recap = AgentScreenTrimmer.ExtractRecap(AgentScreenTrimmer.StripChrome(_claudeScreen));
-
-        recap.Should().Be("Estamos cerrando las pruebas BNPL con Toku en producción, la cierras con el endpoint keep.");
-    }
-
-    [Fact]
     public void StripChrome_RemovesScrollOverlayAndIdleCompactionNotice() {
         var screen = string.Join("\n", [
             "  la orden lleg Jump to bottom (ctrl+End) ↓ den está reservada",
@@ -74,23 +67,6 @@ public class AgentScreenTrimmerTests {
         var screen = string.Join("\n", ["respuesta", _rule + " Pestañas en herdr ─❯", _rule + " Opus 5.5 · 13%", "  ⏵⏵ auto mode on"]);
 
         AgentScreenTrimmer.StripChrome(screen).Should().Be("respuesta");
-    }
-
-    // Después de compactar, Claude Code lista los archivos releídos con la misma sangría que el recap.
-    [Fact]
-    public void ExtractRecap_StopsAtToolResultLines() {
-        var screen = string.Join("\n", [
-            "※ recap: Revisamos los tickets de soporte.",
-            "  Lo siguiente es comentarlo en la daily.",
-            "  ⎿  Read notas.md (49 lines)"
-        ]);
-
-        AgentScreenTrimmer.ExtractRecap(screen).Should().Be("Revisamos los tickets de soporte. Lo siguiente es comentarlo en la daily.");
-    }
-
-    [Fact]
-    public void ExtractRecap_WithoutMarker_ReturnsNull() {
-        AgentScreenTrimmer.ExtractRecap("sin resumen").Should().BeNull();
     }
 
     [Fact]

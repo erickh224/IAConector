@@ -2,7 +2,6 @@ namespace IAConector.Application.Modules.HerdrSessions;
 
 internal static class AgentScreenTrimmer {
 
-    private const string _recapMarker = "recap:";
     private const string _jumpToBottomOverlay = "Jump to bottom (ctrl+End) ↓";
     private const string _idleCompactionNotice = "Compacted while idle";
     private const int _rightAlignedHintIndent = 40;
@@ -30,25 +29,6 @@ internal static class AgentScreenTrimmer {
         return string.Join('\n', kept).TrimEnd();
     }
 
-    public static string? ExtractRecap(string text) {
-        var lines = SplitLines(text);
-        var index = Array.FindLastIndex(lines, line => line.Contains(_recapMarker, StringComparison.OrdinalIgnoreCase));
-        if(index < 0) {
-            return null;
-        }
-
-        var first = lines[index];
-        var parts = new List<string> {
-            first[(first.IndexOf(_recapMarker, StringComparison.OrdinalIgnoreCase) + _recapMarker.Length)..].Trim()
-        };
-        for(var i = index + 1; i < lines.Length && IsRecapContinuation(lines[i]); i++) {
-            parts.Add(lines[i].Trim());
-        }
-
-        var recap = string.Join(' ', parts.Where(part => part.Length > 0));
-        return recap.Length > 0 ? recap : null;
-    }
-
     public static string Tail(string text, int maxLines) {
         var lines = SplitLines(text)
             .Where(line => line.Trim().Length > 0 && !IsToolResultLine(line))
@@ -62,13 +42,6 @@ internal static class AgentScreenTrimmer {
 
     private static int Indent(string line) {
         return line.Length - line.TrimStart(' ').Length;
-    }
-
-    private static bool IsRecapContinuation(string line) {
-        var trimmed = line.Trim();
-        return Indent(line) is >= 2 and <= 4
-            && trimmed.Length > 0
-            && (char.IsLetterOrDigit(trimmed[0]) || trimmed[0] is '«' or '(' or '"' or '\'' or '`' or '¿' or '¡');
     }
 
     private static bool IsRightAlignedHint(string line) {

@@ -267,37 +267,6 @@ public class HerdrSessionManagerTests {
     }
 
     [Fact]
-    public async Task BuildRadarAsync_ReturnsRecapAndShortTailPerSession() {
-        SetupAgents(Agent("w1:p1", _root), Agent("w1:p2", _root));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
-            .ReturnsAsync("l1\nl2\nl3\n※ recap: Arreglando el webhook de saldo\n──────────────\n❯ \n──────────────\nestado");
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
-            .ReturnsAsync("solo texto");
-
-        var radar = await CreateSut(o => o.RadarTailLines = 2).BuildRadarAsync();
-
-        radar.Should().HaveCount(2);
-        radar[0].Recap.Should().Be("Arreglando el webhook de saldo");
-        radar[0].Tail.Should().Be("l3\n※ recap: Arreglando el webhook de saldo");
-        radar[1].Recap.Should().BeNull();
-        radar[1].Tail.Should().Be("solo texto");
-    }
-
-    [Fact]
-    public async Task BuildRadarAsync_WhenOneSessionFails_KeepsTheRest() {
-        SetupAgents(Agent("w1:p1", _root), Agent("w1:p2", _root));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p1", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new InvalidOperationException("herdr no respondió"));
-        _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", 60, HerdrReadSource.History, It.IsAny<CancellationToken>()))
-            .ReturnsAsync("ok");
-
-        var radar = await CreateSut().BuildRadarAsync();
-
-        radar[0].Tail.Should().Contain("no se pudo leer").And.Contain("herdr no respondió");
-        radar[1].Tail.Should().Be("ok");
-    }
-
-    [Fact]
     public async Task ReadAsync_SessionOutsideRoot_ReturnsNullAndDoesNotRead() {
         SetupAgents(Agent("w1:p1", @"C:\Users\dev\.ssh"));
 
