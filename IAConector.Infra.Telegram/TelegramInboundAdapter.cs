@@ -14,7 +14,7 @@ public enum TelegramWebhookOutcome {
     Malformed
 }
 
-public sealed class TelegramInboundAdapter : IChatInboundAdapter {
+public sealed class TelegramInboundAdapter {
 
     public const string SecretTokenHeaderName = "X-Telegram-Bot-Api-Secret-Token";
 
@@ -24,32 +24,6 @@ public sealed class TelegramInboundAdapter : IChatInboundAdapter {
     public TelegramInboundAdapter(IOptions<TelegramOptions> options, IOptions<TelegramForumOptions> forumOptions) {
         _options = options.Value;
         _forumOptions = forumOptions.Value;
-    }
-
-    public ChatChannel Channel => ChatChannel.Telegram;
-
-    public Task<InboundWebhookResult> ParseWebhookAsync(InboundWebhookRequest request, CancellationToken cancellationToken = default) {
-        var rejection = Reject(request);
-        if(rejection != null) {
-            return Task.FromResult(new InboundWebhookResult {
-                IsValid = false,
-                ErrorMessage = rejection
-            });
-        }
-
-        IReadOnlyList<InboundChatMessage> messages;
-        try {
-            messages = TelegramUpdateParser.ParseWebhookBody(request.RawBody, _options, _forumOptions);
-        } catch(Exception ex) when(IsMalformed(ex)) {
-            return Task.FromResult(new InboundWebhookResult {
-                IsValid = false,
-                ErrorMessage = "Malformed Telegram update."
-            });
-        }
-
-        return Task.FromResult(new InboundWebhookResult {
-            Messages = messages
-        });
     }
 
     public async Task<TelegramWebhookOutcome> DispatchWebhookAsync(InboundWebhookRequest request, ITelegramUpdateSink sink, CancellationToken cancellationToken = default) {

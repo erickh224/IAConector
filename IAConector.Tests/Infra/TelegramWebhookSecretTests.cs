@@ -11,41 +11,18 @@ public class TelegramWebhookSecretTests {
 
     private const string _body = """{"update_id":1,"message":{"message_id":7,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"text":"hola"}}""";
 
-    [Fact]
-    public async Task Webhook_without_a_configured_secret_rejects_every_update() {
-        var result = await Adapter(secret: "").ParseWebhookAsync(Request(header: null));
+    [Theory]
+    [InlineData("", null, false)]
+    [InlineData("s3cr3t", null, false)]
+    [InlineData("s3cr3t", "otro", false)]
+    [InlineData("s3cr3t", "s3cr3t", true)]
+    public async Task An_update_the_webhook_settings_do_not_allow_is_rejected_and_reaches_no_one(string secret, string? header, bool usePolling) {
+        var sink = new RecordingSink();
 
-        result.IsValid.Should().BeFalse();
-        result.Messages.Should().BeEmpty();
-    }
+        var outcome = await Adapter(secret, usePolling).DispatchWebhookAsync(Request(header), sink);
 
-    [Fact]
-    public async Task Update_without_the_secret_header_is_rejected() {
-        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: null));
-
-        result.IsValid.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Update_with_a_wrong_secret_is_rejected() {
-        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: "otro"));
-
-        result.IsValid.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task Update_with_the_matching_secret_is_parsed() {
-        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: "s3cr3t"));
-
-        result.IsValid.Should().BeTrue();
-        result.Messages.Should().ContainSingle().Which.Text.Should().Be("hola");
-    }
-
-    [Fact]
-    public async Task Webhook_is_refused_while_polling_is_on() {
-        var result = await Adapter(secret: "s3cr3t", usePolling: true).ParseWebhookAsync(Request(header: "s3cr3t"));
-
-        result.IsValid.Should().BeFalse();
+        outcome.Should().Be(TelegramWebhookOutcome.Rejected);
+        sink.Messages.Should().BeEmpty();
     }
 
     [Fact]
@@ -97,15 +74,6 @@ public class TelegramWebhookSecretTests {
 
         outcome.Should().Be(TelegramWebhookOutcome.Rejected);
         sink.Messages.Should().BeEmpty();
-    }
-
-    [Theory]
-    [InlineData("{no es json")]
-    [InlineData("""{"update_id":4,"message":{"message_id":1,"chat":{"id":1.5,"type":"private"},"text":"x"}}""")]
-    public async Task The_generic_parse_does_not_throw_on_a_malformed_body(string body) {
-        var result = await Adapter(secret: "s3cr3t").ParseWebhookAsync(Request(header: "s3cr3t", body));
-
-        result.IsValid.Should().BeFalse();
     }
 
     private static TelegramInboundAdapter Adapter(string secret, bool usePolling = false) {

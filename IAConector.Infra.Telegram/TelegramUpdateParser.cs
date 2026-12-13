@@ -17,16 +17,6 @@ public static class TelegramUpdateParser {
 
     public const int MaxQuotedTextChars = 1000;
 
-    public static IReadOnlyList<InboundChatMessage> ParseWebhookBody(string rawBody, TelegramOptions options, TelegramForumOptions? forumOptions = null) {
-        if(string.IsNullOrWhiteSpace(rawBody)) {
-            return [];
-        }
-
-        using var document = JsonDocument.Parse(rawBody);
-        var message = TryParseUpdate(document.RootElement, options, forumOptions);
-        return message == null ? [] : [message];
-    }
-
     public static TelegramCallbackQuery? TryParseCallbackQuery(JsonElement update) {
         if(!update.TryGetProperty("callback_query", out var callback)) {
             return null;
