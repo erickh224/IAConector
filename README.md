@@ -17,8 +17,10 @@ Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archi
    escritorio, con códigos QR.
 3. **Habla con el bot**: corre `iaconector` y escribe `/ayuda` en el tema General del grupo.
 
-Con `-Autostart` / `--autostart` queda corriendo solo al iniciar sesión (Programador de tareas, launchd o
-systemd). `iaconector status`, `restart` y `stop` lo revisan, lo reinician o lo detienen; `iaconector notify <tema>
+Con `-Autostart` / `--autostart` (o después, con `iaconector autostart on` o el interruptor de la app de escritorio)
+queda corriendo solo al iniciar sesión y vuelve si se cae (Programador de tareas con un supervisor que lo relanza en
+segundos, launchd o systemd). `iaconector status`, `restart` y `stop` lo revisan, lo reinician o lo detienen;
+`iaconector autostart on|off|status` lo activa, lo quita o dice cómo está; `iaconector notify <tema>
 "<texto>"` te avisa en un tema del grupo desde un script. El log rota solo (5 archivos de 5 MB). Detalle,
 desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](docs/INSTALACION.md)**.
 
@@ -167,7 +169,7 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, vincular con Telegram por QR, arranque automático (`status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, vincular con Telegram por QR, arranque automático y supervisor (`autostart`, `run --supervised`, `status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | La app de escritorio: pantallas, cómo habla con el bot, cómo probarla y licencias |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y las rutas HTTP |

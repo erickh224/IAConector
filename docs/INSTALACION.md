@@ -53,7 +53,8 @@ la línea de ese archivo).
   Si `~/.local/bin` no está en tu PATH, el instalador te dice qué línea agregar a tu `~/.zshrc` o `~/.bashrc`. En macOS
   le quita la cuarentena al programa y lo firma localmente, para que el sistema lo deje correr.
 - Corre `iaconector setup`, la configuración guiada (`-NoSetup` / `--no-setup` se la salta).
-- No instala nada que arranque solo, salvo que lo pidas (ver [Arranque automático](#arranque-automático-opcional)).
+- No instala nada que arranque solo, salvo que lo pidas (ver [Arranque automático](#arranque-automático-opcional)); lo
+  puedes activar después con `iaconector autostart on`.
 
 `-WhatIf` (Windows) o `--dry-run` (macOS y Linux) muestran lo que haría sin cambiar nada.
 
@@ -166,32 +167,87 @@ configuración, reinicia el bot. Usa los mismos códigos de salida que `iaconect
 
 ## Arranque automático (opcional)
 
-Para que el bot quede corriendo en segundo plano y vuelva solo al iniciar sesión o si se cae, agrega `-Autostart`
-(Windows) o `--autostart` (macOS y Linux) al instalador:
+Para que el bot quede corriendo en segundo plano, arranque al iniciar sesión y vuelva solo si se cae, actívalo con
+`iaconector autostart on`, con `-Autostart` (Windows) o `--autostart` (macOS y Linux) en el instalador, o con el
+interruptor «Encender solo y volver a levantarlo si se cae» de la [app de escritorio](DESKTOP.md#arranque-automático).
+Los tres hacen lo mismo: el instalador y la app llaman al mismo código que `iaconector autostart on`.
 
-| Sistema | Cómo queda |
-|---------|-----------|
-| Windows | Tarea programada `IAConector-app` de tu usuario: al iniciar sesión, al desbloquear, al despertar y cada 15 min si se cayó |
-| macOS | Agente de launchd `com.iaconector.agent` (`~/Library/LaunchAgents`), que lo relanza si termina |
-| Linux | Unidad `iaconector.service` de `systemd --user`, con `Restart=always` |
+| Sistema | Cómo queda | Si el bot se cae |
+|---------|-----------|------------------|
+| Windows | Tarea programada `IAConector-app` de tu usuario, que corre `iaconector run --supervised` sin ventana: al iniciar sesión, al desbloquear, al despertar y cada 15 min si no está corriendo | El supervisor lo vuelve a levantar en 5 s; la tarea de cada 15 min queda de respaldo |
+| macOS | Agente de launchd `com.iaconector.agent` (`~/Library/LaunchAgents`), con `KeepAlive` | launchd lo relanza (como mucho cada 30 s) |
+| Linux | Unidad `iaconector.service` de `systemd --user`, con `Restart=always` | systemd lo relanza a los 30 s |
+
+```sh
+iaconector autostart on        # lo activa (o actualiza la definición si ya estaba) y lo arranca
+iaconector autostart off       # lo quita; el bot que esté corriendo sigue corriendo, pero ya no vuelve solo
+iaconector autostart status    # activado, en pausa o apagado, y si hay un supervisor corriendo
+```
+
+`on` y `off` aceptan `--dry-run`: muestran cada paso y la definición completa (el XML de la tarea, el `.plist` o la
+unidad) sin cambiar nada. `on` registra la ruta del `iaconector` que lo corre, así que úsalo desde el programa instalado.
+En Windows `off` borra la tarea y termina solo al supervisor; en macOS y Linux, launchd y systemd detienen el bot al
+quitarlo, y `off` lo vuelve a lanzar en segundo plano si estaba corriendo.
+
+El arranque automático es uno solo por usuario y maneja el bot de la carpeta de datos por defecto: si
+`Bot:InstanceLockPath` apunta a otra carpeta (un bot de prueba), `on` y `off` no hacen nada y lo explican.
 
 Es la única forma de arranque automático: si tenías la tarea `IAConector` de una versión anterior (la que corría
-`scripts\supervisor.ps1`), el instalador con `-Autostart` la quita.
+`scripts\supervisor.ps1`), el instalador con `-Autostart` la quita. Si tu tarea `IAConector-app` es de antes del
+supervisor (corre el bot directo y tarda hasta 15 min en volver), `iaconector autostart status` lo avisa y
+`iaconector autostart on` la actualiza.
 
 En Linux, para que siga corriendo sin una sesión abierta: `loginctl enable-linger $USER`.
+
+### El supervisor (`iaconector run --supervised`)
+
+Es el mismo ejecutable en otro modo: no atiende Telegram, solo arranca el bot como proceso hijo (con los mismos
+argumentos, sin `--supervised`, y el mismo entorno) y lo vuelve a arrancar cuando termina. Lo usa la tarea de Windows;
+en macOS y Linux no hace falta, porque launchd y systemd ya relanzan el bot, pero puedes correrlo a mano en cualquier
+sistema. Anota cada arranque y cada salida, con su código, en el log de siempre.
+
+- **Cuándo lo vuelve a arrancar.** A los 5 s si el bot alcanzó a correr 60 s o más. Si se cae antes de 60 s, la espera
+  se duplica cada vez (10 s, 20 s, 40 s…) hasta 5 min, y vuelve a 5 s tras una corrida de más de 60 s.
+- **Si ya hay otro bot.** Si el candado del bot (`Bot:InstanceLockPath`) está tomado, por ejemplo porque lo abriste a
+  mano, el supervisor no lanza nada: queda en espera, lo revisa cada 60 s y arranca el bot cuando el candado se libera.
+  Si el hijo sale con el código 3 (otra instancia), también espera 60 s.
+- **Si la configuración no sirve.** El bot sale con el código 78 cuando la configuración no es válida (por ejemplo,
+  `Telegram:UsePolling: false` sin `Telegram:WebhookSecretToken`, o un `config.json` que no es JSON). Eso no se arregla
+  solo: el supervisor lo reintenta cada 5 min y el log dice qué corregir.
+- **Uno por carpeta de datos.** El supervisor toma su propio candado, `iaconector-supervisor.lock`, junto al del bot (y
+  deja su PID en `iaconector-supervisor.pid`). Un segundo supervisor para la misma carpeta sale con el código 3.
+- **Si matan al supervisor.** El bot sigue corriendo, sin supervisión (en Windows corre en su propia consola oculta,
+  así que tampoco cae con la consola del supervisor). La tarea lanza un supervisor nuevo en el siguiente disparo de
+  15 min, o al minuto si el Programador de tareas cuenta esa salida como una falla (`RestartOnFailure`, no lo
+  probamos); ese supervisor encuentra el candado tomado y espera hasta que el bot termine para tomar el relevo. Si el
+  bot se cuelga sin terminar, el supervisor no lo detecta.
+- `Ctrl+C` lo detiene a él y al bot. En Windows el bot corre en su propia consola oculta: sus mensajes van al log, no a
+  la terminal del supervisor.
+
+| Código de salida del bot | Qué significa | Qué hace el supervisor |
+|---|---|---|
+| 0 u otro | Terminó o se cayó | Lo vuelve a arrancar con la espera de arriba |
+| 3 | Otra instancia tiene el candado | Espera y revisa cada 60 s |
+| 78 | La configuración no es válida | Lo reintenta cada 5 min |
 
 ### Estado, reinicio y detención
 
 ```sh
-iaconector status     # versión, si corre (y su PID), si hay arranque automático, la configuración y el final del log
+iaconector status     # versión, si corre (y su PID), el supervisor, el arranque automático, la configuración y el final del log
 iaconector restart    # lo reinicia con el mismo gestor (tarea, launchd o systemd); sin arranque automático, lo lanza en segundo plano
-iaconector stop       # lo detiene; en Windows además desactiva la tarea hasta el próximo restart
+iaconector stop       # lo detiene de verdad: primero el supervisor, después el bot; en Windows además pausa la tarea
 iaconector --version  # la versión instalada
 ```
 
-`restart` y `stop` aceptan `--dry-run`: muestran lo que harían sin hacerlo. En macOS y Linux, un bot detenido vuelve
-al iniciar sesión otra vez (launchd y systemd cargan el agente); en Windows, hasta `iaconector restart`. `/version` en
-el tema General (o el final de `/ayuda`) dice qué versión está corriendo.
+`restart` y `stop` aceptan `--dry-run`: muestran lo que harían sin hacerlo. `stop` termina primero al supervisor, para
+que no vuelva a levantar el bot, y después al bot. Sin arranque automático, `restart` vuelve a lanzar el supervisor si
+había uno, o el bot solo si no.
+
+**En pausa.** En Windows, `stop` desactiva la tarea para que no lo vuelva a levantar: el arranque automático queda
+instalado pero en pausa, y vuelve con `iaconector restart` (o «Iniciar» en la app), que la reactiva. En macOS y Linux
+el bot detenido queda en pausa hasta `iaconector restart` o hasta que vuelvas a iniciar sesión (launchd y systemd
+cargan el agente). `iaconector autostart status`, `iaconector status` y la app muestran «en pausa».
+`/version` en el tema General (o el final de `/ayuda`) dice qué versión está corriendo.
 
 ## Log
 

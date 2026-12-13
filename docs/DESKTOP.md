@@ -18,11 +18,11 @@ automática vienen en la fase siguiente.
 
 | Pantalla | Qué hace |
 |----------|----------|
-| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y la acción principal pasa a ser **Continuar la configuración guiada**. «Detalles técnicos» guarda PID, rutas de configuración, log y datos |
+| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y la acción principal pasa a ser **Continuar la configuración guiada**. «Detalles técnicos» guarda PID, si el arranque automático está activado, en pausa o apagado, si hay un supervisor corriendo (y su PID), y las rutas de configuración, log y datos |
 | **Asistente** | El asistente del primer uso, sin escribir ids: ocupa toda la ventana mientras falte el token, un dueño o el grupo (o elegir solo el chat privado), y retoma en el primer paso pendiente. **Bienvenida**: qué necesitas y si herdr y Claude Code están en el PATH (si faltan, lo avisa y deja seguir). **Bot**: un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto que se revisa mientras escribes y se valida con Telegram (`getMe`); si ya hay un bot guardado, puedes seguir con ese. **Encender**: guarda el token, inicia o reinicia el bot y espera a que responda con Telegram activo; si no encuentra el programa, explica cómo instalarlo. **Tú**: un QR y «Copiar enlace» que muestran en cuanto tocas Iniciar que quedaste como dueño. **Grupo**: un QR que agrega el bot como administrador, con una lista en vivo de lo que falta (agregarlo, los temas, «Gestionar temas» y, opcional, «Eliminar mensajes»); en «¿No puedes escanear?» están la detección anterior con un mensaje (abre la configuración manual) y seguir solo con el chat privado. **Espacio**: carpeta de trabajo, asistente central y, en «Opciones avanzadas», sesiones con escritura y la llave de Anthropic. **Protege la administración**: crear el PIN, opcional, si todavía no existe. **Listo**: un resumen con «Cambiar» por fila, y «Guardar y reiniciar el bot». Los códigos se consultan cada 3 s, muestran cuánto falta para que venzan, se regeneran al vencer y se cancelan al ir atrás o salir. Cada paso nuevo entra con un fundido y sube 8 px en 200 ms, sin mover nada de lugar. `Enter` hace la acción principal del pie desde que usas la ventana (un clic o una tecla que no sea `Enter`); en una ventana recién abierta no avanza, para que un `Enter` que venía de otra ventana no te saque de «Bienvenida». Pide el PIN si existe; si no existe y ya hay un dueño, te pide crearlo antes de vincular el grupo. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
 | **Configuración manual** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
 | **Personas** | Protegida con el PIN de administración, en una tarjeta centrada. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Busca por nombre o @usuario (sin importar mayúsculas ni tildes) y filtra por Todas, Pendientes, Activas o Bloqueadas, con el conteo de cada una. Cada fila muestra iniciales, nombre, rol, estado y última actividad; las pendientes tienen **Aprobar como lector** (con operador en el desplegable) y **Bloquear**, las activas cambian de rol o se bloquean desde **⋯**, y las bloqueadas se desbloquean. Bloquear pide confirmación. En ventanas angostas todas las acciones pasan al menú **⋯**. Los dueños de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los dueños reciben el aviso en Telegram |
-| **Configuración** | Cada parte de la configuración con su valor actual: bot, dueños, grupo, carpeta de trabajo, sesiones a las que el bot puede escribir, asistente central y llave de Anthropic. **Cambiar…** abre solo ese tramo del asistente y, al volver, avisa que hay que reiniciar el bot (con **Reiniciar ahora**). También el tema de la app (Sistema, Claro u Oscuro) y **Reducir el movimiento**, que quita la animación entre pasos del asistente, los comandos para cambiar o borrar el PIN, versión y rutas, **Repetir la configuración guiada** y la **Configuración manual** |
+| **Configuración** | Cada parte de la configuración con su valor actual: bot, dueños, grupo, carpeta de trabajo, sesiones a las que el bot puede escribir, asistente central y llave de Anthropic. **Cambiar…** abre solo ese tramo del asistente y, al volver, avisa que hay que reiniciar el bot (con **Reiniciar ahora**). El interruptor de [arranque automático](#arranque-automático). También el tema de la app (Sistema, Claro u Oscuro) y **Reducir el movimiento**, que quita la animación entre pasos del asistente, los comandos para cambiar o borrar el PIN, versión y rutas, **Repetir la configuración guiada** y la **Configuración manual** |
 
 Mientras falte el bot, el dueño o el grupo, la ventana muestra solo el asistente de configuración, sin barra lateral; al
 salir de él («Salir y terminar después») vuelve al panel. La barra lateral (Inicio, Personas con el número de
@@ -45,6 +45,37 @@ que ya estaba y sale.
 - Para cambiar el PIN o borrarlo si lo olvidaste, usa la terminal: `iaconector admin pin` y
   `iaconector admin pin --reset`.
 
+## Arranque automático
+
+En **Configuración**, la tarjeta «Arranque automático» tiene un interruptor, «Encender solo y volver a levantarlo si se
+cae», con una línea que explica cómo lo hace en tu sistema:
+
+| Sistema | Lo que dice |
+|---------|-------------|
+| Windows | Con el Programador de tareas de Windows: lo enciende al iniciar sesión y, si se cae, lo vuelve a levantar en segundos. |
+| macOS | Con launchd de macOS: lo enciende al iniciar sesión y lo vuelve a levantar si se cae. |
+| Linux | Con systemd de tu usuario: lo enciende al iniciar sesión y lo vuelve a levantar si se cae. |
+
+Prenderlo o apagarlo hace lo mismo que `iaconector autostart on` y `off`, con el mismo código
+(`AutostartPlanner`, ver [INSTALACION.md](INSTALACION.md#arranque-automático-opcional)). Como **Iniciar** y **Detener**,
+no pide el PIN: lo cuida tu sesión del sistema, igual que la terminal. Debajo del interruptor dice el estado:
+
+| Estado | Interruptor | Qué muestra |
+|--------|-------------|-------------|
+| Apagado | No | «Apagado» |
+| Activado | Sí | «Activado» |
+| En pausa (lo detuviste) | Sí | «En pausa» y un aviso: «Detuviste el bot: vuelve cuando lo inicies desde Inicio.» (en macOS y Linux, «…o al iniciar sesión otra vez») |
+| Tarea de una versión anterior (Windows, sin supervisor) | Sí | Aviso «Tarea de una versión anterior» con **Actualizar**, que la vuelve a registrar |
+| Error | Vuelve a donde estaba | Un `InlineMessage` de error con el motivo (por ejemplo, el paso que falló y lo que respondió `schtasks`) |
+
+«En pausa» es el arranque automático instalado pero detenido por **Detener** (o `iaconector stop`): en Windows la tarea
+queda desactivada hasta que inicies el bot; el interruptor sigue en Sí porque no se desinstaló nada. Apagarlo deja
+corriendo el bot que esté corriendo, pero ya no vuelve solo. Mientras cambia, el interruptor se desactiva y dice
+«Activando…» o «Apagando…». El estado se lee al abrir Configuración; en Inicio, «Detalles técnicos» lo revisa cada 30 s.
+
+Con un bot de prueba (`Bot:InstanceLockPath` en otra carpeta), el interruptor no cambia nada y lo explica: el
+arranque automático es uno solo y maneja el bot de la carpeta por defecto.
+
 ## Cómo habla con el bot
 
 ```
@@ -63,8 +94,10 @@ IAConector.Desktop ──► canal local (tubería con nombre o socket Unix) ─
   la base (`Database:Path`), el canal (`LocalControl:Endpoint`), el log y el candado, así que encuentra el mismo canal
   que abrió el bot.
 - **Iniciar, reiniciar y detener** usan `BotServiceControl` y `ServiceControlPlanner`, lo mismo que
-  `iaconector restart` y `stop`. Para iniciar el bot sin arranque automático busca `iaconector` junto a la app, en el
-  `PATH` o en la carpeta de instalación.
+  `iaconector restart` y `stop`: **Detener** termina primero al supervisor, para que no vuelva a levantar el bot. El
+  interruptor de arranque automático usa `AutostartPlanner`, lo mismo que `iaconector autostart`. Para iniciar el bot
+  sin arranque automático (y para activarlo) busca `iaconector` junto a la app, en el `PATH` o en la carpeta de
+  instalación.
 
 ## Probar contra un bot de prueba
 
@@ -85,7 +118,10 @@ dotnet run --project IAConector.Desktop     # en otra, con las mismas variables
 ```
 
 **Detener** e **Iniciar** actúan sobre el bot que indica `Bot:InstanceLockPath`: con estas variables, sobre el de
-prueba. Lo mismo `iaconector stop` con las mismas variables, que es la forma segura de apagarlo al terminar. La app guarda
+prueba. Lo mismo `iaconector stop` con las mismas variables, que es la forma segura de apagarlo al terminar, salvo
+que tengas el arranque automático instalado: `stop` y `restart` también actúan sobre la tarea `IAConector-app` (o el
+agente de launchd o la unidad de systemd) aunque cambies las variables, porque es una sola por usuario. En ese caso
+termina el bot de prueba por su PID (`iaconector status` con las mismas variables lo muestra). La app guarda
 su propio estado (el candado de instancia única y sus preferencias de apariencia) en la carpeta de ese candado, así que con estas
 variables tampoco toca la de tu bot real y puede abrirse junto a la app que ya usas. Para revisar que responde sin abrir
 la ventana: `iaconector admin estado` con las mismas variables.

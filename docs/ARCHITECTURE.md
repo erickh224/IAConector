@@ -22,7 +22,9 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
   conexión OAuth de MCP espera su callback, y lo cierra cuando ya nadie lo necesita. Para eso el proyecto referencia
   el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
 - **Un solo ejecutable para el bot.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
-  `admin`, `--version`), que hacen su trabajo y salen sin levantar el host.
+  `autostart`, `admin`, `--version`), que hacen su trabajo y salen sin levantar el host. `run --supervised` es el
+  supervisor: tampoco levanta el host, lanza el bot como proceso hijo y lo vuelve a lanzar si termina
+  (`BotSupervisor`, ver [INSTALACION.md](INSTALACION.md#el-supervisor-iaconector-run---supervised)).
 - **La administración local no es HTTP.** `iaconector admin` y la [app de escritorio](DESKTOP.md) hablan con el bot por el
   [canal local](#canal-local-de-administración), una tubería con nombre o un socket Unix: tampoco abre un puerto.
 - **El entorno** sale de `DOTNET_ENVIRONMENT` (también se acepta `ASPNETCORE_ENVIRONMENT`, por compatibilidad); el
