@@ -13,7 +13,6 @@ public static class AutostartDefinitions {
     public const string SupervisedFlag = "--supervised";
     public const string RunCommand = "run";
     public const string RepetitionInterval = "PT15M";
-
     private const string _wakeQuery = "<QueryList><Query Id=\"0\" Path=\"System\">"
         + "<Select Path=\"System\">*[System[Provider[@Name='Microsoft-Windows-Power-Troubleshooter'] and EventID=1]]</Select>"
         + "<Select Path=\"System\">*[System[Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=507]]</Select>"

@@ -23,9 +23,7 @@ public sealed record StatusServices(
 public sealed partial class StatusViewModel : ObservableObject, IDisposable {
 
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
-
     public static readonly TimeSpan AutostartRefreshInterval = TimeSpan.FromSeconds(30);
-
     private readonly StatusServices _services;
     private readonly IDisposable _ticks;
     private Task? _refresh;

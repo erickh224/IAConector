@@ -3,7 +3,6 @@ namespace IAConector.Application.Services.Hosting;
 public static class ServiceStepText {
 
     public const string DryRunPrefix = "[dry-run] ";
-
     private const string _indent = "    ";
 
     public static string Line(ServiceStep step, bool dryRun) {

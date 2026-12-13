@@ -21,7 +21,6 @@ public sealed record BotSupervisorServices(IBotChildLauncher Launcher, Func<Runn
 public sealed class BotSupervisor {
 
     private const int _launchFailedExitCode = -1;
-
     private readonly BotSupervisorServices _services;
     private readonly SupervisorBackoff _backoff = new();
 

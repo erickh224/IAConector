@@ -14,7 +14,6 @@ public sealed class SupervisorBackoff {
     public static readonly TimeSpan MaxDelay = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan StableRun = TimeSpan.FromSeconds(60);
     public static readonly TimeSpan StandbyInterval = TimeSpan.FromSeconds(60);
-
     private TimeSpan _delay = InitialDelay;
 
     public SupervisorWait After(int exitCode, TimeSpan ranFor) {

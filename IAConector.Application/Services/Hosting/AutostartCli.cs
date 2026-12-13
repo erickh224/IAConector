@@ -6,7 +6,6 @@ public static class AutostartCli {
 
     public const string Name = "autostart";
     public const string Usage = "Uso: iaconector autostart on|off|status [--dry-run]";
-
     private const string _on = "on";
     private const string _off = "off";
     private const string _status = "status";

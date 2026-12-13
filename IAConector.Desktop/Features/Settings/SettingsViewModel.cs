@@ -18,11 +18,8 @@ public sealed record SettingsServices(
 public sealed partial class SettingsViewModel : ObservableObject {
 
     public const string ChangePinCommand = "iaconector admin pin";
-
     public const string ResetPinCommand = "iaconector admin pin --reset";
-
     public const string AutostartLabel = "Encender solo y volver a levantarlo si se cae";
-
     private readonly SettingsServices _services;
     private bool _loadingAppearance;
     private bool _loadingAutostart;
