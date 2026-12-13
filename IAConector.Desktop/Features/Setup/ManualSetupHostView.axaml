@@ -5,6 +5,12 @@
              x:Class="IAConector.Desktop.Features.Setup.ManualSetupHostView"
              x:DataType="setup:ManualSetupHostViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="StackPanel.pageBody">
+            <Setter Property="Margin" Value="24,24,24,32" />
+        </Style>
+    </UserControl.Styles>
+
     <DockPanel Background="{DynamicResource CanvasBrush}">
         <Border DockPanel.Dock="Top" Height="56" Padding="24,0" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="0,0,0,1"
                 Background="{DynamicResource SurfaceBrush}">
@@ -14,6 +20,6 @@
                         Command="{Binding CloseCommand}" VerticalAlignment="Center" />
             </Grid>
         </Border>
-        <ContentControl Content="{Binding Setup}" Margin="32,28,32,0" AutomationProperties.LandmarkType="Main" />
+        <ContentControl Content="{Binding Setup}" AutomationProperties.LandmarkType="Main" />
     </DockPanel>
 </UserControl>

@@ -17,6 +17,24 @@
         <Style Selector="c|NavRail:compact c|StatusPill#RailStatus">
             <Setter Property="IsVisible" Value="False" />
         </Style>
+        <Style Selector="ContentControl#Page StackPanel.pageBody">
+            <Setter Property="Margin" Value="32,28,32,32" />
+        </Style>
+        <Style Selector="ContentControl#Page Panel.page">
+            <Setter Property="Margin" Value="32,28,32,0" />
+        </Style>
+        <Style Selector="ContentControl#Page.medium StackPanel.pageBody">
+            <Setter Property="Margin" Value="24,24,24,32" />
+        </Style>
+        <Style Selector="ContentControl#Page.medium Panel.page">
+            <Setter Property="Margin" Value="24,24,24,0" />
+        </Style>
+        <Style Selector="ContentControl#Page.compact StackPanel.pageBody">
+            <Setter Property="Margin" Value="16,16,16,32" />
+        </Style>
+        <Style Selector="ContentControl#Page.compact Panel.page">
+            <Setter Property="Margin" Value="16,16,16,0" />
+        </Style>
     </Window.Styles>
 
     <Window.KeyBindings>
@@ -40,7 +58,7 @@
                         <TextBlock Classes="Caption" Text="{Binding Version}" />
                     </c:NavRail.Footer>
                 </c:NavRail>
-                <ContentControl Name="Page" Grid.Column="1" Content="{Binding SelectedPage.Content}" Margin="32,28,32,0"
+                <ContentControl Name="Page" Grid.Column="1" Content="{Binding SelectedPage.Content}"
                                 AutomationProperties.LandmarkType="Main" />
             </Grid>
             <ContentControl Name="OnboardingHost" Content="{Binding Overlay}" IsVisible="{Binding IsOnboarding}" />

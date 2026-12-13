@@ -19,7 +19,7 @@
     </UserControl.Styles>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch" Margin="0,0,0,32">
+        <StackPanel Classes="pageBody" Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch">
             <StackPanel Spacing="2">
                 <TextBlock Classes="Title" Text="Configuración" AutomationProperties.HeadingLevel="1" />
                 <TextBlock Classes="Body Secondary" Text="Cambia una parte sin repetir todo el asistente." />

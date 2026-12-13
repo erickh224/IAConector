@@ -48,7 +48,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Panel Container.Name="PeopleContent" Container.Sizing="Width" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch">
+    <Panel Classes="page" Container.Name="PeopleContent" Container.Sizing="Width" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch">
         <DockPanel IsVisible="{Binding IsLocked}">
             <TextBlock DockPanel.Dock="Top" Classes="Title" Text="Personas" AutomationProperties.HeadingLevel="1" />
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">

@@ -6,9 +6,9 @@
              x:DataType="setup:SetupViewModel">
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Spacing="20" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch" Margin="0,0,0,32">
+        <StackPanel Classes="pageBody" Spacing="20" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch">
             <StackPanel Spacing="6">
-                <TextBlock Classes="Title" Text="Configuración guiada" AutomationProperties.HeadingLevel="1" />
+                <TextBlock Classes="Title" Text="Configuración manual" AutomationProperties.HeadingLevel="1" />
                 <TextBlock Classes="Body Secondary" Text="{Binding ConfigPath, StringFormat='Se guarda en {0}. Son los mismos pasos que «iaconector setup».'}" />
                 <c:InlineMessage Severity="Error" Message="{Binding LoadProblem}" IsVisible="{Binding LoadProblem, Converter={x:Static ObjectConverters.IsNotNull}}" />
             </StackPanel>

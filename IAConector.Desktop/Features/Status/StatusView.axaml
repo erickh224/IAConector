@@ -32,8 +32,8 @@
     </UserControl.Styles>
 
     <ScrollViewer HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Container.Name="HomeContent" Container.Sizing="Width" Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}"
-                    HorizontalAlignment="Stretch" Margin="0,0,0,32">
+        <StackPanel Classes="pageBody" Container.Name="HomeContent" Container.Sizing="Width" Spacing="16" MaxWidth="{StaticResource ReadingMaxWidth}"
+                    HorizontalAlignment="Stretch">
             <Border Classes="Card" Padding="24" AutomationProperties.LiveSetting="Polite">
                 <Grid Name="HeroLayout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16">
                     <StackPanel Spacing="8" VerticalAlignment="Center">

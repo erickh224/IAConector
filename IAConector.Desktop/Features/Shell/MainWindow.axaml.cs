@@ -20,11 +20,8 @@ public sealed partial class MainWindow : Window {
         (DataContext as ShellViewModel)?.UpdateLayout(e.NewSize.Width);
         Rail.IsCompact = layout != ShellLayout.Wide;
         Rail.ShowsCompactLabels = layout == ShellLayout.Medium;
-        Page.Margin = layout switch {
-            ShellLayout.Compact => new Thickness(16, 16, 16, 0),
-            ShellLayout.Medium => new Thickness(24, 24, 24, 0),
-            _ => new Thickness(32, 28, 32, 0)
-        };
+        Page.Classes.Set("compact", layout == ShellLayout.Compact);
+        Page.Classes.Set("medium", layout == ShellLayout.Medium);
     }
 
     private void FitToScreen() {
