@@ -243,6 +243,37 @@ public sealed class DesktopShellHeadlessTests {
     }
 
     [Fact]
+    public async Task A_stray_enter_on_a_fresh_window_does_not_leave_the_welcome_step() {
+        var steps = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness(onboarding: OnboardingFlowFactory.Real);
+            panel.Settings.Overview = FakeSettingsReader.Unconfigured;
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1024, Height = 700 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            var wizard = (OnboardingViewModel)panel.Flow;
+            await OnboardingViewModelTests.WaitForAsync(() => wizard.IsActive);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+
+            await PressEnterAsync(window);
+            await PressEnterAsync(window);
+            var afterStrayEnters = wizard.Current.Kind;
+            var title = window.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PART_Title");
+            var point = title.TranslatePoint(new Point(4, 4), window)!.Value;
+            window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+            window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+            await PressEnterAsync(window);
+            var afterClickAndEnter = wizard.Current.Kind;
+
+            window.Close();
+            return (afterStrayEnters, afterClickAndEnter);
+        }, CancellationToken.None);
+
+        steps.afterStrayEnters.Should().Be(OnboardingStep.Welcome);
+        steps.afterClickAndEnter.Should().Be(OnboardingStep.Bot);
+    }
+
+    [Fact]
     public async Task Rail_items_are_announced_by_name_and_pending_count() {
         var names = await DesktopHeadless.Session.Dispatch(async () => {
             var panel = new PanelHarness();
@@ -259,6 +290,13 @@ public sealed class DesktopShellHeadlessTests {
         }, CancellationToken.None);
 
         names.Should().Equal("Inicio", "Personas, 3", "Configuración");
+    }
+
+    private static async Task PressEnterAsync(Window window) {
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        window.KeyRelease(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Dispatcher.UIThread.RunJobs();
+        await Task.Delay(30);
     }
 
     private static IEnumerable<string> VisibleTexts(Window window) {

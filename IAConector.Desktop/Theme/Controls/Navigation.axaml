@@ -239,7 +239,7 @@
                             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="12">
                                 <c:ProgressRing VerticalAlignment="Center" IsActive="{TemplateBinding IsBusy}" />
                                 <ContentPresenter Content="{TemplateBinding SecondaryContent}" VerticalAlignment="Center" />
-                                <Button Name="PART_Primary" Classes="primary" IsDefault="True" c:ButtonAssist.Icon="{StaticResource Icon.ChevronRight}"
+                                <Button Name="PART_Primary" Classes="primary" c:ButtonAssist.Icon="{StaticResource Icon.ChevronRight}"
                                         c:ButtonAssist.IconAfter="True" Content="{TemplateBinding PrimaryText}" Command="{TemplateBinding PrimaryCommand}"
                                         IsVisible="{Binding PrimaryText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                             </StackPanel>

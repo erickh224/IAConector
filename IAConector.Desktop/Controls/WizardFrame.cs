@@ -38,6 +38,8 @@ public sealed class WizardFrame : ContentControl {
     public static readonly StyledProperty<ICommand?> ExitCommandProperty = AvaloniaProperty.Register<WizardFrame, ICommand?>(nameof(ExitCommand));
 
     private TextBlock? _title;
+    private TopLevel? _topLevel;
+    private UserInteraction? _interaction;
 
     static WizardFrame() {
         TitleProperty.Changed.AddClassHandler<WizardFrame>((frame, _) => frame.FocusTitle());
@@ -113,6 +115,22 @@ public sealed class WizardFrame : ContentControl {
         _title = e.NameScope.Find<TextBlock>("PART_Title");
     }
 
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
+        base.OnAttachedToVisualTree(e);
+        _topLevel = TopLevel.GetTopLevel(this);
+        if(_topLevel != null) {
+            _interaction = UserInteraction.For(_topLevel);
+            _topLevel.AddHandler(KeyDownEvent, OnWindowKeyDown);
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) {
+        base.OnDetachedFromVisualTree(e);
+        _topLevel?.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
+        _topLevel = null;
+        _interaction = null;
+    }
+
     protected override void OnSizeChanged(SizeChangedEventArgs e) {
         base.OnSizeChanged(e);
         var width = e.NewSize.Width;
@@ -130,5 +148,15 @@ public sealed class WizardFrame : ContentControl {
             BackCommand.Execute(null);
             e.Handled = true;
         }
+    }
+
+    private void OnWindowKeyDown(object? sender, KeyEventArgs e) {
+        if(e.Handled || e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None || !IsEffectivelyVisible || string.IsNullOrEmpty(PrimaryText)
+            || _interaction is not { HasInteracted: true } || PrimaryCommand?.CanExecute(null) != true) {
+            return;
+        }
+
+        PrimaryCommand.Execute(null);
+        e.Handled = true;
     }
 }
