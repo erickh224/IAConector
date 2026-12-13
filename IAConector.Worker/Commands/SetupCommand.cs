@@ -203,7 +203,7 @@ internal sealed class SetupCommand {
 
     private static (bool Keep, IReadOnlyList<string>? Names) AskWritableSessions(JsonObject config) {
         Section("4. Sesiones a las que el bot puede escribir");
-        Console.WriteLine("   Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede.");
+        Console.WriteLine("   Escribirle a una sesión es mandarle mensajes, pararla o cambiarle el modo; mirarla siempre se puede.");
         var saved = UserConfigSetup.SavedWritableSessions(config);
         var text = Ask(saved == null
             ? "   Enter: ninguna por ahora. *: todas. O los nombres de pestaña separados por coma: "
