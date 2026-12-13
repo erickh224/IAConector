@@ -3,7 +3,6 @@ using IAConector.Application;
 using IAConector.Application.Options;
 using IAConector.Application.Services.Hosting;
 using IAConector.Application.Services.Maintenance;
-using IAConector.Domain.Tools;
 using IAConector.Infra.Anthropic;
 using IAConector.Infra.ClaudeCode;
 using IAConector.Infra.Documents;
@@ -31,7 +30,6 @@ internal static class BotServiceRegistration {
         services.AddAgentTooling(configuration);
         services.AddOwnerOnlySecretProtection();
         services.AddSerilog();
-        services.AddTracing(configuration);
         services.AddOnDemandHttp(configuration);
         services.AddLocalControl(configuration);
         return builder;
@@ -91,10 +89,5 @@ internal static class BotServiceRegistration {
         }
 
         services.AddDataProtection();
-    }
-
-    private static void AddTracing(this IServiceCollection services, IConfiguration configuration) {
-        configuration["ElasticApm:ServiceName"] = ServiceInfo.ElasticApmServiceName;
-        services.AddAllElasticApm();
     }
 }

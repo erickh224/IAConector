@@ -262,15 +262,9 @@ __pycache__/
 /DocumentLatam.Api/Logs
 
 # AppSettings locales (no subir — contienen secretos). Solo appsettings.template.json va al repo.
-/IAConector.Api/appsettings.Production.json
-/IAConector.Api/appsettings.Development.json
-/IAConector.Api/appsettings.json
 /IAConector.Worker/appsettings.Production.json
 /IAConector.Worker/appsettings.Development.json
 /IAConector.Worker/appsettings.json
-
-/.env.Development
-/.env
 
 # Paquetes de instalación (scripts/publish.ps1, scripts/publish.sh)
 /dist/

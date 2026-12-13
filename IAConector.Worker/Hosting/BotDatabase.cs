@@ -21,9 +21,6 @@ internal static class BotDatabase {
         var logger = host.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(BotDatabase));
         var databasePath = ResolvePath(configuration);
         logger.LogInformation("Base de datos SQLite: {DatabasePath}", databasePath);
-        if(!string.IsNullOrWhiteSpace(configuration.GetConnectionString("DefaultConnection"))) {
-            logger.LogWarning("ConnectionStrings:DefaultConnection ya no se usa: IAConector guarda sus datos en SQLite ({DatabasePath}). Puedes borrar esa clave.", databasePath);
-        }
 
         using var scope = host.Services.CreateScope();
         var services = scope.ServiceProvider;
