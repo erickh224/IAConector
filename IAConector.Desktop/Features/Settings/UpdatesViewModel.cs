@@ -110,7 +110,7 @@ public sealed partial class UpdatesViewModel : ObservableObject {
             State = Available == null ? UpdateState.UpToDate : UpdateState.Available;
         } catch(UpdateFeedMissingException ex) {
             Fail($"{ex.Message} Créala y copia ahí lo que deja el script del instalador, o cambia {UpdateFeed.SourceKey} en tu config.json.");
-        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException or System.Text.Json.JsonException) {
+        } catch(Exception ex) {
             Fail($"No pude revisar la carpeta de actualizaciones: {ex.Message}");
         }
     }
@@ -133,7 +133,7 @@ public sealed partial class UpdatesViewModel : ObservableObject {
 
             State = UpdateState.Applying;
             _toasts.Show(result.Message);
-        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or HttpRequestException) {
+        } catch(Exception ex) {
             Fail($"No pude descargar la actualización: {ex.Message}");
         }
     }

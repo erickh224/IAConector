@@ -48,7 +48,7 @@ internal sealed class UpdateCoordinator : IUpdateCoordinator {
 
         try {
             _updater.ApplyAndRestart(update);
-        } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception) {
+        } catch(Exception ex) {
             var resumed = await ResumeAfterUpdateAsync(cancellationToken);
             var after = resumed is { Succeeded: false } ? $" Además, no pude volver a arrancar el bot: {resumed.Message}" : string.Empty;
             return new ServiceRunResult(false, $"No pude aplicar la actualización: {ex.Message}{after}");

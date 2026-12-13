@@ -82,6 +82,46 @@ public sealed class UpdateCoordinatorTests : IDisposable {
     }
 
     [Fact]
+    public async Task If_velopack_cannot_launch_the_updater_the_bot_is_started_again_right_away() {
+        _controller.RunMode = BotRunMode.Autostart;
+        _updater.ApplyFailure = new Exception("Failed to launch process.");
+
+        var result = await Coordinator.UpdateAsync(_update, _ => { });
+
+        result.Succeeded.Should().BeFalse();
+        result.Message.Should().Contain("Failed to launch process.");
+        _journal.Should().EndWith(["servicio:Stop", "aplicar:1.3.0", "arrancar:Autostart"]);
+        _resume.Saved.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task A_download_rejected_by_velopack_is_shown_and_the_bot_is_never_stopped() {
+        _updater.Available = _update;
+        _updater.DownloadFailure = new Exception(@"The file 'C:\feed\IAConectorApp-1.3.0-full.nupkg' does not exist. The packages directory is invalid.");
+        _controller.RunMode = BotRunMode.Bot;
+        var page = new UpdatesViewModel(Coordinator, new FakeToasts(), []);
+
+        await page.CheckCommand.ExecuteAsync(null);
+        await page.ApplyCommand.ExecuteAsync(null);
+
+        page.State.Should().Be(UpdateState.Failed);
+        page.Problem.Should().StartWith("No pude descargar la actualización:").And.Contain("The packages directory is invalid.");
+        _journal.Should().NotContain("servicio:Stop");
+        page.CheckCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task A_feed_velopack_cannot_read_is_an_error_with_a_retry() {
+        _updater.CheckFailure = new Exception("Unexpected character in releases.win.json.");
+        var page = new UpdatesViewModel(Coordinator, new FakeToasts(), []);
+
+        await page.CheckCommand.ExecuteAsync(null);
+
+        page.State.Should().Be(UpdateState.Failed);
+        page.Problem.Should().Contain("Unexpected character in releases.win.json.");
+    }
+
+    [Fact]
     public async Task The_download_progress_reaches_the_caller() {
         var seen = new List<int>();
 

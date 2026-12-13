@@ -341,6 +341,8 @@ internal sealed class FakeAppUpdater : IAppUpdater {
 
     public Exception? ApplyFailure { get; set; }
 
+    public Exception? DownloadFailure { get; set; }
+
     public TaskCompletionSource? DownloadGate { get; set; }
 
     public List<string> Journal { get; set; } = [];
@@ -357,6 +359,10 @@ internal sealed class FakeAppUpdater : IAppUpdater {
         progress(40);
         if(DownloadGate != null) {
             await DownloadGate.Task;
+        }
+
+        if(DownloadFailure != null) {
+            throw DownloadFailure;
         }
 
         progress(100);
