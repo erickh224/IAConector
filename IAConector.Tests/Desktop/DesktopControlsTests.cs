@@ -174,6 +174,34 @@ public sealed class DesktopControlsTests {
         backs.Should().Be(1);
     }
 
+    [Fact]
+    public async Task The_selected_segment_is_marked_by_an_accent_bar_that_reaches_3_to_1_in_both_themes() {
+        var seen = await DesktopHeadless.Session.Dispatch(() => {
+            var found = new List<(bool OnlySelectedMarked, double Contrast)>();
+            foreach(var theme in DesktopHeadless.Themes) {
+                var items = new[] { new SegmentedFilterItem("Todas", count: 6), new SegmentedFilterItem("Pendientes", count: 2), new SegmentedFilterItem("Activas", count: 3) };
+                var filter = new SegmentedFilter { ItemsSource = items, SelectedItem = items[1] };
+                var window = DesktopHeadless.Show(filter, 640, 200, theme);
+                window.UpdateLayout();
+                var indicators = filter.GetVisualDescendants().OfType<ListBoxItem>()
+                    .Select(item => (item.IsSelected, Bar: item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Indicator"),
+                        Back: item.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "PART_Background")))
+                    .ToList();
+                var selected = indicators.Single(i => i.IsSelected);
+                var contrast = TokenContrastTests.ContrastRatio(Hex(selected.Bar.Background), Hex(selected.Back.Background));
+                found.Add((indicators.All(i => i.Bar.IsEffectivelyVisible == i.IsSelected), contrast));
+                window.Close();
+            }
+
+            return found;
+        }, CancellationToken.None);
+
+        seen.Should().AllSatisfy(s => {
+            s.OnlySelectedMarked.Should().BeTrue();
+            s.Contrast.Should().BeGreaterThanOrEqualTo(3.0);
+        });
+    }
+
     [Theory]
     [InlineData("Cambiar…", "Bot", "Cambiar: Bot")]
     [InlineData("Agregar dueño", "Dueños", "Agregar dueño: Dueños")]
@@ -181,5 +209,10 @@ public sealed class DesktopControlsTests {
     [InlineData(null, "Bot", null)]
     public void A_setting_action_is_announced_with_its_row(string? action, string? label, string? expected) {
         SettingRow.NameFor(action, label).Should().Be(expected);
+    }
+
+    private static string Hex(Avalonia.Media.IBrush? brush) {
+        var color = ((Avalonia.Media.ISolidColorBrush)brush!).Color;
+        return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
     }
 }

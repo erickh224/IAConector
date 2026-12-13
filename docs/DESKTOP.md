@@ -231,7 +231,7 @@ Controles de `Controls/` (espacio de nombres `IAConector.Desktop.Controls`, pref
 | `NavRail` | Navegación lateral con íconos y contador (`Badge`); `IsCompact` la deja en íconos y `ShowsCompactLabels` suma el nombre debajo |
 | `PersonRow` | Fila de persona con iniciales, nombre, píldoras (`Pills`), detalle (`Meta`) y acciones (`Actions`) |
 | `SettingRow` | Fila de configuración con `Label`, `Value`, `Hint` y una acción (`ActionText`/`ActionCommand`) o un control propio como contenido |
-| `SegmentedFilter` | Filtro de opciones con contador (`SegmentedFilterItem`) |
+| `SegmentedFilter` | Filtro de opciones con contador (`SegmentedFilterItem`); la opción elegida lleva además una barra de acento, que tiene contraste de 3:1 |
 | `WizardFrame` | Marco del asistente: barra superior, panel de pasos, cuerpo y pie con Atrás y la acción principal. Anima la entrada de cada paso (`StepTransitionDuration`, `StepTransitionOffset`) y hace la acción principal con `Enter` solo después de que `UserInteraction` vio un clic o una tecla completa que no sea `Enter` en esa ventana |
 | `Motion` | `Motion.Reduce`, propiedad heredada que la ventana toma de **Reducir el movimiento** y apaga las animaciones |
 | `PageTitle` | La clase `PageTitle` marca el título de nivel 1 de una página o paso (enfocable, fuera del orden de tabulación); `PageTitle.FocusIn` le pasa el foco |
