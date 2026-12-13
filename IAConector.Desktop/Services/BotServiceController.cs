@@ -51,7 +51,7 @@ internal sealed class BotServiceController : IBotServiceController {
         if(steps.Count == 0) {
             return bot.Held || supervisor.Held
                 ? new ServiceRunResult(false, "El bot está corriendo, pero no pude ver su PID: detenlo desde la terminal en que lo abriste.")
-                : new ServiceRunResult(true, "El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
+                : new ServiceRunResult(true, "El bot no está corriendo: no hay nada que detener.");
         }
 
         var failure = await ExecuteAsync(steps, cancellationToken);

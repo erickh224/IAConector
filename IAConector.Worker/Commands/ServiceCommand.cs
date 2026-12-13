@@ -35,7 +35,7 @@ internal static class ServiceCommand {
         if(steps.Count == 0) {
             Console.WriteLine(bot.Held || supervisor.Held
                 ? "El bot está corriendo, pero no pude ver su PID: detenlo desde la terminal en que lo abriste."
-                : "El bot no está corriendo y no hay arranque automático instalado: no hay nada que detener.");
+                : "El bot no está corriendo: no hay nada que detener.");
             return bot.Held || supervisor.Held ? 1 : 0;
         }
 
