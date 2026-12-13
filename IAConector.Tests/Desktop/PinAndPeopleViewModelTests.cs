@@ -181,6 +181,16 @@ public sealed class PinAndPeopleViewModelTests {
     }
 
     [Fact]
+    public async Task A_cleared_filter_selection_falls_back_to_everyone_instead_of_crashing() {
+        _people.SelectedFilter = null!;
+
+        await UnlockAsync();
+
+        _people.SelectedFilter.Should().BeSameAs(_people.Filters[0]);
+        _people.People.Should().HaveCount(3);
+    }
+
+    [Fact]
     public async Task An_expired_session_locks_the_screen_again() {
         await UnlockAsync();
         _channel.ListError = new LocalControlError(LocalControlErrorCodes.Unauthorized, "La sesión no existe o venció: ingresa el PIN otra vez.");

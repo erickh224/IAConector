@@ -71,6 +71,14 @@ public sealed class SettingsViewModelTests {
     }
 
     [Fact]
+    public void A_cleared_theme_selection_goes_back_to_the_current_theme_without_applying_anything() {
+        Settings.SelectedTheme = null!;
+
+        Settings.SelectedTheme.Value.Should().Be(ThemePreference.System);
+        _panel.Appearance.Applied.Should().BeEmpty();
+    }
+
+    [Fact]
     public void Turning_reduce_motion_on_saves_it_and_loading_it_does_not() {
         _panel.Appearance.MotionApplied.Should().BeEmpty();
         Settings.ReduceMotion.Should().BeFalse();

@@ -131,6 +131,13 @@ public sealed partial class SettingsViewModel : ObservableObject {
     }
 
     partial void OnSelectedThemeChanged(SegmentedFilterItem value) {
+        if(value is null) {
+            _loadingAppearance = true;
+            SelectedTheme = Themes.Single(t => Equals(t.Value, _services.Appearance.Theme));
+            _loadingAppearance = false;
+            return;
+        }
+
         if(!_loadingAppearance && value.Value is ThemePreference preference) {
             _services.Appearance.ApplyTheme(preference);
         }

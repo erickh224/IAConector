@@ -53,7 +53,7 @@ public sealed partial class PeopleViewModel : ObservableObject, IDisposable {
     [ObservableProperty]
     public partial SegmentedFilterItem SelectedFilter { get; set; }
 
-    public PeopleFilter Filter => SelectedFilter.Value is PeopleFilter filter ? filter : PeopleFilter.All;
+    public PeopleFilter Filter => SelectedFilter?.Value is PeopleFilter filter ? filter : PeopleFilter.All;
 
     [ObservableProperty]
     public partial string SearchText { get; set; } = string.Empty;
@@ -152,6 +152,11 @@ public sealed partial class PeopleViewModel : ObservableObject, IDisposable {
     }
 
     partial void OnSelectedFilterChanged(SegmentedFilterItem value) {
+        if(value is null) {
+            SelectedFilter = Filters[0];
+            return;
+        }
+
         OnPropertyChanged(nameof(Filter));
         ApplyFilter();
     }
