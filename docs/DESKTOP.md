@@ -11,18 +11,20 @@ está instalado o no está corriendo, la app abre igual y te dice qué falta.
 dotnet run --project IAConector.Desktop
 ```
 
-El ejecutable se llama `iaconector-desktop`. Por ahora se corre desde el código; el instalador y la actualización
-automática vienen en la fase siguiente.
+El ejecutable se llama `iaconector-desktop`. En Windows se instala con `IAConectorApp-win-Setup.exe`, que trae la app y
+el bot juntos y se actualiza desde una carpeta (lo arma `scripts\package\package-windows.ps1`; ver
+[INSTALACION.md](INSTALACION.md#windows-con-instalador-app-de-escritorio-y-actualizaciones)). En macOS y Linux, por ahora,
+se corre desde el código.
 
 ## Pantallas
 
 | Pantalla | Qué hace |
 |----------|----------|
-| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y la acción principal pasa a ser **Continuar la configuración guiada**. «Detalles técnicos» guarda PID, si el arranque automático está activado, en pausa o apagado, si hay un supervisor corriendo (y su PID), y las rutas de configuración, log y datos |
-| **Asistente** | El asistente del primer uso, sin escribir ids: ocupa toda la ventana mientras falte el token, un dueño o el grupo (o elegir solo el chat privado), y retoma en el primer paso pendiente. **Bienvenida**: qué necesitas y si herdr y Claude Code están en el PATH (si faltan, lo avisa y deja seguir). **Bot**: un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto que se revisa mientras escribes y se valida con Telegram (`getMe`); si ya hay un bot guardado, puedes seguir con ese. **Encender**: guarda el token, inicia o reinicia el bot y espera a que responda con Telegram activo; si no encuentra el programa, explica cómo instalarlo. **Tú**: un QR y «Copiar enlace» que muestran en cuanto tocas Iniciar que quedaste como dueño. **Grupo**: un QR que agrega el bot como administrador, con una lista en vivo de lo que falta (agregarlo, los temas, «Gestionar temas» y, opcional, «Eliminar mensajes»); en «¿No puedes escanear?» están la detección anterior con un mensaje (abre la configuración manual) y seguir solo con el chat privado. **Espacio**: carpeta de trabajo, asistente central y, en «Opciones avanzadas», sesiones con escritura. **Protege la administración**: crear el PIN, opcional, si todavía no existe. **Listo**: un resumen con «Cambiar» por fila, y «Guardar y reiniciar el bot». Los códigos se consultan cada 3 s, muestran cuánto falta para que venzan, se regeneran al vencer y se cancelan al ir atrás o salir. Cada paso nuevo entra con un fundido y sube 8 px en 200 ms, sin mover nada de lugar. `Enter` hace la acción principal del pie desde que usas la ventana (un clic o una tecla que no sea `Enter`); en una ventana recién abierta no avanza, para que un `Enter` que venía de otra ventana no te saque de «Bienvenida». Pide el PIN si existe; si no existe y ya hay un dueño, te pide crearlo antes de vincular el grupo. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
+| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y la acción principal pasa a ser **Continuar la configuración guiada**. «Detalles técnicos» guarda la versión instalada (y si vino del instalador de Windows), PID, si el arranque automático está activado, en pausa o apagado, si hay un supervisor corriendo (y su PID), y las rutas de configuración, log y datos |
+| **Asistente** | El asistente del primer uso, sin escribir ids: ocupa toda la ventana mientras falte el token, un dueño o el grupo (o elegir solo el chat privado), y retoma en el primer paso pendiente. **Bienvenida**: qué necesitas y si herdr y Claude Code están en el PATH (si faltan, lo avisa y deja seguir); a la que falte le ofrece **Instalar…**, que muestra el comando oficial exacto y solo lo corre con **Instalar ahora** ([detalle](INSTALACION.md#herdr-y-claude-code-instalados-con-tu-permiso)), y después vuelve a revisar. **Bot**: un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto que se revisa mientras escribes y se valida con Telegram (`getMe`); si ya hay un bot guardado, puedes seguir con ese. **Encender**: guarda el token, inicia o reinicia el bot y espera a que responda con Telegram activo; si no encuentra el programa, explica cómo instalarlo. **Tú**: un QR y «Copiar enlace» que muestran en cuanto tocas Iniciar que quedaste como dueño. **Grupo**: un QR que agrega el bot como administrador, con una lista en vivo de lo que falta (agregarlo, los temas, «Gestionar temas» y, opcional, «Eliminar mensajes»); en «¿No puedes escanear?» están la detección anterior con un mensaje (abre la configuración manual) y seguir solo con el chat privado. **Espacio**: carpeta de trabajo, asistente central y, en «Opciones avanzadas», sesiones con escritura. **Protege la administración**: crear el PIN, opcional, si todavía no existe. **Listo**: un resumen con «Cambiar» por fila, y «Guardar y reiniciar el bot». Los códigos se consultan cada 3 s, muestran cuánto falta para que venzan, se regeneran al vencer y se cancelan al ir atrás o salir. Cada paso nuevo entra con un fundido y sube 8 px en 200 ms, sin mover nada de lugar. `Enter` hace la acción principal del pie desde que usas la ventana (un clic o una tecla que no sea `Enter`); en una ventana recién abierta no avanza, para que un `Enter` que venía de otra ventana no te saque de «Bienvenida». Pide el PIN si existe; si no existe y ya hay un dueño, te pide crearlo antes de vincular el grupo. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
 | **Configuración manual** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, y nombre del asistente central. Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
 | **Personas** | Protegida con el PIN de administración, en una tarjeta centrada. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Busca por nombre o @usuario (sin importar mayúsculas ni tildes) y filtra por Todas, Pendientes, Activas o Bloqueadas, con el conteo de cada una. Cada fila muestra iniciales, nombre, rol, estado y última actividad; las pendientes tienen **Aprobar como lector** (con operador en el desplegable) y **Bloquear**, las activas cambian de rol o se bloquean desde **⋯**, y las bloqueadas se desbloquean. Bloquear pide confirmación. En ventanas angostas todas las acciones pasan al menú **⋯**. Los dueños de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los dueños reciben el aviso en Telegram |
-| **Configuración** | Cada parte de la configuración con su valor actual: bot, dueños, grupo, carpeta de trabajo, sesiones a las que el bot puede escribir y asistente central. **Cambiar…** abre solo ese tramo del asistente y, al volver, avisa que hay que reiniciar el bot (con **Reiniciar ahora**). El interruptor de [arranque automático](#arranque-automático). También el tema de la app (Sistema, Claro u Oscuro) y **Reducir el movimiento**, que quita la animación entre pasos del asistente, los comandos para cambiar o borrar el PIN, versión y rutas, **Repetir la configuración guiada** y la **Configuración manual** |
+| **Configuración** | Cada parte de la configuración con su valor actual: bot, dueños, grupo, carpeta de trabajo, sesiones a las que el bot puede escribir y asistente central. **Cambiar…** abre solo ese tramo del asistente y, al volver, avisa que hay que reiniciar el bot (con **Reiniciar ahora**). El interruptor de [arranque automático](#arranque-automático). **Actualizaciones**: la versión instalada, la carpeta de donde se actualiza, **Buscar actualizaciones** y **Actualizar y reiniciar** (ver [Actualizaciones](#actualizaciones)). También el tema de la app (Sistema, Claro u Oscuro) y **Reducir el movimiento**, que quita la animación entre pasos del asistente, los comandos para cambiar o borrar el PIN, versión y rutas, **Repetir la configuración guiada** y la **Configuración manual** |
 
 Mientras falte el bot, el dueño o el grupo, la ventana muestra solo el asistente de configuración, sin barra lateral; al
 salir de él («Salir y terminar después») vuelve al panel. La barra lateral (Inicio, Personas con el número de
@@ -75,6 +77,32 @@ corriendo el bot que esté corriendo, pero ya no vuelve solo. Mientras cambia, e
 
 Con un bot de prueba (`Bot:InstanceLockPath` en otra carpeta), el interruptor no cambia nada y lo explica: el
 arranque automático es uno solo y maneja el bot de la carpeta por defecto.
+
+## Actualizaciones
+
+En **Configuración**, la tarjeta «Actualizaciones» usa [Velopack](https://velopack.io) (`UpdateManager` con una
+carpeta local, `SimpleFileSource`). La carpeta sale de `Updates:Source` (por defecto
+`%USERPROFILE%\IAConector-actualizaciones`).
+
+| Estado | Qué muestra |
+|--------|-------------|
+| Sin instalador | «Sin instalador» y un aviso: esta copia no se actualiza sola (por ejemplo, con `dotnet run`) |
+| Lista | «Busca si hay una versión nueva…» y **Buscar actualizaciones** |
+| Buscando | «Buscando actualizaciones…»; los botones se desactivan |
+| Al día | «Tienes la última versión.» |
+| Disponible | «Hay una versión nueva: X.» y **Actualizar y reiniciar** |
+| Descargando | «Descargando la versión X… N %» con una barra |
+| Aplicando | «Deteniendo el bot y aplicando la actualización…»; la app se cierra y vuelve en la versión nueva |
+| Error | Un `InlineMessage` de error con el motivo (por ejemplo, que no existe la carpeta) y **Reintentar** |
+
+El orden lo arma `UpdateCoordinator`: descarga, anota cómo corría el bot (`BotRunModes.Detect`), lo detiene con
+`ServiceControlPlanner` como **Detener**, aplica con `ApplyUpdatesAndRestart` y, al abrir la versión nueva,
+`ResumeAfterUpdateAsync` lo vuelve a arrancar igual (`ServiceControlPlanner.PlanResume`). `VelopackApp.Build()` es lo
+primero de `Program.Main`: atiende los argumentos con que Velopack abre la app al instalar, actualizar y desinstalar
+(`OnBeforeUninstallFastCallback` quita la tarea `IAConector-app` si corre esta instalación) y no aplica nada solo al
+arrancar (`SetAutoApplyOnStartup(false)`). El bot (`iaconector.exe`) no lo necesita: Velopack solo llama al ejecutable
+principal. Si la carpeta del programa contiene la de datos (por un `--installto` mal elegido), la tarjeta lo avisa en
+rojo.
 
 ## Cómo habla con el bot
 
@@ -306,10 +334,17 @@ Todo lo que agrega la app es gratis para uso comercial:
 | MicroCom.Runtime | 0.11.6 | MIT |
 | Tmds.DBus.Protocol | 0.94.1 | MIT |
 | CommunityToolkit.Mvvm | 8.4.2 | MIT |
+| Velopack (instalación y actualizaciones; sin dependencias en net10.0) | 1.2.161 | MIT |
+| vpk (herramienta local para armar el instalador; no va en la app) | 1.2.161 | MIT |
 | QRCoder (también en `iaconector vincular`) | 1.6.0 | MIT |
 | Microsoft.Extensions.DependencyInjection | 10.0.1 | MIT |
 | Avalonia.Headless (solo en las pruebas) | 12.1.2 | MIT |
 | Íconos de Fluent UI System Icons (solo los trazos, copiados en `Theme/Icons.axaml`) | `main` del repositorio, diciembre de 2026 | MIT, Copyright (c) 2020 Microsoft Corporation |
+
+El instalador lleva los binarios de Velopack (`Setup.exe`, `Update.exe` y el acceso), que salen del mismo proyecto MIT.
+Para armarlo, `vpk` usa además herramientas propias que no van en el paquete: `zstd.exe` para los deltas (BSD-3, con
+licencia doble GPL-2.0 a elección), y no usamos las que traen licencias distintas (WiX, MS-RL, solo con `--msi`;
+`signtool`, solo para firmar).
 
 La fuente Inter que trae `Avalonia.Fonts.Inter` se distribuye con la SIL Open Font License 1.1. No se usan los
 complementos de pago de Avalonia (Accelerate, DiagnosticsSupport).

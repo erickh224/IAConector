@@ -6,9 +6,160 @@ configurar una base de datos (es un archivo local que IAConector crea solo). Má
 [instalación manual desde el código](#instalación-manual-desde-el-código), para desarrollar o ajustar todo a mano.
 
 **Antes de empezar**, ten instalados [herdr](https://herdr.dev) y Claude Code (con la sesión iniciada en `claude`), y
-una cuenta de Telegram.
+una cuenta de Telegram. En Windows, el instalador de la app te ofrece instalarlos (ver
+[herdr y Claude Code](#herdr-y-claude-code-instalados-con-tu-permiso)).
 
-## Windows
+## Windows con instalador (app de escritorio y actualizaciones)
+
+Es la forma recomendada en Windows: un `Setup.exe` que instala la app de escritorio y el bot juntos, crea los accesos y
+se actualiza desde una carpeta. Lo arma [Velopack](https://velopack.io) (MIT). Por ahora no se publica en Releases: lo
+armas tú con el script de abajo y lo copias al otro PC.
+
+### Armar el instalador
+
+Desde la raíz del repo, con el SDK de .NET 10:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package\package-windows.ps1 -Version 1.4.0
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package\package-windows.ps1 -Version 1.4.1 -Output "$env:USERPROFILE\IAConector-actualizaciones"
+```
+
+El script publica `iaconector-desktop.exe` (la app, el ejecutable principal) e `iaconector.exe` (el bot) para
+`win-x64`, autocontenidos y de un solo archivo, en la misma carpeta, con `appsettings.json` (la plantilla, sin
+credenciales; nunca copia los appsettings de tu carpeta del proyecto). Después corre `vpk pack`, la herramienta de
+Velopack fijada en `.config/dotnet-tools.json` (versión 1.2.161; la instala `dotnet tool restore`). Sin `-Version`
+usa `1.0.0-dev.<fecha>`. Deja en `-Output` (por defecto `dist\velopack`, que no va al repo):
+
+| Archivo | Qué es | Tamaño (1.0.0) |
+|---------|--------|---------------|
+| `IAConectorApp-win-Setup.exe` | El instalador que abre la persona | ~114 MB |
+| `IAConectorApp-<versión>-full.nupkg` | El paquete completo de esa versión | ~107 MB |
+| `IAConectorApp-<versión>-delta.nupkg` | Solo los cambios desde la versión anterior que ya estaba en `-Output` | depende del cambio (~2,3 MB entre dos compilaciones casi iguales) |
+| `IAConectorApp-win-Portable.zip` | La misma app sin instalar (no se actualiza sola) | ~107 MB |
+| `releases.win.json`, `RELEASES`, `assets.win.json` | El índice que leen las actualizaciones | < 1 KB |
+
+Arma cada versión nueva en la misma carpeta de salida: `vpk` usa las anteriores para el delta, y esa carpeta es la
+carpeta de actualizaciones.
+
+### Qué instala y dónde
+
+`Setup.exe` no pide administrador. Instala para tu usuario en `%LOCALAPPDATA%\IAConectorApp`:
+
+```
+%LOCALAPPDATA%\IAConectorApp
+├── IAConector Desktop.exe      acceso que abre current\iaconector-desktop.exe
+├── Update.exe                  el actualizador de Velopack
+└── current\                    se reemplaza entera en cada actualización
+    ├── iaconector-desktop.exe  la app
+    ├── iaconector.exe          el bot (y la terminal: status, stop, autostart…)
+    ├── appsettings.json        la plantilla; no la edites, se reemplaza al actualizar
+    └── sq.version
+```
+
+Crea los accesos «IAConector Desktop» en el escritorio y en el menú Inicio, y la entrada para desinstalar en
+Configuración de Windows → Aplicaciones. Al terminar abre la app, que te lleva por la configuración guiada.
+
+**Tus datos quedan afuera, a propósito.** El identificador del paquete es `IAConectorApp`, no `IAConector`: así la
+carpeta del programa queda al lado de tus datos y no los contiene.
+
+| Qué | Dónde | ¿Lo toca el instalador? |
+|-----|-------|-------------------------|
+| Programa | `%LOCALAPPDATA%\IAConectorApp` | Sí: lo instala, lo reemplaza al actualizar y lo borra al desinstalar |
+| Base, PIN, log, candados, offset de Telegram, inbox, preferencias de la app | `%LOCALAPPDATA%\IAConector` | No |
+| Configuración (`config.json`, con el token) | `%APPDATA%\IAConector` | No |
+| Carpeta de actualizaciones | `%USERPROFILE%\IAConector-actualizaciones` (o la que configures) | No: solo la lee |
+
+La prueba `InstallLayoutTests` fija que la carpeta del programa nunca es igual ni contiene la de datos, la de
+configuración ni la del log, y que el script usa el mismo identificador. `Setup.exe --installto <carpeta>` instala en
+otra carpeta: no elijas `%LOCALAPPDATA%\IAConector` ni una que la contenga. Si pasa, Configuración → Actualizaciones lo
+avisa en rojo, porque desinstalar borraría tus datos.
+
+El instalador no agrega `iaconector` al PATH. Para usar la terminal, llama al bot por su ruta
+(`& "$env:LOCALAPPDATA\IAConectorApp\current\iaconector.exe" status`) o instala además el paquete `.zip` (ver
+[cómo conviven](#el-instalador-y-el-paquete-zip-juntos)).
+
+**Arranque automático.** El interruptor de la app (o `iaconector autostart on`, corrido desde `current\`) registra la
+tarea `IAConector-app` con la ruta `...\IAConectorApp\current\iaconector.exe`. Esa ruta no lleva la versión, así que
+la tarea sigue sirviendo después de cada actualización (lo fija la prueba
+`Autostart_registered_from_the_installed_app_points_to_the_stable_current_folder`).
+
+### SmartScreen
+
+El instalador no está firmado (la firma de código es de pago y por ahora no la usamos). Al abrir `Setup.exe` desde una
+descarga, Windows muestra «Windows protegió su PC» de Microsoft Defender SmartScreen con «Editor: desconocido». Toca
+**Más información** y después **Ejecutar de todas formas**. Pasa una vez por archivo descargado; las actualizaciones no
+lo muestran, porque las aplica `Update.exe`, que ya está instalado. Si lo copias por una carpeta de red o un USB, puede
+no aparecer. Comprueba el archivo antes con `Get-FileHash IAConectorApp-win-Setup.exe` contra el hash que te pase quien
+lo armó.
+
+### Actualizaciones
+
+La app busca versiones nuevas en una carpeta, sin internet ni GitHub:
+
+| Clave | Por defecto |
+|-------|-------------|
+| `Updates:Source` en tu `config.json` (o la variable `Updates__Source`) | `%USERPROFILE%\IAConector-actualizaciones` |
+
+```json
+{ "Updates": { "Source": "D:\\releases\\iaconector" } }
+```
+
+Acepta `%VARIABLES%` y `~\`. Copia ahí lo que deja el script (o arma con `-Output` apuntando a ella). En
+**Configuración → Actualizaciones** ves la versión instalada, la carpeta y el botón **Buscar actualizaciones**. Si hay
+una versión nueva, **Actualizar y reiniciar**:
+
+1. Descarga el paquete (delta si puede) con el avance en pantalla, con el bot todavía corriendo.
+2. Anota cómo estaba corriendo el bot (arranque automático, supervisor suelto, bot solo o detenido) en
+   `%LOCALAPPDATA%\IAConector\iaconector-desktop.update.json`.
+3. Lo detiene con el mismo plan que **Detener** (`iaconector stop`): primero el supervisor y, con arranque automático,
+   la tarea queda en pausa para que no lo levante a mitad de la actualización. Nunca termina procesos por nombre. Si no
+   lo puede detener, no actualiza nada y lo dice.
+4. Velopack cierra la app, reemplaza `current\` y la vuelve a abrir en la versión nueva.
+5. La app nueva lee la nota y arranca el bot igual que antes: reactiva y corre la tarea, o lanza el supervisor o el bot
+   en segundo plano. Si estaba detenido, lo deja detenido. Si aplicar falla, lo vuelve a arrancar en el momento.
+
+Una copia que no se instaló con `Setup.exe` (por ejemplo `dotnet run`) muestra «Sin instalador» y no busca
+actualizaciones. Inicio → «Detalles técnicos» muestra la versión instalada.
+
+### Desinstalar
+
+Desde Configuración de Windows → Aplicaciones → «IAConector Desktop» → Desinstalar. Antes de borrar, Velopack le avisa
+a la app, que en menos de 30 s quita la tarea `IAConector-app` si corre el `iaconector.exe` de esta instalación (una
+tarea del paquete `.zip` no se toca) y termina su supervisor; Velopack termina además lo que siga corriendo desde
+`current\`.
+
+- **Quita:** `%LOCALAPPDATA%\IAConectorApp` entera, los accesos y la entrada de Aplicaciones.
+- **Conserva:** `%LOCALAPPDATA%\IAConector` (base, PIN, logs, inbox), `%APPDATA%\IAConector\config.json`, la carpeta de
+  actualizaciones, herdr y Claude Code. Si reinstalas, el bot sigue con tus personas, temas y configuración. Para
+  borrar todo, elimina esas dos carpetas a mano después.
+
+### herdr y Claude Code, instalados con tu permiso
+
+En la configuración guiada, «Bienvenida» revisa si `herdr` y `claude` están en el PATH. A la que falte le ofrece
+**Instalar…**, que no instala nada todavía: muestra el comando exacto que va a correr, con «Copiar el comando» y el
+enlace a las instrucciones oficiales. Solo **Instalar ahora** lo ejecuta, con tu usuario y sin administrador, y
+**Cancelar** no corre nada. Al terminar, la app relee el PATH de tu usuario y vuelve a revisar: dice si quedó instalado
+o, si no lo encuentra, que abras una terminal nueva o sigas las instrucciones oficiales.
+
+| Herramienta | Comando que corre (Windows) | macOS y Linux | Fuente |
+|-------------|-----------------------------|---------------|--------|
+| Claude Code | `powershell -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 \| iex"` | `curl -fsSL https://claude.ai/install.sh \| bash` | [code.claude.com/docs/en/setup](https://code.claude.com/docs/en/setup) |
+| herdr | `powershell -ExecutionPolicy Bypass -c "irm https://herdr.dev/install.ps1 \| iex"` | `curl -fsSL https://herdr.dev/install.sh \| sh` | [herdr.dev/tui/docs/install](https://herdr.dev/tui/docs/install/) y [herdr.dev/agent-guide.md](https://herdr.dev/agent-guide.md) |
+
+Son los instaladores oficiales de cada uno: descargan el programa de internet. Claude Code además necesita que inicies
+sesión una vez con `claude` en una terminal. Si tu antivirus bloquea el de herdr, su documentación propone el de
+`cmd` (`curl.exe -fsSLo install.cmd https://herdr.dev/install.cmd && install.cmd && del install.cmd`), que la app no
+corre: hazlo tú.
+
+### El instalador y el paquete .zip juntos
+
+Son dos formas de instalar lo mismo y conviene usar una. El instalador trae la app y el bot y se actualiza solo; el
+`.zip` con `install.ps1` trae solo el bot de terminal, lo deja en `%LOCALAPPDATA%\Programs\IAConector` con
+`iaconector` en el PATH y se actualiza corriendo el instalador nuevo. Comparten datos y configuración. Si tienes los
+dos, la app usa siempre el `iaconector.exe` que viene con ella, y la tarea `IAConector-app` (una sola por usuario) corre
+el del último que activó el arranque automático.
+
+## Windows con el paquete .zip (solo terminal)
 
 1. **Descarga** `iaconector-win-x64.zip` de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y descomprímelo.
 2. **Instala**: en esa carpeta abre PowerShell y corre
@@ -341,11 +492,17 @@ de red: nadie de afuera puede conectarse. Cómo funciona y por qué no es HTTP: 
 
 ## Actualizar
 
-Descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: reemplaza el
+Con el instalador de Windows: **Configuración → Actualizaciones** (ver [Actualizaciones](#actualizaciones)).
+
+Con el paquete `.zip` o `.tar.gz`: descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: reemplaza el
 programa (si el bot corría desde ahí, lo detiene y, con arranque automático, lo vuelve a levantar con la versión nueva)
 y conserva tu configuración. `iaconector --version` confirma la versión instalada.
 
 ## Desinstalar
+
+Con el instalador de Windows: Configuración de Windows → Aplicaciones (ver [Desinstalar](#desinstalar) arriba).
+
+Con el paquete `.zip` o `.tar.gz`:
 
 | Sistema | Comando |
 |---------|---------|
@@ -381,6 +538,10 @@ credenciales), el instalador, el desinstalador, un README, `config.example.json`
 appsettings de tu carpeta del proyecto. Desde Windows el `.tar.gz` sale sin permisos de ejecución: el instalador se los
 pone. `-Version` / `--version` queda en el ejecutable (lo muestran `iaconector --version`, `/version` y el log al
 arrancar); sin él, la versión es la del proyecto con la fecha.
+
+El instalador de Windows con la app de escritorio y actualizaciones se arma aparte, con
+`scripts\package\package-windows.ps1` (ver [Armar el instalador](#armar-el-instalador)); por ahora no lo arma
+GitHub Actions.
 
 Para probar un cambio en tu equipo, `-Install` / `--install` arma solo el paquete de tu sistema y corre su instalador
 (sin la configuración guiada): reemplaza el programa instalado y, si tenías arranque automático, reinicia el bot con

@@ -7,7 +7,11 @@ trabajo lo hace Claude Code con tu sesión iniciada.
 
 ## Instalación en 3 pasos
 
-Para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archivo local que se crea solo). Necesitas
+En Windows, la forma recomendada es el instalador `IAConectorApp-win-Setup.exe`: trae la app de escritorio y el bot,
+se actualiza desde una carpeta y ofrece instalar herdr y Claude Code con tu permiso. Se arma con
+`scripts\package\package-windows.ps1` ([docs/INSTALACION.md](docs/INSTALACION.md#windows-con-instalador-app-de-escritorio-y-actualizaciones)).
+
+El paquete de terminal, para Windows, macOS y Linux, sin .NET ni base de datos que instalar (es un archivo local que se crea solo). Necesitas
 [herdr](https://herdr.dev) y Claude Code con la sesión iniciada.
 
 1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) el paquete de tu sistema: `iaconector-win-x64.zip`, `iaconector-osx-arm64.tar.gz` (Apple Silicon),
@@ -33,7 +37,7 @@ desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](
 | Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
 | Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio |
 | Vincular con Telegram | Configura el bot sin escribir ids: un QR abre @BotFather para crear el bot, otro te registra como dueño y otro agrega el bot como administrador a tu grupo, que avisa en vivo si faltan los temas o el permiso de gestionarlos. Los códigos son de un solo uso y vencen a los 10 minutos. En la configuración guiada de la app de escritorio y con `iaconector vincular` en la terminal ([docs/INSTALACION.md](docs/INSTALACION.md#vincular-con-telegram-con-códigos-qr)) |
-| App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux. La primera vez es un asistente paso a paso (bot, dueño, grupo y espacio de trabajo, con QR) que retoma donde lo dejaste; después, un panel con **Inicio** (estado del bot, iniciar, reiniciar, detener, abrir el log), **Personas** (acceso con PIN) y **Configuración** (cambiar una parte sin repetir todo, tema claro u oscuro, configuración manual). Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
+| App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux; en Windows se instala y se actualiza con Velopack, junto con el bot. La primera vez es un asistente paso a paso (bot, dueño, grupo y espacio de trabajo, con QR) que retoma donde lo dejaste; después, un panel con **Inicio** (estado del bot, iniciar, reiniciar, detener, abrir el log), **Personas** (acceso con PIN) y **Configuración** (cambiar una parte sin repetir todo, actualizaciones, tema claro u oscuro, configuración manual). Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
 | herdr | Lista sesiones, lee su pantalla, les escribe, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
 | Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo. En el tema llegan con botones los permisos que pida la sesión (si escribes mientras espera uno, vuelve el diálogo) y sus preguntas (AskUserQuestion: una opción por botón; en las de varias opciones, casillas ☑/☐ y «Enviar», o «Siguiente» si vienen más preguntas; «Otro…» te pide el texto y tu siguiente mensaje en esa conversación, antes de 5 min, se escribe como respuesta (si la pregunta ya se respondió por otro lado, tu mensaje sigue su camino normal; si el campo ya tiene texto escrito en la terminal, no se escribe encima); con varias preguntas llegan una tras otra y al final «Enviar respuestas»; la pregunta de una tarea pedida desde General o el privado también llega al tema, con los mismos botones), los turnos escritos en la terminal (completos, desde el transcript), «escribiendo…» y un avance en los turnos largos. Bajo cada turno terminado (de la terminal o pedido desde el chat) van «🔍 Pasos», si usó herramientas, con la lista de tools y lo que tocó cada una, y «📄 PDF», si la respuesta trae tablas, código o es larga, que la arma como PDF en este equipo con Edge o Chrome (ver `Pdf` en [APP-SETTINGS](docs/APP-SETTINGS.md)); solo el owner los usa y siguen sirviendo tras reiniciar el bot mientras exista el transcript |
 | Sesión controlador | Con `Herdr:Controller:Enabled`, siempre hay una pestaña de herdr con Claude Code (`controlador` por defecto) para pedirle desde su tema lo que no tiene comando. Si falta dos revisiones seguidas (al prender el PC o si la cerraste), el bot la vuelve a abrir en su carpeta, dentro de `Herdr:AllowedRootPath`, y acepta solo el aviso de confianza de Claude Code. Siempre es writable y tiene su tema como cualquier sesión. Si queda una pestaña con ese nombre pero sin Claude, no abre otra: arranca Claude en ella o ciérrala |
@@ -96,7 +100,7 @@ como respuesta a tu mensaje.
 | Runtime | .NET 10, Worker Service (Generic Host con hosted services; Kestrel solo si Telegram usa webhook); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
 | Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
 | Integraciones | Telegram Bot API (long polling o webhook, temas de foro), herdr CLI, Claude Code (sus transcripts) |
-| App de escritorio | Avalonia, CommunityToolkit.Mvvm, QRCoder |
+| App de escritorio | Avalonia, CommunityToolkit.Mvvm, QRCoder; instalador y actualizaciones con Velopack |
 | Pruebas | xUnit, AwesomeAssertions, Moq |
 
 ## Estructura
@@ -151,7 +155,7 @@ si Telegram usa webhook, y por defecto solo en `127.0.0.1` (sección `Http` de
 
 | Documento | Contenido |
 |-----------|-----------|
-| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador por sistema, releases, configuración guiada, vincular con Telegram por QR, arranque automático y supervisor (`autostart`, `run --supervised`, `status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
+| [docs/INSTALACION.md](docs/INSTALACION.md) | Instalador de Windows con la app y actualizaciones (Velopack), SmartScreen, desinstalar, herdr y Claude Code con tu permiso, instalador por sistema, releases, configuración guiada, vincular con Telegram por QR, arranque automático y supervisor (`autostart`, `run --supervised`, `status`, `restart`, `stop`), log, `iaconector notify`, `iaconector admin` y el PIN, paquetes; y la instalación manual: bot, grupo con temas, permisos y appsettings |
 | [docs/PRODUCTO.md](docs/PRODUCTO.md) | Estado por área y lo que viene |
 | [docs/DESKTOP.md](docs/DESKTOP.md) | La app de escritorio: pantallas, cómo habla con el bot, cómo probarla y licencias |
 | [docs/APP-SETTINGS.md](docs/APP-SETTINGS.md) | Qué hace cada sección de configuración y las rutas HTTP |

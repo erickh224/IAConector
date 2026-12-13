@@ -23,7 +23,7 @@ haciendo cada uno, responderles, aprobar permisos, darles tareas y recibir aviso
 | Abrir sesiones desde el chat (`/nuevo`, «Abrir sesión aquí») y la sesión controlador siempre abierta | Hecho |
 | Control de acceso: owners, roles, pendientes con botones, `/acceso` | Hecho |
 | Administración desde el PC: `iaconector admin` y la app de escritorio (estado, configuración guiada con QR, acceso con PIN) | Hecho |
-| Instalación por sistema con arranque automático y supervisor | Hecho; falta el instalador de la app de escritorio y su actualización automática |
+| Instalación por sistema con arranque automático y supervisor | Hecho. En Windows, instalador de la app y el bot con actualización desde una carpeta local (Velopack); falta publicarlo en Releases y firmarlo |
 | Cola durable de mensajes con concurrencia | Hecho |
 
 ## Lo que salió en el recorte de diciembre de 2026
