@@ -698,7 +698,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     public async Task<AgentPermissionMode> GetPermissionModeAsync(string session, CancellationToken cancellationToken = default) {
         var target = await FindSessionAsync(session, cancellationToken)
-            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
+            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Mira los números con /sesiones.");
         return await ReadPermissionModeAsync(target.Agent.PaneId, cancellationToken);
     }
 
@@ -1159,7 +1159,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private async Task<HerdrSession> RequireWritableSessionAsync(string session, CancellationToken cancellationToken) {
         var target = await FindSessionAsync(session, cancellationToken)
-            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
+            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Mira los números con /sesiones.");
         if(!target.Writable) {
             throw new InvalidOperationException($"La sesión #{target.Number} · {target.DisplayName} es de solo lectura. Solo puedo escribir en: {WritableNamesLabel()}.");
         }

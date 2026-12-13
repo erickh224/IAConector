@@ -1478,6 +1478,17 @@ public partial class HerdrDelegationCoordinatorTests {
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*esperando un permiso*");
     }
 
+    [Fact]
+    public async Task An_unknown_session_points_to_sesiones_and_not_to_the_removed_radar() {
+        var sut = CreateSut();
+
+        var reading = await FluentActions.Awaiting(() => sut.GetPermissionModeAsync("99")).Should().ThrowAsync<InvalidOperationException>();
+        var writing = await FluentActions.Awaiting(() => sut.SetPermissionModeAsync("99", AgentPermissionMode.Auto)).Should().ThrowAsync<InvalidOperationException>();
+
+        reading.Which.Message.Should().Contain("/sesiones").And.NotContain("radar");
+        writing.Which.Message.Should().Contain("/sesiones").And.NotContain("radar");
+    }
+
     private sealed class RecordingLogger<T> : ILogger<T> {
         public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
 
