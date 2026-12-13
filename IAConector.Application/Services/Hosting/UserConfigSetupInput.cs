@@ -19,7 +19,7 @@ public sealed record SetupTool(string Name, string? Path, string Summary) {
 
 public static class UserConfigSetupInput {
 
-    public const string ToolsMissingNote = "Puedes seguir: el setup guarda la configuración igual y el bot los usa cuando estén en el PATH.";
+    public const string ToolsMissingNote = "Puedes seguir: la configuración se guarda igual y el bot los usa cuando estén en el PATH.";
 
     public const string DefaultAssistantName = "controlador";
 

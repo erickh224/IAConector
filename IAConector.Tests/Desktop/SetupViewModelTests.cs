@@ -26,7 +26,7 @@ public sealed class SetupViewModelTests {
         setup.Folder.Should().Be("C:/repos");
         setup.AssistantName.Should().Be("controlador");
         setup.Tools.Should().HaveCount(2);
-        setup.ToolsNote.Should().Be(UserConfigSetupInput.ToolsMissingNote);
+        setup.ToolsNote.Should().Be("Puedes seguir: la configuración se guarda igual y el bot los usa cuando estén en el PATH.");
         setup.AskForToken.Should().BeTrue();
         setup.SaveCommand.CanExecute(null).Should().BeFalse();
     }
