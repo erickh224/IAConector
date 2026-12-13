@@ -23,9 +23,16 @@ internal static class SupervisorCommand {
     public static async Task<int> RunAsync(string[] args) {
         Console.OutputEncoding = Encoding.UTF8;
         var childArguments = args.Where(a => !IsSupervisedFlag(a)).ToArray();
-        var instanceLockPath = InstanceLockPath(childArguments);
         var logPath = BotLog.StartSupervisor();
         try {
+            string instanceLockPath;
+            try {
+                instanceLockPath = InstanceLockPath(childArguments);
+            } catch(InvalidDataException ex) {
+                Log.Fatal("Supervisor: no puedo leer la configuración: {Problem} Corrígela; salgo con código {ExitCode} sin arrancar el bot.", ex.Message, BotExitCodes.InvalidConfiguration);
+                return BotExitCodes.InvalidConfiguration;
+            }
+
             if(!SupervisorLock.TryAcquire(instanceLockPath, out var supervisorLock, out var owner)) {
                 Log.Warning("Ya hay un supervisor de IAConector corriendo (PID {OwnerPid}). Este sale sin arrancar nada.", owner?.ToString(CultureInfo.InvariantCulture) ?? "desconocido");
                 return BotExitCodes.AnotherInstance;
