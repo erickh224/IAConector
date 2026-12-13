@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:onboarding="using:IAConector.Desktop.Features.Onboarding"
              xmlns:c="using:IAConector.Desktop.Controls"
+             xmlns:sys="using:System"
              x:Class="IAConector.Desktop.Features.Onboarding.WorkspaceStepView"
              x:DataType="onboarding:WorkspaceStepViewModel">
 
@@ -42,13 +43,15 @@
             </StackPanel>
         </Border>
 
-        <Expander IsExpanded="{Binding ShowAdvanced}">
-            <Expander.Header>
-                <StackPanel Spacing="2" Margin="0,4">
-                    <TextBlock Classes="BodyStrong" Text="Opciones avanzadas" />
-                    <TextBlock Classes="Caption" Text="Sesiones con escritura y llave de Anthropic. Puedes dejarlas como están." />
-                </StackPanel>
-            </Expander.Header>
+        <Expander IsExpanded="{Binding ShowAdvanced}" Header="Opciones avanzadas">
+            <Expander.HeaderTemplate>
+                <DataTemplate x:DataType="sys:String">
+                    <StackPanel Spacing="2" Margin="0,4">
+                        <TextBlock Classes="BodyStrong" Text="{Binding}" />
+                        <TextBlock Classes="Caption" Text="Sesiones con escritura y llave de Anthropic. Puedes dejarlas como están." />
+                    </StackPanel>
+                </DataTemplate>
+            </Expander.HeaderTemplate>
             <StackPanel Spacing="20">
                 <StackPanel>
                     <TextBlock Name="WritableLabel" Classes="FieldLabel" Text="Sesiones a las que el bot puede escribir" />
