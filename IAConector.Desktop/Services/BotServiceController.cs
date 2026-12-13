@@ -42,7 +42,7 @@ internal sealed class BotServiceController : IBotServiceController {
         var host = BotServiceControl.CurrentHost(executable ?? BotServiceControl.BotProcessName);
         var bot = BotServiceControl.FindRunningBot(LockFile);
         var supervisor = BotServiceControl.FindRunningSupervisor(LockFile);
-        var autostart = (await BotServiceControl.GetAutostartStatusAsync(host, cancellationToken)).Installed;
+        var autostart = BotServiceControl.ManagedByAutostart(await BotServiceControl.GetAutostartStatusAsync(host, cancellationToken), LockFile);
         if(action == ServiceAction.Restart && !autostart && executable == null) {
             return MissingExecutable;
         }

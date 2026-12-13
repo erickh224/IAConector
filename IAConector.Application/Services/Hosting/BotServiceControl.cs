@@ -70,8 +70,16 @@ public static class BotServiceControl {
         var supervisor = FindRunningSupervisor(lockPath).ProcessId;
         var bot = FindRunningBot(lockPath).ProcessId;
         var temporary = Path.Combine(Path.GetTempPath(), $"iaconector-autostart-{Guid.NewGuid():N}.xml");
-        var custom = PathsEqual(Path.GetFullPath(lockPath), SingleInstanceLock.ResolvePath(null)) ? null : Path.GetFullPath(lockPath);
+        var custom = IsDefaultInstance(lockPath) ? null : Path.GetFullPath(lockPath);
         return new AutostartRequest(host, CurrentUserSid() ?? string.Empty, DateTime.Now, Environment.GetEnvironmentVariable("PATH") ?? string.Empty, temporary, bot, supervisor, custom);
+    }
+
+    public static bool ManagedByAutostart(AutostartStatus status, string lockPath) {
+        return status.Installed && IsDefaultInstance(lockPath);
+    }
+
+    private static bool IsDefaultInstance(string lockPath) {
+        return PathsEqual(Path.GetFullPath(lockPath), SingleInstanceLock.ResolvePath(null));
     }
 
     public static Task<ServiceStepOutcome> ExecuteAsync(ServiceStep step) {

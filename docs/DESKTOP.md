@@ -118,10 +118,10 @@ dotnet run --project IAConector.Desktop     # en otra, con las mismas variables
 ```
 
 **Detener** e **Iniciar** actúan sobre el bot que indica `Bot:InstanceLockPath`: con estas variables, sobre el de
-prueba. Lo mismo `iaconector stop` con las mismas variables, que es la forma segura de apagarlo al terminar, salvo
-que tengas el arranque automático instalado: `stop` y `restart` también actúan sobre la tarea `IAConector-app` (o el
-agente de launchd o la unidad de systemd) aunque cambies las variables, porque es una sola por usuario. En ese caso
-termina el bot de prueba por su PID (`iaconector status` con las mismas variables lo muestra). La app guarda
+prueba. Lo mismo `iaconector stop` con las mismas variables, que es la forma segura de apagarlo al terminar. Con un
+candado en otra carpeta, `stop`, `restart`, **Detener** e **Iniciar** solo terminan o lanzan los procesos de ese bot
+(y su supervisor, si tiene): no tocan la tarea `IAConector-app`, el agente de launchd ni la unidad de systemd, que son
+uno por usuario y manejan el bot de la carpeta por defecto. La app guarda
 su propio estado (el candado de instancia única y sus preferencias de apariencia) en la carpeta de ese candado, así que con estas
 variables tampoco toca la de tu bot real y puede abrirse junto a la app que ya usas. Para revisar que responde sin abrir
 la ventana: `iaconector admin estado` con las mismas variables.

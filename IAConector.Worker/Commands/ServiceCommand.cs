@@ -22,7 +22,7 @@ internal static class ServiceCommand {
         var bot = BotServiceControl.FindRunningBot(lockPath);
         var supervisor = BotServiceControl.FindRunningSupervisor(lockPath);
         var autostartStatus = await BotServiceControl.GetAutostartStatusAsync(host);
-        var autostart = autostartStatus.Installed;
+        var autostart = BotServiceControl.ManagedByAutostart(autostartStatus, lockPath);
 
         if(string.Equals(args[0], Status, StringComparison.OrdinalIgnoreCase)) {
             PrintStatus(userConfigPath, bot, supervisor, host.Platform, autostartStatus);

@@ -190,7 +190,8 @@ En Windows `off` borra la tarea y termina solo al supervisor; en macOS y Linux, 
 quitarlo, y `off` lo vuelve a lanzar en segundo plano si estaba corriendo.
 
 El arranque automático es uno solo por usuario y maneja el bot de la carpeta de datos por defecto: si
-`Bot:InstanceLockPath` apunta a otra carpeta (un bot de prueba), `on` y `off` no hacen nada y lo explican.
+`Bot:InstanceLockPath` apunta a otra carpeta (un bot de prueba), `on` y `off` no hacen nada y lo explican, y `stop` y
+`restart` manejan ese bot solo por sus procesos, sin tocar la tarea, el agente ni la unidad.
 
 Es la única forma de arranque automático: si tenías la tarea `IAConector` de una versión anterior (la que corría
 `scripts\supervisor.ps1`), el instalador con `-Autostart` la quita. Si tu tarea `IAConector-app` es de antes del
