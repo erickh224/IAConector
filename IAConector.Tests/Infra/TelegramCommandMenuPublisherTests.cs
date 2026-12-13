@@ -16,7 +16,7 @@ public class TelegramCommandMenuPublisherTests {
 
     private static readonly IReadOnlyList<TelegramBotCommand> _privateMenu = [new("ayuda", "Esta ayuda")];
     private static readonly IReadOnlyList<TelegramBotCommand> _forumMenu = [new("ayuda", "Esta ayuda"), new("monitor", "Líneas de /pantalla")];
-    private static readonly IReadOnlyList<TelegramBotCommand> _ownerMenu = [new("ayuda", "Esta ayuda"), new("acceso", "Quién usa el bot"), new("mcp", "Servers MCP")];
+    private static readonly IReadOnlyList<TelegramBotCommand> _ownerMenu = [new("ayuda", "Esta ayuda"), new("acceso", "Quién usa el bot"), new("version", "La versión de IAConector que está corriendo")];
 
     private readonly Mock<ITelegramBotApi> _botApi = new();
     private readonly List<(int Count, string? ChatId)> _published = [];
