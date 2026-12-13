@@ -158,6 +158,8 @@
                                    IsVisible="{Binding Version, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <c:KeyValueRow Label="Proceso (PID)" Value="{Binding ProcessSummary}" LabelWidth="128"
                                    IsVisible="{Binding ProcessSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <c:KeyValueRow Label="Arranque automático" Value="{Binding AutostartSummary}" LabelWidth="128" />
+                    <c:KeyValueRow Label="Supervisor" Value="{Binding SupervisorSummary}" LabelWidth="128" />
                     <c:KeyValueRow Label="Configuración" Value="{Binding ConfigPath}" IsMono="True" CanCopy="True" LabelWidth="128"
                                    OpenCommand="{Binding OpenFolderCommand}" />
                     <c:KeyValueRow Label="Log" Value="{Binding LogPath}" IsMono="True" CanCopy="True" LabelWidth="128" OpenCommand="{Binding OpenFolderCommand}" />

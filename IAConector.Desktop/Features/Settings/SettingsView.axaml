@@ -66,6 +66,20 @@
                 </StackPanel>
             </c:Card>
 
+            <c:Card Name="AutostartCard" Header="Arranque automático" Description="Para que el bot no dependa de que lo abras tú" Icon="{StaticResource Icon.ArrowClockwise}">
+                <StackPanel Spacing="8">
+                    <c:SettingRow Label="{x:Static settings:SettingsViewModel.AutostartLabel}" Value="{Binding AutostartStateText}" Hint="{Binding AutostartExplanation}">
+                        <ToggleSwitch IsChecked="{Binding AutostartOn}" IsEnabled="{Binding CanToggleAutostart}" OnContent="Sí" OffContent="No"
+                                      AutomationProperties.Name="{x:Static settings:SettingsViewModel.AutostartLabel}" />
+                    </c:SettingRow>
+                    <c:InlineMessage Severity="Info" Title="En pausa" Message="{Binding AutostartPausedNote}" IsVisible="{Binding ShowsAutostartPaused}" />
+                    <c:InlineMessage Severity="Warning" Title="Tarea de una versión anterior" Message="Si el bot se cae, puede tardar hasta 15 minutos en volver."
+                                     ActionText="Actualizar" ActionCommand="{Binding UpdateAutostartCommand}" IsVisible="{Binding ShowsAutostartOutdated}" />
+                    <c:InlineMessage Severity="Error" Title="No pude cambiar el arranque automático" Message="{Binding AutostartProblem}"
+                                     IsVisible="{Binding AutostartProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+            </c:Card>
+
             <c:Card Header="Apariencia" Icon="{StaticResource Icon.WeatherMoon}">
                 <StackPanel>
                     <c:SettingRow Label="Tema" Hint="{Binding ThemeNote}">

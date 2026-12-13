@@ -45,6 +45,35 @@ public sealed class StatusViewModelTests {
     }
 
     [Fact]
+    public async Task Technical_details_show_autostart_and_the_supervisor() {
+        _panel.Channel.Status = RunningStatus();
+        _panel.Controller.State = new BotProcessState(true, 4321, 4100);
+        _panel.Controller.Autostart = new AutostartStatus(true, false, false);
+
+        await Status.RefreshAsync();
+
+        Status.AutostartSummary.Should().Be("Activado");
+        Status.SupervisorSummary.Should().Be("Corriendo (PID 4100)");
+    }
+
+    [Fact]
+    public async Task Technical_details_say_when_autostart_is_paused_or_off_and_check_it_only_every_30_seconds() {
+        _panel.Controller.Autostart = new AutostartStatus(true, true, false);
+        await Status.RefreshAsync();
+        Status.AutostartSummary.Should().Be("En pausa: vuelve cuando inicies el bot");
+        Status.SupervisorSummary.Should().Be("No está corriendo");
+        var reads = _panel.Controller.AutostartReads;
+
+        _panel.Controller.Autostart = AutostartStatus.NotInstalled;
+        await Status.RefreshAsync();
+        _panel.Controller.AutostartReads.Should().Be(reads);
+
+        _panel.Time.Advance(StatusViewModel.AutostartRefreshInterval);
+        await Status.RefreshAsync();
+        Status.AutostartSummary.Should().Be("Apagado (actívalo en Configuración)");
+    }
+
+    [Fact]
     public async Task The_last_error_says_how_long_ago_it_happened() {
         _panel.Channel.Status = RunningStatus(lastError: new LastErrorInfo(_panel.Time.GetUtcNow().AddMinutes(-12), "herdr no respondió al abrir la sesión «api»."));
 

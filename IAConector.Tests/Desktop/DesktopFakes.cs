@@ -62,12 +62,34 @@ internal sealed class FakeServiceController : IBotServiceController {
 
     public Action<ServiceAction>? OnRun { get; set; }
 
+    public AutostartStatus Autostart { get; set; } = AutostartStatus.NotInstalled;
+
+    public ServiceRunResult AutostartResult { get; set; } = new(true, "Listo: el bot arranca solo y vuelve si se cae.");
+
+    public List<bool> AutostartChanges { get; } = [];
+
+    public int AutostartReads { get; private set; }
+
     public Task<BotProcessState> GetStateAsync(CancellationToken cancellationToken = default) => Task.FromResult(State);
 
     public Task<ServiceRunResult> RunAsync(ServiceAction action, CancellationToken cancellationToken = default) {
         Runs.Add(action);
         OnRun?.Invoke(action);
         return Task.FromResult(Result);
+    }
+
+    public Task<AutostartStatus> GetAutostartAsync(CancellationToken cancellationToken = default) {
+        AutostartReads++;
+        return Task.FromResult(Autostart);
+    }
+
+    public Task<ServiceRunResult> SetAutostartAsync(bool enabled, CancellationToken cancellationToken = default) {
+        AutostartChanges.Add(enabled);
+        if(AutostartResult.Succeeded) {
+            Autostart = enabled ? new AutostartStatus(true, false, false) : AutostartStatus.NotInstalled;
+        }
+
+        return Task.FromResult(AutostartResult);
     }
 }
 

@@ -24,9 +24,12 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
 
     public static readonly TimeSpan RefreshInterval = TimeSpan.FromSeconds(5);
 
+    public static readonly TimeSpan AutostartRefreshInterval = TimeSpan.FromSeconds(30);
+
     private readonly StatusServices _services;
     private readonly IDisposable _ticks;
     private Task? _refresh;
+    private DateTimeOffset? _autostartCheckedAt;
 
     public StatusViewModel(StatusServices services) {
         _services = services;
@@ -165,6 +168,12 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
     public partial string DataPath { get; private set; } = string.Empty;
 
     [ObservableProperty]
+    public partial string AutostartSummary { get; private set; } = "Revisando…";
+
+    [ObservableProperty]
+    public partial string SupervisorSummary { get; private set; } = "Revisando…";
+
+    [ObservableProperty]
     [NotifyCanExecuteChangedFor(nameof(StartCommand), nameof(RestartCommand), nameof(AskStopCommand))]
     public partial bool Busy { get; private set; }
 
@@ -242,7 +251,8 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
         var problem = await _services.Links.CopyAsync(error);
         if(problem == null) {
             _services.Toasts.Show("Error copiado");
-        } else {
+        }
+        else {
             ShowProblem(problem);
         }
     }
@@ -267,11 +277,28 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
         var result = await _services.Channel.GetStatusAsync();
         if(result.Value is { } status) {
             ShowRunning(status);
-        } else {
+        }
+        else {
             await ShowNotRunningAsync(result.Error);
         }
 
+        await ShowServiceDetailsAsync();
         Loaded = true;
+    }
+
+    private async Task ShowServiceDetailsAsync() {
+        var state = await _services.Controller.GetStateAsync();
+        SupervisorSummary = state.SupervisorProcessId is { } pid ? $"Corriendo (PID {pid.ToString(CultureInfo.InvariantCulture)})" : "No está corriendo";
+        var now = _services.Time.GetUtcNow();
+        if(_autostartCheckedAt is { } checkedAt && now - checkedAt < AutostartRefreshInterval) {
+            return;
+        }
+
+        _autostartCheckedAt = now;
+        var autostart = await _services.Controller.GetAutostartAsync();
+        AutostartSummary = !autostart.Installed ? "Apagado (actívalo en Configuración)"
+            : autostart.Paused ? "En pausa: vuelve cuando inicies el bot"
+            : "Activado";
     }
 
     private async Task RunAsync(ServiceAction action) {
@@ -282,7 +309,8 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
             var result = await _services.Controller.RunAsync(action);
             if(result.Succeeded) {
                 _services.Toasts.Show(result.Message);
-            } else {
+            }
+            else {
                 ShowProblem(result.Message);
             }
         } finally {
@@ -290,6 +318,7 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
             BusyText = null;
         }
 
+        _autostartCheckedAt = null;
         await RefreshAsync();
     }
 
@@ -315,7 +344,8 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
         if(status.LastError is { } error) {
             LastError = error.Summary;
             LastErrorTitle = $"Último error · {RelativeTime.Ago(error.At, _services.Time.GetUtcNow())}";
-        } else {
+        }
+        else {
             LastError = null;
             LastErrorTitle = null;
         }

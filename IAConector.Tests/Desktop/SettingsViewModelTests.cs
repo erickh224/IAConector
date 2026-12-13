@@ -112,6 +112,87 @@ public sealed class SettingsViewModelTests {
     }
 
     [Fact]
+    public void Autostart_starts_off_when_nothing_is_installed() {
+        Settings.AutostartLoaded.Should().BeTrue();
+        Settings.AutostartOn.Should().BeFalse();
+        Settings.AutostartStateText.Should().Be("Apagado");
+        Settings.CanToggleAutostart.Should().BeTrue();
+        _panel.Controller.AutostartChanges.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Turning_autostart_on_installs_it_and_confirms() {
+        Settings.AutostartOn = true;
+        await Settings.AutostartUpdate;
+
+        _panel.Controller.AutostartChanges.Should().Equal(true);
+        Settings.AutostartOn.Should().BeTrue();
+        Settings.AutostartStateText.Should().Be("Activado");
+        Settings.AutostartProblem.Should().BeNull();
+        _panel.Toasts.Shown.Should().Equal(("Listo: el bot arranca solo y vuelve si se cae.", MessageSeverity.Success));
+    }
+
+    [Fact]
+    public async Task Turning_autostart_off_removes_it() {
+        _panel.Controller.Autostart = new AutostartStatus(true, false, false);
+        await Settings.RefreshAutostartAsync();
+        Settings.AutostartOn.Should().BeTrue();
+
+        Settings.AutostartOn = false;
+        await Settings.AutostartUpdate;
+
+        _panel.Controller.AutostartChanges.Should().Equal(false);
+        Settings.AutostartStateText.Should().Be("Apagado");
+    }
+
+    [Fact]
+    public async Task A_failed_change_shows_why_and_puts_the_switch_back_where_it_really_is() {
+        _panel.Controller.AutostartResult = new ServiceRunResult(false, "Registro la tarea IAConector-app: Falló (código 1): Acceso denegado.");
+
+        Settings.AutostartOn = true;
+        await Settings.AutostartUpdate;
+
+        Settings.AutostartOn.Should().BeFalse();
+        Settings.AutostartProblem.Should().Be("Registro la tarea IAConector-app: Falló (código 1): Acceso denegado.");
+        Settings.AutostartBusy.Should().BeFalse();
+        _panel.Toasts.Shown.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task A_task_paused_by_stop_keeps_the_switch_on_with_a_note() {
+        _panel.Controller.Autostart = new AutostartStatus(true, true, false);
+
+        await Settings.RefreshAutostartAsync();
+
+        Settings.AutostartOn.Should().BeTrue();
+        Settings.AutostartStateText.Should().Be("En pausa");
+        Settings.ShowsAutostartPaused.Should().BeTrue();
+        Settings.AutostartPausedNote.Should().Be(SettingsViewModel.PausedNote(UserConfigFile.CurrentPlatform));
+        _panel.Controller.AutostartChanges.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task An_old_task_can_be_updated_to_the_supervised_one() {
+        _panel.Controller.Autostart = new AutostartStatus(true, false, true);
+        await Settings.RefreshAutostartAsync();
+        Settings.ShowsAutostartOutdated.Should().BeTrue();
+
+        await Settings.UpdateAutostartCommand.ExecuteAsync(null);
+
+        _panel.Controller.AutostartChanges.Should().Equal(true);
+        Settings.ShowsAutostartOutdated.Should().BeFalse();
+    }
+
+    [Theory]
+    [InlineData(UserConfigPlatform.Windows, "Con el Programador de tareas de Windows: lo enciende al iniciar sesión y, si se cae, lo vuelve a levantar en segundos.", "Detuviste el bot: vuelve cuando lo inicies desde Inicio.")]
+    [InlineData(UserConfigPlatform.MacOS, "Con launchd de macOS: lo enciende al iniciar sesión y lo vuelve a levantar si se cae.", "El bot está detenido: vuelve cuando lo inicies desde Inicio o al iniciar sesión otra vez.")]
+    [InlineData(UserConfigPlatform.Linux, "Con systemd de tu usuario: lo enciende al iniciar sesión y lo vuelve a levantar si se cae.", "El bot está detenido: vuelve cuando lo inicies desde Inicio o al iniciar sesión otra vez.")]
+    public void Each_system_explains_autostart_in_one_line(UserConfigPlatform platform, string explanation, string paused) {
+        SettingsViewModel.ExplainAutostart(platform).Should().Be(explanation);
+        SettingsViewModel.PausedNote(platform).Should().Be(paused);
+    }
+
+    [Fact]
     public void The_PIN_is_managed_with_the_same_commands_as_the_terminal() {
         SettingsViewModel.ChangePinCommand.Should().Be("iaconector admin pin");
         SettingsViewModel.ResetPinCommand.Should().Be("iaconector admin pin --reset");
