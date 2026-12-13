@@ -47,8 +47,22 @@
                         </StackPanel>
                     </StackPanel>
                     <StackPanel Name="HeroActions" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-                        <Button Classes="primary" Content="{Binding StartText}" c:ButtonAssist.Icon="{StaticResource Icon.Play}"
-                                Command="{Binding StartCommand}" IsVisible="{Binding !IsRunning}" />
+                        <Button Classes="primary" Content="{Binding StartText}" c:ButtonAssist.Icon="{StaticResource Icon.Play}" Command="{Binding StartCommand}">
+                            <Button.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!IsRunning" />
+                                    <Binding Path="!NeedsSetup" />
+                                </MultiBinding>
+                            </Button.IsVisible>
+                        </Button>
+                        <Button Content="{Binding StartText}" c:ButtonAssist.Icon="{StaticResource Icon.Play}" Command="{Binding StartCommand}">
+                            <Button.IsVisible>
+                                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                    <Binding Path="!IsRunning" />
+                                    <Binding Path="NeedsSetup" />
+                                </MultiBinding>
+                            </Button.IsVisible>
+                        </Button>
                         <Button Classes="primary" Content="Reiniciar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}"
                                 Command="{Binding RestartCommand}" IsVisible="{Binding IsRunning}" />
                         <Button Content="Más" c:ButtonAssist.Icon="{StaticResource Icon.MoreHorizontal}" AutomationProperties.Name="Más acciones del bot">
@@ -71,8 +85,12 @@
                 </Grid>
             </Border>
 
-            <c:InlineMessage Severity="Info" Title="Falta terminar la configuración" Message="{Binding SetupMissingText}"
-                             ActionText="Continuar la configuración guiada" ActionCommand="{Binding ContinueSetupCommand}" IsVisible="{Binding NeedsSetup}" />
+            <c:InlineMessage Severity="Info" Title="Falta terminar la configuración" Message="{Binding SetupMissingText}" IsVisible="{Binding NeedsSetup}">
+                <c:InlineMessage.Actions>
+                    <Button Classes="primary" Content="Continuar la configuración guiada" c:ButtonAssist.Icon="{StaticResource Icon.ChevronRight}"
+                            c:ButtonAssist.IconAfter="True" Command="{Binding ContinueSetupCommand}" />
+                </c:InlineMessage.Actions>
+            </c:InlineMessage>
 
             <c:InlineMessage Severity="Error" Message="{Binding ActionMessage}" IsClosable="True" Closed="OnActionMessageClosed"
                              IsOpen="{Binding ActionMessage, Mode=OneWay, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
@@ -108,7 +126,7 @@
                     <TextBlock Classes="Body Secondary" Text="{Binding ControllerDetail}" />
                 </c:Card>
                 <c:Card Header="Solicitudes pendientes" Icon="{StaticResource Icon.PersonAdd}">
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16" VerticalAlignment="Top">
                         <TextBlock Classes="Display" Text="{Binding PendingCount}" VerticalAlignment="Center"
                                    AutomationProperties.Name="{Binding PendingText}" />
                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
