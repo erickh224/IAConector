@@ -31,12 +31,16 @@ Antes de empezar, ten instalados [herdr](https://herdr.dev) y Claude Code (con l
 
 ## Que arranque solo
 
-Agrega `-Autostart` (Windows) o `--autostart` (macOS y Linux) al instalador. Queda corriendo en segundo plano y vuelve
-solo al iniciar sesión o si se cae: con el Programador de tareas en Windows, launchd en macOS y systemd en Linux. Sin
-esa opción no se instala nada que arranque solo.
+Agrega `-Autostart` (Windows) o `--autostart` (macOS y Linux) al instalador, o corre `iaconector autostart on` cuando
+quieras. Queda corriendo en segundo plano y vuelve solo al iniciar sesión o si se cae: con el Programador de tareas y un
+supervisor que lo relanza en segundos en Windows, launchd en macOS y systemd en Linux. Sin eso no se instala nada que
+arranque solo.
 
-- `iaconector status`: la versión, si está corriendo, si arranca solo y las últimas líneas del log.
-- `iaconector restart` y `iaconector stop`: lo reinician o lo detienen (`--dry-run` muestra qué harían).
+- `iaconector status`: la versión, si está corriendo, si hay supervisor, si arranca solo y las últimas líneas del log.
+- `iaconector restart` y `iaconector stop`: lo reinician o lo detienen de verdad, supervisor incluido (`--dry-run`
+  muestra qué harían).
+- `iaconector autostart on`, `off` y `status`: activa, quita o revisa el arranque automático (`--dry-run` muestra la
+  definición sin instalarla).
 - `iaconector notify <tema|general> "<texto>"`: te manda un aviso al tema de una sesión o al General, desde un script.
 - `iaconector --version`: la versión instalada.
 

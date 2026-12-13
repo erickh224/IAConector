@@ -2,7 +2,7 @@
 # Instala IAConector para tu usuario en macOS o Linux, sin sudo, y corre la configuración guiada.
 #
 #   sh install.sh               copia el programa, crea el comando "iaconector" y corre "iaconector setup"
-#   sh install.sh --autostart   además lo deja arrancando solo (launchd en macOS, systemd --user en Linux)
+#   sh install.sh --autostart   además corre "iaconector autostart on" (launchd en macOS, systemd --user en Linux)
 #   sh install.sh --no-setup    no corre la configuración guiada
 #   sh install.sh --dry-run     muestra lo que haría, sin cambiar nada
 #
@@ -69,20 +69,6 @@ run() {
     fi
 }
 
-write_file() {
-    # write_file <ruta> <contenido>
-    if [ "$DRY_RUN" -eq 1 ]; then
-        echo "[dry-run] escribir $1:"
-        printf '%s\n' "$2" | sed 's/^/    /'
-    else
-        printf '%s\n' "$2" > "$1"
-    fi
-}
-
-xml_escape() {
-    printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g' -e 's/"/\&quot;/g'
-}
-
 copy_files() {
     run mkdir -p "$APP_DIR"
     # Se copia a un temporal y se renombra: un bot corriendo sigue con su versión hasta que se reinicie.
@@ -107,34 +93,11 @@ copy_files() {
     echo "IAConector quedó en $APP_DIR y el comando en $BIN_DIR/iaconector."
 }
 
+# "iaconector autostart on" escribe el agente de launchd o la unidad de systemd --user y lo arranca: el mismo comando que
+# usa la app de escritorio, así la definición vive en un solo lugar.
 install_launchd() {
-    agents="$HOME/Library/LaunchAgents"
-    plist="$agents/$AGENT_LABEL.plist"
-    domain="gui/$(id -u)"
-    content="<?xml version=\"1.0\" encoding=\"UTF-8\"?>
-<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">
-<plist version=\"1.0\">
-<dict>
-  <key>Label</key><string>$AGENT_LABEL</string>
-  <key>ProgramArguments</key><array><string>$(xml_escape "$TARGET_EXE")</string></array>
-  <key>WorkingDirectory</key><string>$(xml_escape "$APP_DIR")</string>
-  <key>EnvironmentVariables</key><dict><key>PATH</key><string>$(xml_escape "$PATH")</string></dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>ThrottleInterval</key><integer>30</integer>
-</dict>
-</plist>"
-    run mkdir -p "$agents" "$LOG_DIR"
-    write_file "$plist" "$content"
-    run launchctl bootout "$domain/$AGENT_LABEL" 2>/dev/null || true
-    if ! run launchctl bootstrap "$domain" "$plist" 2>/dev/null; then
-        run launchctl load -w "$plist"
-    fi
-    echo "Arranque automático con launchd ($plist). Log: $LOG_DIR/iaconector.log"
-}
-
-systemd_quote() {
-    printf '"%s"' "$(printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g' -e 's/%/%%/g')"
+    run "$TARGET_EXE" autostart on
+    echo "Arranque automático con launchd ($HOME/Library/LaunchAgents/$AGENT_LABEL.plist). Log: $LOG_DIR/iaconector.log"
 }
 
 install_systemd() {
@@ -143,29 +106,8 @@ install_systemd() {
         AUTOSTART=0
         return 0
     fi
-    units="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-    unit="$units/$UNIT_NAME"
-    content="[Unit]
-Description=IAConector (Telegram con tus sesiones de herdr)
-After=network-online.target
-
-[Service]
-ExecStart=$(systemd_quote "$TARGET_EXE")
-WorkingDirectory=$(systemd_quote "$APP_DIR")
-Environment=$(systemd_quote "PATH=$PATH")
-Restart=always
-RestartSec=30
-StandardOutput=null
-StandardError=journal
-
-[Install]
-WantedBy=default.target"
-    run mkdir -p "$units"
-    write_file "$unit" "$content"
-    run systemctl --user daemon-reload
-    run systemctl --user enable "$UNIT_NAME"
-    run systemctl --user restart "$UNIT_NAME"
-    echo "Arranque automático con systemd ($unit). Log: $LOG_DIR/iaconector.log"
+    run "$TARGET_EXE" autostart on
+    echo "Arranque automático con systemd (${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/$UNIT_NAME). Log: $LOG_DIR/iaconector.log"
     echo "Para que siga corriendo sin una sesión abierta: loginctl enable-linger \"$(id -un)\""
 }
 

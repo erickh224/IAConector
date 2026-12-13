@@ -7,9 +7,11 @@ Copia iaconector.exe y appsettings.json de esta carpeta a -InstallPath (por defe
 %LOCALAPPDATA%\Programs\IAConector), crea ahí el acceso "iaconector" y agrega esa carpeta al PATH de tu usuario. Después
 corre "iaconector setup", que pide el token del bot y detecta tu grupo; con -NoSetup se lo salta.
 
-Con -Autostart registra además la tarea programada "IAConector-app" de tu usuario: levanta el bot sin ventana al iniciar
-sesión, al desbloquear, al volver de suspensión y cada 15 min si se cayó. Sin -Autostart no se registra nada: arrancas el
-bot cuando quieras con "iaconector". El bot escribe su log, rotado por tamaño, en %LOCALAPPDATA%\IAConector\logs\iaconector.log.
+Con -Autostart corre además "iaconector autostart on", que registra la tarea programada "IAConector-app" de tu usuario:
+levanta sin ventana el supervisor del bot al iniciar sesión, al desbloquear, al volver de suspensión y cada 15 min si no
+está corriendo, y el supervisor vuelve a levantar el bot en segundos si se cae. Sin -Autostart no se registra nada:
+arrancas el bot cuando quieras con "iaconector", y el arranque automático se activa o apaga después con
+"iaconector autostart on" u "off". El bot escribe su log, rotado por tamaño, en %LOCALAPPDATA%\IAConector\logs\iaconector.log.
 Con la tarea instalada, "iaconector status", "iaconector restart" e "iaconector stop" la manejan. Si encuentra la tarea
 "IAConector" del arranque automático anterior (scripts\supervisor.ps1 del repo), la borra: quedaría compitiendo con esta.
 
@@ -30,6 +32,7 @@ param(
     [string]$InstallPath = (Join-Path $env:LOCALAPPDATA 'Programs\IAConector'),
     [switch]$Autostart,
     [switch]$NoSetup,
+    [ValidateSet('IAConector-app')]
     [string]$TaskName = 'IAConector-app'
 )
 
@@ -46,7 +49,6 @@ if(-not (Test-Path -LiteralPath $sourceExe)) {
 $InstallPath = [System.IO.Path]::GetFullPath($InstallPath).TrimEnd('\')
 $targetExe = Join-Path $InstallPath $exeName
 $legacyLauncher = Join-Path $InstallPath 'iaconector.cmd'
-$logPath = Join-Path $env:LOCALAPPDATA 'IAConector\logs\iaconector.log'
 $legacyTaskName = 'IAConector'
 
 function Get-ProcessRunningFrom([string]$Folder) {
@@ -108,10 +110,6 @@ function Add-UserPath([string]$Folder) {
     return $true
 }
 
-function ConvertTo-XmlText([string]$Value) {
-    return [System.Security.SecurityElement]::Escape($Value)
-}
-
 <#
 .SYNOPSIS
 La tarea "IAConector" del arranque automático anterior corría scripts\supervisor.ps1 desde el repo, que ya no existe:
@@ -141,84 +139,11 @@ function Remove-LegacyAutostart {
 }
 
 function Register-Autostart {
-    $system32 = Join-Path $env:SystemRoot 'System32'
-    $conhost = Join-Path $system32 'conhost.exe'
-    if(-not (Test-Path -LiteralPath $conhost)) {
-        throw "No encontré ${conhost}: esta versión de Windows no puede correr el bot sin ventana."
-    }
-    $userSid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-    $repetitionStart = (Get-Date).ToString('s', [System.Globalization.CultureInfo]::InvariantCulture)
-    $wakeQuery = '<QueryList><Query Id="0" Path="System">' +
-        '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Power-Troubleshooter''] and EventID=1]]</Select>' +
-        '<Select Path="System">*[System[Provider[@Name=''Microsoft-Windows-Kernel-Power''] and EventID=507]]</Select>' +
-        '</Query></QueryList>'
-    $arguments = '--headless "{0}"' -f $targetExe
-    $taskXml = @"
-<?xml version="1.0" encoding="UTF-16"?>
-<Task version="1.4" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
-  <RegistrationInfo>
-    <Description>Mantiene IAConector corriendo sin ventana: al iniciar sesión, al desbloquear, al despertar y cada 15 min si se cayó. Se quita con uninstall.ps1.</Description>
-  </RegistrationInfo>
-  <Triggers>
-    <LogonTrigger>
-      <Enabled>true</Enabled>
-      <UserId>$(ConvertTo-XmlText $userSid)</UserId>
-    </LogonTrigger>
-    <TimeTrigger>
-      <Enabled>true</Enabled>
-      <StartBoundary>$repetitionStart</StartBoundary>
-      <Repetition>
-        <Interval>PT15M</Interval>
-        <StopAtDurationEnd>false</StopAtDurationEnd>
-      </Repetition>
-    </TimeTrigger>
-    <SessionStateChangeTrigger>
-      <Enabled>true</Enabled>
-      <StateChange>SessionUnlock</StateChange>
-      <UserId>$(ConvertTo-XmlText $userSid)</UserId>
-    </SessionStateChangeTrigger>
-    <EventTrigger>
-      <Enabled>true</Enabled>
-      <Subscription>$(ConvertTo-XmlText $wakeQuery)</Subscription>
-    </EventTrigger>
-  </Triggers>
-  <Principals>
-    <Principal id="Author">
-      <UserId>$(ConvertTo-XmlText $userSid)</UserId>
-      <LogonType>InteractiveToken</LogonType>
-      <RunLevel>LeastPrivilege</RunLevel>
-    </Principal>
-  </Principals>
-  <Settings>
-    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
-    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
-    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
-    <StartWhenAvailable>true</StartWhenAvailable>
-    <IdleSettings>
-      <StopOnIdleEnd>false</StopOnIdleEnd>
-      <RestartOnIdle>false</RestartOnIdle>
-    </IdleSettings>
-    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
-    <Priority>5</Priority>
-    <RestartOnFailure>
-      <Interval>PT1M</Interval>
-      <Count>3</Count>
-    </RestartOnFailure>
-  </Settings>
-  <Actions Context="Author">
-    <Exec>
-      <Command>$(ConvertTo-XmlText $conhost)</Command>
-      <Arguments>$(ConvertTo-XmlText $arguments)</Arguments>
-      <WorkingDirectory>$(ConvertTo-XmlText $InstallPath)</WorkingDirectory>
-    </Exec>
-  </Actions>
-</Task>
-"@
-    if($PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Registrar y arrancar')) {
-        New-Item -ItemType Directory -Path (Split-Path -Parent $logPath) -Force | Out-Null
-        Register-ScheduledTask -TaskName $TaskName -Xml $taskXml -Force | Out-Null
-        Start-ScheduledTask -TaskName $TaskName
-        Write-Host "Tarea `"$TaskName`" registrada y arrancada. Log: $logPath"
+    if($PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Registrar y arrancar con "iaconector autostart on"')) {
+        & $targetExe autostart on
+        if($LASTEXITCODE -ne 0) {
+            throw "No pude activar el arranque automático: ""iaconector autostart on"" terminó con código $LASTEXITCODE."
+        }
     }
 }
 
