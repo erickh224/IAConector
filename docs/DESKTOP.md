@@ -18,7 +18,7 @@ automática vienen en la fase siguiente.
 
 | Pantalla | Qué hace |
 |----------|----------|
-| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y ofrece continuar el asistente. «Detalles técnicos» guarda PID, rutas de configuración, log y datos |
+| **Inicio** | Lo mismo que `iaconector admin estado`, renovado cada 5 segundos. Arriba, una frase con el estado («El bot está funcionando», «El bot está detenido» o «El bot no responde» si su proceso sigue vivo), desde cuándo corre y la versión, con **Iniciar** o **Reiniciar** y el menú **Más** (Detener, Abrir el log). **Reiniciar** y **Detener** hacen lo mismo que `iaconector restart` y `stop` (por el arranque automático si está instalado, o el proceso si no); **Detener** pide confirmación en un diálogo. Con el bot corriendo, cuatro tarjetas: Telegram (bot, dueño y grupo), herdr (carpeta y sesiones), asistente central y solicitudes pendientes con **Revisar**, que abre Personas filtrada por pendientes. El último error dice hace cuánto pasó y se puede copiar. Si falta parte de la configuración, lo dice y la acción principal pasa a ser **Continuar la configuración guiada**. «Detalles técnicos» guarda PID, rutas de configuración, log y datos |
 | **Asistente** | El asistente del primer uso, sin escribir ids: ocupa toda la ventana mientras falte el token, un dueño o el grupo (o elegir solo el chat privado), y retoma en el primer paso pendiente. **Bienvenida**: qué necesitas y si herdr y Claude Code están en el PATH (si faltan, lo avisa y deja seguir). **Bot**: un QR que abre @BotFather, las instrucciones de `/newbot` y el token en un campo oculto que se revisa mientras escribes y se valida con Telegram (`getMe`); si ya hay un bot guardado, puedes seguir con ese. **Encender**: guarda el token, inicia o reinicia el bot y espera a que responda con Telegram activo; si no encuentra el programa, explica cómo instalarlo. **Tú**: un QR y «Copiar enlace» que muestran en cuanto tocas Iniciar que quedaste como dueño. **Grupo**: un QR que agrega el bot como administrador, con una lista en vivo de lo que falta (agregarlo, los temas, «Gestionar temas» y, opcional, «Eliminar mensajes»); en «¿No puedes escanear?» están la detección anterior con un mensaje (abre la configuración manual) y seguir solo con el chat privado. **Espacio**: carpeta de trabajo, asistente central y, en «Opciones avanzadas», sesiones con escritura y la llave de Anthropic. **Protege la administración**: crear el PIN, opcional, si todavía no existe. **Listo**: un resumen con «Cambiar» por fila, y «Guardar y reiniciar el bot». Los códigos se consultan cada 3 s, muestran cuánto falta para que venzan, se regeneran al vencer y se cancelan al ir atrás o salir. Pide el PIN si existe; si no existe y ya hay un dueño, te pide crearlo antes de vincular el grupo. Paso a paso, qué es un deep link y un QR: [INSTALACION.md](INSTALACION.md#vincular-con-telegram-con-códigos-qr) |
 | **Configuración manual** | Los pasos de `iaconector setup`: token del bot validado con Telegram (`getMe`), detección del grupo con temas con un mensaje que escribes en él, carpeta de trabajo, sesiones a las que el bot puede escribir, nombre del asistente central y la llave de Anthropic (opcional). Si ya hay un token guardado, puedes seguir con ese bot sin volver a escribirlo. Guarda el mismo `config.json` que la terminal y al final ofrece reiniciar el bot para que lo tome |
 | **Personas** | Protegida con el PIN de administración, en una tarjeta centrada. Si todavía no hay PIN, lo crea; si hubo muchos fallos, muestra cuánto falta para volver a probar. Busca por nombre o @usuario (sin importar mayúsculas ni tildes) y filtra por Todas, Pendientes, Activas o Bloqueadas, con el conteo de cada una. Cada fila muestra iniciales, nombre, rol, estado y última actividad; las pendientes tienen **Aprobar como lector** (con operador en el desplegable) y **Bloquear**, las activas cambian de rol o se bloquean desde **⋯**, y las bloqueadas se desbloquean. Bloquear pide confirmación. En ventanas angostas todas las acciones pasan al menú **⋯**. Los dueños de `ChatAccess:Owners` se ven pero no se tocan. Cada cambio pasa por el bot, con las mismas reglas de `/acceso`, y los dueños reciben el aviso en Telegram |
@@ -83,7 +83,10 @@ dotnet run --project IAConector.Desktop     # en otra, con las mismas variables
 ```
 
 **Detener** e **Iniciar** actúan sobre el bot que indica `Bot:InstanceLockPath`: con estas variables, sobre el de
-prueba.
+prueba. Lo mismo `iaconector stop` con las mismas variables, que es la forma segura de apagarlo al terminar. La app guarda
+su propio estado (el candado de instancia única y el tema elegido) en la carpeta de ese candado, así que con estas
+variables tampoco toca la de tu bot real y puede abrirse junto a la app que ya usas. Para revisar que responde sin abrir
+la ventana: `iaconector admin estado` con las mismas variables.
 
 ## Para quien la programa
 
@@ -169,9 +172,15 @@ Controles de `Controls/` (espacio de nombres `IAConector.Desktop.Controls`, pref
 El tema que eliges (sistema, claro u oscuro) es una preferencia de esta app y no del bot: se guarda en
 `iaconector-desktop.preferences.json`, junto al candado de instancia única de la app, y no en `config.json`.
 
-Para ver todos los controles en los dos temas, corre las pruebas de `ControlsRenderingTests` y
-`ScreensRenderingTests` con la variable `IACONECTOR_CAPTURES` apuntando a una carpeta: guardan ahí las capturas
-(galería de controles, marco del asistente y cada pantalla en 640x480, 1024x700 y 1280x800).
+Para ver todos los controles en los dos temas, corre las pruebas de `ControlsRenderingTests`,
+`ScreensRenderingTests` y `OnboardingHeadlessTests` con la variable `IACONECTOR_CAPTURES` apuntando a una carpeta:
+guardan ahí las capturas (galería de controles, marco del asistente, cada paso del asistente y cada pantalla del panel en
+640x480, 1024x700 y 1280x800, y algunas al 150 % de escala en `escala-150`):
+
+```powershell
+$env:IACONECTOR_CAPTURES = "$env:TEMP\capturas"
+dotnet test IAConector.Tests --filter "FullyQualifiedName~RenderingTests|FullyQualifiedName~OnboardingHeadless"
+```
 
 Reglas de dependencias en [ARCHITECTURE.md](ARCHITECTURE.md#capas). Las pruebas están en `IAConector.Tests/Desktop`
 (ver [UNIT-TESTING.md](UNIT-TESTING.md)).
