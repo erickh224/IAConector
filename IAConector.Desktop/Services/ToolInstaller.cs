@@ -58,7 +58,15 @@ public interface IToolInstallRunner {
 
 internal sealed class ToolInstallRunner : IToolInstallRunner {
 
-    private static readonly TimeSpan _timeout = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan _defaultTimeout = TimeSpan.FromMinutes(10);
+    private readonly TimeSpan _timeout;
+
+    public ToolInstallRunner() : this(_defaultTimeout) {
+    }
+
+    internal ToolInstallRunner(TimeSpan timeout) {
+        _timeout = timeout;
+    }
 
     public async Task<CommandResult> RunAsync(ToolInstallPlan plan, CancellationToken cancellationToken = default) {
         var info = new ProcessStartInfo(plan.FileName, plan.Arguments) {
@@ -67,23 +75,42 @@ internal sealed class ToolInstallRunner : IToolInstallRunner {
             RedirectStandardOutput = true,
             RedirectStandardError = true
         };
+        Process? process;
         try {
-            using var process = Process.Start(info);
-            if(process == null) {
-                return new CommandResult(-1, $"No pude ejecutar {plan.FileName}.");
-            }
-
-            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            timeout.CancelAfter(_timeout);
-            var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
-            var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
-            await process.WaitForExitAsync(timeout.Token);
-            RefreshPath();
-            return new CommandResult(process.ExitCode, (await stdout) + (await stderr));
+            process = Process.Start(info);
         } catch(Win32Exception ex) {
             return new CommandResult(-1, $"No pude ejecutar {plan.FileName}: {ex.Message}");
-        } catch(OperationCanceledException) when(!cancellationToken.IsCancellationRequested) {
-            return new CommandResult(-1, $"La instalación no terminó en {_timeout.TotalMinutes} minutos.");
+        }
+
+        if(process == null) {
+            return new CommandResult(-1, $"No pude ejecutar {plan.FileName}.");
+        }
+
+        using(process) {
+            try {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                timeout.CancelAfter(_timeout);
+                var stdout = process.StandardOutput.ReadToEndAsync(timeout.Token);
+                var stderr = process.StandardError.ReadToEndAsync(timeout.Token);
+                await process.WaitForExitAsync(timeout.Token);
+                RefreshPath();
+                return new CommandResult(process.ExitCode, (await stdout) + (await stderr));
+            } catch(OperationCanceledException) {
+                Stop(process);
+                if(cancellationToken.IsCancellationRequested) {
+                    throw;
+                }
+
+                return new CommandResult(-1, $"La instalación no terminó en {_timeout.TotalMinutes:0.#} minutos: la detuve.");
+            }
+        }
+    }
+
+    private static void Stop(Process process) {
+        try {
+            process.Kill(entireProcessTree: true);
+        } catch(Exception ex) when(ex is InvalidOperationException or Win32Exception or NotSupportedException) {
+            return;
         }
     }
 
