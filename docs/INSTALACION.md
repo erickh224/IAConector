@@ -1,13 +1,16 @@
 # Instalación y configuración
 
-La forma corta: descargas el paquete de tu sistema de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest), corres el
-instalador y le hablas al bot. No necesitas .NET ni
-configurar una base de datos (es un archivo local que IAConector crea solo). Más abajo está la
-[instalación manual desde el código](#instalación-manual-desde-el-código), para desarrollar o ajustar todo a mano.
+La forma corta: consigues el paquete de tu sistema, corres el instalador y le hablas al bot. No necesitas .NET ni
+configurar una base de datos (es un archivo local que IAConector crea solo). Hoy no hay versiones en la [página de
+Releases](https://github.com/erickh224/IAConector/releases): el paquete se arma en local con `scripts/publish.ps1` o
+`scripts/publish.sh` ([Armar los paquetes](#armar-los-paquetes)) y el instalador de Windows con
+`scripts\package\package-windows.ps1` ([Armar el instalador](#armar-el-instalador)). Releases llegará cuando se
+publique el primer tag `v*`. Más abajo está la [instalación manual desde el
+código](#instalación-manual-desde-el-código), para desarrollar o ajustar todo a mano.
 
 **Antes de empezar**, ten instalados [herdr](https://herdr.dev) y Claude Code (con la sesión iniciada en `claude`), y
-una cuenta de Telegram. En Windows, el instalador de la app te ofrece instalarlos (ver
-[herdr y Claude Code](#herdr-y-claude-code-instalados-con-tu-permiso)).
+una cuenta de Telegram. La configuración guiada de la app de escritorio te ofrece instalarlos, en Windows y también
+en macOS y Linux (ver [herdr y Claude Code](#herdr-y-claude-code-instalados-con-tu-permiso)).
 
 ## Windows con instalador (app de escritorio y actualizaciones)
 
@@ -49,6 +52,7 @@ carpeta de actualizaciones.
 %LOCALAPPDATA%\IAConectorApp
 ├── IAConector Desktop.exe      acceso que abre current\iaconector-desktop.exe
 ├── Update.exe                  el actualizador de Velopack
+├── packages\                   los paquetes que guarda Velopack
 └── current\                    se reemplaza entera en cada actualización
     ├── iaconector-desktop.exe  la app
     ├── iaconector.exe          el bot (y la terminal: status, stop, autostart…)
@@ -71,9 +75,9 @@ carpeta del programa queda al lado de tus datos y no los contiene.
 
 La prueba `InstallLayoutTests` fija que la carpeta del programa nunca es igual ni contiene la de datos, la de
 configuración ni la del log, y que el script usa el mismo identificador. `Setup.exe --installto <carpeta>` instala en
-otra carpeta: no elijas `%LOCALAPPDATA%\IAConector` ni una que la contenga. Si la carpeta ya tiene archivos, `Setup.exe`
-pregunta si la sobrescribe y, si aceptas, la vacía al instalar; desinstalar también la vacía. Si igual queda así,
-Configuración → Actualizaciones lo avisa en rojo.
+otra carpeta: no elijas `%LOCALAPPDATA%\IAConector`, ni una que la contenga, ni una que esté dentro de ella. Si la
+carpeta ya tiene archivos, `Setup.exe` pregunta si la sobrescribe y, si aceptas, la vacía al instalar; desinstalar
+también la vacía. Si igual queda así, Configuración → Actualizaciones lo avisa en rojo.
 
 El instalador no agrega `iaconector` al PATH. Para usar la terminal, llama al bot por su ruta
 (`& "$env:LOCALAPPDATA\IAConectorApp\current\iaconector.exe" status`) o instala además el paquete `.zip` (ver
@@ -139,11 +143,13 @@ del paquete `.zip` no se toca), y solo entonces borra la carpeta.
 
 ### herdr y Claude Code, instalados con tu permiso
 
-En la configuración guiada, «Bienvenida» revisa si `herdr` y `claude` están en el PATH. A la que falte le ofrece
+En el primer paso de la configuración guiada de la app («Conecta tus sesiones de Claude Code con Telegram»), la
+tarjeta «Herramientas en este PC» revisa si `herdr` y `claude` están en el PATH. A la que falte le ofrece
 **Instalar…**, que no instala nada todavía: muestra el comando exacto que va a correr, con «Copiar el comando» y el
 enlace a las instrucciones oficiales. Solo **Instalar ahora** lo ejecuta, con tu usuario y sin administrador, y
-**Cancelar** no corre nada. Al terminar, la app relee el PATH de tu usuario y vuelve a revisar: dice si quedó instalado
-o, si no lo encuentra, que abras una terminal nueva o sigas las instrucciones oficiales.
+**Cancelar** no corre nada. En Windows corre con PowerShell; en macOS y Linux, con `/bin/sh -c`. Si no termina en 10
+minutos, la app lo detiene. Al terminar vuelve a revisar (en Windows, antes relee el PATH de tu usuario y del sistema):
+dice si quedó instalado o, si no lo encuentra, que abras una terminal nueva o sigas las instrucciones oficiales.
 
 | Herramienta | Comando que corre (Windows) | macOS y Linux | Fuente |
 |-------------|-----------------------------|---------------|--------|
@@ -161,11 +167,17 @@ Son dos formas de instalar lo mismo y conviene usar una. El instalador trae la a
 `.zip` con `install.ps1` trae solo el bot de terminal, lo deja en `%LOCALAPPDATA%\Programs\IAConector` con
 `iaconector` en el PATH y se actualiza corriendo el instalador nuevo. Comparten datos y configuración. Si tienes los
 dos, la app usa siempre el `iaconector.exe` que viene con ella, y la tarea `IAConector-app` (una sola por usuario) corre
-el del último que activó el arranque automático.
+el del último que activó el arranque automático. Ojo con dos casos:
+
+- Reinstalar el `.zip` con la tarea ya creada corre `iaconector autostart on` aunque no pongas `-Autostart`: la tarea
+  queda apuntando al `iaconector.exe` del `.zip`, aunque la hubiera activado la app.
+- `uninstall.ps1` del `.zip` borra la tarea `IAConector-app` sin revisar a qué programa apunta: si la había activado la
+  app, también se pierde. Vuelve a activarla con el interruptor de la app.
 
 ## Windows con el paquete .zip (solo terminal)
 
-1. **Descarga** `iaconector-win-x64.zip` de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y descomprímelo.
+1. **Consigue** `iaconector-win-x64.zip` (ver [Armar los paquetes](#armar-los-paquetes)) y descomprímelo: deja una
+   carpeta `iaconector-win-x64`.
 2. **Instala**: en esa carpeta abre PowerShell y corre
 
    ```powershell
@@ -177,21 +189,19 @@ el del último que activó el arranque automático.
 
 ## macOS
 
-1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) `iaconector-osx-arm64.tar.gz` (Apple Silicon) o
-   `iaconector-osx-x64.tar.gz` (Intel) y descomprímelo:
+1. **Consigue** `iaconector-osx-arm64.tar.gz` (Apple Silicon) o `iaconector-osx-x64.tar.gz` (Intel) y descomprímelo:
    `tar -xzf iaconector-osx-arm64.tar.gz`.
 2. **Instala**: `sh iaconector-osx-arm64/install.sh`
 3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
 
 ## Linux
 
-1. **Descarga** de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) `iaconector-linux-x64.tar.gz` (o
-   `iaconector-linux-arm64.tar.gz`) y descomprímelo:
+1. **Consigue** `iaconector-linux-x64.tar.gz` (o `iaconector-linux-arm64.tar.gz`) y descomprímelo:
    `tar -xzf iaconector-linux-x64.tar.gz`.
 2. **Instala**: `sh iaconector-linux-x64/install.sh`
 3. **Habla con el bot**: responde las preguntas; al terminar corre `iaconector` y escribe `/ayuda` en el tema General.
 
-Cada release trae `SHA256SUMS`: para comprobar la descarga, `sha256sum -c SHA256SUMS --ignore-missing` (Linux),
+Junto a los paquetes queda `SHA256SUMS`: para comprobar la descarga, `sha256sum -c SHA256SUMS --ignore-missing` (Linux),
 `shasum -a 256 -c SHA256SUMS --ignore-missing` (macOS) o `Get-FileHash iaconector-win-x64.zip` (Windows, y compara con
 la línea de ese archivo).
 
@@ -203,7 +213,7 @@ la línea de ese archivo).
   |---|---|---|
   | Windows | `%LOCALAPPDATA%\Programs\IAConector` | `iaconector`, en el PATH de tu usuario |
   | macOS | `~/Library/Application Support/IAConector/app` | `~/.local/bin/iaconector` |
-  | Linux | `~/.local/share/IAConector/app` | `~/.local/bin/iaconector` |
+  | Linux | `${XDG_DATA_HOME:-~/.local/share}/IAConector/app` | `~/.local/bin/iaconector` |
 
   Si `~/.local/bin` no está en tu PATH, el instalador te dice qué línea agregar a tu `~/.zshrc` o `~/.bashrc`. En macOS
   le quita la cuarentena al programa y lo firma localmente, para que el sistema lo deje correr.
@@ -211,7 +221,9 @@ la línea de ese archivo).
 - No instala nada que arranque solo, salvo que lo pidas (ver [Arranque automático](#arranque-automático-opcional)); lo
   puedes activar después con `iaconector autostart on`.
 
-`-WhatIf` (Windows) o `--dry-run` (macOS y Linux) muestran lo que haría sin cambiar nada.
+`-WhatIf` (Windows) o `--dry-run` (macOS y Linux) muestran lo que haría sin cambiar nada. Para otra carpeta:
+`-InstallPath <carpeta>` en Windows; `--app-dir <carpeta>` (programa) y `--bin-dir <carpeta>` (comando) en macOS y
+Linux. `sh install.sh -h` lista las opciones.
 
 ## La configuración guiada (`iaconector setup`)
 
@@ -250,9 +262,10 @@ borra las claves que hayas agregado a mano. La variable `IACONECTOR_CONFIG` apun
 ## Vincular con Telegram (con códigos QR)
 
 Es la otra forma de configurar lo de Telegram, sin escribir ningún id: escaneas códigos con el teléfono y el bot se
-entera solo de quién eres y cuál es tu grupo. Está en la [app de escritorio](DESKTOP.md) («Configuración guiada») y
-en la terminal (`iaconector vincular`). La configuración guiada de arriba sigue igual, y en la app queda como
-«Configuración manual».
+entera solo de quién eres y cuál es tu grupo. Está en la configuración guiada de la [app de escritorio](DESKTOP.md)
+(se abre sola mientras falte algo; en Configuración, «Continuar la configuración guiada» o «Repetir la configuración
+guiada») y en la terminal (`iaconector vincular`, solo dueño y grupo). La configuración guiada de arriba sigue igual,
+y en la app queda como «Configuración manual».
 
 Dos palabras que conviene tener claras:
 
@@ -275,22 +288,27 @@ privado), el bot lo anula y tienes que generar otro.
 
 La app abre el asistente sola mientras falte algo, y si sales a la mitad retoma en el primer paso pendiente.
 
-1. **Bienvenida.** Lo que necesitas y si herdr y Claude Code están instalados; si falta alguno, lo avisa y puedes seguir.
+1. **Conecta tus sesiones de Claude Code con Telegram.** Lo que necesitas y, en «Herramientas en este PC», si herdr y
+   Claude Code están instalados; si falta alguno, lo avisa, te ofrece instalarlo y puedes seguir.
 2. **Tu bot.** La app muestra un QR que abre **@BotFather** en el teléfono (o el botón «Abrir @BotFather»). Envíale
    `/newbot`, elige un nombre y un @usuario que termine en `bot`, y pega aquí el token que te responde (se escribe
-   oculto). La app lo valida con Telegram (`getMe`); al continuar lo guarda en tu `config.json`, inicia o reinicia el
-   bot y espera a que responda. Si ya tenías un bot guardado, «Seguir con @tubot» se salta el token.
-3. **Tú como dueño.** Aparece un QR: escanéalo, toca **Iniciar** en el chat con el bot y la app muestra que quedaste
+   oculto). La app lo valida con Telegram (`getMe`). Si ya tenías un bot guardado, «Seguir con @tubot» se salta el
+   token.
+3. **Encendiendo tu bot.** Guarda el token en tu `config.json`, inicia o reinicia el bot y espera a que responda. Si
+   falla, lo dice y ofrece «Reintentar».
+4. **Tú como dueño.** Aparece un QR: escanéalo, toca **Iniciar** en el chat con el bot y la app muestra que quedaste
    como dueño. El bot te guarda en `ChatAccess:Owners` y te da la bienvenida en el chat.
-4. **El grupo con temas.** Otro QR: elige un grupo (o crea uno nuevo) y acepta que el bot sea administrador. La lista
-   de la app se va marcando: bot agregado, **Temas** activados (si faltan, actívalos en Telegram: nombre del grupo →
-   Editar → Temas, y la app lo detecta sola en unos segundos), permiso **Gestionar temas** y, opcional, **Eliminar
-   mensajes**. Cuando todo está bien, guarda el grupo en `Telegram:ForumChatId` con el modo Forum. En «¿No puedes
-   escanear?» puedes detectar el grupo con un mensaje (la configuración manual) o seguir solo con el chat privado.
-5. **Tu espacio.** La carpeta de trabajo y el nombre de tu asistente central; en «Opciones avanzadas», las sesiones a
+5. **El grupo con temas.** En una instalación nueva, antes del QR te pide crear el PIN de administración («Primero,
+   protege la administración»), porque ya tienes dueño. Después, otro QR: elige un grupo (o crea uno nuevo) y acepta
+   que el bot sea administrador. La lista de la app se va marcando: bot agregado, **Temas** activados (si faltan,
+   actívalos en Telegram: nombre del grupo → Editar → Temas, y la app lo detecta sola en unos segundos), permiso
+   **Gestionar temas** y, opcional, **Eliminar mensajes**. Cuando todo está bien, guarda el grupo en
+   `Telegram:ForumChatId` con el modo Forum. En «¿No puedes escanear?» puedes detectar el grupo con un mensaje (la
+   configuración manual) o seguir solo con el chat privado.
+6. **Tu espacio.** La carpeta de trabajo y el nombre de tu asistente central; en «Opciones avanzadas», las sesiones a
    las que el bot puede escribir.
-6. **Protege la administración.** Si todavía no hay PIN, puedes crearlo aquí u omitirlo.
-7. **Listo.** Un resumen con «Cambiar» en cada fila; «Guardar y reiniciar el bot» cierra el proceso.
+7. **Protege la administración.** Solo aparece si todavía no hay PIN: puedes crearlo aquí u omitirlo.
+8. **Listo.** Un resumen con «Cambiar» en cada fila; «Guardar y reiniciar el bot» cierra el proceso.
 
 Los códigos duran 10 minutos: la app muestra cuánto les queda y, si vencen, «Generar otro». Ir atrás o salir cancela
 el código pendiente.
@@ -299,13 +317,14 @@ el código pendiente.
 (ya puedes escribirle por privado), pero los avisos a owners y el modo Forum con el grupo nuevo se aplican cuando el bot
 vuelve a arrancar. La app lo reinicia en el último paso y `iaconector vincular` al terminar.
 
-**Quién puede vincular.** Si hay un PIN de administración, vincular lo pide (abre una sesión, igual que «Personas»). Si
-no hay PIN y el bot arrancó sin owners, es la primera instalación: puedes vincularte como dueño sin PIN, porque el
+**Quién puede vincular.** Si hay un PIN de administración, vincular lo pide (abre una sesión, igual que «Personas»).
+Si no hay PIN y el bot arrancó sin owners, es la primera instalación: puedes vincularte como dueño sin PIN, porque el
 canal local ya es solo de tu usuario del PC, que de todos modos puede editar `config.json`. En cuanto hay un dueño (en
-la configuración o recién vinculado), empezar otra vinculación sin PIN se niega y te pide crear el PIN primero, para que
-nadie más que use el PC con tu sesión se agregue como dueño o cambie el grupo. Por eso, en una instalación nueva, la app
-te pide crear el PIN al pasar al grupo, y `iaconector vincular` sin nada se detiene después del dueño hasta que lo creas
-con `iaconector admin pin`.
+la configuración o recién vinculado), empezar otra vinculación sin PIN se niega y te pide crear el PIN primero, para
+que nadie más que use el PC con tu sesión se agregue como dueño o cambie el grupo. Por eso, en una instalación nueva,
+la app te pide crear el PIN al pasar al grupo. `iaconector vincular` sin nada vincula al dueño y, al pedir el código
+del grupo, termina con el código de salida 5 y reinicia el bot para que use al dueño nuevo: crea el PIN con
+`iaconector admin pin` y sigue con `iaconector vincular grupo`.
 
 ### Desde la terminal
 
@@ -316,8 +335,9 @@ iaconector vincular grupo    # solo el grupo
 ```
 
 Con el bot corriendo, muestra el QR dibujado con caracteres, el enlace y la hora en que vence, y va escribiendo lo que
-pasa («Vinculado: …», «le faltan los temas…»). Si hay PIN, lo pide. Ctrl+C cancela el código. Al terminar, si cambió la
-configuración, reinicia el bot. Usa los mismos códigos de salida que `iaconector admin`.
+pasa («Vinculado: …», «le faltan los temas…»); pregunta al bot cada 2 s. Si hay PIN, lo pide. Ctrl+C cancela el
+código. Al terminar, si cambió la configuración, reinicia el bot. Usa los mismos códigos de salida que
+`iaconector admin`.
 
 ## Arranque automático (opcional)
 
@@ -343,14 +363,15 @@ unidad) sin cambiar nada. `on` registra la ruta del `iaconector` que lo corre, a
 En Windows `off` borra la tarea y termina solo al supervisor; en macOS y Linux, launchd y systemd detienen el bot al
 quitarlo, y `off` lo vuelve a lanzar en segundo plano si estaba corriendo.
 
-El arranque automático es uno solo por usuario y maneja el bot de la carpeta de datos por defecto: si
-`Bot:InstanceLockPath` apunta a otra carpeta (un bot de prueba), `on` y `off` no hacen nada y lo explican, y `stop` y
+El arranque automático es uno solo por usuario y maneja el bot del candado por defecto. Lo decide
+`Bot:InstanceLockPath`, no la carpeta de datos: si apunta a otro candado (un bot de prueba), `on` y `off` no hacen nada
+y lo explican, y `stop` y
 `restart` manejan ese bot solo por sus procesos, sin tocar la tarea, el agente ni la unidad.
 
 Es la única forma de arranque automático: si tenías la tarea `IAConector` de una versión anterior (la que corría
-`scripts\supervisor.ps1`), el instalador con `-Autostart` la quita. Si tu tarea `IAConector-app` es de antes del
-supervisor (corre el bot directo y tarda hasta 15 min en volver), `iaconector autostart status` lo avisa y
-`iaconector autostart on` la actualiza.
+`scripts\supervisor.ps1`), el instalador con `-Autostart` la quita, solo si su acción menciona `supervisor.ps1`. Si tu
+tarea `IAConector-app` es de antes del supervisor (corre el bot directo y tarda hasta 15 min en volver),
+`iaconector autostart status` lo avisa y `iaconector autostart on` la actualiza.
 
 En Linux, para que siga corriendo sin una sesión abierta: `loginctl enable-linger $USER`.
 
@@ -420,9 +441,10 @@ y así, y guarda los 5 más nuevos. Lo hace igual si lo arrancas a mano, desde e
 
 `iaconector status` muestra las últimas líneas. Para seguirlo en vivo: `Get-Content
 "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait` (Windows) o `tail -f
-~/.local/share/IAConector/logs/iaconector.log` (Linux). Si rotó, el más nuevo es el de número más alto. El log nunca
-trae el token del bot, pero sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los `iaconector-app.log` y `iaconector.log.1` que dejaban las versiones anteriores se pueden
-borrar.
+~/.local/share/IAConector/logs/iaconector.log` (Linux). Si rotó, el más nuevo es el de número más alto. La variable de
+entorno `IACONECTOR_LOG` cambia la ruta del archivo (acepta `%VARIABLES%`). El log nunca trae el token del bot, pero
+sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los `iaconector-app.log` y
+`iaconector.log.1` que dejaban las versiones anteriores se pueden borrar.
 
 ## Avisos desde la terminal (`iaconector notify`)
 
@@ -498,9 +520,15 @@ de red: nadie de afuera puede conectarse. Cómo funciona y por qué no es HTTP: 
 
 Con el instalador de Windows: **Configuración → Actualizaciones** (ver [Actualizaciones](#actualizaciones)).
 
-Con el paquete `.zip` o `.tar.gz`: descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: reemplaza el
-programa (si el bot corría desde ahí, lo detiene y, con arranque automático, lo vuelve a levantar con la versión nueva)
-y conserva tu configuración. `iaconector --version` confirma la versión instalada.
+Con el paquete `.zip` o `.tar.gz`: arma o consigue el paquete nuevo (hoy no hay versiones en Releases) y corre el
+instalador otra vez. Reemplaza el programa, conserva tu configuración y vuelve a correr la configuración guiada (salvo
+con `-NoSetup` / `--no-setup`). `iaconector --version` confirma la versión instalada.
+
+- **Windows:** detiene el bot que corre desde la carpeta del programa, haya o no arranque automático. Si la tarea
+  `IAConector-app` existe, la vuelve a registrar y arranca el bot con la versión nueva; si no, el bot queda detenido
+  hasta que corras `iaconector`.
+- **macOS y Linux:** reemplaza el programa sin detener el bot. Con arranque automático lo reinicia con la versión
+  nueva; sin él, el bot que corría sigue con la versión vieja hasta que lo reinicies.
 
 ## Desinstalar
 
@@ -515,13 +543,15 @@ Con el paquete `.zip` o `.tar.gz`:
 | Linux | `sh ~/.local/share/IAConector/app/uninstall.sh` |
 
 Quita el arranque automático, el comando, el PATH y la carpeta del programa. Tu configuración se conserva; con
-`-RemoveConfig` / `--remove-config` también se borra.
+`-RemoveConfig` / `--remove-config` también se borra. En Windows, `uninstall.ps1` borra la tarea `IAConector-app` sin
+revisar a qué programa apunta: si la había activado la app de escritorio, también se pierde.
 
 ## Armar los paquetes
 
-Los paquetes de cada versión los arma GitHub Actions: al subir un tag `vX.Y.Z` (o `vX.Y.Z-rc.1`, que queda como
-prerelease), `.github/workflows/release.yml` corre las pruebas, publica los cinco paquetes con esa versión y
-`SHA256SUMS`, y crea el release. `.github/workflows/ci.yml` compila y corre las pruebas en cada push y pull request.
+`.github/workflows/release.yml` arma los paquetes de cada versión cuando se sube un tag `vX.Y.Z` (o `vX.Y.Z-rc.1`,
+que queda como prerelease): corre las pruebas, publica los cinco paquetes con esa versión y `SHA256SUMS`, y crea el
+release. Todavía no se ha subido ningún tag `v*`, así que hoy no hay releases: los paquetes se arman a mano, como
+sigue. `.github/workflows/ci.yml` compila y corre las pruebas en cada push y pull request.
 
 Para armarlos a mano, desde la raíz del repo y con el SDK de .NET 10:
 
@@ -587,8 +617,11 @@ para tu usuario.
 **Respaldo:** con el bot detenido, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
 
 **Retención:** cada hora se borran los trabajos terminados de la cola y las delegaciones a herdr terminadas de más de
-`Retention:Days` días (7 por defecto; `0` no borra nada). Nunca se borra lo que el bot necesita para funcionar:
-accesos (personas, identidades, grupos), temas de sesiones, delegaciones en curso ni marcas de transcript.
+`Retention:Days` días (7 por defecto), y las solicitudes de acceso pendientes de más de 30 días. `0` apaga esa
+limpieza, pero no la que va aparte y siempre corre: las delegaciones terminadas se borran al día de terminar y las
+marcas de transcript (hasta dónde se reenvió cada sesión) que no cambian hace 7 días, se borran cada 6 horas. Nunca se
+borra lo que el bot necesita para funcionar: personas aprobadas, identidades, grupos, temas de sesiones ni
+delegaciones en curso.
 
 **Al actualizar desde una versión anterior al recorte de diciembre de 2026**, la base borra sola las tablas del
 asistente retirado (historial de conversaciones, modo agente, conectores MCP y auditoría de tools). Personas, roles,
@@ -629,17 +662,20 @@ propio tema**. El chat privado con el bot sigue funcionando.
 |---------|----------|-------------|
 | Gestionar temas | Crear, renombrar, cerrar y reabrir temas | Sí |
 | Eliminar mensajes | Borrar temas cuando `ForumOnSessionClosed` es `Delete` | Solo con `Delete` |
-| Fijar mensajes | Fijar avisos | No |
 
    Como administrador, el bot recibe todos los mensajes del grupo; no hace falta tocar el modo privacidad.
 4. Obtén el **chat_id del grupo**: con el bot apagado, escribe algo en el grupo y abre `getUpdates` como en el
    paso 3. El id está en `message.chat.id` y **empieza con `-100`**.
 5. Quién puede escribir en el grupo: los owners de `ChatAccess` más los ids que pongas en
-   `Telegram:ForumAllowedUserIds`. El grupo se autoriza por su chat_id; no hace falta agregarlo a `ChatAccess:Conversations`.
+   `Telegram:ForumAllowedUserIds`. Estar en esa lista no da acceso: quien no es owner queda pendiente hasta que lo
+   apruebes, como en el privado. A quien no es owner ni está en la lista, el bot lo ignora en el grupo sin avisarle. El
+   grupo se autoriza por su chat_id; no hace falta agregarlo a `ChatAccess:Conversations`.
 
 ## 5. Configuración (appsettings)
 
-`IAConector.Worker/appsettings.template.json` trae **todas** las claves sin credenciales. Cópialo:
+`IAConector.Worker/appsettings.template.json` trae las claves principales sin credenciales; las demás tienen su valor
+por defecto en el código ([APP-SETTINGS.md](APP-SETTINGS.md)). `Updates:Source` no va en la plantilla a propósito: es
+de cada PC y va en tu `config.json`. Cópialo:
 
 ```powershell
 cd IAConector.Worker
@@ -666,6 +702,8 @@ programa instalado, los de su propia carpeta, aunque lo lances desde otra.
 | `Telegram:BotToken` | El token de BotFather |
 | `Telegram:BotUsername` | El usuario del bot, sin `@` |
 | `ChatAccess:Owners` | Tú, como primer administrador (ver abajo) |
+| `Herdr:Enabled` | `true` (la plantilla trae `false`) |
+| `Herdr:AllowedRootPath` | Tu carpeta de trabajo (la plantilla la trae vacía). Vacía, el bot no lista ninguna sesión, `/nuevo` no abre sesiones y la sesión controlador no arranca |
 
 ```json
 "ChatAccess": {
@@ -712,7 +750,7 @@ Las sesiones de herdr están apagadas en el template (`Herdr:Enabled: false`); l
 
 | Sección | Para qué |
 |---------|----------|
-| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, escribirle a una sesión desde su tema y los avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All` |
+| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, escribirle a una sesión desde su tema y los avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All`, que vale solo para agentes Claude. La sesión controlador siempre se puede escribir, y las que abre el bot con `/nuevo` también, hasta que el bot se reinicie |
 
 Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md).
 
@@ -730,10 +768,11 @@ En el log debe aparecer:
 - con Forum: `Telegram en modo Forum: grupo de temas -100...`
 
 Corre **una sola instancia**: al arrancar, el bot toma un candado (`iaconector.lock` en `%LOCALAPPDATA%\IAConector`;
-en macOS, `~/Library/Application Support/IAConector`; en Linux, `~/.local/share/IAConector`).
-Si ya hay otra corriendo, la nueva escribe `Ya hay otra instancia de IAConector corriendo (PID …)` y sale con
-**código 3** sin arrancar nada. Para ver cuál es: `tasklist | findstr IAConector`. El candado lo suelta Windows
-cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano (en macOS y Linux, igual).
+en macOS, `~/Library/Application Support/IAConector`; en Linux, `~/.local/share/IAConector`). Si ya hay otra
+corriendo, la nueva escribe `Ya hay otra instancia de IAConector corriendo (PID …)` y sale con **código 3** sin
+arrancar nada. Para ver cuál es: `iaconector status` o `tasklist | findstr /i iaconector`. El candado lo suelta
+Windows cuando el proceso termina, aunque muera de golpe, así que no hay que borrar nada a mano (en macOS y Linux,
+igual).
 
 ## 7. Dejarlo corriendo desde el repo
 
@@ -755,16 +794,21 @@ Lee la misma configuración de usuario (`iaconector setup`) que el código que c
 
 Las versiones anteriores traían `scripts\install-autostart.ps1` y `scripts\supervisor.ps1`, con la tarea `IAConector`
 que corría `dotnet run` o la versión publicada en `%LOCALAPPDATA%\IAConector\app`. Ya no existen: el instalador con
-`-Autostart` quita esa tarea y su supervisor. La carpeta `%LOCALAPPDATA%\IAConector\app` (y `app.old`, `app.next`) que
-dejaba `publish.ps1` se puede borrar; tus datos (`iaconector.db`, `logs`) quedan en `%LOCALAPPDATA%\IAConector`.
+`-Autostart` quita esa tarea y su supervisor, solo si la acción de la tarea menciona `supervisor.ps1`. La carpeta
+`%LOCALAPPDATA%\IAConector\app` (y `app.old`, `app.next`) que dejaba `publish.ps1` se puede borrar; tus datos
+(`iaconector.db`, `logs`) quedan en `%LOCALAPPDATA%\IAConector`.
 
 ### Correr desde el IDE con el bot instalado
 
 Si el bot instalado está corriendo, el que lances desde Visual Studio o `dotnet run` sale con código 3. Detenlo con
 `iaconector stop` antes de depurar y vuelve con `iaconector restart`. `Bot:SingleInstance: false` apaga el candado,
 pero dos procesos con el mismo token de Telegram se pisan (409); úsalo solo con otro bot o sin Telegram. Para dos bots
-distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una ruta relativa se toma desde
-`%LOCALAPPDATA%\IAConector`, no desde la carpeta desde la que se lanza el bot).
+distintos en el mismo PC, dale a cada uno:
+
+- su propio `Bot:InstanceLockPath` (una ruta relativa se toma desde `%LOCALAPPDATA%\IAConector`, no desde la carpeta
+  desde la que se lanza el bot);
+- su propio `Database:Path`: de la carpeta de la base salen también el PIN y el canal local de administración;
+- su propio log, con la variable de entorno `IACONECTOR_LOG`.
 
 ## 8. Probarlo
 
@@ -784,13 +828,13 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
   bot le avisa que ya tiene acceso.
 - `/acceso` lista a todas las personas con su rol y estado, con botones para cambiarlo; `/acceso pendientes`, solo las
   solicitudes. Funciona solo para owners y solo en el chat privado con el bot.
-- Las solicitudes que nadie aprueba se borran a los 30 días (salvo con `Retention:Days: 0`, que apaga toda la
-  limpieza), y no se aceptan más de 20 a la vez. Con
+- Las solicitudes que nadie aprueba se borran a los 30 días (salvo con `Retention:Days: 0`, que apaga esa limpieza),
+  y no se aceptan más de 20 a la vez. Con
   `ChatAccess:AutoRegisterUnknown: false` a los desconocidos se los ignora en silencio.
 - Desde una terminal del PC haces lo mismo con `iaconector admin` (pide un PIN): ver
   [Administrar el acceso desde el PC](#administrar-el-acceso-desde-el-pc).
-- Para darle a alguien acceso de owner, agrégalo a `ChatAccess:Owners`. En el grupo Forum, además, suma su id a
-  `Telegram:ForumAllowedUserIds`.
+- Para darle a alguien acceso de owner, agrégalo a `ChatAccess:Owners`. Un owner no necesita estar en
+  `Telegram:ForumAllowedUserIds` para escribir en el grupo Forum.
 - Grupos normales (no Forum): agrégalos a `ChatAccess:Conversations` con su chat_id.
 
 ## 10. Problemas comunes
@@ -807,7 +851,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `iaconector admin` pide esperar antes de probar el PIN | Hubo 5 PIN incorrectos seguidos; espera lo que dice o bórralo con `iaconector admin pin --reset` |
 | `iaconector notify` dice que ningún tema se llama así | El tema no está abierto o se llama distinto: el mensaje lista los abiertos; `general` siempre funciona |
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
-| El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
+| El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente; o, en el grupo Forum, no eres owner ni estás en `Telegram:ForumAllowedUserIds`, y el bot te ignora sin avisar |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
 | En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: sin una, el bot no hace nada con ese texto. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema, y aparte para el owner |
 | Error al arrancar por la base | La carpeta de `Database:Path` no existe o no tiene permiso de escritura; el log dice qué archivo intentó abrir |

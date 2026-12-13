@@ -7,7 +7,7 @@ Antes de empezar, ten instalados [herdr](https://herdr.dev) y Claude Code (con l
 
 ## Windows
 
-1. Descomprime `iaconector-win-x64.zip`.
+1. Descomprime `iaconector-win-x64.zip`: deja una carpeta `iaconector-win-x64`.
 2. En esa carpeta, abre PowerShell y corre:
 
    ```powershell
@@ -16,6 +16,9 @@ Antes de empezar, ten instalados [herdr](https://herdr.dev) y Claude Code (con l
 
 3. Sigue las preguntas (token del bot, un mensaje en tu grupo, tu carpeta de repos). Al terminar, abre una terminal
    nueva, corre `iaconector` y escribe `/ayuda` en el tema General de tu grupo.
+
+`-InstallPath <carpeta>` instala en otra carpeta, `-NoSetup` se salta las preguntas y `-WhatIf` muestra lo que haría
+sin cambiar nada.
 
 ## macOS y Linux
 
@@ -28,6 +31,10 @@ Antes de empezar, ten instalados [herdr](https://herdr.dev) y Claude Code (con l
    ```
 
 3. Sigue las preguntas. Al terminar, corre `iaconector` y escribe `/ayuda` en el tema General de tu grupo.
+
+`--app-dir <carpeta>` deja el programa en otra carpeta, `--bin-dir <carpeta>` deja el comando en otra (por defecto
+`~/.local/bin`), `--no-setup` se salta las preguntas, `--dry-run` muestra lo que haría sin cambiar nada y `-h` lista
+las opciones.
 
 ## Que arranque solo
 
@@ -48,7 +55,7 @@ arranque solo.
 
 | | Windows | macOS | Linux |
 |---|---|---|---|
-| Programa | `%LOCALAPPDATA%\Programs\IAConector` | `~/Library/Application Support/IAConector/app` | `~/.local/share/IAConector/app` |
+| Programa | `%LOCALAPPDATA%\Programs\IAConector` | `~/Library/Application Support/IAConector/app` | `${XDG_DATA_HOME:-~/.local/share}/IAConector/app` |
 | Tu configuración | `%APPDATA%\IAConector\config.json` | `~/Library/Application Support/IAConector/config.json` | `~/.config/IAConector/config.json` |
 | Comando | `iaconector` (en tu PATH) | `~/.local/bin/iaconector` | `~/.local/bin/iaconector` |
 | Log (rota a los 5 MB, guarda 5) | `%LOCALAPPDATA%\IAConector\logs` | `~/Library/Application Support/IAConector/logs` | `~/.local/share/IAConector/logs` |
@@ -59,8 +66,16 @@ su forma. Los valores por defecto están en `appsettings.json`, junto al program
 
 ## Actualizar
 
-Descarga el paquete nuevo de la [página de Releases](https://github.com/erickh224/IAConector/releases/latest) y corre el instalador otra vez: conserva tu
-configuración y, si arranca solo, reinicia el bot con la versión nueva. `SHA256SUMS` trae el hash de cada paquete.
+Consigue el paquete nuevo y corre el instalador otra vez. Hoy no hay versiones en la página de Releases: el paquete se
+arma con `scripts/publish.ps1` o `scripts/publish.sh` del repo, y Releases llegará con el primer tag `v*`.
+`SHA256SUMS` trae el hash de cada paquete.
+
+Reinstalar conserva tu configuración y vuelve a correr la configuración guiada (salvo con `-NoSetup` o `--no-setup`):
+
+- Windows: detiene el bot que corre desde la carpeta del programa. Si la tarea `IAConector-app` existe, la vuelve a
+  registrar y arranca el bot con la versión nueva. Si no existe, el bot queda detenido: arráncalo con `iaconector`.
+- macOS y Linux: reemplaza el programa sin detener el bot. Con arranque automático lo reinicia con la versión nueva;
+  sin él, el bot que corría sigue con la versión vieja hasta que lo reinicies.
 
 ## Desinstalar
 
@@ -69,3 +84,6 @@ configuración y, si arranca solo, reinicia el bot con la versión nueva. `SHA25
 - Linux: `sh ~/.local/share/IAConector/app/uninstall.sh`
 
 Tu configuración se conserva; agrega `-RemoveConfig` o `--remove-config` para borrarla también.
+
+Ojo en Windows: `uninstall.ps1` borra la tarea `IAConector-app` sin revisar a qué programa apunta. Si el arranque
+automático lo activó la app de escritorio, también se pierde: vuelve a activarlo desde la app.
