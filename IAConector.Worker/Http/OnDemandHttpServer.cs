@@ -34,7 +34,7 @@ public sealed class OnDemandHttpServer : IHostedService, IDisposable {
         await _lock.WaitAsync(cancellationToken);
         try {
             if(_permanentReasons.Count == 0) {
-                _logger.LogInformation("Sin puerto HTTP abierto: Telegram usa polling.");
+                _logger.LogInformation("Sin puerto HTTP abierto: Telegram no usa webhook.");
                 return;
             }
 
