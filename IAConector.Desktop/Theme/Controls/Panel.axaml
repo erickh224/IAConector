@@ -48,6 +48,7 @@
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                         <ContentPresenter Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" VerticalAlignment="Center" />
                         <Button Content="{TemplateBinding ActionText}" Command="{TemplateBinding ActionCommand}" CommandParameter="{TemplateBinding ActionCommandParameter}"
+                                AutomationProperties.Name="{TemplateBinding ActionName}"
                                 VerticalAlignment="Center"
                                 IsVisible="{Binding ActionText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     </StackPanel>

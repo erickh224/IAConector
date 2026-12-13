@@ -20,6 +20,16 @@ public sealed class SettingRow : ContentControl {
 
     public static readonly StyledProperty<object?> ActionCommandParameterProperty = AvaloniaProperty.Register<SettingRow, object?>(nameof(ActionCommandParameter));
 
+    public static readonly DirectProperty<SettingRow, string?> ActionNameProperty =
+        AvaloniaProperty.RegisterDirect<SettingRow, string?>(nameof(ActionName), row => row.ActionName);
+
+    private string? _actionName;
+
+    static SettingRow() {
+        LabelProperty.Changed.AddClassHandler<SettingRow>((row, _) => row.UpdateActionName());
+        ActionTextProperty.Changed.AddClassHandler<SettingRow>((row, _) => row.UpdateActionName());
+    }
+
     public string? Label {
         get => GetValue(LabelProperty);
         set => SetValue(LabelProperty, value);
@@ -53,5 +63,19 @@ public sealed class SettingRow : ContentControl {
     public object? ActionCommandParameter {
         get => GetValue(ActionCommandParameterProperty);
         set => SetValue(ActionCommandParameterProperty, value);
+    }
+
+    public string? ActionName {
+        get => _actionName;
+        private set => SetAndRaise(ActionNameProperty, ref _actionName, value);
+    }
+
+    public static string? NameFor(string? actionText, string? label) {
+        var action = actionText?.TrimEnd('…', '.', ' ');
+        return string.IsNullOrEmpty(action) ? null : string.IsNullOrEmpty(label) ? action : $"{action}: {label}";
+    }
+
+    private void UpdateActionName() {
+        ActionName = NameFor(ActionText, Label);
     }
 }

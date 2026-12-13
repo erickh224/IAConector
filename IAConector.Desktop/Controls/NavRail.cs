@@ -21,8 +21,10 @@ public partial class NavRailItem : ObservableObject {
     public string SelectedIconKey => IconResources.Find(IconKey + "Filled") != null ? IconKey + "Filled" : IconKey;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasBadge), nameof(BadgeText))]
+    [NotifyPropertyChangedFor(nameof(HasBadge), nameof(BadgeText), nameof(AutomationName))]
     public partial int Badge { get; set; }
+
+    public string AutomationName => HasBadge ? $"{Label}, {BadgeText}" : Label;
 
     public bool HasBadge => Badge > 0;
 

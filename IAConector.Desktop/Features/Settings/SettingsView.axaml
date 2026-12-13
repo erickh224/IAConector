@@ -46,7 +46,8 @@
 
             <c:Card Header="Espacio de trabajo" Description="Dónde abre sesiones el bot y a cuáles puede escribirles" Icon="{StaticResource Icon.Folder}">
                 <c:Card.HeaderActions>
-                    <Button Content="Cambiar…" Command="{Binding ChangeCommand}" CommandParameter="{x:Static onboarding:OnboardingSection.Workspace}" />
+                    <Button Content="Cambiar…" Command="{Binding ChangeCommand}" CommandParameter="{x:Static onboarding:OnboardingSection.Workspace}"
+                            AutomationProperties.Name="Cambiar: Espacio de trabajo" />
                 </c:Card.HeaderActions>
                 <StackPanel>
                     <c:SettingRow Label="Carpeta de trabajo" Value="{Binding Folder}" IsMono="True" />

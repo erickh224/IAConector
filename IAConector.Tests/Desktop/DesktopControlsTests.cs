@@ -170,4 +170,13 @@ public sealed class DesktopControlsTests {
 
         backs.Should().Be(1);
     }
+
+    [Theory]
+    [InlineData("Cambiar…", "Bot", "Cambiar: Bot")]
+    [InlineData("Agregar dueño", "Dueños", "Agregar dueño: Dueños")]
+    [InlineData("Cambiar…", null, "Cambiar")]
+    [InlineData(null, "Bot", null)]
+    public void A_setting_action_is_announced_with_its_row(string? action, string? label, string? expected) {
+        SettingRow.NameFor(action, label).Should().Be(expected);
+    }
 }

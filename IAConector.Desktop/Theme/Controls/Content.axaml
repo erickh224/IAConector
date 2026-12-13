@@ -62,13 +62,15 @@
                 <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="16" MinHeight="32">
                     <TextBlock Classes="Body Secondary" Text="{TemplateBinding Label}" Width="{TemplateBinding LabelWidth}" VerticalAlignment="Center" />
                     <SelectableTextBlock Name="PART_Value" Grid.Column="1" Text="{TemplateBinding Value}" FontSize="14" LineHeight="20" TextWrapping="Wrap"
-                                         VerticalAlignment="Center" ToolTip.Tip="{TemplateBinding Value}" />
+                                         VerticalAlignment="Center" ToolTip.Tip="{TemplateBinding Value}" KeyboardNavigation.IsTabStop="False" />
                     <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                        <Button Name="PART_Copy" Classes="icon" AutomationProperties.Name="Copiar" ToolTip.Tip="Copiar" IsVisible="{TemplateBinding CanCopy}">
+                        <Button Name="PART_Copy" Classes="icon" ToolTip.Tip="Copiar" IsVisible="{TemplateBinding CanCopy}"
+                                AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource TemplatedParent}, StringFormat='Copiar: {0}'}">
                             <PathIcon Data="{StaticResource Icon.Copy}" />
                         </Button>
                         <Button Classes="icon" Command="{TemplateBinding OpenCommand}" CommandParameter="{TemplateBinding Value}"
-                                AutomationProperties.Name="{TemplateBinding OpenText}" ToolTip.Tip="{TemplateBinding OpenText}"
+                                ToolTip.Tip="{TemplateBinding OpenText}"
+                                AutomationProperties.Name="{Binding Label, RelativeSource={RelativeSource TemplatedParent}, StringFormat='Abrir la carpeta: {0}'}"
                                 IsVisible="{Binding OpenCommand, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <PathIcon Data="{StaticResource Icon.FolderOpen}" />
                         </Button>
