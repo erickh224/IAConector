@@ -1,12 +1,30 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using IAConector.Desktop.Controls;
 
 namespace IAConector.Desktop.Features.Shell;
 
 public sealed partial class MainWindow : Window {
 
+    private bool _railMovedByArrowKeys;
+
     public MainWindow() {
         InitializeComponent();
+        Page.PropertyChanged += (_, e) => {
+            if(e.Property == ContentProperty) {
+                FocusPageTitleSoon();
+            }
+        };
+        Dashboard.PropertyChanged += (_, e) => {
+            if(e.Property == IsVisibleProperty && Dashboard.IsVisible) {
+                FocusPageTitleSoon();
+            }
+        };
+        Rail.AddHandler(KeyDownEvent, (_, e) => _railMovedByArrowKeys = IsListNavigationKey(e.Key), RoutingStrategies.Tunnel, handledEventsToo: true);
+        Rail.AddHandler(PointerPressedEvent, (_, _) => _railMovedByArrowKeys = false, RoutingStrategies.Tunnel, handledEventsToo: true);
     }
 
     protected override void OnOpened(EventArgs e) {
@@ -22,6 +40,22 @@ public sealed partial class MainWindow : Window {
         Rail.ShowsCompactLabels = layout == ShellLayout.Medium;
         Page.Classes.Set("compact", layout == ShellLayout.Compact);
         Page.Classes.Set("medium", layout == ShellLayout.Medium);
+    }
+
+    private static bool IsListNavigationKey(Key key) {
+        return key is Key.Up or Key.Down or Key.Left or Key.Right or Key.Home or Key.End or Key.PageUp or Key.PageDown;
+    }
+
+    private void FocusPageTitleSoon() {
+        Dispatcher.UIThread.Post(FocusPageTitle, DispatcherPriority.Loaded);
+    }
+
+    private void FocusPageTitle() {
+        if(!Dashboard.IsEffectivelyVisible || (_railMovedByArrowKeys && Rail.IsKeyboardFocusWithin)) {
+            return;
+        }
+
+        PageTitle.FocusIn(Page);
     }
 
     private void FitToScreen() {

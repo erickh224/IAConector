@@ -274,6 +274,63 @@ public sealed class DesktopShellHeadlessTests {
     }
 
     [Fact]
+    public async Task Choosing_a_page_in_the_rail_moves_the_focus_to_its_title() {
+        var focused = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            panel.Channel.Status = StatusViewModelTests.RunningStatus();
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var seen = new List<string>();
+            foreach(var index in new[] { 1, 2, 0 }) {
+                var item = window.GetVisualDescendants().OfType<NavRail>().Single().GetVisualDescendants().OfType<ListBoxItem>().ElementAt(index);
+                var point = item.TranslatePoint(new Point(10, 10), window)!.Value;
+                window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+                await Task.Delay(30);
+                Dispatcher.UIThread.RunJobs();
+                seen.Add(FocusedHeading(window));
+            }
+
+            window.KeyPress(Key.D2, RawInputModifiers.Control, PhysicalKey.Digit2, "2");
+            await Task.Delay(30);
+            Dispatcher.UIThread.RunJobs();
+            seen.Add(FocusedHeading(window));
+            window.Close();
+            return seen;
+        }, CancellationToken.None);
+
+        focused.Should().Equal("h1: Personas", "h1: Configuración", "h1: El bot está funcionando", "h1: Personas");
+    }
+
+    [Fact]
+    public async Task Arrow_keys_in_the_rail_change_the_page_but_keep_the_focus_in_the_rail() {
+        var result = await DesktopHeadless.Session.Dispatch(async () => {
+            var panel = new PanelHarness();
+            var window = new MainWindow { DataContext = panel.Shell, Width = 1280, Height = 800 };
+            window.Show();
+            await panel.Shell.StartAsync();
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var first = window.GetVisualDescendants().OfType<NavRail>().Single().GetVisualDescendants().OfType<ListBoxItem>().First();
+            first.Focus(NavigationMethod.Tab);
+
+            window.KeyPress(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            window.KeyRelease(Key.Down, RawInputModifiers.None, PhysicalKey.ArrowDown, null);
+            await Task.Delay(30);
+            Dispatcher.UIThread.RunJobs();
+            var state = (panel.Shell.SelectedPage.Title, Focused: window.FocusManager?.GetFocusedElement()?.GetType().Name);
+            window.Close();
+            return state;
+        }, CancellationToken.None);
+
+        result.Title.Should().Be("Personas");
+        result.Focused.Should().Be(nameof(ListBoxItem));
+    }
+
+    [Fact]
     public async Task Rail_items_are_announced_by_name_and_pending_count() {
         var names = await DesktopHeadless.Session.Dispatch(async () => {
             var panel = new PanelHarness();
@@ -290,6 +347,12 @@ public sealed class DesktopShellHeadlessTests {
         }, CancellationToken.None);
 
         names.Should().Equal("Inicio", "Personas, 3", "Configuración");
+    }
+
+    private static string FocusedHeading(Window window) {
+        return window.FocusManager?.GetFocusedElement() is TextBlock text
+            ? $"h{Avalonia.Automation.AutomationProperties.GetHeadingLevel(text)}: {text.Text}"
+            : window.FocusManager?.GetFocusedElement()?.GetType().Name ?? "nothing";
     }
 
     private static async Task PressEnterAsync(Window window) {

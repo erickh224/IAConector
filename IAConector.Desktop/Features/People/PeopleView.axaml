@@ -50,7 +50,7 @@
 
     <Panel Classes="page" Container.Name="PeopleContent" Container.Sizing="Width" MaxWidth="{StaticResource ReadingMaxWidth}" HorizontalAlignment="Stretch">
         <DockPanel IsVisible="{Binding IsLocked}">
-            <TextBlock DockPanel.Dock="Top" Classes="Title" Text="Personas" AutomationProperties.HeadingLevel="1" />
+            <TextBlock DockPanel.Dock="Top" Classes="Title PageTitle" Text="Personas" />
             <ScrollViewer HorizontalScrollBarVisibility="Disabled">
                 <ContentControl Content="{Binding Pin}" Margin="0,24,0,32" VerticalAlignment="Center" />
             </ScrollViewer>
@@ -60,7 +60,7 @@
             <StackPanel DockPanel.Dock="Top" Spacing="16" Margin="0,0,0,16">
                 <Grid Name="HeaderLayout" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
                     <StackPanel Spacing="2" VerticalAlignment="Center">
-                        <TextBlock Classes="Title" Text="Personas" AutomationProperties.HeadingLevel="1" />
+                        <TextBlock Classes="Title PageTitle" Text="Personas" />
                         <TextBlock Classes="Body Secondary" Text="Decide quién puede usar el bot y con qué rol." />
                     </StackPanel>
                     <StackPanel Name="LockArea" Spacing="4" VerticalAlignment="Center">
