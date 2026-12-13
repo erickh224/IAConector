@@ -5,6 +5,7 @@ using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Services.Hosting;
 using IAConector.Desktop.Controls;
 using IAConector.Desktop.Services;
+using IAConector.Desktop.Services.Updates;
 
 namespace IAConector.Desktop.Features.Status;
 
@@ -18,7 +19,8 @@ public sealed record StatusServices(
     IDialogService Dialogs,
     IToastService Toasts,
     TimeProvider Time,
-    IUiTicker Ticker);
+    IUiTicker Ticker,
+    IUpdateCoordinator Updates);
 
 public sealed partial class StatusViewModel : ObservableObject, IDisposable {
 
@@ -31,12 +33,16 @@ public sealed partial class StatusViewModel : ObservableObject, IDisposable {
 
     public StatusViewModel(StatusServices services) {
         _services = services;
+        var installation = services.Updates.Installation;
+        InstalledVersion = installation.IsInstalled ? $"{installation.Version} (instalador de Windows)" : $"{installation.Version} (sin instalador)";
         ShowPaths(services.Environment.Current);
         ShowSettings(services.Settings.Read());
         _ticks = services.Ticker.Every(RefreshInterval, () => _ = RefreshAsync());
     }
 
     public event EventHandler? SetupRequested;
+
+    public string InstalledVersion { get; }
 
     public event EventHandler? ReviewRequested;
 

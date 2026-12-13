@@ -72,6 +72,31 @@
                 </StackPanel>
             </c:Card>
 
+            <c:Card Name="UpdatesCard" Header="Actualizaciones" Description="La app y el bot se actualizan juntos desde tu carpeta de actualizaciones" Icon="{StaticResource Icon.ArrowClockwise}"
+                    DataContext="{Binding Updates}" x:DataType="settings:UpdatesViewModel">
+                <StackPanel Spacing="8">
+                    <c:KeyValueRow Label="Versión instalada" Value="{Binding InstalledVersion}" LabelWidth="136" />
+                    <c:KeyValueRow Label="Carpeta de actualizaciones" Value="{Binding FeedPath}" IsMono="True" CanCopy="True" LabelWidth="136" IsVisible="{Binding IsInstalled}" />
+                    <c:KeyValueRow Label="Programa" Value="{Binding InstallRoot}" IsMono="True" CanCopy="True" LabelWidth="136" IsVisible="{Binding HasInstallRoot}" />
+                    <c:InlineMessage Severity="Info" Title="Sin instalador" Message="{Binding NotInstalledNote}" IsVisible="{Binding ShowsNotInstalled}" />
+                    <c:InlineMessage Severity="Error" Title="Tus datos están dentro del programa" Message="{Binding DataAtRisk}"
+                                     IsVisible="{Binding DataAtRisk, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <StackPanel Spacing="8" IsVisible="{Binding IsInstalled}">
+                        <TextBlock Name="UpdateStatus" Classes="Body" Text="{Binding StatusText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <ProgressBar Value="{Binding Progress}" Minimum="0" Maximum="100" IsVisible="{Binding ShowsProgress}" AutomationProperties.Name="Progreso de la descarga" />
+                        <TextBlock Classes="Caption" Text="{Binding ApplyNote}" TextWrapping="Wrap" IsVisible="{Binding ShowsApply}" />
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <Button Classes="primary" Content="Actualizar y reiniciar" c:ButtonAssist.Icon="{StaticResource Icon.ArrowClockwise}" Command="{Binding ApplyCommand}"
+                                    IsVisible="{Binding ShowsApply}" AutomationProperties.Name="Actualizar y reiniciar la app" />
+                            <Button Content="Buscar actualizaciones" c:ButtonAssist.Icon="{StaticResource Icon.Search}" Command="{Binding CheckCommand}"
+                                    AutomationProperties.Name="Buscar actualizaciones" />
+                        </WrapPanel>
+                    </StackPanel>
+                    <c:InlineMessage Severity="Error" Title="No pude actualizar" Message="{Binding Problem}" ActionText="Reintentar" ActionCommand="{Binding CheckCommand}"
+                                     IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Assertive" />
+                </StackPanel>
+            </c:Card>
+
             <c:Card Header="Apariencia" Icon="{StaticResource Icon.WeatherMoon}">
                 <StackPanel>
                     <c:SettingRow Label="Tema" Hint="{Binding ThemeNote}">

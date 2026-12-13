@@ -74,7 +74,7 @@ public sealed class KeyboardAccessibilityTests {
         unnamed.Should().BeEmpty();
     }
 
-    private static List<string> UnnamedTabStops(Window window) {
+    internal static List<string> UnnamedTabStops(Window window) {
         var found = new List<string>();
         Control? first = null;
         for(var press = 0; press < _maxTabs; press++) {

@@ -4,6 +4,7 @@ using IAConector.Application.Services.Hosting;
 using IAConector.Desktop.Controls;
 using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Services;
+using IAConector.Desktop.Services.Updates;
 
 namespace IAConector.Desktop.Features.Settings;
 
@@ -13,7 +14,8 @@ public sealed record SettingsServices(
     IAppearanceService Appearance,
     IBotServiceController Controller,
     IFileLauncher Files,
-    IToastService Toasts);
+    IToastService Toasts,
+    IUpdateCoordinator Updates);
 
 public sealed partial class SettingsViewModel : ObservableObject {
 
@@ -36,8 +38,12 @@ public sealed partial class SettingsViewModel : ObservableObject {
         SelectedTheme = Themes.Single(t => Equals(t.Value, services.Appearance.Theme));
         ReduceMotion = services.Appearance.ReduceMotion;
         _loadingAppearance = false;
+        var root = services.Updates.Installation.RootDirectory;
+        Updates = new UpdatesViewModel(services.Updates, services.Toasts, root == null ? [] : InstallLayout.FoldersAtRisk(root, services.Environment.Current.Locations));
         Refresh();
     }
+
+    public UpdatesViewModel Updates { get; }
 
     public event EventHandler<OnboardingRequest>? OnboardingRequested;
 

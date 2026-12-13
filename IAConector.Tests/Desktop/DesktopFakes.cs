@@ -4,6 +4,7 @@ using IAConector.Application.Services.Hosting;
 using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Features.Pin;
 using IAConector.Desktop.Services;
+using IAConector.Desktop.Services.Updates;
 using IAConector.Infra.Telegram.Setup;
 
 namespace IAConector.Tests.Desktop;
@@ -70,9 +71,29 @@ internal sealed class FakeServiceController : IBotServiceController {
 
     public int AutostartReads { get; private set; }
 
+    public BotRunMode RunMode { get; set; } = BotRunMode.NotRunning;
+
+    public ServiceRunResult ResumeResult { get; set; } = new(true, "Listo: el bot está arrancando otra vez.");
+
+    public List<BotRunMode> Resumes { get; } = [];
+
+    public List<string>? Journal { get; set; }
+
     public Task<BotProcessState> GetStateAsync(CancellationToken cancellationToken = default) => Task.FromResult(State);
 
+    public Task<BotRunMode> GetRunModeAsync(CancellationToken cancellationToken = default) {
+        Journal?.Add($"modo:{RunMode}");
+        return Task.FromResult(RunMode);
+    }
+
+    public Task<ServiceRunResult> ResumeAsync(BotRunMode mode, CancellationToken cancellationToken = default) {
+        Resumes.Add(mode);
+        Journal?.Add($"arrancar:{mode}");
+        return Task.FromResult(ResumeResult);
+    }
+
     public Task<ServiceRunResult> RunAsync(ServiceAction action, CancellationToken cancellationToken = default) {
+        Journal?.Add($"servicio:{action}");
         Runs.Add(action);
         OnRun?.Invoke(action);
         return Task.FromResult(Result);
@@ -283,5 +304,64 @@ internal static class DesktopTestFactory {
         onboarding.StartBot.ReplyInterval = TimeSpan.Zero;
         onboarding.Workspace.FolderExists = path => !path.Contains("no-existe", StringComparison.Ordinal);
         return onboarding;
+    }
+}
+
+internal sealed class FakeAppUpdater : IAppUpdater {
+
+    public InstallInfo Installation { get; set; } = new(true, "1.2.0", Path.Combine(Path.GetTempPath(), "iaconector-tests", "IAConectorApp"));
+
+    public string FeedPath { get; set; } = Path.Combine(Path.GetTempPath(), "iaconector-tests", "IAConector-actualizaciones");
+
+    public AvailableUpdate? Available { get; set; }
+
+    public Exception? CheckFailure { get; set; }
+
+    public Exception? ApplyFailure { get; set; }
+
+    public TaskCompletionSource? DownloadGate { get; set; }
+
+    public List<string> Journal { get; set; } = [];
+
+    public int Checks { get; private set; }
+
+    public Task<AvailableUpdate?> CheckAsync(CancellationToken cancellationToken = default) {
+        Checks++;
+        return CheckFailure != null ? Task.FromException<AvailableUpdate?>(CheckFailure) : Task.FromResult(Available);
+    }
+
+    public async Task DownloadAsync(AvailableUpdate update, Action<int> progress, CancellationToken cancellationToken = default) {
+        Journal.Add($"descargar:{update.Version}");
+        progress(40);
+        if(DownloadGate != null) {
+            await DownloadGate.Task;
+        }
+
+        progress(100);
+    }
+
+    public void ApplyAndRestart(AvailableUpdate update) {
+        Journal.Add($"aplicar:{update.Version}");
+        if(ApplyFailure != null) {
+            throw ApplyFailure;
+        }
+    }
+}
+
+internal sealed class FakeResumeStore : IUpdateResumeStore {
+
+    public BotRunMode? Saved { get; set; }
+
+    public List<string>? Journal { get; set; }
+
+    public void Save(BotRunMode mode) {
+        Journal?.Add($"guardar:{mode}");
+        Saved = mode;
+    }
+
+    public BotRunMode? Take() {
+        var saved = Saved;
+        Saved = null;
+        return saved;
     }
 }

@@ -10,6 +10,7 @@ using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Shell;
 using IAConector.Desktop.Features.Status;
 using IAConector.Desktop.Services;
+using IAConector.Desktop.Services.Updates;
 
 namespace IAConector.Tests.Desktop;
 
@@ -104,20 +105,29 @@ internal sealed class FakeOnboarding : IOnboardingFlow {
 
 internal sealed class PanelHarness {
 
-    public PanelHarness(bool realDialogs = false, Func<PanelHarness, IOnboardingFlow>? onboarding = null) {
+    private IUpdateCoordinator? _updates;
+
+    public PanelHarness(bool realDialogs = false, Func<PanelHarness, IOnboardingFlow>? onboarding = null, FakeAppUpdater? updater = null) {
+        Updater = updater ?? new FakeAppUpdater();
         Session = new AdminSessionStore(Time);
         ToastHost = new ToastService(Ticker);
         Dialogs = realDialogs ? DialogHost : new FakeDialogs();
         Flow = onboarding?.Invoke(this) ?? Onboarding;
-        var status = new StatusViewModel(new StatusServices(Channel, Controller, Environment, Settings, Files, Links, Dialogs, Toasts, Time, Ticker));
+        var status = new StatusViewModel(new StatusServices(Channel, Controller, Environment, Settings, Files, Links, Dialogs, Toasts, Time, Ticker, Updates));
         var pin = new PinViewModel(Channel, Session, Time, Ticker);
         var people = new PeopleViewModel(new PeopleServices(Channel, Session, Dialogs, Toasts, Time, Ticker), pin);
-        var settings = new SettingsViewModel(new SettingsServices(Settings, Environment, Appearance, Controller, Files, Toasts));
+        var settings = new SettingsViewModel(new SettingsServices(Settings, Environment, Appearance, Controller, Files, Toasts, Updates));
         ManualSetup = new ManualSetupHostViewModel(new SetupViewModel(SetupService, Controller));
         Shell = new ShellViewModel(status, people, settings, new ShellServices(Flow, ManualSetup, Environment, Settings, DialogHost, ToastHost));
     }
 
     public FakeBotChannel Channel { get; } = new();
+
+    public FakeAppUpdater Updater { get; }
+
+    public FakeResumeStore Resume { get; } = new();
+
+    public IUpdateCoordinator Updates => _updates ??= new UpdateCoordinator(Updater, Controller, Resume);
 
     public FakeServiceController Controller { get; } = new();
 

@@ -14,6 +14,10 @@ public interface IBotServiceController {
     Task<AutostartStatus> GetAutostartAsync(CancellationToken cancellationToken = default);
 
     Task<ServiceRunResult> SetAutostartAsync(bool enabled, CancellationToken cancellationToken = default);
+
+    Task<BotRunMode> GetRunModeAsync(CancellationToken cancellationToken = default);
+
+    Task<ServiceRunResult> ResumeAsync(BotRunMode mode, CancellationToken cancellationToken = default);
 }
 
 internal sealed class BotServiceController : IBotServiceController {
@@ -88,6 +92,29 @@ internal sealed class BotServiceController : IBotServiceController {
             : request.BotProcessId != null ? "Listo: el bot sigue corriendo, pero ya no vuelve solo." : "Listo: el bot ya no arranca solo.");
     }
 
+    public async Task<BotRunMode> GetRunModeAsync(CancellationToken cancellationToken = default) {
+        var host = BotServiceControl.CurrentHost(_findBotExecutable() ?? BotServiceControl.BotProcessName);
+        var bot = BotServiceControl.FindRunningBot(LockFile);
+        var supervisor = BotServiceControl.FindRunningSupervisor(LockFile);
+        var autostart = BotServiceControl.ManagedByAutostart(await BotServiceControl.GetAutostartStatusAsync(host, cancellationToken), LockFile);
+        return BotRunModes.Detect(bot.Held, supervisor.Held, autostart);
+    }
+
+    public async Task<ServiceRunResult> ResumeAsync(BotRunMode mode, CancellationToken cancellationToken = default) {
+        if(mode == BotRunMode.NotRunning) {
+            return new ServiceRunResult(true, "El bot no estaba corriendo: lo dejé detenido.");
+        }
+
+        var executable = _findBotExecutable();
+        if(mode != BotRunMode.Autostart && executable == null) {
+            return MissingExecutable;
+        }
+
+        var host = BotServiceControl.CurrentHost(executable ?? BotServiceControl.BotProcessName);
+        var failure = await ExecuteAsync(ServiceControlPlanner.PlanResume(mode, host), cancellationToken);
+        return failure ?? new ServiceRunResult(true, "Listo: el bot está arrancando otra vez.");
+    }
+
     private static ServiceRunResult MissingExecutable { get; } = new(false, "No encontré el programa iaconector. Instálalo con el instalador de IAConector y vuelve a intentar.");
 
     private static async Task<ServiceRunResult?> ExecuteAsync(IReadOnlyList<ServiceStep> steps, CancellationToken cancellationToken) {
@@ -105,9 +132,15 @@ internal sealed class BotServiceController : IBotServiceController {
 
 internal static class BotExecutable {
 
+    public static string FileName => OperatingSystem.IsWindows() ? BotServiceControl.BotProcessName + ".exe" : BotServiceControl.BotProcessName;
+
     public static string? Find() {
-        var fileName = OperatingSystem.IsWindows() ? BotServiceControl.BotProcessName + ".exe" : BotServiceControl.BotProcessName;
-        var nextToMe = Path.Combine(AppContext.BaseDirectory, fileName);
+        return Find(AppContext.BaseDirectory);
+    }
+
+    public static string? Find(string baseDirectory) {
+        var fileName = FileName;
+        var nextToMe = Path.Combine(baseDirectory, fileName);
         if(File.Exists(nextToMe)) {
             return nextToMe;
         }

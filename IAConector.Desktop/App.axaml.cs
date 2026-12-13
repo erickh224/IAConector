@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
 using IAConector.Desktop.Features.Shell;
 using IAConector.Desktop.Services;
+using IAConector.Desktop.Services.Updates;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace IAConector.Desktop;
@@ -30,10 +31,18 @@ public sealed partial class App : Avalonia.Application {
             desktop.MainWindow = window;
             desktop.Exit += (_, _) => Services.Dispose();
             Instance?.OnWake(() => Dispatcher.UIThread.Post(() => Bring(window)));
+            _ = ResumeAfterUpdateAsync(Services);
             _ = shell.StartAsync();
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private static async Task ResumeAfterUpdateAsync(IServiceProvider services) {
+        var result = await services.GetRequiredService<IUpdateCoordinator>().ResumeAfterUpdateAsync();
+        if(result != null) {
+            services.GetRequiredService<IToastService>().Show(result.Succeeded ? "Actualización lista: el bot vuelve a arrancar como estaba." : result.Message);
+        }
     }
 
     private static void Bring(Window window) {

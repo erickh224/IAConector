@@ -6,6 +6,7 @@ using IAConector.Desktop.Features.Settings;
 using IAConector.Desktop.Features.Setup;
 using IAConector.Desktop.Features.Shell;
 using IAConector.Desktop.Features.Status;
+using IAConector.Desktop.Services.Updates;
 using IAConector.Infra.Telegram.Setup;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -28,6 +29,9 @@ public static class DesktopServices {
         services.AddSingleton<IToastService>(sp => sp.GetRequiredService<ToastService>());
         services.AddSingleton<IBotChannel>(sp => new LocalControlBotChannel(sp.GetRequiredService<IBotEnvironment>()));
         services.AddSingleton<IBotServiceController, BotServiceController>();
+        services.AddSingleton<IAppUpdater>(_ => new VelopackAppUpdater(UpdateFeedPath()));
+        services.AddSingleton<IUpdateResumeStore>(sp => new UpdateResumeStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
+        services.AddSingleton<IUpdateCoordinator, UpdateCoordinator>();
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
         services.AddSingleton(sp => new TelegramSetupClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IUserSetupService, UserSetupService>();
@@ -56,6 +60,17 @@ public static class DesktopServices {
 
     public static IBotEnvironment DefaultEnvironment() {
         return new BotEnvironment(ContentRoot());
+    }
+
+    public static string UpdateFeedPath() {
+        string? configured;
+        try {
+            configured = ClientConfiguration.Load(UserConfigFile.ResolvePath(), ContentRoot())[UpdateFeed.SourceKey];
+        } catch(Exception ex) when(ex is InvalidDataException or IOException or FormatException or UnauthorizedAccessException) {
+            configured = null;
+        }
+
+        return UpdateFeed.Resolve(configured, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
     }
 
     private static string ContentRoot() {

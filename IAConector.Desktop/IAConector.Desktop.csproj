@@ -21,6 +21,7 @@
 		<PackageReference Include="CommunityToolkit.Mvvm" Version="$(CommunityToolkitMvvmVersion)" />
 		<PackageReference Include="QRCoder" Version="$(QRCoderVersion)" />
 		<PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="$(ExtensionsVersion)" />
+		<PackageReference Include="Velopack" Version="$(VelopackVersion)" />
 	</ItemGroup>
 
 	<ItemGroup>

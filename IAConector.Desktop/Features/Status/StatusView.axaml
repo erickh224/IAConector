@@ -154,6 +154,7 @@
 
             <Expander Name="TechnicalDetails" Header="Detalles técnicos">
                 <StackPanel Spacing="4">
+                    <c:KeyValueRow Label="Versión instalada" Value="{Binding InstalledVersion}" LabelWidth="128" />
                     <c:KeyValueRow Label="Versión del bot" Value="{Binding Version}" LabelWidth="128"
                                    IsVisible="{Binding Version, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                     <c:KeyValueRow Label="Proceso (PID)" Value="{Binding ProcessSummary}" LabelWidth="128"
