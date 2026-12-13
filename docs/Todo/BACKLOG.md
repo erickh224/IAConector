@@ -5,12 +5,13 @@
 
 **Prioridades:** `P0` bloqueante · `P1` necesario · `P2` mejora clara · `P3` deseable.
 
-Última actualización: 2026-12-13 (recorte del producto).
+Última actualización: 2026-12-13 (docs al día con el código).
 
 | ID | Mejora | Prio | Estado | Notas / Resultado |
 |----|--------|------|--------|-------------------|
-| IAC-04 | Revocar las llaves de servicios retirados (Anthropic, WhatsApp, PostgreSQL) | P1 | ⬜ | Fuera del código: en cada proveedor. Ver [RIESGOS-SEGURIDAD.md](RIESGOS-SEGURIDAD.md#5-secretos) |
-| IAC-110 | Instalador de la app de escritorio y actualización automática | P1 | ⬜ | Hoy hay paquetes por sistema con `install.ps1` / `install.sh` ([INSTALACION.md](../INSTALACION.md)); falta un instalador con actualización. Toda dependencia nueva, revisada en su versión exacta (MIT, Apache o BSD) |
+| IAC-04 | Revocar las llaves de servicios retirados (Anthropic, OpenAI, WhatsApp, PostgreSQL) | P1 | ⬜ | Fuera del código: en cada proveedor. La llave de OpenAI ya está dada de baja: basta borrarla de los archivos locales. Ver [RIESGOS-SEGURIDAD.md](RIESGOS-SEGURIDAD.md#5-secretos) |
+| IAC-110 | Instalador de la app de escritorio y actualización en Windows | P1 | ✅ | Windows: `scripts/package/package-windows.ps1` arma `IAConectorApp-win-Setup.exe` con Velopack (MIT, 1.2.161), que instala la app y el bot y se actualiza desde una carpeta local con «Buscar actualizaciones» ([INSTALACION.md](../INSTALACION.md#windows-con-instalador-app-de-escritorio-y-actualizaciones)). Lo que falta va en IAC-113 |
+| IAC-113 | Instalador en macOS y Linux, publicación en Releases, firma y actualización automática | P1 | ⬜ | En macOS y Linux la app se corre desde el código. No hay ningún tag `v*` publicado, así que Releases está vacío; `release.yml` tampoco arma el instalador de Windows. El instalador no está firmado (SmartScreen) y la app solo busca versiones cuando se lo pides. Toda dependencia nueva, revisada en su versión exacta (MIT, Apache o BSD) |
 | IAC-07 | Rate limit de mensajes entrantes por persona | P2 | ⬜ | Aplica también a personas autorizadas |
 | IAC-111 | Rehacer la propuesta comercial para el producto recortado | P2 | ⬜ | [PROPUESTA-COMERCIAL.md](../PROPUESTA-COMERCIAL.md) describe el producto de agosto de 2026 |
 | IAC-112 | Quitar la delegación no directa (`DelegateAsync`) | P3 | ⬜ | Sin uso en producción desde el recorte: solo la usaban las herramientas del asistente. Varias pruebas del ciclo de vida de una delegación la usan para armar el escenario; pasarlas a `DelegateDirectAsync` antes de borrarla |

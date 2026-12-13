@@ -29,7 +29,9 @@ haciendo cada uno, responderles, aprobar permisos, darles tareas y recibir aviso
 ## Lo que salió en el recorte de diciembre de 2026
 
 WhatsApp, Google Chat, el asistente general sobre la API de Anthropic (historial, adjuntos, voz con OpenAI, política
-y auditoría de tools), MCP, el modo agente con Claude Code local sin herdr, el conocimiento local, Elastic APM y Docker.
+y auditoría de tools), MCP, el modo agente con Claude Code local sin herdr, el conocimiento local, Elastic APM, Docker
+y los restos de PostgreSQL. Después salieron el radar de sesiones, que solo usaba el asistente, y el adaptador de
+webhook genérico de los canales retirados.
 El código está en el repo `IAConector-referencias` y en el tag `archivo/antes-del-recorte` (ver el
 [README](../README.md#código-retirado)).
 
@@ -37,7 +39,7 @@ El código está en el repo `IAConector-referencias` y en el tag `archivo/antes-
 
 El tablero está en [Todo/BACKLOG.md](Todo/BACKLOG.md). Lo más relevante:
 
-- Instalador de la app de escritorio con actualización automática.
+- Publicar el instalador en Releases, firmarlo y que la actualización sea automática.
 - Revocar las llaves de los servicios que ya no se usan.
 - Rate limit por persona.
 

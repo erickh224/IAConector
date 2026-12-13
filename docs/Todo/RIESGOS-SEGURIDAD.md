@@ -34,7 +34,7 @@ ordena alrededor de eso: quién llega a ser owner, qué puede hacer un owner des
 | `/si` amplía permisos sin querer | Mitigado: nunca elige «don't ask again», «auto-accept» ni «bypass» | `AgentSessionCommandManager.cs:503` |
 | `/modo` pone una sesión sin permisos | Mitigado: desde el chat solo `auto` o `manual`, nunca `bypass` | `IAConector.Application/Modules/HerdrSessions/HerdrDelegationCoordinator.cs:1185` |
 | Inyección de prompt: Claude Code lee archivos, issues o páginas con instrucciones escondidas | **Abierto por diseño**: el bot no filtra lo que lee Claude Code. La defensa es la de Claude Code (modo `manual` con permisos que llegan como botones) y no dejar sesiones en `auto` en repos que no son tuyos | — |
-| Un adjunto con nombre malicioso escribe fuera del inbox | Mitigado: el nombre se limpia y el archivo se crea sin pisar otro | `IAConector.Application/Modules/SessionMedia/SessionAttachmentInbox.cs:168`, `SessionAttachmentInbox.cs:179` |
+| Un adjunto con nombre malicioso escribe fuera del inbox | Mitigado: el nombre se limpia y el archivo se crea sin pisar otro | `IAConector.Application/Modules/SessionMedia/SessionAttachmentInbox.cs:168`, `SessionAttachmentInbox.cs:180` |
 
 ## 3. Qué sale del PC
 
@@ -53,15 +53,17 @@ ordena alrededor de eso: quién llega a ser owner, qué puede hacer un owner des
 | Updates falsos al webhook | Mitigado: el secreto es obligatorio para arrancar en modo webhook y se compara en tiempo constante | `IAConector.Infra.Telegram/Options/TelegramOptionsValidator.cs:8`, `IAConector.Infra.Telegram/TelegramInboundAdapter.cs:90` |
 | Otro usuario del PC usa el canal de administración | Mitigado: tubería con permisos solo para tu usuario y primera instancia propia (Windows); socket `600` en carpeta `700` (macOS, Linux) | `IAConector.Infra.LocalControl/ConnectionListeners.cs:25`, `ConnectionListeners.cs:26`, `ConnectionListeners.cs:90`, `ConnectionListeners.cs:99` |
 | Fuerza bruta del PIN | Mitigado: PBKDF2-SHA256 con 600 000 iteraciones, pausa tras 5 fallos que se dobla hasta 24 h, archivo solo para tu usuario | `IAConector.Application/Modules/LocalAdmin/AdminPinFile.cs:31`, `AdminPinFile.cs:39`, `AdminPinFile.cs:43`, `AdminPinFile.cs:278` |
-| Un código de vinculación robado | Mitigado: un solo uso, 10 minutos, guardado como huella y comparado en tiempo constante | `IAConector.Application/Modules/Pairing/PairingCodes.cs:34` |
-| Un programa con tu mismo usuario lee la base o `config.json` | **Aceptado**: el PIN no protege de eso. En macOS y Linux `config.json` queda en `600`; en Windows hereda los permisos de tu perfil | `IAConector.Application/Services/Hosting/UserConfigFile.cs:88` |
+| Un código de vinculación robado | Mitigado: un solo uso, 10 minutos, guardado como huella y comparado en tiempo constante | `IAConector.Application/Modules/Pairing/PairingCoordinator.cs:14`, `IAConector.Application/Modules/Pairing/PairingCodes.cs:34` |
+| Una versión falsa en la carpeta de actualizaciones | **Abierto**: la app ofrece la versión que encuentre en la carpeta de `Updates:Source` (Velopack con `SimpleFileSource`) y la instala cuando tocas «Actualizar y reiniciar», sin firma que la verifique. Quien pueda escribir en esa carpeta puede meter una versión. Usa una carpeta solo tuya | `IAConector.Desktop/Services/Updates/VelopackAppUpdater.cs:15` |
+| Instalar herdr o Claude Code baja y corre un script de internet | **Aceptado, con tu permiso**: la app corre los instaladores oficiales (`irm … \| iex` en Windows, `curl … \| sh` o `\| bash` en macOS y Linux) solo después de mostrarte el comando y de que toques «Instalar ahora» | `IAConector.Desktop/Services/ToolInstaller.cs:15`, `ToolInstaller.cs:18` |
+| Un programa con tu mismo usuario lee la base o `config.json` | **Aceptado**: el PIN no protege de eso. En macOS y Linux `config.json` queda en `600`; en Windows hereda los permisos de tu perfil | `IAConector.Application/Services/Hosting/UserConfigFile.cs:92`, `UserConfigFile.cs:100` |
 
 ## 5. Secretos
 
 | Riesgo | Estado | Evidencia |
 |--------|--------|-----------|
 | Secretos en el repo | Mitigado: los appsettings locales están en `.gitignore` y `git log --all -- '*appsettings.Development.json'` no devuelve ningún commit | `.gitignore:266` |
-| Llaves de servicios que el producto ya no usa (Anthropic, WhatsApp, PostgreSQL) | **Abierto, fuera del código**: el backlog anterior las daba por expuestas y con la rotación diferida; nadie usa ya esas cuentas desde el bot. Revócalas en cada proveedor y bórralas de tus appsettings y `config.json` (no se revisaron esos archivos locales: pueden no estar) | — |
+| Llaves de servicios que el producto ya no usa (Anthropic, OpenAI, WhatsApp, PostgreSQL) | **Abierto, fuera del código**: el backlog anterior las daba por expuestas y con la rotación diferida; nadie usa ya esas cuentas desde el bot. Revócalas en cada proveedor y bórralas de tus appsettings y `config.json`. La de OpenAI ya está dada de baja: basta borrarla. En diciembre de 2026, el `IAConector.Worker/appsettings.Development.json` local de desarrollo todavía tenía las secciones `Anthropic`, `OpenAiSpeech`, `WhatsApp`, `ConnectionStrings` y `ElasticApm` (revisado solo por nombre de sección, sin abrir los valores) | — |
 | El token del bot en `config.json` | **Aceptado**: es el único secreto que necesita el bot; si se filtra, `/revoke` en @BotFather y `iaconector setup` | — |
 
 ## Pendientes, en orden
@@ -69,3 +71,4 @@ ordena alrededor de eso: quién llega a ser owner, qué puede hacer un owner des
 1. Revocar las llaves de servicios retirados (sección 5).
 2. Rate limit de mensajes entrantes por persona (sección 1).
 3. Salir de los grupos no autorizados con `leaveChat` y avisar al owner (sección 1).
+4. Firmar el instalador y verificar las versiones de la carpeta de actualizaciones (sección 4; IAC-113 del backlog).
