@@ -8,12 +8,12 @@
 
     <StackPanel Spacing="16">
         <StackPanel Spacing="16" IsVisible="{Binding IsCreating}">
-            <TextBlock Classes="Caption" Text="{x:Static pin:PinViewModel.PinRule}" />
             <Grid ColumnDefinitions="*,*" ColumnSpacing="12">
                 <StackPanel>
                     <TextBlock Name="NewPinLabel" Classes="FieldLabel" Text="PIN nuevo" />
                     <TextBox Classes="Mono" PasswordChar="●" Text="{Binding Pin}" AutomationProperties.Name="PIN nuevo"
-                             AutomationProperties.LabeledBy="{Binding #NewPinLabel}" />
+                             AutomationProperties.LabeledBy="{Binding #NewPinLabel}" AutomationProperties.HelpText="{x:Static pin:PinViewModel.PinRule}" />
+                    <TextBlock Classes="FieldHelp" Text="{x:Static pin:PinViewModel.PinRule}" />
                 </StackPanel>
                 <StackPanel Grid.Column="1">
                     <TextBlock Name="RepeatPinLabel" Classes="FieldLabel" Text="Repítelo" />
