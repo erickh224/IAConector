@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
@@ -99,6 +100,37 @@ public sealed class OnboardingHeadlessTests {
         problems.Should().BeEmpty();
     }
 
+    [Fact]
+    public async Task Key_steps_render_crisp_at_150_percent_scaling() {
+        var problems = await DesktopHeadless.Session.Dispatch(async () => {
+            var found = new List<string>();
+            string[] names = ["02-bot", "05b-grupo-temas", "08-resumen"];
+            foreach(var theme in DesktopHeadless.Themes) {
+                foreach(var (name, arrange) in Scenarios.Where(s => names.Contains(s.Name))) {
+                    var world = new WizardWorld();
+                    var window = DesktopHeadless.Show(new ContentControl { Content = world.Flow }, 1024, 700, theme);
+                    window.SetRenderScaling(1.5);
+                    world.Window = window;
+                    await arrange(world);
+                    await Task.Delay(30);
+                    window.UpdateLayout();
+                    found.AddRange(Check(window, name, 1024));
+                    if(!DesktopHeadless.Capture(window, "escala-150", $"{name}-1024x700-150-{DesktopHeadless.ThemeName(theme)}")) {
+                        found.Add($"{name}: no frame");
+                    }
+
+                    await world.Flow.LeaveCommand.ExecuteAsync(null);
+                    window.Close();
+                    world.Flow.Dispose();
+                }
+            }
+
+            return found;
+        }, CancellationToken.None);
+
+        problems.Should().BeEmpty();
+    }
+
     private static IEnumerable<(string Name, Func<WizardWorld, Task> Arrange)> Scenarios => [
         ("01-bienvenida", async w => {
             w.Setup.Snapshot = w.Setup.Snapshot with { Tools = OnboardingSamples.ToolList(herdr: false, claude: true) };
@@ -108,6 +140,8 @@ public sealed class OnboardingHeadlessTests {
         ("02b-bot-token-invalido", async w => {
             await AtBotAsync(w);
             w.Flow.Bot.Token = "hola";
+            w.Window!.UpdateLayout();
+            w.Window.GetVisualDescendants().OfType<IAConector.Desktop.Controls.SecretBox>().Single().BringIntoView();
         }),
         ("02c-bot-validado", async w => {
             await AtBotAsync(w);
@@ -173,6 +207,8 @@ public sealed class OnboardingHeadlessTests {
             w.Window!.UpdateLayout();
             foreach(var expander in w.Window!.GetVisualDescendants().OfType<Expander>()) {
                 expander.IsExpanded = true;
+                w.Window.UpdateLayout();
+                expander.BringIntoView();
             }
         }),
         ("06-espacio", AtWorkspaceAsync),

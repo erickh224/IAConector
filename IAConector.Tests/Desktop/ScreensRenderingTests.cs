@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Headless;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -89,6 +90,30 @@ public sealed class ScreensRenderingTests {
     }
 
     [Fact]
+    public async Task Home_and_people_render_crisp_at_150_percent_scaling() {
+        var problems = await DesktopHeadless.Session.Dispatch(async () => {
+            var found = new List<string>();
+            foreach(var theme in DesktopHeadless.Themes) {
+                var home = new PanelHarness();
+                home.Channel.Status = StatusViewModelTests.RunningStatus(pending: 3);
+                await CaptureScaledAsync(found, home, $"inicio-1024x700-150-{DesktopHeadless.ThemeName(theme)}", theme, _ => Task.CompletedTask);
+
+                var people = new PanelHarness();
+                people.Channel.People = [.. PanelHarness.SamplePeople(people.Time.GetUtcNow().UtcDateTime)];
+                await CaptureScaledAsync(found, people, $"personas-1024x700-150-{DesktopHeadless.ThemeName(theme)}", theme, async panel => {
+                    panel.Shell.SelectedPage = panel.Shell.PeoplePage;
+                    await Task.Delay(30);
+                    await panel.UnlockPeopleAsync();
+                });
+            }
+
+            return found;
+        }, CancellationToken.None);
+
+        problems.Should().BeEmpty();
+    }
+
+    [Fact]
     public async Task The_stop_and_block_confirmations_render_as_dialogs_in_both_themes() {
         var problems = await DesktopHeadless.Session.Dispatch(async () => {
             var found = new List<string>();
@@ -169,6 +194,20 @@ public sealed class ScreensRenderingTests {
         }
 
         if(!DesktopHeadless.Capture(window, _area, name)) {
+            found.Add($"{name}: no frame");
+        }
+
+        window.Close();
+    }
+
+    private static async Task CaptureScaledAsync(List<string> found, PanelHarness panel, string name, ThemeVariant theme, Func<PanelHarness, Task> afterStart) {
+        var window = Show(panel, 1024, 700, theme);
+        window.SetRenderScaling(1.5);
+        await panel.Shell.StartAsync();
+        await afterStart(panel);
+        await Task.Delay(10);
+        Settle(window);
+        if(!DesktopHeadless.Capture(window, "escala-150", name)) {
             found.Add($"{name}: no frame");
         }
 
