@@ -14,12 +14,12 @@ Priorizamos **menos líneas en blanco innecesarias** para que el código sea má
 
 | Regla | Efecto |
 |-------|--------|
-| `dotnet_style_allow_multiple_blank_lines_experimental = false:error` | Prohíbe dos o más líneas en blanco seguidas |
-| `csharp_style_allow_blank_lines_between_consecutive_braces_experimental = false:error` | Sin línea en blanco entre `{` y `}` consecutivas |
+| `dotnet_style_allow_multiple_blank_lines_experimental = false:error` | Marca dos o más líneas en blanco seguidas (IDE2000). `dotnet_diagnostic.IDE2000.severity = warning` le gana: `dotnet build` lo muestra como advertencia, no como error |
+| `csharp_style_allow_blank_lines_between_consecutive_braces_experimental = true:silent` (`.editorconfig:140`) | Hoy **permite** una línea en blanco entre llaves de cierre consecutivas, así que IDE2002 no salta aunque su severidad sea `warning` |
 | `dotnet_separate_import_directive_groups = false` | **Sin línea en blanco entre grupos de usings** (System, NuGet, IAConector.*) |
 | `dotnet_sort_system_directives_first = true` | `using System.*` primero, luego el resto — todo seguido, sin espacios |
 | `csharp_style_namespace_declarations = file_scoped:suggestion` | Namespace en una línea (`namespace X.Y.Z;`) |
-| `IDE2000` / `IDE2002` (warning) | Analizadores Roslyn que marcan violaciones de líneas en blanco |
+| `IDE2000` / `IDE2002` (warning) | Analizadores Roslyn de líneas en blanco. Hoy solo IDE2000 marca algo, y como advertencia |
 
 ### Usings compactos (sin espacio entre grupos)
 
@@ -41,14 +41,29 @@ using Microsoft.Extensions.Options;
 
 En Visual Studio: **Ctrl+R, Ctrl+G** (Organizar usings) respeta esta regla si `.editorconfig` está activo.
 
-Los archivos **ya existentes** no se corrigen solos: ejecuta `dotnet format` o el script del repo. Tras generar código con IA, revisa que no queden líneas vacías entre `using`.
+Los archivos **ya existentes** no se corrigen solos: ejecuta `dotnet format` (el repo no trae un script de formato).
+Tras generar código con IA, revisa que no queden líneas vacías entre `using`.
+
+Así se ve un archivo del repo (recortado de `HerdrDelegationJournal.cs`): una línea en blanco entre los `using` y el
+`namespace`, y entre miembros; las constantes y los campos del mismo tipo van seguidos, en bloque.
 
 ```csharp
-using IAConector.Domain.Models;
-namespace IAConector.Application.Modules.Identity;
+using Microsoft.Extensions.Logging;
 
-public class ChatIdentityManager {
-    // miembros sin líneas en blanco entre cada uno
+namespace IAConector.Application.Modules.HerdrSessions;
+
+internal sealed class HerdrDelegationJournal {
+
+    public static readonly TimeSpan EndedRetention = TimeSpan.FromDays(1);
+    public static readonly TimeSpan PurgeInterval = TimeSpan.FromHours(1);
+
+    private readonly IServiceScopeFactory _scopeFactory;
+    private readonly TimeProvider _timeProvider;
+
+    public HerdrDelegationJournal(IServiceScopeFactory scopeFactory, TimeProvider timeProvider) {
+        _scopeFactory = scopeFactory;
+        _timeProvider = timeProvider;
+    }
 }
 ```
 
@@ -101,8 +116,8 @@ public ChatIdentityManager(IUnitOfWork unitOfWork)
 
 El formateador Roslyn **no expone** una opción única del tipo “eliminar toda línea en blanco entre miembros del namespace”. Las reglas anteriores cubren el 90 % de los casos:
 
-- Líneas múltiples consecutivas → eliminadas por `IDE2000` + `dotnet format`
-- Líneas junto a llaves → `IDE2002`
+- Líneas múltiples consecutivas → las marca `IDE2000` (advertencia) y las quita `dotnet format`
+- Líneas entre llaves consecutivas → `IDE2002`, hoy sin efecto (ver arriba)
 - Namespace file-scoped → evita el bloque `{ }` del namespace clásico
 
 Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se puede agregar el paquete `StyleCop.Analyzers` en un `Directory.Build.props` — no está incluido para mantener el proyecto liviano.
@@ -117,10 +132,10 @@ Si necesitas reglas más estrictas (p. ej. StyleCop SA1505/SA1507/SA1508), se pu
 | Campos privados | prefijo `_` (camelCase), también las constantes y los `static readonly` privados: `private const int _maxRetries = 3;` |
 | Interfaces | prefijo `I` |
 | Comentarios | Ninguno en el código de producción (ni `//` ni `///`): los nombres y los métodos chicos dicen la intención. En las pruebas, solo comentarios breves sobre hechos estables |
-| `this.` | evitar (error si se usa) |
-| Nullable | `enable` en los `.csproj` |
+| `this.` | evitar. No lo controla el build: `dotnet_style_qualification_for_*` tienen el valor `error`, que no es válido (`.editorconfig:28-31`), y no hay severidad para IDE0003, así que compila igual con `this.` |
+| Nullable | `enable` para todos los proyectos, en `Directory.Build.props` |
 | `csharp_new_line_before_open_brace = none` | Llave `{` en la **misma línea** — `public void Foo() {` |
-| **JSON API** | Propiedades C# en **PascalCase**; respuestas/requests HTTP en **`snake_case`** — ver [ARCHITECTURE.md](ARCHITECTURE.md#serialización-json--regla-obligatoria) |
+| **JSON** | Propiedades C# en **PascalCase**. El protocolo del canal local va en **`snake_case`** (`LocalControlProtocol.Json`) — ver [ARCHITECTURE.md](ARCHITECTURE.md#canal-local-de-administración). No hay una API HTTP propia: la única ruta es el webhook de Telegram |
 | **Entidades Domain** | **Data Annotations** (`[Table]`, `[Key]`) |
 
 Detalle completo: revisar `.editorconfig` en la raíz.
@@ -138,7 +153,8 @@ Para que nadie (persona o agente) rompa el estilo sin darse cuenta:
 
 `EnforceCodeStyleInBuild` hace que `dotnet build` (y el CI) apliquen las reglas de estilo del `.editorconfig`, no solo Visual Studio.
 
-Las demás sugerencias de estilo (por ejemplo IDE0046, «el `if` se puede simplificar») siguen como advertencias: se ven, pero no frenan la compilación.
+Las demás sugerencias de estilo (por ejemplo IDE0046, «el `if` se puede simplificar», o IDE2000, varias líneas en
+blanco) siguen como advertencias: se ven, pero no frenan la compilación.
 
 ---
 

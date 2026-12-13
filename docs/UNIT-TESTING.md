@@ -10,13 +10,14 @@ dotnet test IAConector.Tests --filter "FullyQualifiedName~Forum"   # un grupo
 
 ## Stack
 
-| Paquete | Uso |
-|---------|-----|
-| xUnit | `[Fact]`, `[Theory]` |
-| AwesomeAssertions | `result.Should().Be(...)` |
-| Moq | Mocks de ports (`IUnitOfWork`, `IHerdrClient`, `ITelegramBotApi`, ...) |
-| coverlet.collector | Cobertura (`--collect:"XPlat Code Coverage"`) |
-| Avalonia.Headless | Abre las vistas de la app de escritorio sin pantalla |
+| Paquete | Versión | Uso |
+|---------|---------|-----|
+| xUnit | 2.9.3 | `[Fact]`, `[Theory]` |
+| AwesomeAssertions | 9.6.0 | `result.Should().Be(...)` |
+| Moq | 4.20.72 | Mocks de ports (`IHerdrSessionManager`, `ITelegramBotApi`, `IHerdrClient`, `IChatOutboundClient`, ...) |
+| coverlet.collector | 6.0.4 | Cobertura (`--collect:"XPlat Code Coverage"`) |
+| Avalonia.Headless | la de Avalonia (`$(AvaloniaVersion)`) | Abre las vistas de la app de escritorio sin pantalla |
+| Microsoft.CodeAnalysis.CSharp | 4.14.0 | Lee el código con Roslyn en `ProductionCodeCommentsTests` |
 
 ## Organización
 
@@ -26,8 +27,10 @@ IAConector.Tests/
 ├── Domain/                 → reglas puras
 ├── Infra/                  → adaptador de Telegram: parser, Markdown, tablas, rate limit, errores de temas
 │   ├── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
-│   └── LocalControl/       → canal local: límites del protocolo, nombre del canal y de punta a punta por una tubería o socket reales
-├── Architecture/           → reglas que rompen la compilación de las pruebas: sin comentarios en producción
+│   ├── Herdr/              → cliente de la CLI de herdr, su caché y el lanzador de procesos
+│   ├── LocalControl/       → canal local: límites del protocolo, nombre del canal y de punta a punta por una tubería o socket reales
+│   └── Persistence/        → SQLite con las migraciones reales: cola, retención, temas (`SqliteTestDatabase`)
+├── Architecture/           → reglas que hacen fallar `dotnet test` (no la compilación): sin comentarios en producción
 ├── Modules/
 │   ├── ChatCommands/       → despacho de comandos, textos y ayuda, temas sin sesión
 │   ├── ChatInbound/        → entrada de cada mensaje: mención, acceso, entrega al tema de una sesión, aviso fuera de ellas
@@ -40,18 +43,22 @@ IAConector.Tests/
 └── Services/               → cola, retención, arranque automático, supervisor, configuración guiada, HTTP bajo demanda
 ```
 
-El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
-probar (`IAConector.Infra.Telegram`, `IAConector.Infra.Herdr`, `IAConector.Infra.Documents`, `IAConector.Infra.LocalControl`),
-y `IAConector.Desktop`. Los `Manager` son `internal`; Application los expone con
-`<InternalsVisibleTo Include="IAConector.Tests" />`.
+El proyecto referencia Application, Domain, IAConector.Abstractions, todos los adaptadores (`IAConector.Infra.Telegram`,
+`IAConector.Infra.Herdr`, `IAConector.Infra.Documents`, `IAConector.Infra.LocalControl`,
+`IAConector.Infra.EntityFramework`) e `IAConector.Desktop`. Los `Manager` son `internal`; Application los expone con
+`<InternalsVisibleTo Include="IAConector.Tests" />`, igual que Desktop, Infra.EntityFramework, Infra.Herdr e
+Infra.LocalControl.
 
 ## Patrones
 
-- **Nombres**: `{Clase}Tests.cs` y métodos `{Método}_{Escenario}_{Resultado}`.
+- **Nombres**: `{Clase}Tests.cs`. La mayoría de los métodos son una frase en inglés con guiones bajos
+  (`Production_code_has_no_comments`); unos 100 siguen `{Método}_{Escenario}_{Resultado}`
+  (`TickAsync_WhenHerdrIsDown_WarnsOnceAndSaysWhenItIsBack`).
 - **Fakes antes que mocks** cuando el colaborador tiene estado (por ejemplo `ForumFakes.cs`: mapa de temas y
   gateway en memoria que registran lo creado, cerrado y borrado).
-- **Repositorios con especificaciones**: el mock de `IRepositoryAsync<T>` evalúa la especificación sobre una lista
-  en memoria (`spec.Evaluate(lista)`), así el test prueba el filtro real.
+- **Base real, no mocks de la base**: lo que pasa por `IUnitOfWork` corre con el `UnitOfWork` de verdad sobre SQLite en
+  memoria con las migraciones aplicadas (`Infra/Persistence/SqliteTestDatabase.cs`; por ejemplo
+  `Modules/LocalAdmin/LocalAdminTestHost.cs`), así el test prueba las consultas reales.
 - **Loggers de tipos internos**: Moq no puede crear `ILogger<T>` cuando `T` es `internal`; usa un logger propio que
   registre los mensajes.
 - **App de escritorio**: los ViewModels se prueban con los fakes de `Desktop/DesktopFakes.cs` (canal, controlador del

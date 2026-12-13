@@ -279,7 +279,7 @@ retiró: `chat_interactions`, `agent_sessions`, `agent_messages`, `agent_mode_st
 | Lógica con reglas | `<Nombre>Manager` (`internal`, en Application) |
 | Orquestación | `<Nombre>AppService` |
 | Opciones | `<Sección>Options` con `SectionName`, enlazadas desde appsettings |
-| JSON HTTP | `snake_case` |
+| JSON del canal local | `snake_case` (`LocalControlProtocol.Json`) |
 | DI | Las clases terminadas en `Manager` o `AppService` se registran solas |
 
 ## Seguridad

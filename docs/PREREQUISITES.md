@@ -37,8 +37,13 @@ de tu sistema.
 ## Paquetes de instalación
 
 `scripts/publish.ps1` (Windows) o `sh scripts/publish.sh` (macOS y Linux) arman los paquetes autocontenidos de los
-cinco runtimes desde cualquier sistema, con `SHA256SUMS`. Los releases los arma GitHub Actions al subir un tag `vX.Y.Z`. Detalle en
-[INSTALACION.md](INSTALACION.md#armar-los-paquetes).
+cinco runtimes desde cualquier sistema, con `SHA256SUMS`. `.github/workflows/release.yml` los arma al subir un tag
+`vX.Y.Z`, pero todavía no se ha subido ninguno. Detalle en [INSTALACION.md](INSTALACION.md#armar-los-paquetes).
+
+El instalador de Windows con la app de escritorio (Velopack) se arma aparte, con
+`scripts\package\package-windows.ps1`. Usa `vpk` 1.2.161, la herramienta local fijada en `.config/dotnet-tools.json`
+(el script corre `dotnet tool restore` para instalarla). `release.yml` no lo arma. Detalle en
+[INSTALACION.md](INSTALACION.md#armar-el-instalador).
 
 ## Editor
 
