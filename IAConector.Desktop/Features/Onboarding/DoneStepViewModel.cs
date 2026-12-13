@@ -31,11 +31,17 @@ public sealed partial class DoneStepViewModel : OnboardingStepViewModel {
 
     public override OnboardingStep Kind => OnboardingStep.Done;
 
-    public override string Title => IsSaved ? "Tu asistente está conectado" : "Todo listo";
+    public override string Title => State switch {
+        DoneState.Saved => "Tu asistente está conectado",
+        DoneState.RestartFailed => "Falta reiniciar el bot",
+        _ => "Todo listo"
+    };
 
-    public override string Description => IsSaved
-        ? "Escríbele en tu grupo: cada sesión tendrá su propio tema."
-        : "Revisa que todo esté bien. Al guardar, el bot se reinicia para tomar los cambios.";
+    public override string Description => State switch {
+        DoneState.Saved => "Escríbele en tu grupo: cada sesión tendrá su propio tema.",
+        DoneState.RestartFailed => "Tu configuración quedó guardada. El bot la toma cuando se reinicia.",
+        _ => "Revisa que todo esté bien. Al guardar, el bot se reinicia para tomar los cambios."
+    };
 
     public override string PrimaryText => IsSaved || State == DoneState.RestartFailed ? "Ir al panel" : "Guardar y reiniciar el bot";
 

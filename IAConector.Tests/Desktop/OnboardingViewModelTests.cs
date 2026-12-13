@@ -532,6 +532,22 @@ public sealed class OnboardingViewModelTests {
     }
 
     [Fact]
+    public async Task A_failed_restart_does_not_say_everything_is_ready() {
+        _controller.Result = new ServiceRunResult(false, "Reiniciar el bot: no se pudo.");
+        _progress.Progress = OnboardingSamples.WithGroup;
+        await Flow.BeginAsync();
+        await Flow.Workspace.PrimaryCommand.ExecuteAsync(null);
+        var changed = new List<string?>();
+        Flow.Done.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await Flow.Done.PrimaryCommand.ExecuteAsync(null);
+
+        Flow.Done.Title.Should().Be("Falta reiniciar el bot");
+        Flow.Done.Description.Should().Be("Tu configuración quedó guardada. El bot la toma cuando se reinicia.");
+        changed.Should().Contain([nameof(DoneStepViewModel.Title), nameof(DoneStepViewModel.Description)]);
+    }
+
+    [Fact]
     public async Task Change_in_the_summary_goes_back_to_that_step() {
         _progress.Progress = FakeSetupProgressStore.Complete;
         await Flow.BeginAsync();
