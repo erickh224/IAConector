@@ -21,10 +21,13 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
   hosted service más que abre un Kestrel en `127.0.0.1` (o en `Http:BindAddress`, puerto `Http:Port`) solo si hace
   falta, es decir, si Telegram usa webhook en vez de polling (`Telegram:UsePolling: false`). Para eso el proyecto referencia
   el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
-- **Un solo ejecutable para el bot.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
-  `autostart`, `admin`, `--version`), que hacen su trabajo y salen sin levantar el host. `run --supervised` es el
-  supervisor: tampoco levanta el host, lanza el bot como proceso hijo y lo vuelve a lanzar si termina
-  (`BotSupervisor`, ver [INSTALACION.md](INSTALACION.md#el-supervisor-iaconector-run---supervised)).
+  `IAConector.Application` también lo referencia, porque ahí viven el plan y los errores del HTTP de entrada
+  (`Services/Http/InboundHttpPlan.cs` e `InboundHttpErrors.cs`); por eso `IAConector.Desktop`, que referencia
+  `Application`, lo arrastra igual.
+- **Un solo ejecutable para el bot.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`,
+  `stop`, `autostart`, `admin`, `vincular`, `--version`), que hacen su trabajo y salen sin levantar el host.
+  `run --supervised` es el supervisor: tampoco levanta el host, lanza el bot como proceso hijo y lo vuelve a lanzar si
+  termina (`BotSupervisor`, ver [INSTALACION.md](INSTALACION.md#el-supervisor-iaconector-run---supervised)).
 - **La administración local no es HTTP.** `iaconector admin` y la [app de escritorio](DESKTOP.md) hablan con el bot por el
   [canal local](#canal-local-de-administración), una tubería con nombre o un socket Unix: tampoco abre un puerto.
 - **El entorno** sale de `DOTNET_ENVIRONMENT` (también se acepta `ASPNETCORE_ENVIRONMENT`, por compatibilidad); el
@@ -37,11 +40,12 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
 | `Program.cs` | Corto: un subcomando, o el host (log, configuración, candado de instancia única, servicios, migraciones y `RunAsync`) |
 | `Commands` | Los subcomandos del ejecutable y la configuración que leen sin levantar el host |
 | `Hosting` | Cómo se arma el host: log rotado, fuentes de configuración, candado, registro de servicios (también el del canal local) y preparación de la base |
-| `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y la ruta del webhook de Telegram |
+| `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (ruteo) y la ruta del webhook de Telegram. El plan de qué abrir y el manejo de errores están en `IAConector.Application/Services/Http` |
 | `Services` | Los hosted services del chat, de herdr y del canal local (`Admin`), y el registro de los conectores de canal |
 
 El ejecutable se llama `iaconector` (`AssemblyName`): es el mismo comando que se usa en la terminal. Al actualizar, el
-instalador de Windows borra el `IAConector.Api.exe` y el acceso `iaconector.cmd` de versiones anteriores.
+instalador del paquete `.zip` (`scripts/install/install.ps1`) borra el `IAConector.Api.exe` y el acceso
+`iaconector.cmd` de versiones anteriores; el instalador de Velopack no los toca.
 
 ## Capas
 
@@ -50,7 +54,8 @@ El proyecto partió de una plantilla en capas con contratos compartidos (ports) 
 ```
 Worker ──► Application ──► Domain
  │              └────────► IAConector.Abstractions (ports)
- └──► IAConector.Infra.* ──► IAConector.Abstractions + Domain
+ ├──► IAConector.Infra.EntityFramework ──► IAConector.Abstractions + Domain
+ └──► IAConector.Infra.Herdr, Telegram, LocalControl, Documents ──► IAConector.Abstractions
 
 Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Telegram (solo la configuración guiada)
 ```
@@ -58,7 +63,7 @@ Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Tel
 | Capa | Proyecto | Responsabilidad |
 |------|----------|-----------------|
 | Worker | `IAConector.Worker` | El ejecutable del bot: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhook de Telegram) |
-| Desktop | `IAConector.Desktop` | La app de escritorio (Avalonia, MVVM): otro cliente del bot, con su propia composition root ([DESKTOP.md](DESKTOP.md)) |
+| Desktop | `IAConector.Desktop` | La app de escritorio (Avalonia, MVVM): otro cliente del bot, con su propia composition root; además actualiza la app y el bot con Velopack e instala herdr y Claude Code con tu permiso ([DESKTOP.md](DESKTOP.md)) |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
@@ -73,7 +78,10 @@ Reglas:
    `Infra.LocalControl` para el cliente del canal e `Infra.Telegram` para validar el token y detectar el grupo en la
    configuración guiada. Nunca referencia `Infra.EntityFramework` ni los demás adaptadores del bot: no abre la base ni
    arranca hosted services. Lee y cambia el estado del bot solo por el canal local; escribe `config.json` solo con
-   `UserConfigSetup`, e inicia o detiene el bot solo con `BotServiceControl` y `ServiceControlPlanner`.
+   `UserConfigSetup`, e inicia o detiene el bot solo con `BotServiceControl` y `ServiceControlPlanner`. Hace dos cosas
+   más que la terminal no hace: actualiza con Velopack (`Services/Updates`; `UpdateCoordinator` detiene el bot con ese
+   mismo plan antes de que Velopack reemplace los binarios y lo vuelve a arrancar al abrir la versión nueva) e instala
+   herdr y Claude Code con los instaladores oficiales, solo si aceptas (`Services/ToolInstaller.cs`).
 4. **Lo que comparten la terminal y la app vive en `Application`**, no en uno de los dos: `ClientConfiguration` y
    `BotLocations` (qué configuración leer y dónde están la base, el log, el candado y el canal), `BotServiceControl`
    (arranque automático y proceso del bot), `UserConfigSetupInput` (reglas de las respuestas de la configuración
@@ -87,7 +95,9 @@ Reglas:
 |----------------------------|-----------|
 | `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola, retención | `IAConector.Infra.EntityFramework` (SQLite) |
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
-| `IChatOutboundClient`, `IChatTopicGateway`, `IChatMediaDownloader`, `IChatReactions`, botones y «escribiendo…» | `IAConector.Infra.Telegram` |
+| `IChatOutboundClient`, `IChatFileSender`, `IChatProgressReporter`, `IChatTextRequest`, `IChatTopicGateway`, `IChatMediaDownloader`, `IChatReactions`, botones y «escribiendo…» | `IAConector.Infra.Telegram` |
+| `ITelegramPairingApi` | `IAConector.Infra.Telegram` (`getChat` y `getChatMember` para vincular el grupo) |
+| `ITelegramPairingInbox` (lo implementa `PairingCoordinator`, en `Application`; el sondeo y el webhook de Telegram lo llaman) | `IAConector.Infra.Telegram` |
 | `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
 | `ILocalControlHandler` y los contratos del protocolo (los implementa `Application`; el transporte los llama) | `IAConector.Infra.LocalControl` (tubería con nombre o socket Unix, y el cliente) |
 
@@ -146,7 +156,7 @@ sequenceDiagram
 |--------|--------------|
 | `ChatInbound` | La entrada de cada mensaje (`ChatInboundAppService`): mención, acceso, comandos, entrega al tema de una sesión, temas sin sesión y el aviso fuera de las sesiones |
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), su despacho (`ChatCommandManager`), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…), apertura de sesiones con /nuevo y los temas sin sesión (`UnboundTopicManager`: avisa una vez y ofrece abrir o vincular ahí una pestaña) |
-| `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
+| `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdminManager` con `/acceso` y sus botones; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
 | `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |
 | `Pairing` | Vincular con Telegram por deep link: códigos de un solo uso (`PairingCodes`), el estado de cada vinculación en memoria y lo que hace el bot al recibir `/start <código>` o al entrar a un grupo (`PairingCoordinator`), y la escritura de owners y grupo en `config.json` (`PairingConfigWriter`) |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
@@ -156,8 +166,8 @@ sequenceDiagram
 
 ## Canal local de administración
 
-`iaconector admin` y la [app de escritorio](DESKTOP.md) administran el bot que ya está corriendo: ve su estado y
-decide quién tiene acceso. No hay una API HTTP para eso. El bot abre un canal que solo existe dentro del PC:
+`iaconector admin` y la [app de escritorio](DESKTOP.md) administran el bot que ya está corriendo: ves su estado y
+decides quién tiene acceso. No hay una API HTTP para eso. El bot abre un canal que solo existe dentro del PC:
 
 - **Windows**: una *tubería con nombre* (named pipe), `\\.\pipe\iaconector-admin-<huella>`. Es un buzón del sistema
   operativo entre programas del mismo PC. Se crea con `NamedPipeServerStreamAcl` y una lista de permisos propia: solo
@@ -223,17 +233,17 @@ con el prefijo `iac`, 35 caracteres de los 64 que permite Telegram) y el enlace 
 `?startgroup=<código>&admin=manage_topics+delete_messages`. El bot guarda solo su SHA-256, en memoria, lo compara en
 tiempo constante, lo consume una sola vez y lo olvida a los 10 minutos; hay como máximo un código vivo por tipo (uno
 nuevo cancela el anterior) y ninguno llega al log. Un código que llega al tipo de chat equivocado (el de dueño en un
-grupo, el del grupo en un privado) se anula, porque pudo verlo alguien más. El sondeo de Telegram (`TelegramUpdatePoller`) y el webhook le pasan
-primero cada update a `ITelegramPairingInbox`: `/start <código>` en un privado registra al owner con
-`IChatIdentityManager.EnsureOwnerAsync` (activo de inmediato) y en `ChatAccess:Owners`; en un grupo, consulta
-`getChat` (`is_forum`) y `getChatMember` del bot (`can_manage_topics`, `can_delete_messages`) y, cuando el grupo tiene
-temas y el bot puede gestionarlos, lo guarda como `Telegram:ForumChatId` con el modo Forum (antes no toca nada, así que
-omitir o cancelar no deja un grupo a medias). Telegram no avisa cuando alguien activa los temas, así
-que el cliente pregunta el estado cada 2 segundos y el bot vuelve a consultar `getChat` como mucho cada 3; también sigue
-`migrate_to_chat_id` (un grupo básico que pasa a supergrupo al activar los temas cambia de id) y `my_chat_member` (el
-bot sube a administrador o lo sacan), que por eso entra en `allowed_updates`. `config.json` se lee al arrancar, así que
-lo que depende de él (avisos a owners, modo Forum) se aplica con el reinicio que hacen la app y `iaconector vincular`
-al terminar (`restart_required`).
+grupo, el del grupo en un privado) se anula, porque pudo verlo alguien más. El sondeo de Telegram
+(`TelegramUpdatePoller`) y el webhook le pasan primero cada update a `ITelegramPairingInbox`: `/start <código>` en un
+privado registra al owner con `IChatIdentityManager.EnsureOwnerAsync` (activo de inmediato) y en `ChatAccess:Owners`;
+en un grupo, consulta `getChat` (`is_forum`) y `getChatMember` del bot (`can_manage_topics`, `can_delete_messages`) y,
+cuando el grupo tiene temas y el bot puede gestionarlos, lo guarda como `Telegram:ForumChatId` con el modo Forum
+(antes no toca nada, así que omitir o cancelar no deja un grupo a medias). Telegram no avisa cuando alguien activa los
+temas, así que el cliente pregunta el estado (la terminal cada 2 segundos, la app cada 3) y el bot vuelve a consultar
+`getChat` como mucho cada 3; también sigue `migrate_to_chat_id` (un grupo básico que pasa a supergrupo al activar los
+temas cambia de id) y `my_chat_member` (el bot sube a administrador o lo sacan), que por eso entra en
+`allowed_updates`. `config.json` se lee al arrancar, así que lo que depende de él (avisos a owners, modo Forum) se
+aplica con el reinicio que hacen la app y `iaconector vincular` al terminar (`restart_required`).
 
 **Por qué no HTTP.** Un servidor HTTP en `127.0.0.1` lo puede abrir cualquier programa del PC, de cualquier usuario, y
 también una página web que tu navegador visite (con trucos como el *DNS rebinding*); habría que agregarle
@@ -283,5 +293,6 @@ retiró: `chat_interactions`, `agent_sessions`, `agent_messages`, `agent_mode_st
   No hay endpoints de administración, Swagger ni CORS. El puerto lo abre `OnDemandHttpServer` solo si Telegram usa
   webhook, y por defecto en `127.0.0.1`.
 - **Archivos solo para tu usuario**: en macOS y Linux la base SQLite y `config.json` quedan en `600`.
-- **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
+- **Secretos**: el token del bot queda en tu `config.json` de usuario, que escriben `iaconector setup` y la app con
+  `UserConfigSetup`. Fuera de eso, solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).
