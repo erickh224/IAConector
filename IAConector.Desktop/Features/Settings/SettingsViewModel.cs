@@ -10,7 +10,7 @@ namespace IAConector.Desktop.Features.Settings;
 public sealed record SettingsServices(
     IBotSettingsReader Settings,
     IBotEnvironment Environment,
-    IThemeService Theme,
+    IAppearanceService Appearance,
     IBotServiceController Controller,
     IFileLauncher Files,
     IToastService Toasts);
@@ -22,7 +22,7 @@ public sealed partial class SettingsViewModel : ObservableObject {
     public const string ResetPinCommand = "iaconector admin pin --reset";
 
     private readonly SettingsServices _services;
-    private bool _applyingTheme;
+    private bool _loadingAppearance;
 
     public SettingsViewModel(SettingsServices services) {
         _services = services;
@@ -31,9 +31,10 @@ public sealed partial class SettingsViewModel : ObservableObject {
             new SegmentedFilterItem("Claro", ThemePreference.Light),
             new SegmentedFilterItem("Oscuro", ThemePreference.Dark)
         ];
-        _applyingTheme = true;
-        SelectedTheme = Themes.Single(t => Equals(t.Value, services.Theme.Current));
-        _applyingTheme = false;
+        _loadingAppearance = true;
+        SelectedTheme = Themes.Single(t => Equals(t.Value, services.Appearance.Theme));
+        ReduceMotion = services.Appearance.ReduceMotion;
+        _loadingAppearance = false;
         Refresh();
     }
 
@@ -43,6 +44,9 @@ public sealed partial class SettingsViewModel : ObservableObject {
 
     [ObservableProperty]
     public partial SegmentedFilterItem SelectedTheme { get; set; }
+
+    [ObservableProperty]
+    public partial bool ReduceMotion { get; set; }
 
     [ObservableProperty]
     public partial string Bot { get; private set; } = string.Empty;
@@ -98,6 +102,8 @@ public sealed partial class SettingsViewModel : ObservableObject {
 
     public string ThemeNote => "Se guarda solo en este PC y no cambia nada del bot.";
 
+    public string ReduceMotionNote => "Los pasos del asistente cambian al instante, sin animación.";
+
     public void Refresh() {
         var settings = _services.Settings.Read();
         var environment = _services.Environment.Current;
@@ -125,8 +131,14 @@ public sealed partial class SettingsViewModel : ObservableObject {
     }
 
     partial void OnSelectedThemeChanged(SegmentedFilterItem value) {
-        if(!_applyingTheme && value.Value is ThemePreference preference) {
-            _services.Theme.Apply(preference);
+        if(!_loadingAppearance && value.Value is ThemePreference preference) {
+            _services.Appearance.ApplyTheme(preference);
+        }
+    }
+
+    partial void OnReduceMotionChanged(bool value) {
+        if(!_loadingAppearance) {
+            _services.Appearance.ApplyReduceMotion(value);
         }
     }
 

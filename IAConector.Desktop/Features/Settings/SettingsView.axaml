@@ -71,6 +71,9 @@
                     <c:SettingRow Label="Tema" Hint="{Binding ThemeNote}">
                         <c:SegmentedFilter ItemsSource="{Binding Themes}" SelectedItem="{Binding SelectedTheme}" AutomationProperties.Name="Tema de la app" />
                     </c:SettingRow>
+                    <c:SettingRow Label="Reducir el movimiento" Hint="{Binding ReduceMotionNote}">
+                        <ToggleSwitch IsChecked="{Binding ReduceMotion}" OnContent="Sí" OffContent="No" AutomationProperties.Name="Reducir el movimiento" />
+                    </c:SettingRow>
                 </StackPanel>
             </c:Card>
 

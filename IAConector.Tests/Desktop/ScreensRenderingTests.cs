@@ -81,6 +81,12 @@ public sealed class ScreensRenderingTests {
                     panel.SettingsPage.MarkRestartRequired();
                     return Task.CompletedTask;
                 });
+
+                await CaptureAsync(found, $"configuracion-apariencia-{size}", width, height, theme, panel => {
+                    panel.SettingsPage.ReduceMotion = true;
+                    panel.Shell.SelectedPage = panel.Shell.SettingsPage;
+                    return Task.CompletedTask;
+                }, beforeCapture: window => window.GetVisualDescendants().OfType<Card>().Single(card => card.Header == "Apariencia").BringIntoView());
             }
 
             return found;
@@ -180,7 +186,7 @@ public sealed class ScreensRenderingTests {
         visible[640].Menus.Should().Be(5);
     }
 
-    private static async Task CaptureAsync(List<string> found, string name, int width, int height, ThemeVariant theme, Func<PanelHarness, Task> arrange, PanelHarness? harness = null, Action<PanelHarness>? afterStart = null) {
+    private static async Task CaptureAsync(List<string> found, string name, int width, int height, ThemeVariant theme, Func<PanelHarness, Task> arrange, PanelHarness? harness = null, Action<PanelHarness>? afterStart = null, Action<Window>? beforeCapture = null) {
         var panel = harness ?? new PanelHarness();
         var window = Show(panel, width, height, theme);
         await arrange(panel);
@@ -188,6 +194,11 @@ public sealed class ScreensRenderingTests {
         afterStart?.Invoke(panel);
         await Task.Delay(10);
         Settle(window);
+        if(beforeCapture != null) {
+            beforeCapture(window);
+            Settle(window);
+        }
+
         var rail = window.GetVisualDescendants().OfType<NavRail>().Single();
         if(rail.IsCompact != (width < WizardFrame.WideWidth)) {
             found.Add($"{name}: rail compact={rail.IsCompact}");
@@ -216,6 +227,7 @@ public sealed class ScreensRenderingTests {
 
     private static MainWindow Show(PanelHarness panel, int width, int height, ThemeVariant theme) {
         var window = new MainWindow { DataContext = panel.Shell, Width = width, Height = height, RequestedThemeVariant = theme };
+        Motion.SetReduce(window, true);
         window.Show();
         return window;
     }

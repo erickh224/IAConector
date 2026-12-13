@@ -19,9 +19,9 @@ public static class DesktopServices {
         services.AddSingleton<IUiTicker, DispatcherTicker>();
         services.AddSingleton<IFileLauncher, FileLauncher>();
         services.AddSingleton<ILinkLauncher, LinkLauncher>();
-        services.AddSingleton<IThemePreferenceStore>(sp => new ThemePreferenceStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
-        services.AddSingleton<ThemeService>();
-        services.AddSingleton<IThemeService>(sp => sp.GetRequiredService<ThemeService>());
+        services.AddSingleton<IAppearancePreferenceStore>(sp => new AppearancePreferenceStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
+        services.AddSingleton<AppearanceService>();
+        services.AddSingleton<IAppearanceService>(sp => sp.GetRequiredService<AppearanceService>());
         services.AddSingleton<DialogService>();
         services.AddSingleton<IDialogService>(sp => sp.GetRequiredService<DialogService>());
         services.AddSingleton<ToastService>();

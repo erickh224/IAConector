@@ -61,13 +61,23 @@ public sealed class SettingsViewModelTests {
 
     [Fact]
     public void Choosing_a_theme_applies_it_at_once_and_the_initial_selection_does_not() {
-        _panel.Theme.Applied.Should().BeEmpty();
+        _panel.Appearance.Applied.Should().BeEmpty();
         Settings.SelectedTheme.Value.Should().Be(ThemePreference.System);
 
         Settings.SelectedTheme = Settings.Themes.Single(t => Equals(t.Value, ThemePreference.Dark));
 
-        _panel.Theme.Applied.Should().Equal(ThemePreference.Dark);
+        _panel.Appearance.Applied.Should().Equal(ThemePreference.Dark);
         Settings.Themes.Select(t => t.Label).Should().Equal("Sistema", "Claro", "Oscuro");
+    }
+
+    [Fact]
+    public void Turning_reduce_motion_on_saves_it_and_loading_it_does_not() {
+        _panel.Appearance.MotionApplied.Should().BeEmpty();
+        Settings.ReduceMotion.Should().BeFalse();
+
+        Settings.ReduceMotion = true;
+
+        _panel.Appearance.MotionApplied.Should().Equal(true);
     }
 
     [Fact]

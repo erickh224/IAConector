@@ -8,7 +8,8 @@
         Icon="/Assets/iaconector.ico"
         Width="1040" Height="720"
         MinWidth="640" MinHeight="480"
-        WindowStartupLocation="CenterScreen">
+        WindowStartupLocation="CenterScreen"
+        c:Motion.Reduce="{Binding Settings.ReduceMotion}">
 
     <Window.Styles>
         <Style Selector="c|NavRail:compact StackPanel#RailHeader">

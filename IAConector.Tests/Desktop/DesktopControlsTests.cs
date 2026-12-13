@@ -87,18 +87,21 @@ public sealed class DesktopControlsTests {
     }
 
     [Fact]
-    public void The_theme_preference_survives_a_restart_and_defaults_to_the_system() {
+    public void Appearance_preferences_survive_a_restart_and_default_to_the_system_theme_with_motion() {
         var folder = Path.Combine(Path.GetTempPath(), "iaconector-theme-" + Guid.NewGuid().ToString("N"));
         try {
-            var store = new ThemePreferenceStore(folder);
-            store.Load().Should().Be(ThemePreference.System);
+            var store = new AppearancePreferenceStore(folder);
+            store.Load().Should().Be(AppearancePreferences.Default);
 
-            store.Save(ThemePreference.Dark);
+            store.Save(new AppearancePreferences(ThemePreference.Dark));
+            new AppearanceService(store).ApplyReduceMotion(true);
 
-            new ThemePreferenceStore(folder).Load().Should().Be(ThemePreference.Dark);
-            File.ReadAllText(store.FilePath).Should().Contain("\"theme\": \"dark\"");
+            new AppearancePreferenceStore(folder).Load().Should().Be(new AppearancePreferences(ThemePreference.Dark, ReduceMotion: true));
+            File.ReadAllText(store.FilePath).Should().Contain("\"theme\": \"dark\"").And.Contain("\"reduce_motion\": true");
+            File.WriteAllText(store.FilePath, "{\"theme\": \"light\"}");
+            new AppearancePreferenceStore(folder).Load().Should().Be(new AppearancePreferences(ThemePreference.Light));
             File.WriteAllText(store.FilePath, "{ roto");
-            new ThemePreferenceStore(folder).Load().Should().Be(ThemePreference.System);
+            new AppearancePreferenceStore(folder).Load().Should().Be(AppearancePreferences.Default);
         } finally {
             if(Directory.Exists(folder)) {
                 Directory.Delete(folder, recursive: true);
@@ -108,9 +111,9 @@ public sealed class DesktopControlsTests {
 
     [Fact]
     public void Each_preference_maps_to_its_theme_variant() {
-        ThemeService.ToVariant(ThemePreference.System).Should().Be(ThemeVariant.Default);
-        ThemeService.ToVariant(ThemePreference.Light).Should().Be(ThemeVariant.Light);
-        ThemeService.ToVariant(ThemePreference.Dark).Should().Be(ThemeVariant.Dark);
+        AppearanceService.ToVariant(ThemePreference.System).Should().Be(ThemeVariant.Default);
+        AppearanceService.ToVariant(ThemePreference.Light).Should().Be(ThemeVariant.Light);
+        AppearanceService.ToVariant(ThemePreference.Dark).Should().Be(ThemeVariant.Dark);
     }
 
     [Fact]

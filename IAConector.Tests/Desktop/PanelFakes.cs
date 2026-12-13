@@ -38,15 +38,24 @@ internal sealed class FakeSettingsReader : IBotSettingsReader {
     }
 }
 
-internal sealed class FakeThemeService : IThemeService {
+internal sealed class FakeAppearanceService : IAppearanceService {
 
-    public ThemePreference Current { get; set; } = ThemePreference.System;
+    public ThemePreference Theme { get; set; } = ThemePreference.System;
+
+    public bool ReduceMotion { get; set; }
 
     public List<ThemePreference> Applied { get; } = [];
 
-    public void Apply(ThemePreference preference) {
-        Current = preference;
+    public List<bool> MotionApplied { get; } = [];
+
+    public void ApplyTheme(ThemePreference preference) {
+        Theme = preference;
         Applied.Add(preference);
+    }
+
+    public void ApplyReduceMotion(bool reduce) {
+        ReduceMotion = reduce;
+        MotionApplied.Add(reduce);
     }
 }
 
@@ -103,7 +112,7 @@ internal sealed class PanelHarness {
         var status = new StatusViewModel(new StatusServices(Channel, Controller, Environment, Settings, Files, Links, Dialogs, Toasts, Time, Ticker));
         var pin = new PinViewModel(Channel, Session, Time, Ticker);
         var people = new PeopleViewModel(new PeopleServices(Channel, Session, Dialogs, Toasts, Time, Ticker), pin);
-        var settings = new SettingsViewModel(new SettingsServices(Settings, Environment, Theme, Controller, Files, Toasts));
+        var settings = new SettingsViewModel(new SettingsServices(Settings, Environment, Appearance, Controller, Files, Toasts));
         ManualSetup = new ManualSetupHostViewModel(new SetupViewModel(SetupService, Controller));
         Shell = new ShellViewModel(status, people, settings, new ShellServices(Flow, ManualSetup, Environment, Settings, DialogHost, ToastHost));
     }
@@ -128,7 +137,7 @@ internal sealed class PanelHarness {
 
     public ManualTicker Ticker { get; } = new();
 
-    public FakeThemeService Theme { get; } = new();
+    public FakeAppearanceService Appearance { get; } = new();
 
     public FakeOnboarding Onboarding { get; } = new();
 

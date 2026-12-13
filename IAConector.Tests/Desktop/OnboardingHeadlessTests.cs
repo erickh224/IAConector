@@ -2,11 +2,13 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using AwesomeAssertions;
 using IAConector.Abstractions.LocalControl;
 using IAConector.Application.Services.Hosting;
+using IAConector.Desktop.Controls;
 using IAConector.Desktop.Features.Onboarding;
 using IAConector.Desktop.Services;
 
@@ -70,6 +72,70 @@ public sealed class OnboardingHeadlessTests {
 
     [Theory]
     [InlineData(640, 480)]
+    [InlineData(1280, 800)]
+    public async Task A_new_step_fades_and_slides_in_quickly_without_moving_the_layout(int width, int height) {
+        var runs = await DesktopHeadless.Session.Dispatch(async () => {
+            var found = new List<(Rect LayoutAtStart, List<(double Opacity, double Offset, Rect Layout)> Frames)>();
+            foreach(var theme in DesktopHeadless.Themes) {
+                var world = new WizardWorld();
+                var window = DesktopHeadless.Show(new ContentControl { Content = world.Flow }, width, height, theme);
+                await world.Flow.BeginAsync();
+                await AdvanceAnimationsAsync(WizardFrame.StepTransitionDuration);
+                var body = window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "PART_Body");
+
+                await world.Flow.Welcome.PrimaryCommand.ExecuteAsync(null);
+                window.UpdateLayout();
+                var layoutAtStart = body.Bounds;
+                var frames = new List<(double Opacity, double Offset, Rect Layout)>();
+                var until = DateTime.UtcNow + WizardFrame.StepTransitionDuration + TimeSpan.FromMilliseconds(150);
+                while(DateTime.UtcNow < until) {
+                    await AdvanceAnimationsAsync(TimeSpan.Zero);
+                    frames.Add((body.Opacity, ((TranslateTransform)body.RenderTransform!).Y, body.Bounds));
+                    if(frames.Count == 4) {
+                        DesktopHeadless.Capture(window, "transicion", $"paso-a-mitad-{width}x{height}-{DesktopHeadless.ThemeName(theme)}");
+                    }
+                }
+
+                window.Close();
+                world.Flow.Dispose();
+                found.Add((layoutAtStart, frames));
+            }
+
+            return found;
+        }, CancellationToken.None);
+
+        WizardFrame.StepTransitionDuration.Should().BeLessThanOrEqualTo(TimeSpan.FromMilliseconds(200));
+        foreach(var run in runs) {
+            run.Frames.Should().Contain(frame => frame.Opacity < 0.9 && frame.Offset > 0);
+            run.Frames.Should().OnlyContain(frame => frame.Layout == run.LayoutAtStart && frame.Offset <= WizardFrame.StepTransitionOffset);
+            run.Frames[^1].Opacity.Should().Be(1);
+            run.Frames[^1].Offset.Should().Be(0);
+        }
+    }
+
+    [Fact]
+    public async Task With_reduced_motion_a_new_step_appears_at_once() {
+        var frame = await DesktopHeadless.Session.Dispatch(async () => {
+            var world = new WizardWorld();
+            var window = DesktopHeadless.Show(new ContentControl { Content = world.Flow }, 1024, 700, ThemeVariant.Light);
+            Motion.SetReduce(window, true);
+            await world.Flow.BeginAsync();
+            var body = window.GetVisualDescendants().OfType<StackPanel>().Single(p => p.Name == "PART_Body");
+
+            await world.Flow.Welcome.PrimaryCommand.ExecuteAsync(null);
+            await AdvanceAnimationsAsync(TimeSpan.FromMilliseconds(40));
+            var state = (body.Opacity, Offset: ((TranslateTransform)body.RenderTransform!).Y);
+            window.Close();
+            world.Flow.Dispose();
+            return state;
+        }, CancellationToken.None);
+
+        frame.Opacity.Should().Be(1);
+        frame.Offset.Should().Be(0);
+    }
+
+    [Theory]
+    [InlineData(640, 480)]
     [InlineData(1024, 700)]
     [InlineData(1280, 800)]
     public async Task Every_step_renders_without_clipping_the_footer_in_both_themes(int width, int height) {
@@ -79,6 +145,7 @@ public sealed class OnboardingHeadlessTests {
                 foreach(var (name, arrange) in Scenarios) {
                     var world = new WizardWorld();
                     var window = DesktopHeadless.Show(new ContentControl { Content = world.Flow }, width, height, theme);
+                    Motion.SetReduce(window, true);
                     world.Window = window;
                     await arrange(world);
                     await Task.Delay(30);
@@ -110,6 +177,7 @@ public sealed class OnboardingHeadlessTests {
                     var world = new WizardWorld();
                     var window = DesktopHeadless.Show(new ContentControl { Content = world.Flow }, 1024, 700, theme);
                     window.SetRenderScaling(1.5);
+                    Motion.SetReduce(window, true);
                     world.Window = window;
                     await arrange(world);
                     await Task.Delay(30);
@@ -311,6 +379,15 @@ public sealed class OnboardingHeadlessTests {
         window.UpdateLayout();
         var box = window.GetVisualDescendants().OfType<TextBox>().First(t => Avalonia.Automation.AutomationProperties.GetName(t.FindAncestorOfType<IAConector.Desktop.Controls.SecretBox>() ?? (Control)t) == label);
         box.Text = text;
+    }
+
+    private static async Task AdvanceAnimationsAsync(TimeSpan duration) {
+        var until = DateTime.UtcNow + duration;
+        do {
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10);
+        } while(DateTime.UtcNow < until);
     }
 
     private static async Task WaitAsync(Func<bool> condition) {

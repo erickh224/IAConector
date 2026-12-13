@@ -1,8 +1,12 @@
 using System.Windows.Input;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace IAConector.Desktop.Controls;
 
@@ -11,6 +15,10 @@ public sealed class WizardFrame : ContentControl {
     public const double WideWidth = 1008;
 
     public const double CompactWidth = 720;
+
+    public const double StepTransitionOffset = 8;
+
+    public static readonly TimeSpan StepTransitionDuration = TimeSpan.FromMilliseconds(200);
 
     public static readonly StyledProperty<string?> TitleProperty = AvaloniaProperty.Register<WizardFrame, string?>(nameof(Title));
 
@@ -40,10 +48,13 @@ public sealed class WizardFrame : ContentControl {
     private TextBlock? _title;
     private TopLevel? _topLevel;
     private UserInteraction? _interaction;
+    private Control? _body;
+    private CancellationTokenSource? _stepTransition;
 
     static WizardFrame() {
         TitleProperty.Changed.AddClassHandler<WizardFrame>((frame, _) => frame.FocusTitle());
         StepsProperty.Changed.AddClassHandler<WizardFrame>((frame, _) => frame.PseudoClasses.Set(":steps", frame.Steps != null));
+        ContentProperty.Changed.AddClassHandler<WizardFrame>((frame, _) => frame.PlayStepTransition());
     }
 
     public string? Title {
@@ -113,6 +124,10 @@ public sealed class WizardFrame : ContentControl {
     protected override void OnApplyTemplate(TemplateAppliedEventArgs e) {
         base.OnApplyTemplate(e);
         _title = e.NameScope.Find<TextBlock>("PART_Title");
+        _body = e.NameScope.Find<Control>("PART_Body");
+        if(_body != null) {
+            _body.RenderTransform = new TranslateTransform();
+        }
     }
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
@@ -129,6 +144,7 @@ public sealed class WizardFrame : ContentControl {
         _topLevel?.RemoveHandler(KeyDownEvent, OnWindowKeyDown);
         _topLevel = null;
         _interaction = null;
+        StopStepTransition();
     }
 
     protected override void OnSizeChanged(SizeChangedEventArgs e) {
@@ -148,6 +164,42 @@ public sealed class WizardFrame : ContentControl {
             BackCommand.Execute(null);
             e.Handled = true;
         }
+    }
+
+    private void PlayStepTransition() {
+        StopStepTransition();
+        if(_body == null || _topLevel == null || Motion.GetReduce(this)) {
+            return;
+        }
+
+        var transition = new CancellationTokenSource();
+        _stepTransition = transition;
+        _ = RunStepTransitionAsync(_body, transition);
+    }
+
+    private async Task RunStepTransitionAsync(Control body, CancellationTokenSource transition) {
+        var animation = new Animation {
+            Duration = StepTransitionDuration,
+            Easing = new CubicEaseOut(),
+            Children = {
+                new KeyFrame { Cue = new Cue(0), Setters = { new Setter(OpacityProperty, 0d), new Setter(TranslateTransform.YProperty, StepTransitionOffset) } },
+                new KeyFrame { Cue = new Cue(1), Setters = { new Setter(OpacityProperty, 1d), new Setter(TranslateTransform.YProperty, 0d) } }
+            }
+        };
+        try {
+            await animation.RunAsync(body, transition.Token);
+        } finally {
+            if(_stepTransition == transition) {
+                _stepTransition = null;
+            }
+
+            transition.Dispose();
+        }
+    }
+
+    private void StopStepTransition() {
+        _stepTransition?.Cancel();
+        _stepTransition = null;
     }
 
     private void OnWindowKeyDown(object? sender, KeyEventArgs e) {

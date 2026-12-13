@@ -24,7 +24,7 @@ public sealed partial class App : Avalonia.Application {
     public override void OnFrameworkInitializationCompleted() {
         if(ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop) {
             Services = new ServiceCollection().AddDesktop(Environment ?? DesktopServices.DefaultEnvironment()).BuildServiceProvider();
-            Services.GetRequiredService<ThemeService>().ApplyStored();
+            Services.GetRequiredService<AppearanceService>().ApplyStored();
             var shell = Services.GetRequiredService<ShellViewModel>();
             var window = new MainWindow { DataContext = shell };
             desktop.MainWindow = window;
