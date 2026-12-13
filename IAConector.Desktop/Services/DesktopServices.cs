@@ -32,6 +32,7 @@ public static class DesktopServices {
         services.AddSingleton<IAppUpdater>(_ => new VelopackAppUpdater(UpdateFeedPath()));
         services.AddSingleton<IUpdateResumeStore>(sp => new UpdateResumeStore(DesktopStateFolder(sp.GetRequiredService<IBotEnvironment>())));
         services.AddSingleton<IUpdateCoordinator, UpdateCoordinator>();
+        services.AddSingleton<IToolInstallRunner, ToolInstallRunner>();
         services.AddSingleton(new HttpClient { Timeout = TimeSpan.FromSeconds(TelegramChatSearch.PollTimeoutSeconds + 30) });
         services.AddSingleton(sp => new TelegramSetupClient(sp.GetRequiredService<HttpClient>()));
         services.AddSingleton<IUserSetupService, UserSetupService>();

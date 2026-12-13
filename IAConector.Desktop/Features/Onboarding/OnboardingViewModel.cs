@@ -39,13 +39,13 @@ public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingF
     private bool _paused;
 
     public OnboardingViewModel(IUserSetupService setup, ISetupProgressStore progress, IBotServiceController controller, IBotChannel channel, AdminSessionStore session,
-        IBotEnvironment environment, ILinkLauncher links, IFileLauncher files, IToastService toasts, IUiTicker ticker, TimeProvider time) {
+        IBotEnvironment environment, ILinkLauncher links, IFileLauncher files, IToastService toasts, IUiTicker ticker, TimeProvider time, IToolInstallRunner installer) {
         _progress = progress;
         Progress = progress.Read();
         Time = time;
         Pin = new PinViewModel(channel, session, time, ticker);
         Pin.Unlocked += async (_, _) => await Current.OnPinUnlockedAsync();
-        Welcome = new WelcomeStepViewModel(this, setup, links);
+        Welcome = new WelcomeStepViewModel(this, setup, links, installer, ToolInstallPlans.ForCurrentSystem);
         Bot = new BotStepViewModel(this, setup, links, toasts);
         StartBot = new StartBotStepViewModel(this, setup, controller, channel, environment, links, files, time);
         Owner = new OwnerStepViewModel(this, channel, session, links, toasts);

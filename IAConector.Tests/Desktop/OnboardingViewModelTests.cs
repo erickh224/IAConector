@@ -71,7 +71,7 @@ public sealed class OnboardingViewModelTests {
         Flow.BackCommand.Should().BeNull();
         Flow.ExitCommand.Should().NotBeNull();
         Flow.Welcome.Tools.Select(t => (t.Name, t.State)).Should().Equal(("herdr", ChecklistState.Warning), ("Claude Code", ChecklistState.Done));
-        Flow.Welcome.Tools[0].HelpUrl.Should().Be(ToolCheck.HerdrUrl);
+        Flow.Welcome.Tools[0].HelpUrl.Should().Be(ToolInstallPlans.HerdrDocsUrl);
         Flow.Welcome.Tools[0].Detail.Should().StartWith("No lo encontré en el PATH");
         Flow.Welcome.ToolsMissing.Should().BeTrue();
         Flow.Welcome.PrimaryCommand.CanExecute(null).Should().BeTrue();

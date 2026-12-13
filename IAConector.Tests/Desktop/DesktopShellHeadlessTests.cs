@@ -229,7 +229,7 @@ public sealed class DesktopShellHeadlessTests {
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
             var seen = new List<string>();
-            for(var press = 0; press < 3; press++) {
+            for(var press = 0; press < 5; press++) {
                 window.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
                 Dispatcher.UIThread.RunJobs();
                 seen.Add((window.FocusManager?.GetFocusedElement() as ContentControl)?.Content as string ?? "?");
@@ -239,7 +239,7 @@ public sealed class DesktopShellHeadlessTests {
             return seen;
         }, CancellationToken.None);
 
-        order.Should().Equal("Salir y terminar después", "Volver a revisar", "Comenzar");
+        order.Should().Equal("Salir y terminar después", "Volver a revisar", "Instalar…", "Cómo instalarla", "Comenzar");
     }
 
     [Fact]

@@ -298,12 +298,34 @@ internal sealed class FakeSetupService : IUserSetupService {
 internal static class DesktopTestFactory {
 
     public static OnboardingViewModel Onboarding(IBotChannel channel, AdminSessionStore session, IUiTicker ticker, FakeSetupService? setup = null, FakeSetupProgressStore? progress = null,
-        FakeServiceController? controller = null, FakeLinks? links = null, FakeToasts? toasts = null, IBotEnvironment? environment = null, FakeLauncher? files = null) {
+        FakeServiceController? controller = null, FakeLinks? links = null, FakeToasts? toasts = null, IBotEnvironment? environment = null, FakeLauncher? files = null,
+        FakeToolInstaller? installer = null) {
         var onboarding = new OnboardingViewModel(setup ?? new FakeSetupService(), progress ?? new FakeSetupProgressStore(), controller ?? new FakeServiceController(), channel, session,
-            environment ?? new FakeEnvironment(), links ?? new FakeLinks(), files ?? new FakeLauncher(), toasts ?? new FakeToasts(), ticker, TimeProvider.System);
+            environment ?? new FakeEnvironment(), links ?? new FakeLinks(), files ?? new FakeLauncher(), toasts ?? new FakeToasts(), ticker, TimeProvider.System, installer ?? new FakeToolInstaller());
         onboarding.StartBot.ReplyInterval = TimeSpan.Zero;
         onboarding.Workspace.FolderExists = path => !path.Contains("no-existe", StringComparison.Ordinal);
         return onboarding;
+    }
+}
+
+internal sealed class FakeToolInstaller : IToolInstallRunner {
+
+    public List<ToolInstallPlan> Ran { get; } = [];
+
+    public CommandResult Result { get; set; } = new(0, "listo");
+
+    public Action<ToolInstallPlan>? OnRun { get; set; }
+
+    public TaskCompletionSource? Gate { get; set; }
+
+    public async Task<CommandResult> RunAsync(ToolInstallPlan plan, CancellationToken cancellationToken = default) {
+        Ran.Add(plan);
+        if(Gate != null) {
+            await Gate.Task;
+        }
+
+        OnRun?.Invoke(plan);
+        return Result;
     }
 }
 

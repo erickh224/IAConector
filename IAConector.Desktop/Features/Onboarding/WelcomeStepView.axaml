@@ -47,13 +47,46 @@
                         <DataTemplate x:DataType="onboarding:ToolCheck">
                             <StackPanel Spacing="4">
                                 <c:ChecklistItem State="{Binding State}" Text="{Binding Name}" Hint="{Binding Detail}" />
-                                <Button Classes="link" Content="Cómo instalarla" Margin="28,0,0,0" HorizontalAlignment="Left"
-                                        Command="{Binding $parent[ItemsControl].((onboarding:WelcomeStepViewModel)DataContext).OpenHelpCommand}" CommandParameter="{Binding HelpUrl}"
-                                        IsVisible="{Binding HasHelp}" AutomationProperties.Name="{Binding Name, StringFormat='Cómo instalar {0}'}" />
+                                <WrapPanel Margin="28,0,0,0" ItemSpacing="12" LineSpacing="4">
+                                    <Button Classes="small" Content="Instalar…" IsVisible="{Binding CanInstall}"
+                                            Command="{Binding $parent[ItemsControl].((onboarding:WelcomeStepViewModel)DataContext).AskInstallCommand}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Instalar {0}'}" />
+                                    <Button Classes="link" Content="Cómo instalarla" VerticalAlignment="Center"
+                                            Command="{Binding $parent[ItemsControl].((onboarding:WelcomeStepViewModel)DataContext).OpenHelpCommand}" CommandParameter="{Binding HelpUrl}"
+                                            IsVisible="{Binding HasHelp}" AutomationProperties.Name="{Binding Name, StringFormat='Cómo instalar {0}'}" />
+                                </WrapPanel>
                             </StackPanel>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+                <Border Name="InstallConsent" Classes="Card" IsVisible="{Binding HasPendingInstall}">
+                    <StackPanel Spacing="8">
+                        <TextBlock Classes="BodyStrong" Text="{Binding PendingInstallTitle}" />
+                        <TextBlock Classes="Body Secondary" Text="{Binding ConsentNote}" TextWrapping="Wrap" />
+                        <Border Name="InstallCommandLine" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource DividerBrush}" BorderThickness="1"
+                                CornerRadius="{StaticResource ControlCornerRadius}" Padding="12,8">
+                            <SelectableTextBlock Classes="Mono" Text="{Binding PendingInstall.CommandLine, FallbackValue=''}" TextWrapping="Wrap"
+                                                 AutomationProperties.Name="Comando que se va a ejecutar" />
+                        </Border>
+                        <WrapPanel ItemSpacing="12" LineSpacing="4">
+                            <Button Classes="small" Content="Copiar el comando" c:ButtonAssist.Icon="{StaticResource Icon.Copy}" Command="{Binding CopyInstallCommandCommand}" />
+                            <Button Classes="link" Content="Instrucciones oficiales" VerticalAlignment="Center" Command="{Binding OpenHelpCommand}"
+                                    CommandParameter="{Binding PendingInstall.SourceUrl, FallbackValue=''}" AutomationProperties.Name="Abrir las instrucciones oficiales de instalación" />
+                        </WrapPanel>
+                        <WrapPanel ItemSpacing="8" LineSpacing="8">
+                            <Button Classes="primary" Content="Instalar ahora" Command="{Binding ConfirmInstallCommand}" AutomationProperties.Name="Instalar ahora con este comando" />
+                            <Button Content="Cancelar" Command="{Binding CancelInstallCommand}" AutomationProperties.Name="Cancelar la instalación" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
+                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsInstalling}">
+                    <c:ProgressRing IsActive="{Binding IsInstalling}" Width="16" Height="16" />
+                    <TextBlock Classes="Body" Text="{Binding InstallingText}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
+                <c:InlineMessage Severity="Success" Message="{Binding InstallDone}" IsVisible="{Binding InstallDone, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                 AutomationProperties.LiveSetting="Polite" />
+                <c:InlineMessage Severity="Error" Title="No pude instalarla" Message="{Binding InstallProblem}"
+                                 IsVisible="{Binding InstallProblem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" AutomationProperties.LiveSetting="Assertive" />
                 <c:InlineMessage Severity="Warning" Title="Puedes seguir igual" Message="{Binding ToolsMissingNote}" IsVisible="{Binding ToolsMissing}" />
             </StackPanel>
         </c:Card>
