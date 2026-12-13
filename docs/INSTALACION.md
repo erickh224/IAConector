@@ -214,9 +214,10 @@ sistema. Anota cada arranque y cada salida, con su código, en el log de siempre
   Si el hijo sale con el código 3 (otra instancia), también espera 60 s.
 - **Si la configuración no sirve.** El bot sale con el código 78 cuando la configuración no es válida (por ejemplo,
   `Telegram:UsePolling: false` sin `Telegram:WebhookSecretToken`, o un `config.json` que no es JSON). Eso no se arregla
-  solo: el supervisor lo reintenta cada 5 min y el log dice qué corregir. Si es el propio `config.json` el que no es
-  JSON, el supervisor tampoco puede leerlo para saber qué candado usar: lo anota en el log y sale con el código 78, sin
-  arrancar el bot, y la tarea lo vuelve a intentar en su siguiente disparo.
+  solo: el supervisor lo reintenta cada 5 min y el log dice qué corregir. Si el supervisor tampoco puede leer la
+  configuración para saber qué candado usar (un `config.json` que no es JSON, o un valor de `Bot` con el tipo
+  equivocado), lo anota en el log y sale con el código 78, sin arrancar el bot, y la tarea lo vuelve a intentar en su
+  siguiente disparo.
 - **Uno por carpeta de datos.** El supervisor toma su propio candado, `iaconector-supervisor.lock`, junto al del bot (y
   deja su PID en `iaconector-supervisor.pid`). Un segundo supervisor para la misma carpeta sale con el código 3.
 - **Si matan al supervisor.** El bot sigue corriendo, sin supervisión (en Windows corre en su propia consola oculta,

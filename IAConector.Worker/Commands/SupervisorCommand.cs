@@ -28,7 +28,7 @@ internal static class SupervisorCommand {
             string instanceLockPath;
             try {
                 instanceLockPath = InstanceLockPath(childArguments);
-            } catch(InvalidDataException ex) {
+            } catch(Exception ex) when(ex is InvalidDataException or InvalidOperationException) {
                 Log.Fatal("Supervisor: no puedo leer la configuración: {Problem} Corrígela; salgo con código {ExitCode} sin arrancar el bot.", ex.Message, BotExitCodes.InvalidConfiguration);
                 return BotExitCodes.InvalidConfiguration;
             }
