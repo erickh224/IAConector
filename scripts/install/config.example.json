@@ -17,11 +17,5 @@
     "ExecutablePath": "<ruta completa de herdr>",
     "WritableMode": "Names",
     "WritableSessionNames": []
-  },
-  "ClaudeCode": {
-    "ExecutablePath": "<ruta completa de claude>"
-  },
-  "Anthropic": {
-    "ApiKey": "<opcional>"
   }
 }

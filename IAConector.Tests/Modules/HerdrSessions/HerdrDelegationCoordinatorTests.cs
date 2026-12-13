@@ -89,7 +89,6 @@ public partial class HerdrDelegationCoordinatorTests {
         return new HerdrDelegationCoordinator(
             scopes,
             _herdrClientMock.Object,
-            registry,
             new FixedTranscriptLocator(() => _transcriptFile),
             Marks,
             _screenSettings,
@@ -526,20 +525,6 @@ public partial class HerdrDelegationCoordinatorTests {
         await sut.TickAsync();
 
         _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "segunda", It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task Closing_the_tab_still_delivers_a_finished_reply_and_does_not_count_it_as_discarded() {
-        var sut = await WorkingDirectDelegationAsync("Listo.");
-        FailNextTexts(1);
-        await FinishTurnAsync(sut);
-
-        var message = await sut.CloseSessionAsync("2");
-        _time.Advance(TimeSpan.FromSeconds(5));
-        await sut.TickAsync();
-
-        message.Should().NotContain("Descarté");
-        _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
     }
 
     [Fact]
@@ -1051,13 +1036,6 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task DescribeDelegationAsync_ToReadOnlySession_Throws() {
-        var act = () => CreateSut().DescribeDelegationAsync("w1:p1", "hola");
-
-        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
-    }
-
-    [Fact]
     public async Task DelegateAsync_ToIdleWritableSession_SendsPromptImmediately() {
         var ticket = await CreateSut().DelegateAsync("2", "crea hola.txt", _requester);
 
@@ -1446,22 +1424,6 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task CloseSessionAsync_OnReadOnlySession_ThrowsWithoutClosing() {
-        var act = () => CreateSut().CloseSessionAsync("1");
-
-        await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
-        _herdrClientMock.Verify(x => x.CloseTabAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task CloseSessionAsync_OnWritableSession_ClosesItsTab() {
-        var message = await CreateSut().CloseSessionAsync("2");
-
-        message.Should().Contain("w1:t2");
-        _herdrClientMock.Verify(x => x.CloseTabAsync("w1:t2", It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
     public async Task SetPermissionModeAsync_ToAuto_CyclesUntilFooterShowsAutoMode() {
         _herdrClientMock.SetupSequence(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync("❯ \n? for shortcuts")
@@ -1514,13 +1476,6 @@ public partial class HerdrDelegationCoordinatorTests {
         var act = () => CreateSut().SetPermissionModeAsync("2", AgentPermissionMode.Auto);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*esperando un permiso*");
-    }
-
-    [Fact]
-    public void DescribeCreate_WhenDisabled_Throws() {
-        var act = () => CreateSut().DescribeCreate("nueva", null, null);
-
-        act.Should().Throw<InvalidOperationException>().WithMessage("*desactivado*");
     }
 
     private sealed class RecordingLogger<T> : ILogger<T> {

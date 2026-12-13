@@ -197,10 +197,6 @@ public sealed partial class OnboardingViewModel : ObservableObject, IOnboardingF
             case OnboardingSection.Group:
                 await BeginShortFlowAsync(OnboardingStep.Group);
                 return;
-            case OnboardingSection.Claude:
-                await BeginShortFlowAsync(OnboardingStep.Workspace);
-                Workspace.ShowAdvanced = true;
-                return;
             default:
                 await BeginShortFlowAsync(OnboardingStep.Workspace);
                 return;

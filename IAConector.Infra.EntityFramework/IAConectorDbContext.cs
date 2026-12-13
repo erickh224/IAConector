@@ -32,16 +32,10 @@ public class IAConectorDbContext : DbContext {
     }
 
     #region Entities
-    public DbSet<ChatInteraction> ChatInteractions { get; set; }
     public DbSet<ChatPrincipal> ChatPrincipals { get; set; }
     public DbSet<ChatIdentity> ChatIdentities { get; set; }
     public DbSet<ChatConversation> ChatConversations { get; set; }
-    public DbSet<AgentSession> AgentSessions { get; set; }
-    public DbSet<AgentMessage> AgentMessages { get; set; }
     public DbSet<AgentJob> AgentJobs { get; set; }
-    public DbSet<McpServerConfig> McpServerConfigs { get; set; }
-    public DbSet<ToolExecutionAudit> ToolExecutionAudits { get; set; }
-    public DbSet<AgentModeState> AgentModeStates { get; set; }
     public DbSet<SessionTopic> SessionTopics { get; set; }
     public DbSet<HerdrDelegationRecord> HerdrDelegations { get; set; }
     public DbSet<HerdrTranscriptMarkRecord> HerdrTranscriptMarks { get; set; }

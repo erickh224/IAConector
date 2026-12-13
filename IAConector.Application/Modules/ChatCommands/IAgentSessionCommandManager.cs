@@ -1,6 +1,5 @@
 using IAConector.Abstractions.Chat.Models;
-using IAConector.Application.Modules.ChatAssistant;
-using IAConector.Application.Modules.ChatAssistant.Scopes;
+using IAConector.Application.Modules.SessionTopics;
 
 namespace IAConector.Application.Modules.ChatCommands;
 

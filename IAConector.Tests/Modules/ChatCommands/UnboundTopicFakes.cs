@@ -1,7 +1,6 @@
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;
-using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;

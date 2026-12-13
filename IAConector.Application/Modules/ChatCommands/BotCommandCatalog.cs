@@ -18,11 +18,8 @@ public sealed record BotCommand(string Name, string Usage, string Description, B
 public static class BotCommandCatalog {
 
     public const string Nuevo = "nuevo";
-    public const string Estado = "estado";
     public const string Ayuda = "ayuda";
     public const string QuienSoy = "quiensoy";
-    public const string Mcp = "mcp";
-    public const string Agente = "agente";
     public const string Sesiones = "sesiones";
     public const string Agentes = "agentes";
     public const string Leer = "leer";
@@ -41,7 +38,7 @@ public static class BotCommandCatalog {
     public const string Version = "version";
 
     public static readonly IReadOnlyList<BotCommand> All = [
-        new(Nuevo, "[carpeta] [nombre]", "Sin nada, conversación nueva. Con carpeta, abre una sesión de Claude Code con su tema. En un tema, igual que /limpiar", BotCommandPlace.Both),
+        new(Nuevo, "<carpeta> [nombre]", "Abre una sesión de Claude Code en esa carpeta, con su tema. En el tema de una sesión, igual que /limpiar", BotCommandPlace.Both),
         new(Agentes, "", "Las sesiones con un botón a su tema; primero las que esperan permiso", BotCommandPlace.Both),
         new(Sesiones, "", "Las sesiones de herdr numeradas, con su estado", BotCommandPlace.Both),
         new(Leer, "<número> [líneas]", "La pantalla de una sesión, sin escribirle", BotCommandPlace.Both),
@@ -56,10 +53,7 @@ public static class BotCommandCatalog {
         new(Resumir, "", "Manda /compact al agente para resumir su contexto", BotCommandPlace.Both),
         new(Monitor, "[10-200 | avance on|off]", "En este tema: cuántas líneas muestran /pantalla y /leer, y si llega el avance cada minuto mientras la sesión trabaja", BotCommandPlace.Topic),
         new(Modo, "[auto|manual]", "Ve o cambia el modo de permisos de la sesión", BotCommandPlace.Both),
-        new(Estado, "", "Mensajes y tokens de la conversación con el asistente", BotCommandPlace.General),
         new(QuienSoy, "", "Tu identidad y rol", BotCommandPlace.Both),
-        new(Mcp, "", "Los servers MCP remotos y si están prendidos", BotCommandPlace.General),
-        new(Agente, "[on|off]", "Modo agente: Claude Code local procesa cada mensaje", BotCommandPlace.General),
         new(Acceso, "[pendientes]", "Quién usa el bot: aprueba, cambia el rol o bloquea (en tu chat privado)", BotCommandPlace.General) { OwnerOnly = true },
         new(Version, "", "La versión de IAConector que está corriendo", BotCommandPlace.General, "versión"),
         new(Ayuda, "", "Esta ayuda", BotCommandPlace.Both, "help", "start")

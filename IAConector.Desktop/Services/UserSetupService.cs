@@ -8,7 +8,6 @@ public sealed record SetupSnapshot(
     string ConfigPath,
     string? LoadProblem,
     bool HasSavedToken,
-    bool HasAnthropicKey,
     string SuggestedFolder,
     UserConfigWritableSessions? SavedWritableSessions,
     string SuggestedAssistantName,
@@ -20,8 +19,7 @@ public sealed record SetupForm(
     long? ForumChatId,
     string Folder,
     string WritableSessions,
-    string AssistantName,
-    string? AnthropicKey);
+    string AssistantName);
 
 public sealed record SetupSaveResult(bool Saved, string? Problem);
 
@@ -69,14 +67,13 @@ internal sealed class UserSetupService : IUserSetupService {
             config = UserConfigFile.Load(path);
         } catch(Exception ex) when(ex is InvalidDataException or IOException or UnauthorizedAccessException) {
             return new SetupSnapshot(path, $"No pude leer la configuración actual: {ex.Message}. Corrígela o bórrala y vuelve a abrir esta pantalla.",
-                false, false, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), null, UserConfigSetupInput.DefaultAssistantName, tools);
+                false, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), null, UserConfigSetupInput.DefaultAssistantName, tools);
         }
 
         return new SetupSnapshot(
             path,
             null,
             UserConfigSetup.SavedValue(config, "Telegram", "BotToken") != null,
-            UserConfigSetup.SavedValue(config, "Anthropic", "ApiKey") != null,
             UserConfigSetupInput.SuggestedAllowedRoot(config),
             UserConfigSetup.SavedWritableSessions(config),
             UserConfigSetupInput.SuggestedAssistantName(config),
@@ -149,8 +146,6 @@ internal sealed class UserSetupService : IUserSetupService {
             allowedRoot,
             writable.Names,
             tools.FirstOrDefault(t => t.Name == "herdr")?.Path,
-            tools.FirstOrDefault(t => t.Name == "claude")?.Path,
-            UserConfigSetupInput.ChooseAnthropicKey(form.AnthropicKey),
             writable.Keep,
             assistant.Name);
         try {
@@ -200,7 +195,6 @@ internal sealed class UserSetupService : IUserSetupService {
             allowedRoot,
             [],
             tools.FirstOrDefault(t => t.Name == "herdr")?.Path,
-            tools.FirstOrDefault(t => t.Name == "claude")?.Path,
             true,
             assistant.Name);
         return Task.FromResult(Change(config => UserConfigSetup.ApplyWorkspace(config, workspace)));

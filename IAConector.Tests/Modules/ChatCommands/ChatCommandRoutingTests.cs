@@ -3,16 +3,11 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
-using IAConector.Application.Modules.AgentMode;
-using IAConector.Application.Modules.AgentSessions;
-using IAConector.Application.Modules.ChatAssistant;
-using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
+using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Modules.HerdrSessions;
-using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Options;
 using IAConector.Application.Modules.Identity;
-using IAConector.Application.Services.Http;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
 using IAConector.Tests.Modules.Forum;
@@ -28,7 +23,6 @@ public class ChatCommandRoutingTests {
 
     private readonly InMemorySessionTopicMap _map = new();
     private readonly Mock<IHerdrSessionManager> _sessions = new();
-    private readonly Mock<IAgentSessionManager> _conversations = new();
     private readonly Mock<ICurrentChatUser> _user = new();
     private readonly RecordingAgentCommands _agentCommands = new();
     private readonly RecordingSessionCreator _creator = new();
@@ -43,8 +37,7 @@ public class ChatCommandRoutingTests {
     [Theory]
     [InlineData("/help")]
     [InlineData("/start")]
-    [InlineData("/mcp")]
-    [InlineData("/estado")]
+    [InlineData("/version")]
     [InlineData("/compact")]
     [InlineData("/review@mi_bot el PR")]
     [InlineData("//ayuda")]
@@ -60,7 +53,7 @@ public class ChatCommandRoutingTests {
         var result = await CreateSut().TryExecuteAsync(Message("/help@mi_bot", threadId: null));
 
         result.Handled.Should().BeTrue();
-        result.Reply.Should().Contain("/agentes").And.Contain("/mcp");
+        result.Reply.Should().Contain("/agentes").And.Contain("/quiensoy").And.NotContain("/mcp").And.NotContain("/estado");
     }
 
     [Fact]
@@ -78,28 +71,25 @@ public class ChatCommandRoutingTests {
     }
 
     [Fact]
-    public async Task Nuevo_in_a_topic_is_limpiar_and_does_not_touch_the_assistant_history() {
+    public async Task Nuevo_in_a_topic_is_limpiar() {
         await CreateSut().TryExecuteAsync(Message("/nuevo", threadId: 45));
 
         _agentCommands.Calls.Should().ContainSingle().Which.Command.Should().Be(BotCommandCatalog.Limpiar);
-        _conversations.Verify(x => x.CloseActiveAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task Nuevo_without_arguments_in_general_resets_the_assistant_history() {
-        var result = await CreateSut().TryExecuteAsync(Message("/nuevo", threadId: null));
+    public async Task Nuevo_without_arguments_in_general_goes_to_the_session_creator_that_explains_the_usage() {
+        await CreateSut().TryExecuteAsync(Message("/nuevo", threadId: null));
 
-        result.Reply.Should().Contain("empezamos de cero");
-        _conversations.Verify(x => x.CloseActiveAsync("Telegram", _forumChatId, AgentSessionClosedReason.UserCommand, It.IsAny<CancellationToken>()), Times.Once);
+        _creator.Arguments.Should().Equal("");
     }
 
     [Fact]
-    public async Task Nuevo_with_a_folder_in_general_opens_a_session_and_keeps_the_history() {
+    public async Task Nuevo_with_a_folder_in_general_opens_a_session() {
         var result = await CreateSut().TryExecuteAsync(Message("/nuevo Garantias/Carpeta Carpeta", threadId: null));
 
         result.Reply.Should().Be("✅ Abrí");
         _creator.Arguments.Should().Equal("Garantias/Carpeta Carpeta");
-        _conversations.Verify(x => x.CloseActiveAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -142,11 +132,6 @@ public class ChatCommandRoutingTests {
         var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         var resolver = new ConversationScopeResolver(_map, _sessions.Object, new StaticOptions<TelegramForumOptions>(forum), NullLogger<ConversationScopeResolver>.Instance);
         return new ChatCommandManager(
-            _conversations.Object,
-            Mock.Of<IMcpServerManager>(),
-            Mock.Of<IMcpOAuthFlowCache>(),
-            Mock.Of<IInboundHttpGate>(),
-            Mock.Of<IAgentModeManager>(),
             _sessions.Object,
             Mock.Of<IHerdrDelegationCoordinator>(),
             resolver,
@@ -155,7 +140,6 @@ public class ChatCommandRoutingTests {
             new UnboundTopicFixture { Map = _map, Sessions = _sessions, Creator = _creator }.Create(),
             Mock.Of<IAccessAdminManager>(),
             _screenSettings,
-            MsOptions.Create(new McpOptions()),
             MsOptions.Create(new HerdrSessionsOptions { Enabled = true, DirectTopicMessages = true }),
             _user.Object,
             NullLogger<ChatCommandManager>.Instance);

@@ -3,6 +3,7 @@ using IAConector.Domain.Models;
 using IAConector.Infra.EntityFramework;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 
 namespace IAConector.Tests.Infra.Persistence;
 
@@ -19,8 +20,23 @@ public class SqliteDatabaseTests {
         (await context.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
         context.Database.HasPendingModelChanges().Should().BeFalse();
         var tables = await context.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table'").ToListAsync();
-        tables.Should().Contain(["chat_principals", "chat_identities", "session_topics", "agent_mode_states", "mcp_server_configs", "agent_jobs", "herdr_delegations", "herdr_transcript_marks"]);
-        tables.Should().NotContain(["users", "data_log"]);
+        tables.Should().Contain(["chat_principals", "chat_identities", "chat_conversations", "session_topics", "agent_jobs", "herdr_delegations", "herdr_transcript_marks"]);
+        tables.Should().NotContain(["users", "data_log", "chat_interactions", "agent_sessions", "agent_messages", "agent_mode_states", "mcp_server_configs", "tool_execution_audits"]);
+    }
+
+    [Fact]
+    public async Task Upgrading_a_database_from_before_the_trim_drops_the_assistant_tables_and_keeps_the_people() {
+        using var database = new SqliteTestFile();
+        await using var context = database.CreateContext();
+        await context.GetService<IMigrator>().MigrateAsync("20261212024620_AddAccessRequestFields");
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO chat_principals (id, role, status, is_system_managed, created_at) VALUES ('6f1c0f0e-0000-0000-0000-000000000001', 'owner', 'active', 1, '2026-12-01 00:00:00')");
+        await context.Database.ExecuteSqlRawAsync("INSERT INTO agent_mode_states (id, channel, conversation_id, enabled, created_at) VALUES ('6f1c0f0e-0000-0000-0000-000000000002', 'Telegram', '-100', 1, '2026-12-01 00:00:00')");
+
+        await context.ApplyMigrationsAsync();
+
+        var tables = await context.Database.SqlQueryRaw<string>("SELECT name AS \"Value\" FROM sqlite_master WHERE type = 'table'").ToListAsync();
+        tables.Should().NotContain("agent_mode_states");
+        (await context.ChatPrincipals.CountAsync()).Should().Be(1);
     }
 
     [Fact]
@@ -78,31 +94,30 @@ public class SqliteDatabaseTests {
         using var database = new SqliteTestDatabase();
         var noon = new DateTime(2026, 12, 11, 12, 0, 0, DateTimeKind.Utc);
         await using(var context = database.CreateContext()) {
-            context.ChatInteractions.AddRange(
-                Interaction("tarde", noon.AddHours(5)),
-                Interaction("temprano", noon.AddMilliseconds(-1)),
-                Interaction("mediodia", noon),
-                Interaction("medio segundo", noon.AddMilliseconds(500)));
+            context.AgentJobs.AddRange(
+                Job("tarde", noon.AddHours(5)),
+                Job("temprano", noon.AddMilliseconds(-1)),
+                Job("mediodia", noon),
+                Job("medio segundo", noon.AddMilliseconds(500)));
             await context.SaveChangesAsync();
         }
 
         await using var reader = database.CreateContext();
-        var ordered = await reader.ChatInteractions.OrderBy(x => x.CreatedAt).ToListAsync();
-        var beforeOneOClock = await reader.ChatInteractions.Where(x => x.CreatedAt < noon.AddHours(1)).CountAsync();
+        var ordered = await reader.AgentJobs.OrderBy(x => x.CreatedAt).ToListAsync();
+        var beforeOneOClock = await reader.AgentJobs.Where(x => x.CreatedAt < noon.AddHours(1)).CountAsync();
 
-        ordered.Select(x => x.InboundText).Should().Equal("temprano", "mediodia", "medio segundo", "tarde");
+        ordered.Select(x => x.ConversationId).Should().Equal("temprano", "mediodia", "medio segundo", "tarde");
         ordered.Should().OnlyContain(x => x.CreatedAt.Kind == DateTimeKind.Utc);
         ordered[1].CreatedAt.Should().Be(noon);
         beforeOneOClock.Should().Be(3);
     }
 
-    private static ChatInteraction Interaction(string text, DateTime createdAt) => new() {
+    private static AgentJob Job(string conversationId, DateTime createdAt) => new() {
         Id = Guid.NewGuid(),
         Channel = "Telegram",
-        ConversationId = "chat",
+        ConversationId = conversationId,
         SenderId = "1",
-        InboundText = text,
-        Status = "ok",
+        PayloadJson = "{}",
         CreatedAt = createdAt
     };
 

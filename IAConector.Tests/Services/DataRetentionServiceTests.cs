@@ -15,7 +15,7 @@ public class DataRetentionServiceTests {
 
     [Fact]
     public async Task Purges_what_is_older_than_the_configured_days() {
-        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DataRetentionResult(1, 2, 1, 0, 0, 0));
+        _store.Setup(x => x.PurgeOlderThanAsync(It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>())).ReturnsAsync(new DataRetentionResult(1, 2, 1));
 
         var result = await Service(days: 7).PurgeOnceAsync(CancellationToken.None);
 

@@ -9,8 +9,8 @@ public static class ChatCommandHelp {
         BotCommandCatalog.Ultimo, BotCommandCatalog.Skills, BotCommandCatalog.Limpiar, BotCommandCatalog.Resumir, BotCommandCatalog.Modo
     };
 
-    private static readonly HashSet<string> _assistantCommands = new(StringComparer.Ordinal) {
-        BotCommandCatalog.Estado, BotCommandCatalog.QuienSoy, BotCommandCatalog.Mcp, BotCommandCatalog.Agente, BotCommandCatalog.Version, BotCommandCatalog.Ayuda
+    private static readonly HashSet<string> _botCommands = new(StringComparer.Ordinal) {
+        BotCommandCatalog.QuienSoy, BotCommandCatalog.Version, BotCommandCatalog.Ayuda
     };
 
     public static string Build(bool inSessionTopic, bool isOwner = false) {
@@ -34,10 +34,10 @@ public static class ChatCommandHelp {
     private static string ForGeneral(bool isOwner) {
         var general = BotCommandCatalog.All.Where(c => c.AppliesTo(false) && !c.OwnerOnly).ToList();
         var lines = new List<string> { "*Sesiones de Claude Code (herdr, solo owner)*" };
-        lines.AddRange(general.Where(c => !_assistantCommands.Contains(c.Name)).Select(c => BotCommandCatalog.HelpLine(_sessionCommands.Contains(c.Name) ? WithNumber(c) : c)));
+        lines.AddRange(general.Where(c => !_botCommands.Contains(c.Name)).Select(c => BotCommandCatalog.HelpLine(_sessionCommands.Contains(c.Name) ? WithNumber(c) : c)));
         lines.Add("");
-        lines.Add("*Asistente*");
-        lines.AddRange(general.Where(c => _assistantCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
+        lines.Add("*Tú y el bot*");
+        lines.AddRange(general.Where(c => _botCommands.Contains(c.Name)).Select(BotCommandCatalog.HelpLine));
         if(isOwner) {
             lines.Add("");
             lines.Add("*Acceso (solo owner)*");
@@ -46,7 +46,7 @@ public static class ChatCommandHelp {
         }
 
         lines.Add("");
-        lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. Cualquier otro mensaje va al asistente.");
+        lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. Fuera de las sesiones solo respondo comandos.");
         lines.Add("");
         lines.Add(AppVersion.Banner);
         return string.Join("\n", lines);

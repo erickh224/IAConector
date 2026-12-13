@@ -78,18 +78,13 @@
                     <StackPanel>
                         <TextBlock Classes="FieldLabel" Text="4. Sesiones a las que el bot puede escribir" />
                         <TextBox Text="{Binding WritableSessions}" AutomationProperties.Name="Sesiones a las que el bot puede escribir" />
-                        <TextBlock Classes="FieldHelp" Text="Escribirle a una sesión es delegarle tareas, cerrarla o cambiarle el modo; mirarla siempre se puede." />
+                        <TextBlock Classes="FieldHelp" Text="Escribirle a una sesión es mandarle mensajes, pararla o cambiarle el modo; mirarla siempre se puede." />
                         <TextBlock Classes="FieldHelp" Text="{Binding WritableHint}" Margin="0,2,0,0" />
                     </StackPanel>
                     <StackPanel>
                         <TextBlock Classes="FieldLabel" Text="5. Tu asistente central" />
                         <TextBox Text="{Binding AssistantName}" AutomationProperties.Name="Tu asistente central" />
                         <TextBlock Classes="FieldHelp" Text="Una pestaña de herdr con Claude Code que el bot mantiene siempre abierta, con su tema en Telegram. Escribe «-» para no tenerla." />
-                    </StackPanel>
-                    <StackPanel>
-                        <TextBlock Classes="FieldLabel" Text="6. Llave de la API de Anthropic (opcional)" />
-                        <c:SecretBox Text="{Binding AnthropicKey}" PlaceholderText="{Binding AnthropicHint}" AutomationProperties.Name="Llave de la API de Anthropic" />
-                        <TextBlock Classes="FieldHelp" Text="Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr." />
                     </StackPanel>
                 </StackPanel>
             </c:Card>

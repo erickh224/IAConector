@@ -98,12 +98,6 @@ public sealed partial class SetupViewModel : ObservableObject {
     public partial string AssistantName { get; set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string AnthropicKey { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string AnthropicHint { get; private set; } = string.Empty;
-
-    [ObservableProperty]
     public partial string? SaveMessage { get; private set; }
 
     [ObservableProperty]
@@ -136,7 +130,6 @@ public sealed partial class SetupViewModel : ObservableObject {
         HasSavedBot = snapshot.HasSavedToken;
         UseAnotherBot = false;
         Token = string.Empty;
-        AnthropicKey = string.Empty;
         BotUsername = null;
         BotMessage = null;
         Folder = snapshot.SuggestedFolder;
@@ -146,7 +139,6 @@ public sealed partial class SetupViewModel : ObservableObject {
             ? "Vacío: ninguna por ahora. *: todas. O los nombres de pestaña separados por coma."
             : $"Vacío: mantener las de ahora ({UserConfigSetupInput.DescribeWritableSessions(_savedWritable)}). -: ninguna. *: todas. O los nombres de pestaña separados por coma.";
         AssistantName = snapshot.SuggestedAssistantName;
-        AnthropicHint = snapshot.HasAnthropicKey ? "Vacío: mantener la llave actual." : "Vacío: sin llave por ahora.";
         ResetChat();
         Saved = false;
         SaveMessage = null;
@@ -223,15 +215,13 @@ public sealed partial class SetupViewModel : ObservableObject {
 
         Busy = true;
         try {
-            var anthropicKey = AnthropicKey;
-            var result = await _setup.SaveAsync(new SetupForm(owner, ChosenOwnerName, ChosenForumChatId, Folder, WritableSessions, AssistantName, anthropicKey));
+            var result = await _setup.SaveAsync(new SetupForm(owner, ChosenOwnerName, ChosenForumChatId, Folder, WritableSessions, AssistantName));
             if(!result.Saved) {
                 SaveFailed = true;
                 SaveMessage = result.Problem;
                 return;
             }
 
-            AnthropicKey = string.Empty;
             BotUsername = null;
             SaveFailed = false;
             SaveMessage = $"Listo: guardé la configuración en {ConfigPath}. El bot la lee al arrancar: reinícialo para usarla.";

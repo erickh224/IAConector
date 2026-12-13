@@ -4,7 +4,6 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Sandbox;
-using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Modules.Workspaces;

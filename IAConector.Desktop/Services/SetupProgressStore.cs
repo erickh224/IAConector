@@ -13,10 +13,9 @@ public sealed record SetupProgress(
     bool PrivateChatOnly,
     bool HasWorkspace,
     string? AssistantName,
-    UserConfigWritableSessions? WritableSessions,
-    bool HasAnthropicKey) {
+    UserConfigWritableSessions? WritableSessions) {
 
-    public static readonly SetupProgress Empty = new(null, false, null, [], false, false, false, null, null, false);
+    public static readonly SetupProgress Empty = new(null, false, null, [], false, false, false, null, null);
 
     public bool HasOwners => Owners.Count > 0;
 
@@ -25,7 +24,7 @@ public sealed record SetupProgress(
     public bool IsComplete => HasBotToken && HasOwners && GroupSettled && HasWorkspace;
 }
 
-public sealed record WorkspaceForm(string Folder, string? AssistantName, string WritableSessions, string? AnthropicKey);
+public sealed record WorkspaceForm(string Folder, string? AssistantName, string WritableSessions);
 
 public interface ISetupProgressStore {
     SetupProgress Read();
@@ -67,8 +66,7 @@ internal sealed class SetupProgressStore : ISetupProgressStore {
             !hasGroup && string.Equals(mode, "Private", StringComparison.OrdinalIgnoreCase),
             UserConfigSetup.SavedValue(config, "Herdr", "AllowedRootPath") != null,
             UserConfigSetup.SavedAssistantName(config),
-            UserConfigSetup.SavedWritableSessions(config),
-            UserConfigSetup.SavedValue(config, "Anthropic", "ApiKey") != null);
+            UserConfigSetup.SavedWritableSessions(config));
     }
 
     public SetupSaveResult SaveWorkspace(WorkspaceForm form) {
@@ -89,13 +87,8 @@ internal sealed class SetupProgressStore : ISetupProgressStore {
                 allowedRoot,
                 writable.Names,
                 tools.FirstOrDefault(t => t.Name == "herdr")?.Path,
-                tools.FirstOrDefault(t => t.Name == "claude")?.Path,
                 writable.Keep,
                 assistant));
-            if(UserConfigSetupInput.ChooseAnthropicKey(form.AnthropicKey) is { } key) {
-                Section(config, "Anthropic")["ApiKey"] = key;
-            }
-
             return null;
         });
     }
@@ -137,15 +130,5 @@ internal sealed class SetupProgressStore : ISetupProgressStore {
             JsonValue value when value.TryGetValue<long>(out var number) => number.ToString(System.Globalization.CultureInfo.InvariantCulture),
             _ => null
         };
-    }
-
-    private static JsonObject Section(JsonObject config, string name) {
-        if(config[name] is JsonObject section) {
-            return section;
-        }
-
-        section = new JsonObject();
-        config[name] = section;
-        return section;
     }
 }

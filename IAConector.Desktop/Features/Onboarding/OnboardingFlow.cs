@@ -5,7 +5,6 @@ public enum OnboardingSection {
     Owner,
     Group,
     Workspace,
-    Claude,
     ManualSetup
 }
 

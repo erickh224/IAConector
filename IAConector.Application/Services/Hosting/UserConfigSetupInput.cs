@@ -103,11 +103,6 @@ public static class UserConfigSetupInput {
             : new SetupAssistantChoice(null, InvalidAssistantNameMessage);
     }
 
-    public static string? ChooseAnthropicKey(string? typed) {
-        var text = (typed ?? string.Empty).Trim();
-        return text.Length == 0 ? null : text;
-    }
-
     public static string ExpandHome(string path) {
         if(path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal)) {
             return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Length > 2 ? path[2..] : string.Empty);

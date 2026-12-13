@@ -5,14 +5,11 @@ using Microsoft.Extensions.Options;
 
 namespace IAConector.Infra.Telegram;
 
-public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatTypingIndicator, IChatReactions, IChatProgressReporter, IChatApprovalPrompt, IChatButtonPrompt, IChatKeyboardPrompt, IChatTextRequest {
+public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSender, IChatReactions, IChatProgressReporter, IChatButtonPrompt, IChatKeyboardPrompt, IChatTextRequest {
 
     private const int _maxTelegramMessageLength = 4096;
     private const int _formattedChunkChars = 3800;
-    private const string _typingAction = "typing";
     private const int _maxAlbumPhotos = 10;
-
-    public const string ApprovalCallbackPrefix = "approval:";
 
     private readonly ITelegramBotApi _botApi;
     private readonly TelegramOptions _options;
@@ -47,15 +44,6 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
 
             replyTo = null;
         }
-    }
-
-    public async Task SendTypingAsync(string conversationId, CancellationToken cancellationToken = default) {
-        if(!_options.Enabled) {
-            return;
-        }
-
-        var address = ChatAddress.Parse(conversationId);
-        await _botApi.SendChatActionAsync(address.ChatId, address.ThreadId, _typingAction, cancellationToken);
     }
 
     public async Task<bool> ReactAsync(string conversationId, string messageId, string emoji, CancellationToken cancellationToken = default) {
@@ -104,21 +92,6 @@ public sealed class TelegramOutboundClient : IChatOutboundClient, IChatFileSende
         }
 
         await _botApi.EditMessageTextAsync(ChatAddress.Parse(conversationId).ChatId, messageId, text, cancellationToken);
-    }
-
-    public async Task SendAsync(string conversationId, Guid approvalId, string toolName, string argumentsSummary, CancellationToken cancellationToken = default) {
-        if(!_options.Enabled) {
-            return;
-        }
-
-        var text = $"🔒 Pedido de aprobación\nHerramienta: {toolName}\n{argumentsSummary}\n\n¿Permitir esta ejecución?";
-        var buttons = new (string Text, string CallbackData)[] {
-            ("✅ Permitir", $"{ApprovalCallbackPrefix}approve:{approvalId}"),
-            ("❌ Rechazar", $"{ApprovalCallbackPrefix}reject:{approvalId}")
-        };
-
-        var address = ChatAddress.Parse(conversationId);
-        await _botApi.SendTextWithButtonsAsync(address.ChatId, address.ThreadId, text, buttons, cancellationToken);
     }
 
     public async Task SendWithButtonsAsync(string conversationId, string text, IReadOnlyList<ChatButton> buttons, CancellationToken cancellationToken = default) {

@@ -22,8 +22,6 @@ public sealed record HerdrDelegationSnapshot(
 
 public sealed record HerdrButtonOutcome(string Ack, string? ReplacementText, IReadOnlyList<ChatButton>? ReplacementButtons = null);
 
-public sealed record HerdrCreatedSession(string PaneId, string Label, string Cwd, string? QueuedDelegationId);
-
 internal enum HerdrDelegationState {
     Queued,
 

@@ -279,14 +279,14 @@ public class AccessApprovalTests : IDisposable {
         return await scope.Access.AuthorizeAsync(message);
     }
 
-    private async Task<Application.Modules.ChatAssistant.ChatButtonOutcome> PressAsync(string presserId, string callbackData) {
+    private async Task<Application.Modules.ChatCommands.ChatButtonOutcome> PressAsync(string presserId, string callbackData) {
         using var scope = Scope();
         var presser = Private(presserId);
         (await scope.Access.AuthorizeAsync(presser)).Allowed.Should().BeTrue("solo llega al botón quien pasa el control de acceso");
         return await scope.Admin.HandleButtonAsync(presser, callbackData);
     }
 
-    private async Task<Application.Modules.ChatAssistant.ChatCommandResult> CommandAsync(InboundChatMessage message, string arguments) {
+    private async Task<Application.Modules.ChatCommands.ChatCommandResult> CommandAsync(InboundChatMessage message, string arguments) {
         using var scope = Scope();
         await scope.Access.AuthorizeAsync(message);
         return await scope.Admin.ExecuteAsync(arguments, message);

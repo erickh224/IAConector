@@ -68,9 +68,6 @@ public sealed partial class SettingsViewModel : ObservableObject {
     public partial string Assistant { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string AnthropicKey { get; private set; } = string.Empty;
-
-    [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(OwnerAction))]
     public partial bool HasOwners { get; private set; }
 
@@ -184,7 +181,6 @@ public sealed partial class SettingsViewModel : ObservableObject {
             { Names: var names } => string.Join(", ", names)
         };
         Assistant = settings.AssistantName is { } name ? $"«{name}»" : "Sin asistente central";
-        AnthropicKey = settings.HasAnthropicKey ? "Configurada" : "Sin llave";
         IsComplete = settings.IsComplete;
         ConfigPath = settings.ConfigPath;
         LogPath = environment.Locations.LogFile;

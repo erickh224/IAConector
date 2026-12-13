@@ -92,19 +92,10 @@ public class TelegramOutboundClientTests {
     }
 
     [Fact]
-    public async Task Approval_buttons_land_in_the_topic_that_asked() {
-        await _client.SendAsync("-100123:46", Guid.NewGuid(), "herdr_delegate_task", "resumen");
-
-        var body = _handler.Bodies.Should().ContainSingle().Subject;
-        body.GetProperty("message_thread_id").GetInt64().Should().Be(46);
-    }
-
-    [Fact]
-    public async Task Typing_and_progress_follow_the_topic() {
-        await _client.SendTypingAsync("-100123:47");
+    public async Task Progress_follows_the_topic() {
         await _client.StartAsync("-100123:47", "procesando");
 
-        _handler.Bodies.Should().HaveCount(2).And.OnlyContain(b => b.GetProperty("message_thread_id").GetInt64() == 47);
+        _handler.Bodies.Should().ContainSingle().Which.GetProperty("message_thread_id").GetInt64().Should().Be(47);
     }
 
     [Fact]

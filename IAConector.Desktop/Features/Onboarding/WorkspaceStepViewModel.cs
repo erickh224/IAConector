@@ -56,18 +56,12 @@ public sealed partial class WorkspaceStepViewModel : OnboardingStepViewModel {
     public partial string WritableHint { get; private set; } = string.Empty;
 
     [ObservableProperty]
-    public partial string AnthropicKey { get; set; } = string.Empty;
-
-    [ObservableProperty]
-    public partial string AnthropicHint { get; private set; } = string.Empty;
-
-    [ObservableProperty]
     public partial bool ShowAdvanced { get; set; }
 
     [ObservableProperty]
     public partial string? SaveProblem { get; private set; }
 
-    public WorkspaceForm Form => new(Folder, HasAssistant ? AssistantName : null, WritableSessions, AnthropicKey);
+    public WorkspaceForm Form => new(Folder, HasAssistant ? AssistantName : null, WritableSessions);
 
     public string AssistantSummary => HasAssistant ? $"«{AssistantName.Trim()}»" : "Sin asistente central";
 
@@ -79,19 +73,13 @@ public sealed partial class WorkspaceStepViewModel : OnboardingStepViewModel {
                 UserConfigSetupInput.NoneWord => "ninguna",
                 var names => names
             };
-            var key = AnthropicKey.Trim().Length > 0 ? "llave nueva" : Flow.Progress.HasAnthropicKey ? "llave guardada" : "sin llave";
-            return $"Escritura: {writable} · Anthropic: {key}";
+            return $"Escritura: {writable}";
         }
     }
 
     public void Reset() {
         _loaded = false;
-        AnthropicKey = string.Empty;
         SaveProblem = null;
-    }
-
-    public void ClearSecrets() {
-        AnthropicKey = string.Empty;
     }
 
     public void EnsureLoaded() {
@@ -156,7 +144,6 @@ public sealed partial class WorkspaceStepViewModel : OnboardingStepViewModel {
                 return;
             }
 
-            ClearSecrets();
             Flow.MarkConfigurationSaved(true);
             await Flow.StepFinishedAsync(OnboardingStep.Workspace);
         } finally {
@@ -174,10 +161,6 @@ public sealed partial class WorkspaceStepViewModel : OnboardingStepViewModel {
         WritableHint = snapshot.SavedWritableSessions is { } saved
             ? $"Vacío: mantener las de ahora ({UserConfigSetupInput.DescribeWritableSessions(saved)}). Escribe «-» para ninguna, «*» para todas o los nombres de pestaña separados por coma."
             : "Vacío: ninguna por ahora. Escribe «*» para todas o los nombres de pestaña separados por coma.";
-        AnthropicKey = string.Empty;
-        AnthropicHint = snapshot.HasAnthropicKey
-            ? "Vacío: mantener la llave guardada. Sirve para conversar con Claude en el chat sin abrir una sesión de herdr."
-            : "Vacío: sin llave por ahora. Sirve para conversar con Claude en el chat sin abrir una sesión de herdr.";
         AssistantProblem = null;
         FolderValidation = FieldValidation.None;
         FolderMessage = FolderHelp;

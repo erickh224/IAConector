@@ -30,52 +30,10 @@ public class ChatConversationConfiguration : IEntityTypeConfiguration<ChatConver
     }
 }
 
-public class ChatInteractionConfiguration : IEntityTypeConfiguration<ChatInteraction> {
-    public void Configure(EntityTypeBuilder<ChatInteraction> builder) {
-        builder.HasIndex(x => new { x.Channel, x.SenderId });
-        builder.HasIndex(x => x.CreatedAt);
-    }
-}
-
-public class AgentSessionConfiguration : IEntityTypeConfiguration<AgentSession> {
-    public void Configure(EntityTypeBuilder<AgentSession> builder) {
-        builder.HasIndex(x => new { x.Channel, x.ConversationId, x.Status });
-        builder.HasIndex(x => x.PrincipalId);
-    }
-}
-
-public class McpServerConfigConfiguration : IEntityTypeConfiguration<McpServerConfig> {
-    public void Configure(EntityTypeBuilder<McpServerConfig> builder) {
-        builder.HasIndex(x => x.Name).IsUnique();
-    }
-}
-
 public class AgentJobConfiguration : IEntityTypeConfiguration<AgentJob> {
     public void Configure(EntityTypeBuilder<AgentJob> builder) {
         builder.HasIndex(x => new { x.Status, x.CreatedAt });
         builder.HasIndex(x => new { x.Status, x.LockedUntil });
-    }
-}
-
-public class AgentMessageConfiguration : IEntityTypeConfiguration<AgentMessage> {
-    public void Configure(EntityTypeBuilder<AgentMessage> builder) {
-        builder.HasIndex(x => new { x.SessionId, x.Sequence }).IsUnique();
-        builder.HasOne(x => x.Session)
-            .WithMany(x => x.Messages)
-            .HasForeignKey(x => x.SessionId);
-    }
-}
-
-public class ToolExecutionAuditConfiguration : IEntityTypeConfiguration<ToolExecutionAudit> {
-    public void Configure(EntityTypeBuilder<ToolExecutionAudit> builder) {
-        builder.HasIndex(x => x.CreatedAt);
-        builder.HasIndex(x => new { x.Channel, x.ConversationId, x.CreatedAt });
-    }
-}
-
-public class AgentModeStateConfiguration : IEntityTypeConfiguration<AgentModeState> {
-    public void Configure(EntityTypeBuilder<AgentModeState> builder) {
-        builder.HasIndex(x => new { x.Channel, x.ConversationId }).IsUnique();
     }
 }
 

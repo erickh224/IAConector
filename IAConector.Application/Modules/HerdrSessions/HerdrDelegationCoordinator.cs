@@ -2,7 +2,6 @@ using System.Collections.Concurrent;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
-using System.Text.RegularExpressions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.SessionMedia;
@@ -63,7 +62,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly IHerdrClient _herdrClient;
-    private readonly HerdrCreatedSessionRegistry _createdSessions;
     private readonly ClaudeTranscriptLocator _transcripts;
     private readonly HerdrTranscriptMarks _marks;
     private readonly TopicScreenSettings _screenSettings;
@@ -89,7 +87,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     public HerdrDelegationCoordinator(
         IServiceScopeFactory scopeFactory,
         IHerdrClient herdrClient,
-        HerdrCreatedSessionRegistry createdSessions,
         ClaudeTranscriptLocator transcripts,
         HerdrTranscriptMarks marks,
         TopicScreenSettings screenSettings,
@@ -102,7 +99,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         ILogger<HerdrDelegationCoordinator> logger) {
         _scopeFactory = scopeFactory;
         _herdrClient = herdrClient;
-        _createdSessions = createdSessions;
         _transcripts = transcripts;
         _marks = marks;
         _screenSettings = screenSettings;
@@ -117,14 +113,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private HerdrSessionsOptions Options => _options.CurrentValue;
-
-    public async Task<string> DescribeDelegationAsync(string session, string instruction, CancellationToken cancellationToken = default) {
-        var target = await RequireWritableSessionAsync(session, cancellationToken);
-        var text = NormalizeInstruction(instruction);
-        var busy = !IsReady(target.Agent.Status) || HasPendingFor(target.Key);
-        var queueNote = busy ? "\n\nLa sesión está ocupada: quedará en cola y la envío apenas se libere." : string.Empty;
-        return $"Enviar a la sesión #{target.Number} · {target.DisplayName} ({target.Agent.PaneId})\n\nInstrucción:\n{text}{queueNote}\n\nSi quieres cambiar algo, rechaza y dime qué ajustar.";
-    }
 
     public Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
         return EnqueueAsync(session, instruction, requester, direct: false, cancellationToken);
@@ -708,47 +696,10 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _marks.Release(delegation.Key, delegation.TranscriptFile, reportedTo ?? ClaudeTranscript.Size(delegation.TranscriptFile));
     }
 
-    public async Task<string> DescribeCloseAsync(string session, CancellationToken cancellationToken = default) {
-        var (target, tabPanes) = await RequireClosableAsync(session, cancellationToken);
-        var label = target.TabLabel.Length > 0 ? target.TabLabel : target.Agent.TabId;
-        var panes = tabPanes.Count > 1 ? $" (incluye {tabPanes.Count} paneles)" : string.Empty;
-        return $"Cerrar la pestaña «{label}» ({target.Agent.TabId}) de la sesión #{target.Number} · {target.DisplayName}{panes}.\n\nSe cierra la terminal con todo lo que tenga abierto.";
-    }
-
-    public async Task<string> CloseSessionAsync(string session, CancellationToken cancellationToken = default) {
-        var (target, tabPanes) = await RequireClosableAsync(session, cancellationToken);
-        await _herdrClient.CloseTabAsync(target.Agent.TabId, cancellationToken);
-        List<HerdrDelegation> dropped;
-        lock(_sync) {
-            dropped = _delegations.Where(d => tabPanes.Contains(d.Key) && d.State != HerdrDelegationState.Finished).ToList();
-        }
-
-        foreach(var delegation in dropped) {
-            ReleaseTranscript(delegation, null);
-            Forget(delegation);
-        }
-
-        _journal.Stage(dropped, IsTracked);
-        await SaveFromChatAsync(cancellationToken);
-
-        var label = target.TabLabel.Length > 0 ? target.TabLabel : target.Agent.TabId;
-        var droppedNote = dropped.Count > 0 ? $" Descarté {dropped.Count} instrucción(es) pendiente(s) de esa sesión." : string.Empty;
-        return $"Cerré la pestaña «{label}» ({target.Agent.TabId}).{droppedNote}";
-    }
-
     public async Task<AgentPermissionMode> GetPermissionModeAsync(string session, CancellationToken cancellationToken = default) {
         var target = await FindSessionAsync(session, cancellationToken)
             ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
         return await ReadPermissionModeAsync(target.Agent.PaneId, cancellationToken);
-    }
-
-    public async Task<string> DescribePermissionModeAsync(string session, AgentPermissionMode target, CancellationToken cancellationToken = default) {
-        RequireSupportedMode(target);
-        var (found, current) = await RequireModeChangeAsync(session, cancellationToken);
-        var note = target == AgentPermissionMode.Auto
-            ? "\n\nEn modo automático Claude Code decide solo qué acciones aprobar, así que de esa sesión ya no te llegarán botones de permiso salvo en casos que él considere riesgosos."
-            : "\n\nEn modo manual el agente te pide permiso antes de cada acción sensible y te llegan los botones.";
-        return $"Cambiar el modo de permisos de la sesión #{found.Number} · {found.DisplayName}: de {AgentPermissionModeReader.Label(current)} a {AgentPermissionModeReader.Label(target)}.{note}";
     }
 
     public async Task<string> SetPermissionModeAsync(string session, AgentPermissionMode target, CancellationToken cancellationToken = default) {
@@ -777,43 +728,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
             return $"No pude dejar la sesión {name} en modo {targetLabel}: quedó en {AgentPermissionModeReader.Label(current)}. Puede que esa versión de Claude Code no tenga ese modo.";
         }
-    }
-
-    public string DescribeCreate(string label, string? cwd, string? instruction) {
-        var (safeLabel, directory) = ValidateCreate(label, cwd);
-        var instructionNote = string.IsNullOrWhiteSpace(instruction) ? string.Empty : $"\n\nY cuando el agente esté listo le envío:\n{NormalizeInstruction(instruction)}";
-        return $"Crear la pestaña «{safeLabel}» en {HerdrWorkspaceChooser.Describe(Options.CreateSessionsWorkspaceId)}, con un agente Claude en {directory}.{instructionNote}";
-    }
-
-    public async Task<HerdrCreatedSession> CreateSessionAsync(string label, string? cwd, string? instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
-        var (safeLabel, directory) = ValidateCreate(label, cwd);
-        var text = string.IsNullOrWhiteSpace(instruction) ? null : NormalizeInstruction(instruction);
-
-        var workspace = await HerdrWorkspaceChooser.ChooseAsync(_herdrClient, Options.CreateSessionsWorkspaceId, cancellationToken);
-        var paneId = await _herdrClient.CreateTabAsync(workspace, directory, safeLabel, cancellationToken);
-        _createdSessions.Add(paneId);
-        await _herdrClient.StartAgentAsync(paneId, $"{AgentNameSlug(safeLabel)}-{NewId()[..4]}", cancellationToken);
-
-        string? delegationId = null;
-        if(text != null) {
-            var delegation = new HerdrDelegation {
-                Id = NewId(),
-                PaneId = paneId,
-                SessionName = safeLabel,
-                Instruction = text,
-                Requester = requester,
-                CreatedAt = _timeProvider.GetUtcNow()
-            };
-            lock(_sync) {
-                _delegations.Add(delegation);
-            }
-
-            _journal.Stage([delegation], IsTracked);
-            await SaveFromChatAsync(cancellationToken);
-            delegationId = delegation.Id;
-        }
-
-        return new HerdrCreatedSession(paneId, safeLabel, directory, delegationId);
     }
 
     private async Task AdvanceAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
@@ -1253,18 +1167,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return target;
     }
 
-    private async Task<(HerdrSession Target, IReadOnlySet<string> TabPanes)> RequireClosableAsync(string session, CancellationToken cancellationToken) {
-        var sessions = await ListSessionsAsync(cancellationToken);
-        var target = FindIn(sessions, session)
-            ?? throw new InvalidOperationException($"No existe la sesión '{session}' (o está fuera de la carpeta permitida). Revisa el radar.");
-        var tabSessions = sessions.Where(s => s.Agent.TabId == target.Agent.TabId).ToList();
-        if(tabSessions.Any(s => !s.Writable)) {
-            throw new InvalidOperationException($"No puedo cerrar la pestaña de la sesión #{target.Number} · {target.DisplayName}: es de solo lectura. Solo puedo cerrar: {WritableNamesLabel()}.");
-        }
-
-        return (target, tabSessions.Select(s => s.Key).ToHashSet(StringComparer.Ordinal));
-    }
-
     private async Task<(HerdrSession Session, AgentPermissionMode Current)> RequireModeChangeAsync(string session, CancellationToken cancellationToken) {
         var target = await RequireWritableSessionAsync(session, cancellationToken);
         if(IsBlocked(target.Agent.Status)) {
@@ -1283,34 +1185,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         if(target is not (AgentPermissionMode.Auto or AgentPermissionMode.Manual)) {
             throw new InvalidOperationException("Solo puedo dejar una sesión en modo automático o manual.");
         }
-    }
-
-    private (string Label, string Directory) ValidateCreate(string label, string? cwd) {
-        if(!Options.AllowCreateSessions) {
-            throw new InvalidOperationException("Crear sesiones está desactivado (Herdr:AllowCreateSessions).");
-        }
-
-        var safeLabel = LabelPattern().Replace(label ?? string.Empty, string.Empty).Trim();
-        if(safeLabel.Length == 0) {
-            throw new InvalidOperationException("La pestaña nueva necesita un nombre con letras o números.");
-        }
-
-        safeLabel = safeLabel.Length > 30 ? safeLabel[..30].TrimEnd() : safeLabel;
-        if(string.IsNullOrWhiteSpace(Options.AllowedRootPath) || SessionFilePaths.ResolveReal(Options.AllowedRootPath) is not { } root) {
-            throw new InvalidOperationException("Falta Herdr:AllowedRootPath o no se puede resolver: sin raíz permitida no abro sesiones.");
-        }
-
-        var requested = string.IsNullOrWhiteSpace(cwd) ? root : Path.IsPathRooted(cwd) ? cwd : Path.Combine(root, cwd);
-        var directory = SessionFilePaths.ResolveReal(requested) ?? throw new InvalidOperationException($"No pude resolver la carpeta '{requested}'.");
-        if(!SessionFilePaths.IsUnder(directory, root)) {
-            throw new InvalidOperationException($"La carpeta '{directory}' está fuera de la permitida ({root}).");
-        }
-
-        if(!Directory.Exists(directory)) {
-            throw new InvalidOperationException($"La carpeta '{directory}' no existe.");
-        }
-
-        return (safeLabel, directory);
     }
 
     private async Task<IReadOnlyList<HerdrSession>> ListSessionsAsync(CancellationToken cancellationToken) {
@@ -1583,11 +1457,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return Guid.NewGuid().ToString("N")[..8];
     }
 
-    private static string AgentNameSlug(string label) {
-        var slug = new string(label.ToLowerInvariant().Select(c => char.IsLetterOrDigit(c) ? c : '-').ToArray()).Trim('-');
-        return slug.Length == 0 ? "sesion" : slug;
-    }
-
     private static string Preview(string text) {
         var singleLine = text.ReplaceLineEndings(" ");
         return Shorten(singleLine, _instructionPreviewChars);
@@ -1607,8 +1476,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             : $"{(int)elapsed.TotalHours} h {elapsed.Minutes} min";
     }
 
-    [GeneratedRegex(@"[^\p{L}\p{N} _\-]")]
-    private static partial Regex LabelPattern();
 
     private readonly record struct DelegationButton(string DelegationId, int? Version, string Key);
 

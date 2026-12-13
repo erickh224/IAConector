@@ -33,10 +33,11 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task A_dropped_delegation_also_releases_its_claim() {
+    public async Task A_delegation_whose_session_vanished_also_releases_its_claim() {
         var sut = await WorkingDirectDelegationAsync("Listo.");
 
-        await sut.CloseSessionAsync("2");
+        _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_workAgent]);
+        await sut.TickAsync();
 
         (await MirrorWindowAsync()).Should().Be(new HerdrMirrorWindow(ClaudeTranscript.Size(_transcriptFile), null, false));
     }

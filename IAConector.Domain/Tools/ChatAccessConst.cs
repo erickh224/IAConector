@@ -51,16 +51,6 @@ public static class ChatConversationStatus {
     public const string Blocked = "blocked";
 }
 
-public static class AgentSessionStatus {
-    public const string Active = "active";
-    public const string Closed = "closed";
-}
-
-public static class AgentSessionClosedReason {
-    public const string UserCommand = "user_command";
-    public const string IdleTimeout = "idle_timeout";
-}
-
 public static class ChatAccessOutcome {
     public const string Allowed = "allowed";
     public const string Unknown = "unknown_identity";

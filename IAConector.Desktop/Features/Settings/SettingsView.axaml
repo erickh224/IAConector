@@ -58,14 +58,6 @@
                 </StackPanel>
             </c:Card>
 
-            <c:Card Header="Claude" Icon="{StaticResource Icon.Sparkle}">
-                <StackPanel>
-                    <c:SettingRow Label="Llave de la API de Anthropic" Value="{Binding AnthropicKey}"
-                                  Hint="Opcional: sirve para conversar con Claude en el chat sin pasar por una sesión de herdr."
-                                  ActionText="Cambiar…" ActionCommand="{Binding ChangeCommand}" ActionCommandParameter="{x:Static onboarding:OnboardingSection.Claude}" />
-                </StackPanel>
-            </c:Card>
-
             <c:Card Name="AutostartCard" Header="Arranque automático" Description="Para que el bot no dependa de que lo abras tú" Icon="{StaticResource Icon.ArrowClockwise}">
                 <StackPanel Spacing="8">
                     <c:SettingRow Label="{x:Static settings:SettingsViewModel.AutostartLabel}" Value="{Binding AutostartStateText}" Hint="{Binding AutostartExplanation}">

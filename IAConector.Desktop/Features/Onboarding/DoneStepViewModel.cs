@@ -116,7 +116,6 @@ public sealed partial class DoneStepViewModel : OnboardingStepViewModel {
                 return;
             }
 
-            Flow.Workspace.ClearSecrets();
             Flow.MarkConfigurationSaved(true);
             Rows = BuildRows();
         } finally {

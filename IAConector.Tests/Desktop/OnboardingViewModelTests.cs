@@ -469,19 +469,17 @@ public sealed class OnboardingViewModelTests {
     }
 
     [Fact]
-    public async Task Finishing_saves_the_workspace_with_the_advanced_options_restarts_and_clears_the_key() {
+    public async Task Finishing_saves_the_workspace_with_the_advanced_options_and_restarts() {
         _progress.Progress = OnboardingSamples.WithGroup;
         await Flow.BeginAsync();
         Flow.Workspace.HasAssistant = false;
         Flow.Workspace.WritableSessions = "api, web";
-        Flow.Workspace.AnthropicKey = "sk-ant-1";
         await Flow.Workspace.PrimaryCommand.ExecuteAsync(null);
-        Flow.Done.Rows.Single(r => r.Label == "Avanzado").Value.Should().Be("Escritura: api, web · Anthropic: llave nueva");
+        Flow.Done.Rows.Single(r => r.Label == "Avanzado").Value.Should().Be("Escritura: api, web");
 
         await Flow.Done.PrimaryCommand.ExecuteAsync(null);
 
-        _progress.Workspaces.Should().Equal(new WorkspaceForm("C:/repos", null, "api, web", "sk-ant-1"));
-        Flow.Workspace.AnthropicKey.Should().BeEmpty();
+        _progress.Workspaces.Should().Equal(new WorkspaceForm("C:/repos", null, "api, web"));
         _controller.Runs.Should().Equal(ServiceAction.Restart);
         Flow.Done.IsSaved.Should().BeTrue();
         Flow.Done.Title.Should().Be("Tu asistente está conectado");
@@ -501,7 +499,7 @@ public sealed class OnboardingViewModelTests {
         _progress.SaveResult = new SetupSaveResult(false, "No pude guardar la configuración: el disco está lleno");
         _progress.Progress = OnboardingSamples.WithGroup;
         await Flow.BeginAsync();
-        Flow.Workspace.AnthropicKey = "sk-ant-1";
+        Flow.Workspace.WritableSessions = "api";
         await Flow.Workspace.PrimaryCommand.ExecuteAsync(null);
 
         await Flow.Done.PrimaryCommand.ExecuteAsync(null);
@@ -509,7 +507,7 @@ public sealed class OnboardingViewModelTests {
         Flow.Done.IsSaveFailed.Should().BeTrue();
         Flow.Done.Problem.Should().Be("No pude guardar la configuración: el disco está lleno");
         Flow.Done.PrimaryText.Should().Be("Guardar y reiniciar el bot");
-        Flow.Workspace.AnthropicKey.Should().Be("sk-ant-1");
+        Flow.Workspace.WritableSessions.Should().Be("api");
         _controller.Runs.Should().BeEmpty();
     }
 

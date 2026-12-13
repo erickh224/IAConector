@@ -6,7 +6,7 @@ namespace IAConector.Tests.Desktop;
 
 internal sealed class FakeSetupProgressStore : ISetupProgressStore {
 
-    public static SetupProgress Complete => new(null, true, "MiConectorBot", ["Erick"], true, false, true, "Hermes", null, false);
+    public static SetupProgress Complete => new(null, true, "MiConectorBot", ["Erick"], true, false, true, "Hermes", null);
 
     public SetupProgress Progress { get; set; } = SetupProgress.Empty;
 

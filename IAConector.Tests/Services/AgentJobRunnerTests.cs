@@ -3,7 +3,7 @@ using AwesomeAssertions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;
-using IAConector.Application.Modules.ChatAssistant;
+using IAConector.Application.Modules.ChatInbound;
 using IAConector.Application.Services.Agents;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,7 +16,7 @@ public class AgentJobRunnerTests {
     private const string _worker = "PC:100:1";
 
     private readonly FakeQueue _queue = new();
-    private readonly Mock<IChatAssistantAppService> _chatAssistant = new();
+    private readonly Mock<IChatInboundAppService> _inbound = new();
 
     [Fact]
     public async Task Successful_job_is_completed_and_never_failed() {
@@ -28,7 +28,7 @@ public class AgentJobRunnerTests {
 
     [Fact]
     public async Task Failing_job_goes_back_through_fail_with_its_error() {
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("base caída", new TimeoutException("timeout")));
 
         await Runner().RunAsync(Job(), _worker, TimeSpan.FromMinutes(15), CancellationToken.None);
@@ -89,7 +89,7 @@ public class AgentJobRunnerTests {
     [Fact]
     public async Task Lease_is_renewed_while_a_long_turn_runs_and_stops_afterwards() {
         var release = new TaskCompletionSource();
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Returns(async () => {
                 await release.Task;
                 return null;
@@ -111,7 +111,7 @@ public class AgentJobRunnerTests {
     public async Task Renewal_stops_when_the_lease_was_taken_by_someone_else() {
         _queue.LeaseStillOwned = false;
         var release = new TaskCompletionSource();
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Returns(async () => {
                 await release.Task;
                 return null;
@@ -132,7 +132,7 @@ public class AgentJobRunnerTests {
     public async Task Lost_lease_cancels_the_turn_and_leaves_the_job_to_its_new_owner() {
         _queue.LeaseStillOwned = false;
         var turnCancelled = false;
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Returns(async (InboundChatMessage _, CancellationToken token) => {
                 try {
                     await Task.Delay(Timeout.Infinite, token);
@@ -155,7 +155,7 @@ public class AgentJobRunnerTests {
     public async Task Failed_renewal_is_retried_soon_instead_of_after_a_whole_interval() {
         _queue.RenewFailures = 1;
         var release = new TaskCompletionSource();
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Returns(async () => {
                 await release.Task;
                 return null;
@@ -174,7 +174,7 @@ public class AgentJobRunnerTests {
     [Fact]
     public async Task Turn_that_finished_is_completed_even_if_shutdown_started_right_after() {
         using var cts = new CancellationTokenSource();
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .Returns(() => {
                 cts.Cancel();
                 return Task.FromResult<OutboundChatMessage?>(null);
@@ -200,7 +200,7 @@ public class AgentJobRunnerTests {
     [Fact]
     public async Task Failure_that_could_not_be_recorded_is_retried_by_the_flush() {
         _queue.FailFailures = 1;
-        _chatAssistant.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
+        _inbound.Setup(x => x.HandleInboundAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("Claude no responde"));
         var job = Job();
         var runner = Runner();
@@ -217,7 +217,7 @@ public class AgentJobRunnerTests {
     private AgentJobRunner Runner(TimeSpan? renewalRetryDelay = null) {
         var services = new ServiceCollection();
         services.AddSingleton<IAgentJobQueue>(_queue);
-        services.AddSingleton(_chatAssistant.Object);
+        services.AddSingleton(_inbound.Object);
         return new AgentJobRunner(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(), TimeProvider.System, NullLogger.Instance) {
             CompletionRetryDelay = TimeSpan.Zero,
             RenewalRetryDelay = renewalRetryDelay ?? TimeSpan.FromSeconds(10)

@@ -14,9 +14,7 @@ public sealed class UserConfigSetupTests {
         -1001234567890,
         "/home/ana/repos",
         ["api", "web"],
-        "/usr/local/bin/herdr",
-        "/home/ana/.local/bin/claude",
-        null);
+        "/usr/local/bin/herdr");
 
     [Fact]
     public void Forum_answers_enable_telegram_in_forum_mode_with_the_owner() {
@@ -62,7 +60,7 @@ public sealed class UserConfigSetupTests {
         config["Herdr"]!["WritableMode"]!.GetValue<string>().Should().Be("Names");
         config["Herdr"]!["WritableSessionNames"]!.AsArray().Select(n => n!.GetValue<string>()).Should().Equal("api", "web");
         config["Herdr"]!["ExecutablePath"]!.GetValue<string>().Should().Be("/usr/local/bin/herdr");
-        config["ClaudeCode"]!["ExecutablePath"]!.GetValue<string>().Should().Be("/home/ana/.local/bin/claude");
+        config.ContainsKey("ClaudeCode").Should().BeFalse();
         config.ContainsKey("Anthropic").Should().BeFalse();
     }
 
@@ -80,10 +78,9 @@ public sealed class UserConfigSetupTests {
     public void Missing_executables_keep_whatever_was_configured() {
         var config = JsonNode.Parse("""{"Herdr":{"ExecutablePath":"D:/herdr/herdr.exe"}}""")!.AsObject();
 
-        UserConfigSetup.Apply(config, _answers with { HerdrExecutablePath = null, ClaudeExecutablePath = null });
+        UserConfigSetup.Apply(config, _answers with { HerdrExecutablePath = null });
 
         config["Herdr"]!["ExecutablePath"]!.GetValue<string>().Should().Be("D:/herdr/herdr.exe");
-        config.ContainsKey("ClaudeCode").Should().BeFalse();
     }
 
     [Fact]
@@ -109,16 +106,6 @@ public sealed class UserConfigSetupTests {
         owners[1]!["DisplayName"]!.GetValue<string>().Should().Be("Ana");
         config["Mcp"]!["Local"]!.AsArray().Should().ContainSingle();
         config["Anthropic"]!["ApiKey"]!.GetValue<string>().Should().Be("guardada");
-    }
-
-    [Fact]
-    public void New_anthropic_key_replaces_the_saved_one() {
-        var config = JsonNode.Parse("""{"Anthropic":{"ApiKey":"guardada","Model":"x"}}""")!.AsObject();
-
-        UserConfigSetup.Apply(config, _answers with { AnthropicApiKey = "nueva" });
-
-        config["Anthropic"]!["ApiKey"]!.GetValue<string>().Should().Be("nueva");
-        config["Anthropic"]!["Model"]!.GetValue<string>().Should().Be("x");
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 namespace IAConector.Abstractions.Persistence;
 
-public sealed record DataRetentionResult(int ChatInteractions, int AgentMessages, int AgentSessions, int AgentJobs, int ToolExecutionAudits, int HerdrDelegations, int PendingIdentities = 0) {
-    public int Total => ChatInteractions + AgentMessages + AgentSessions + AgentJobs + ToolExecutionAudits + HerdrDelegations + PendingIdentities;
+public sealed record DataRetentionResult(int AgentJobs, int HerdrDelegations, int PendingIdentities = 0) {
+    public int Total => AgentJobs + HerdrDelegations + PendingIdentities;
 }
 
 public interface IDataRetentionStore {

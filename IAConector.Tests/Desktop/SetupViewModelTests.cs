@@ -85,12 +85,10 @@ public sealed class SetupViewModelTests {
         setup.AcceptChatCommand.Execute(null);
         setup.WritableSessions = "*";
         setup.AssistantName = "Hermes";
-        setup.AnthropicKey = "sk-ant-secreta";
         await setup.SaveCommand.ExecuteAsync(null);
 
-        _service.Saved.Should().Equal(new SetupForm(5005, "Ana", -1001, "C:/repos", "*", "Hermes", "sk-ant-secreta"));
+        _service.Saved.Should().Equal(new SetupForm(5005, "Ana", -1001, "C:/repos", "*", "Hermes"));
         setup.Saved.Should().BeTrue();
-        setup.AnthropicKey.Should().BeEmpty();
         setup.SaveMessage.Should().Contain("reinícialo");
     }
 

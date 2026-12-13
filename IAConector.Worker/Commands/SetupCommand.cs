@@ -50,13 +50,12 @@ internal sealed class SetupCommand {
             return 1;
         }
 
-        var (herdrPath, claudePath) = CheckTools();
+        var herdrPath = CheckTools();
         var (token, bot) = await AskBotTokenAsync(UserConfigSetup.SavedValue(config, "Telegram", "BotToken"), cancellationToken);
         var (ownerId, ownerName, forum, search) = await DetectChatsAsync(token, bot, cancellationToken);
         var allowedRoot = AskAllowedRoot(config);
         var (keepWritable, writable) = AskWritableSessions(config);
         var assistantName = AskAssistantName(config);
-        var anthropicKey = AskAnthropicKey(config);
 
         var answers = new UserConfigSetupAnswers(
             token,
@@ -67,8 +66,6 @@ internal sealed class SetupCommand {
             allowedRoot,
             writable,
             herdrPath,
-            claudePath,
-            anthropicKey,
             keepWritable,
             assistantName);
         UserConfigFile.Save(_configPath, UserConfigSetup.Apply(config, answers));
@@ -87,7 +84,7 @@ internal sealed class SetupCommand {
         return 0;
     }
 
-    private static (string? Herdr, string? Claude) CheckTools() {
+    private static string? CheckTools() {
         Section("Herramientas");
         var tools = UserConfigSetupInput.LocateTools();
         foreach(var tool in tools) {
@@ -98,7 +95,7 @@ internal sealed class SetupCommand {
             Console.WriteLine($"   {UserConfigSetupInput.ToolsMissingNote}");
         }
 
-        return (tools[0].Path, tools[1].Path);
+        return tools.FirstOrDefault(t => t.Name == "herdr")?.Path;
     }
 
     private async Task<(string Token, TelegramBotIdentity Bot)> AskBotTokenAsync(string? savedToken, CancellationToken cancellationToken) {
@@ -228,13 +225,6 @@ internal sealed class SetupCommand {
 
             Console.WriteLine($"   {choice.Problem}");
         }
-    }
-
-    private static string? AskAnthropicKey(JsonObject config) {
-        Section("6. Llave de la API de Anthropic (opcional)");
-        Console.WriteLine("   Sirve para conversar con Claude en el chat sin pasar por una sesión de herdr.");
-        var hasKey = UserConfigSetup.SavedValue(config, "Anthropic", "ApiKey") != null;
-        return UserConfigSetupInput.ChooseAnthropicKey(Ask(hasKey ? "   Llave (Enter para mantener la actual): " : "   Llave (Enter para omitir): "));
     }
 
     private static void Section(string title) {

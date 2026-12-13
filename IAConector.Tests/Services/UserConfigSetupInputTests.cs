@@ -53,10 +53,4 @@ public sealed class UserConfigSetupInputTests {
         UserConfigSetupInput.SuggestedAssistantName(config).Should().Be("Hermes");
         UserConfigSetupInput.SuggestedAssistantName(new JsonObject()).Should().Be(UserConfigSetupInput.DefaultAssistantName);
     }
-
-    [Fact]
-    public void An_empty_Anthropic_key_keeps_the_current_one() {
-        UserConfigSetupInput.ChooseAnthropicKey("  ").Should().BeNull();
-        UserConfigSetupInput.ChooseAnthropicKey(" sk-ant-1 ").Should().Be("sk-ant-1");
-    }
 }

@@ -13,8 +13,4 @@ internal static class HerdrWorkspaceChooser {
         var recent = agents.FirstOrDefault(a => a.Focused) ?? agents.MaxBy(a => a.StateSeq);
         return recent?.WorkspaceId ?? string.Empty;
     }
-
-    public static string Describe(string? configured) {
-        return string.IsNullOrWhiteSpace(configured) ? "el workspace de la sesión enfocada (o el que elija herdr)" : $"el workspace {configured.Trim()}";
-    }
 }

@@ -30,15 +30,11 @@
 
 	<ItemGroup>
 		<ProjectReference Include="..\IAConector.Application\IAConector.Application.csproj" />
-		<ProjectReference Include="..\IAConector.Infra.Anthropic\IAConector.Infra.Anthropic.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Documents\IAConector.Infra.Documents.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.EntityFramework\IAConector.Infra.EntityFramework.csproj" />
-		<ProjectReference Include="..\IAConector.Infra.ClaudeCode\IAConector.Infra.ClaudeCode.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.LocalControl\IAConector.Infra.LocalControl.csproj" />
-		<ProjectReference Include="..\IAConector.Infra.Mcp\IAConector.Infra.Mcp.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
-		<ProjectReference Include="..\IAConector.Infra.OpenAi\IAConector.Infra.OpenAi.csproj" />
 	</ItemGroup>
 
 </Project>

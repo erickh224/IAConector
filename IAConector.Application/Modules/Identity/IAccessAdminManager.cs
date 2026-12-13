@@ -1,5 +1,5 @@
 using IAConector.Abstractions.Chat.Models;
-using IAConector.Application.Modules.ChatAssistant;
+using IAConector.Application.Modules.ChatCommands;
 
 namespace IAConector.Application.Modules.Identity;
 

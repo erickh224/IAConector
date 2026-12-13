@@ -32,14 +32,14 @@ public sealed class UserSetupServiceTests : IDisposable {
 
         var bot = await service.UseNewBotAsync($"  {_token} ");
         var chats = await service.SearchChatsAsync();
-        var saved = await service.SaveAsync(new SetupForm(5005, "Ana", -1001, _directory, "", "Hermes", " sk-ant-1 "));
+        var saved = await service.SaveAsync(new SetupForm(5005, "Ana", -1001, _directory, "", "Hermes"));
 
         bot.Bot!.Username.Should().Be("MiConectorBot");
         chats.Detection!.ForumGroup!.ChatId.Should().Be(-1001);
         saved.Should().Be(new SetupSaveResult(true, null));
         var expected = UserConfigSetup.Apply(
             JsonNode.Parse("""{"Custom":{"Keep":true},"Herdr":{"WritableMode":"Names","WritableSessionNames":["api"]}}""")!.AsObject(),
-            new UserConfigSetupAnswers(_token, "MiConectorBot", 5005, "Ana", -1001, Path.TrimEndingDirectorySeparator(Path.GetFullPath(_directory)), null, "C:/bin/herdr.exe", null, "sk-ant-1", KeepWritableSessions: true, AssistantName: "Hermes"));
+            new UserConfigSetupAnswers(_token, "MiConectorBot", 5005, "Ana", -1001, Path.TrimEndingDirectorySeparator(Path.GetFullPath(_directory)), null, "C:/bin/herdr.exe", KeepWritableSessions: true, AssistantName: "Hermes"));
         JsonNode.DeepEquals(UserConfigFile.Load(ConfigPath), expected).Should().BeTrue();
         handler.Bodies.Last().Should().Contain("\"offset\":8").And.Contain("\"timeout\":0");
     }
@@ -73,9 +73,9 @@ public sealed class UserSetupServiceTests : IDisposable {
         await service.UseNewBotAsync(_token);
         await service.SearchChatsAsync();
 
-        var noFolder = await service.SaveAsync(new SetupForm(5005, null, null, Path.Combine(_directory, "no-existe"), "", "Hermes", null));
+        var noFolder = await service.SaveAsync(new SetupForm(5005, null, null, Path.Combine(_directory, "no-existe"), "", "Hermes"));
         Directory.CreateDirectory(_directory);
-        var badName = await service.SaveAsync(new SetupForm(5005, null, null, _directory, "", "no/vale", null));
+        var badName = await service.SaveAsync(new SetupForm(5005, null, null, _directory, "", "no/vale"));
 
         noFolder.Problem.Should().StartWith("No existe la carpeta");
         badName.Problem.Should().Be(UserConfigSetupInput.InvalidAssistantNameMessage);
@@ -86,7 +86,7 @@ public sealed class UserSetupServiceTests : IDisposable {
     public async Task Nothing_is_saved_before_the_bot_is_validated() {
         var service = new UserSetupService(new TelegramSetupClient(new HttpClient(new TelegramStub())), () => ConfigPath, () => []);
 
-        var result = await service.SaveAsync(new SetupForm(1, null, null, _directory, "", "Hermes", null));
+        var result = await service.SaveAsync(new SetupForm(1, null, null, _directory, "", "Hermes"));
 
         result.Saved.Should().BeFalse();
         File.Exists(ConfigPath).Should().BeFalse();

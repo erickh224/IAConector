@@ -23,7 +23,6 @@ public sealed class SettingsViewModelTests {
         Settings.Folder.Should().Be("C:\\repos");
         Settings.WritableSessions.Should().Be("api, web");
         Settings.Assistant.Should().Be("«Hermes»");
-        Settings.AnthropicKey.Should().Be("Sin llave");
         Settings.IsComplete.Should().BeTrue();
         Settings.ConfigPath.Should().Be(FakeSettingsReader.Complete.ConfigPath);
     }
@@ -48,7 +47,6 @@ public sealed class SettingsViewModelTests {
     [InlineData(OnboardingSection.Owner)]
     [InlineData(OnboardingSection.Group)]
     [InlineData(OnboardingSection.Workspace)]
-    [InlineData(OnboardingSection.Claude)]
     [InlineData(OnboardingSection.ManualSetup)]
     public void Change_asks_for_the_short_flow_of_that_section(OnboardingSection section) {
         OnboardingRequest? asked = null;
@@ -216,8 +214,7 @@ public sealed class BotSettingsReaderTests {
             ["Herdr:WritableMode"] = "Names",
             ["Herdr:WritableSessionNames:0"] = "api",
             ["Herdr:Controller:Enabled"] = "true",
-            ["Herdr:Controller:Name"] = "Hermes",
-            ["Anthropic:ApiKey"] = "sk-ant"
+            ["Herdr:Controller:Name"] = "Hermes"
         }).Build();
 
         var overview = BotSettingsReader.FromConfiguration("config.json", configuration);
@@ -228,7 +225,6 @@ public sealed class BotSettingsReaderTests {
         overview.WorkspaceFolder.Should().Be("C:\\repos");
         overview.WritableSessions!.Names.Should().Equal("api");
         overview.AssistantName.Should().Be("Hermes");
-        overview.HasAnthropicKey.Should().BeTrue();
         overview.IsComplete.Should().BeTrue();
         overview.MissingParts.Should().BeEmpty();
     }

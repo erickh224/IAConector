@@ -64,28 +64,27 @@ public sealed class SetupProgressStoreTests : IDisposable {
     }
 
     [Fact]
-    public void Saving_the_workspace_writes_folder_assistant_writable_sessions_and_key_and_keeps_the_rest() {
+    public void Saving_the_workspace_writes_folder_assistant_and_writable_sessions_and_keeps_the_rest() {
         Write("""{"Telegram":{"BotToken":"123:abc"},"Custom":{"Keep":true}}""");
 
-        var result = Store().SaveWorkspace(new WorkspaceForm(_directory, " Hermes ", "api, web", " sk-ant-1 "));
+        var result = Store().SaveWorkspace(new WorkspaceForm(_directory, " Hermes ", "api, web"));
 
         result.Should().Be(new SetupSaveResult(true, null));
         var config = Load();
         config["Herdr"]!["AllowedRootPath"]!.GetValue<string>().Should().Be(Path.TrimEndingDirectorySeparator(Path.GetFullPath(_directory)));
         config["Herdr"]!["ExecutablePath"]!.GetValue<string>().Should().Be("C:/bin/herdr.exe");
-        config["Anthropic"]!["ApiKey"]!.GetValue<string>().Should().Be("sk-ant-1");
+        config.ContainsKey("ClaudeCode").Should().BeFalse();
         config["Custom"]!["Keep"]!.GetValue<bool>().Should().BeTrue();
         var progress = Store().Read();
         progress.AssistantName.Should().Be("Hermes");
         progress.WritableSessions!.Names.Should().Equal("api", "web");
-        progress.HasAnthropicKey.Should().BeTrue();
     }
 
     [Fact]
-    public void Saving_without_an_assistant_or_key_leaves_them_out() {
+    public void Saving_without_an_assistant_leaves_it_out_and_keeps_old_keys_untouched() {
         Write("""{"Anthropic":{"ApiKey":"sk-ant-old"}}""");
 
-        Store().SaveWorkspace(new WorkspaceForm(_directory, null, "", null)).Saved.Should().BeTrue();
+        Store().SaveWorkspace(new WorkspaceForm(_directory, null, "")).Saved.Should().BeTrue();
 
         Store().Read().AssistantName.Should().BeNull();
         Load()["Anthropic"]!["ApiKey"]!.GetValue<string>().Should().Be("sk-ant-old");
@@ -95,8 +94,8 @@ public sealed class SetupProgressStoreTests : IDisposable {
     public void A_folder_that_does_not_exist_or_a_bad_assistant_name_is_not_saved() {
         Write("{}");
 
-        Store().SaveWorkspace(new WorkspaceForm(Path.Combine(_directory, "no-existe"), null, "", null)).Saved.Should().BeFalse();
-        Store().SaveWorkspace(new WorkspaceForm(_directory, "nombre/raro", "", null))
+        Store().SaveWorkspace(new WorkspaceForm(Path.Combine(_directory, "no-existe"), null, "")).Saved.Should().BeFalse();
+        Store().SaveWorkspace(new WorkspaceForm(_directory, "nombre/raro", ""))
             .Should().Be(new SetupSaveResult(false, UserConfigSetupInput.InvalidAssistantNameMessage));
         Load().ContainsKey("Herdr").Should().BeFalse();
     }

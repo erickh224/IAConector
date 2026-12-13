@@ -224,7 +224,7 @@ internal sealed class FakeLinks : ILinkLauncher {
 
 internal sealed class FakeSetupService : IUserSetupService {
 
-    public SetupSnapshot Snapshot { get; set; } = new("C:/temp/config.json", null, false, false, "C:/repos", null, "controlador",
+    public SetupSnapshot Snapshot { get; set; } = new("C:/temp/config.json", null, false, "C:/repos", null, "controlador",
         [new SetupTool("herdr", "C:/bin/herdr.exe", "herdr: C:/bin/herdr.exe"), new SetupTool("claude", null, "claude: no lo encontré en el PATH.")]);
 
     public TelegramTokenCheck TokenCheck { get; set; } = new(new TelegramBotIdentity(1, "MiConectorBot", "Conector"), null);

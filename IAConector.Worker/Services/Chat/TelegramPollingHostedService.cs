@@ -1,9 +1,7 @@
-using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.SessionTopics;
-using IAConector.Application.Services.Approvals;
 using IAConector.Infra.Telegram;
 using IAConector.Infra.Telegram.Options;
 using IAConector.Abstractions.Chat;
@@ -26,7 +24,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
     private readonly TelegramUpdateOffsetStore _offsetStore;
     private readonly ITelegramBotApi _botApi;
     private readonly TimeProvider _timeProvider;
-    private readonly IApprovalGate _approvalGate;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly IHerdrActivityMonitor _herdrActivityMonitor;
     private readonly IHerdrTurnActions _herdrTurnActions;
@@ -44,7 +41,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         TelegramUpdateOffsetStore offsetStore,
         ITelegramBotApi botApi,
         TimeProvider timeProvider,
-        IApprovalGate approvalGate,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IHerdrActivityMonitor herdrActivityMonitor,
         IHerdrTurnActions herdrTurnActions,
@@ -58,7 +54,6 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _offsetStore = offsetStore;
         _botApi = botApi;
         _timeProvider = timeProvider;
-        _approvalGate = approvalGate;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _herdrActivityMonitor = herdrActivityMonitor;
         _herdrTurnActions = herdrTurnActions;
@@ -66,7 +61,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
         _pairing = pairing;
         _logger = logger;
         _callbackGuard = new TelegramCallbackGuard(
-            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix, TelegramOutboundClient.ApprovalCallbackPrefix],
+            [HerdrDelegationButtons.Prefix, HerdrActivityButtons.Prefix, HerdrTurnButtons.Prefix, ChatCommandButtons.Prefix, AccessButtons.Prefix],
             forumOptions, IsSenderAllowedAsync, timeProvider, logger);
         _callbacks = new TelegramCallbackDispatcher(botApi, HandleCallbackQueryAsync, timeProvider, logger, _callbackWorkers);
     }
@@ -149,32 +144,7 @@ public sealed class TelegramPollingHostedService : BackgroundService, ITelegramU
             return;
         }
 
-        if(!callback.Data.StartsWith(TelegramOutboundClient.ApprovalCallbackPrefix, StringComparison.Ordinal)) {
-            await answer.AnswerAsync(null, cancellationToken);
-            return;
-        }
-
-        var parts = callback.Data[TelegramOutboundClient.ApprovalCallbackPrefix.Length..].Split(':', 2);
-        if(parts.Length != 2 || !Guid.TryParse(parts[1], out var approvalId)) {
-            _logger.LogWarning("callback_data de aprobación mal formado: {Data}", callback.Data);
-            await answer.AnswerAsync("Botón inválido.", cancellationToken);
-            return;
-        }
-
-        var approved = parts[0] == "approve";
-        var resolved = _approvalGate.TryResolve(approvalId, approved, callback.FromId);
-
-        var ackText = resolved
-            ? (approved ? "Permitido." : "Rechazado.")
-            : "Este pedido ya venció, ya se resolvió o no es tuyo.";
-        await answer.AnswerAsync(ackText, cancellationToken);
-
-        var resolutionText = resolved
-            ? (approved ? "✅ Lo permitiste." : "❌ Lo rechazaste.")
-            : null;
-        if(resolutionText != null) {
-            await _botApi.EditMessageTextAsync(callback.ChatId, callback.MessageId, resolutionText, cancellationToken);
-        }
+        await answer.AnswerAsync(null, cancellationToken);
     }
 
     private async Task HandleHerdrButtonAsync(TelegramCallbackQuery callback, TelegramCallbackAnswer answer, CancellationToken cancellationToken) {

@@ -1,6 +1,6 @@
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
-using IAConector.Application.Modules.ChatAssistant;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.Identity.Dtos;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;

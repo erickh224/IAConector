@@ -59,23 +59,23 @@ public class ChatCommandTextTests {
 
     [Fact]
     public void The_private_menu_has_no_topic_only_commands_and_the_forum_menu_only_what_the_bot_answers_in_a_topic() {
-        BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().Contain(BotCommandCatalog.Mcp).And.NotContain(BotCommandCatalog.Monitor);
+        BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().Contain(BotCommandCatalog.Version).And.NotContain(BotCommandCatalog.Monitor);
         var forum = BotCommandCatalog.ForumMenu().Select(c => c.Command).ToList();
-        forum.Should().Contain([BotCommandCatalog.Monitor, BotCommandCatalog.Pantalla, BotCommandCatalog.Nuevo]).And.NotContain([BotCommandCatalog.Mcp, BotCommandCatalog.Estado, BotCommandCatalog.Agente]);
+        forum.Should().Contain([BotCommandCatalog.Monitor, BotCommandCatalog.Pantalla, BotCommandCatalog.Nuevo]).And.NotContain([BotCommandCatalog.Version, BotCommandCatalog.Acceso]);
         forum.Should().OnlyContain(name => BotCommandCatalog.Find(name, true) != null);
     }
 
     [Fact]
     public void Help_lists_every_command_in_its_place() {
-        ChatCommandHelp.Build(inSessionTopic: true).Should().Contain("/si").And.Contain("/monitor").And.Contain("//ayuda").And.NotContain("/mcp");
-        ChatCommandHelp.Build(inSessionTopic: false).Should().Contain("/si <número>").And.Contain("/mcp").And.NotContain("/monitor");
+        ChatCommandHelp.Build(inSessionTopic: true).Should().Contain("/si").And.Contain("/monitor").And.Contain("//ayuda").And.NotContain("/version");
+        ChatCommandHelp.Build(inSessionTopic: false).Should().Contain("/si <número>").And.Contain("/version").And.NotContain("/monitor");
     }
 
     [Fact]
     public void Access_admin_is_only_in_the_owner_menu_and_the_owner_help() {
         BotCommandCatalog.Menu(BotCommandPlace.General).Select(c => c.Command).Should().NotContain(BotCommandCatalog.Acceso);
         BotCommandCatalog.ForumMenu().Select(c => c.Command).Should().NotContain(BotCommandCatalog.Acceso);
-        BotCommandCatalog.Menu(BotCommandPlace.General, forOwner: true).Select(c => c.Command).Should().Contain([BotCommandCatalog.Acceso, BotCommandCatalog.Mcp]);
+        BotCommandCatalog.Menu(BotCommandPlace.General, forOwner: true).Select(c => c.Command).Should().Contain([BotCommandCatalog.Acceso, BotCommandCatalog.Version]);
         ChatCommandHelp.Build(inSessionTopic: false).Should().NotContain("/acceso");
         ChatCommandHelp.Build(inSessionTopic: false, isOwner: true).Should().Contain("/acceso [pendientes]");
         ChatCommandHelp.Build(inSessionTopic: true, isOwner: true).Should().NotContain("/acceso");

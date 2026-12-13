@@ -1,19 +1,13 @@
 using IAConector.Abstractions.Diagnostics;
 using IAConector.Application;
 using IAConector.Application.Options;
-using IAConector.Application.Services.Hosting;
 using IAConector.Application.Services.Maintenance;
-using IAConector.Infra.Anthropic;
-using IAConector.Infra.ClaudeCode;
 using IAConector.Infra.Documents;
 using IAConector.Infra.EntityFramework;
 using IAConector.Infra.Herdr;
-using IAConector.Infra.Mcp;
-using IAConector.Infra.OpenAi;
 using IAConector.Infra.Telegram;
 using IAConector.Worker.Http;
 using IAConector.Worker.Services.Chat;
-using Microsoft.AspNetCore.DataProtection;
 using Serilog;
 
 namespace IAConector.Worker.Hosting;
@@ -27,8 +21,7 @@ internal static class BotServiceRegistration {
         services.AddChatChannels(configuration);
         services.AddChatBackgroundServices(configuration);
         services.AddBotPersistence(configuration);
-        services.AddAgentTooling(configuration);
-        services.AddOwnerOnlySecretProtection();
+        services.AddHerdr(configuration);
         services.AddSerilog();
         services.AddOnDemandHttp(configuration);
         services.AddLocalControl(configuration);
@@ -36,13 +29,8 @@ internal static class BotServiceRegistration {
     }
 
     private static void AddChatChannels(this IServiceCollection services, IConfiguration configuration) {
-        services.AddChatAssistant(configuration);
         services.AddChatAccess(configuration);
         services.AddApplicationServiceLayer();
-        services.AddClaude(configuration);
-        services.AddOpenAiSpeechToText(configuration);
-        services.AddDocumentExtraction();
-        services.AddLocalKnowledge(configuration);
         services.AddPdfRendering(configuration);
         services.AddTelegram(configuration);
         services.AddChatConnectors();
@@ -68,26 +56,9 @@ internal static class BotServiceRegistration {
         services.AddHostedService<DataRetentionService>();
     }
 
-    private static void AddAgentTooling(this IServiceCollection services, IConfiguration configuration) {
-        services.Configure<McpOptions>(configuration.GetSection(McpOptions.SectionName));
-        services.Configure<ToolPolicyOptions>(configuration.GetSection(ToolPolicyOptions.SectionName));
+    private static void AddHerdr(this IServiceCollection services, IConfiguration configuration) {
         services.Configure<WorkspaceOptions>(configuration.GetSection(WorkspaceOptions.SectionName));
-        services.Configure<AgentModeOptions>(configuration.GetSection(AgentModeOptions.SectionName));
-        services.AddMcpLocal(configuration);
-        services.AddClaudeCodeAgentRunner(configuration);
         services.Configure<HerdrSessionsOptions>(configuration.GetSection(HerdrSessionsOptions.SectionName));
         services.AddHerdrClient(configuration);
-    }
-
-    private static void AddOwnerOnlySecretProtection(this IServiceCollection services) {
-        if(DataProtectionKeyFolder.DefaultUnixPath(Environment.GetEnvironmentVariable) is { } keyFolder) {
-            try {
-                DataProtectionKeyFolder.RestrictToOwner(keyFolder);
-            } catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) {
-                Log.Warning("No pude dejar solo para tu usuario la carpeta de llaves {KeyFolder:l}: {Error}", keyFolder, ex.Message);
-            }
-        }
-
-        services.AddDataProtection();
     }
 }

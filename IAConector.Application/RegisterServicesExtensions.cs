@@ -1,19 +1,15 @@
 using System.Reflection;
 using IAConector.Abstractions.Diagnostics;
 using IAConector.Abstractions.LocalControl;
-using IAConector.Application.Modules.ChatAssistant.Scopes;
 using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.Identity;
 using IAConector.Application.Modules.LocalAdmin;
-using IAConector.Application.Modules.Mcp;
 using IAConector.Application.Modules.Pairing;
 using IAConector.Abstractions.Pairing;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Options;
-using IAConector.Application.Services.Agents;
-using IAConector.Application.Services.Approvals;
 using IAConector.Application.Services.Security;
 using IAConector.Domain.Services.Security;
 using IAConector.Domain.Tools;
@@ -28,9 +24,6 @@ public static class RegisterServicesExtensions {
         services.AddCustomDefaultRegisterDependency(Assembly.GetExecutingAssembly().GetName().Name!);
         services.AddScoped(sp => new HttpClient());
         services.AddMemoryCache();
-        services.AddSingleton<IMcpOAuthFlowCache, McpOAuthFlowCache>();
-        services.AddSingleton<IApprovalGate, ApprovalGate>();
-        services.AddSingleton<IAgentTaskSessionTracker, AgentTaskSessionTracker>();
         services.AddSingleton<HerdrCreatedSessionRegistry>();
         services.AddSingleton<ClaudeSessionLauncher>();
         services.AddSingleton<HerdrControllerIdentity>();
@@ -71,11 +64,6 @@ public static class RegisterServicesExtensions {
         services.AddSingleton<PairingCoordinator>();
         services.AddSingleton<ITelegramPairingInbox>(sp => sp.GetRequiredService<PairingCoordinator>());
         services.AddSingleton<ILocalControlHandler, LocalAdminRequestHandler>();
-        return services;
-    }
-
-    public static IServiceCollection AddChatAssistant(this IServiceCollection services, Microsoft.Extensions.Configuration.IConfiguration configuration) {
-        services.Configure<Options.ChatAssistantOptions>(configuration.GetSection(Options.ChatAssistantOptions.SectionName));
         return services;
     }
 

@@ -20,10 +20,7 @@ internal sealed class InboundHttpApplication : IHttpApplication<HttpContext> {
         var app = new ApplicationBuilder(services);
         app.UseInboundHttpErrors();
         app.UseRouting();
-        app.UseEndpoints(endpoints => {
-            endpoints.MapChatWebhookEndpoints();
-            endpoints.MapMcpOAuthEndpoints();
-        });
+        app.UseEndpoints(endpoints => endpoints.MapChatWebhookEndpoints());
         return new InboundHttpApplication(app.Build(), services.GetRequiredService<IHttpContextFactory>());
     }
 

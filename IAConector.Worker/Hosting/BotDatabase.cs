@@ -1,6 +1,4 @@
 using IAConector.Application.Modules.Identity;
-using IAConector.Application.Modules.Mcp;
-using IAConector.Abstractions.Mcp;
 using IAConector.Infra.EntityFramework;
 using IAConector.Infra.EntityFramework.Seeds;
 
@@ -28,8 +26,6 @@ internal static class BotDatabase {
             await services.GetRequiredService<IAConectorDbContext>().ApplyMigrationsAsync();
             await SeedDb.SeedAsync(services);
             await services.GetRequiredService<IChatAccessAppService>().BootstrapAsync();
-            await services.GetRequiredService<IMcpServerManager>().BootstrapAsync();
-            await services.GetRequiredService<IMcpLocalToolProvider>().WarmUpAsync();
         } catch(Exception ex) {
             Console.WriteLine($"An error occurred while migrating or initializing the database: {ex.Message}");
             throw;

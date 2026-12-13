@@ -2,7 +2,6 @@ using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Persistence;
 using IAConector.Abstractions.Sandbox;
-using IAConector.Application.Modules.ChatAssistant;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionTopics;
 using IAConector.Application.Modules.Workspaces;
@@ -81,7 +80,7 @@ internal sealed class UnboundTopicManager : IUnboundTopicManager {
         try {
             topic = await FindUnboundTopicAsync(message, cancellationToken);
         } catch(Exception ex) when(ex is not OperationCanceledException) {
-            _logger.LogWarning(ex, "No pude revisar si el tema {Conversation} tiene sesión; no le paso el mensaje al asistente.", message.ConversationId);
+            _logger.LogWarning(ex, "No pude revisar si el tema {Conversation} tiene sesión; no hago nada con el mensaje.", message.ConversationId);
             return ChatCommandResult.Text("⚠️ No pude revisar qué sesión tiene este tema. Intenta de nuevo en un momento.");
         }
 
@@ -99,7 +98,7 @@ internal sealed class UnboundTopicManager : IUnboundTopicManager {
             return ChatCommandResult.AlreadyAnswered;
         }
 
-        _logger.LogInformation("Mensaje en el tema {Conversation}, que no tiene sesión de herdr: aviso una vez y no lo paso al asistente.", message.ConversationId);
+        _logger.LogInformation("Mensaje en el tema {Conversation}, que no tiene sesión de herdr: aviso una vez y no hago nada con él.", message.ConversationId);
         return await BuildHintAsync(message, cancellationToken);
     }
 
@@ -181,7 +180,7 @@ internal sealed class UnboundTopicManager : IUnboundTopicManager {
 
         var options = _options.CurrentValue;
         if(!options.Enabled) {
-            return ChatCommandResult.Text($"{noSession} La integración con herdr está apagada (Herdr:Enabled). Para hablar con el asistente, escribe en el tema General.");
+            return ChatCommandResult.Text($"{noSession} La integración con herdr está apagada (Herdr:Enabled).");
         }
 
         var rows = new List<IReadOnlyList<ChatButton>>();

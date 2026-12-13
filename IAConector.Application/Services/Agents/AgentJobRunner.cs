@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 using IAConector.Abstractions.Persistence;
-using IAConector.Application.Modules.ChatAssistant;
+using IAConector.Application.Modules.ChatInbound;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -39,8 +39,8 @@ public sealed class AgentJobRunner {
             var keepLease = KeepLeaseAsync(job.Id, workerId, leaseDuration, lease, turnCts, leaseCts.Token);
             try {
                 using var scope = _scopeFactory.CreateScope();
-                var chatAssistant = scope.ServiceProvider.GetRequiredService<IChatAssistantAppService>();
-                await chatAssistant.HandleInboundAsync(job.Message, turnCts.Token);
+                var inbound = scope.ServiceProvider.GetRequiredService<IChatInboundAppService>();
+                await inbound.HandleInboundAsync(job.Message, turnCts.Token);
             } catch(OperationCanceledException) when(cancellationToken.IsCancellationRequested) {
                 throw;
             } catch(Exception ex) {

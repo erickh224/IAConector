@@ -12,11 +12,10 @@ public sealed record BotSettingsOverview(
     string? WorkspaceFolder,
     UserConfigWritableSessions? WritableSessions,
     string? AssistantName,
-    bool HasAnthropicKey,
     bool PrivateChatOnly = false) {
 
     public static BotSettingsOverview Empty(string configPath) {
-        return new BotSettingsOverview(configPath, false, null, [], null, null, null, null, false);
+        return new BotSettingsOverview(configPath, false, null, [], null, null, null, null);
     }
 
     public bool HasOwners => Owners.Count > 0;
@@ -92,7 +91,6 @@ internal sealed class BotSettingsReader : IBotSettingsReader {
             Value(configuration, "Herdr:AllowedRootPath"),
             WritableSessions(configuration),
             assistant,
-            Value(configuration, "Anthropic:ApiKey") != null,
             forumChatId == null && string.Equals(Value(configuration, "Telegram:Mode"), "Private", StringComparison.OrdinalIgnoreCase));
     }
 

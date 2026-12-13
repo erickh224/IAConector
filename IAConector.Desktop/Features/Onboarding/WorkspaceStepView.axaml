@@ -48,7 +48,7 @@
                 <DataTemplate x:DataType="sys:String">
                     <StackPanel Spacing="2" Margin="0,4">
                         <TextBlock Classes="BodyStrong" Text="{Binding}" />
-                        <TextBlock Classes="Caption" Text="Sesiones con escritura y llave de Anthropic. Puedes dejarlas como están." />
+                        <TextBlock Classes="Caption" Text="Sesiones con escritura. Puedes dejarlas como están." />
                     </StackPanel>
                 </DataTemplate>
             </Expander.HeaderTemplate>
@@ -58,11 +58,6 @@
                     <TextBox Classes="Mono" Text="{Binding WritableSessions}" PlaceholderText="api, web" AutomationProperties.LabeledBy="{Binding #WritableLabel}"
                              AutomationProperties.HelpText="{Binding WritableHint}" />
                     <TextBlock Classes="FieldHelp" Text="{Binding WritableHint}" />
-                </StackPanel>
-                <StackPanel>
-                    <TextBlock Name="AnthropicLabel" Classes="FieldLabel" Text="Llave de la API de Anthropic (opcional)" />
-                    <c:SecretBox Text="{Binding AnthropicKey}" PlaceholderText="sk-ant-…" ValidationMessage="{Binding AnthropicHint}"
-                                 AutomationProperties.Name="Llave de la API de Anthropic" AutomationProperties.LabeledBy="{Binding #AnthropicLabel}" />
                 </StackPanel>
             </StackPanel>
         </Expander>

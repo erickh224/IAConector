@@ -16,10 +16,6 @@ public static class ChatConnectorRegistration {
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 
-        services.AddSingleton<IEnumerable<IChatTypingIndicator>>(sp => [
-            sp.GetRequiredService<TelegramOutboundClient>()
-        ]);
-
         services.AddSingleton<IEnumerable<IChatTypingKeeper>>(sp => [
             sp.GetRequiredService<TelegramTypingKeeper>()
         ]);
@@ -29,10 +25,6 @@ public static class ChatConnectorRegistration {
         ]);
 
         services.AddSingleton<IEnumerable<IChatProgressReporter>>(sp => [
-            sp.GetRequiredService<TelegramOutboundClient>()
-        ]);
-
-        services.AddSingleton<IEnumerable<IChatApprovalPrompt>>(sp => [
             sp.GetRequiredService<TelegramOutboundClient>()
         ]);
 

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using IAConector.Application.Options;
-using IAConector.Application.Services.Http;
 using IAConector.Domain.Tools;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -20,7 +19,6 @@ internal static class OnDemandHttpRegistration {
         services.TryAddSingleton<DiagnosticSource>(diagnostics);
         services.ConfigureHttpJsonOptions(options => AppJsonSerializerOptions.Configure(options.SerializerOptions));
         services.AddSingleton<OnDemandHttpServer>();
-        services.AddSingleton<IInboundHttpGate>(sp => sp.GetRequiredService<OnDemandHttpServer>());
         services.AddHostedService(sp => sp.GetRequiredService<OnDemandHttpServer>());
         return services;
     }

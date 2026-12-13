@@ -12,8 +12,6 @@ public sealed record UserConfigSetupAnswers(
     string AllowedRootPath,
     IReadOnlyList<string>? WritableSessionNames,
     string? HerdrExecutablePath,
-    string? ClaudeExecutablePath,
-    string? AnthropicApiKey,
     bool KeepWritableSessions = false,
     string? AssistantName = null);
 
@@ -21,7 +19,6 @@ public sealed record UserConfigWorkspace(
     string AllowedRootPath,
     IReadOnlyList<string>? WritableSessionNames,
     string? HerdrExecutablePath,
-    string? ClaudeExecutablePath,
     bool KeepWritableSessions,
     string? AssistantName);
 
@@ -39,13 +36,8 @@ public static class UserConfigSetup {
             answers.AllowedRootPath,
             answers.WritableSessionNames,
             answers.HerdrExecutablePath,
-            answers.ClaudeExecutablePath,
             answers.KeepWritableSessions,
             answers.AssistantName));
-
-        if(!string.IsNullOrWhiteSpace(answers.AnthropicApiKey)) {
-            Section(config, "Anthropic")["ApiKey"] = answers.AnthropicApiKey;
-        }
 
         return config;
     }
@@ -104,10 +96,6 @@ public static class UserConfigSetup {
         controller["Enabled"] = workspace.AssistantName != null;
         if(workspace.AssistantName != null) {
             controller["Name"] = workspace.AssistantName.Trim();
-        }
-
-        if(!string.IsNullOrWhiteSpace(workspace.ClaudeExecutablePath)) {
-            Section(config, "ClaudeCode")["ExecutablePath"] = workspace.ClaudeExecutablePath;
         }
 
         return config;

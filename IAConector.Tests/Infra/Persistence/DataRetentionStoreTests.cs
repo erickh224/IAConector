@@ -19,41 +19,6 @@ public class DataRetentionStoreTests : IDisposable {
     public void Dispose() => _database.Dispose();
 
     [Fact]
-    public async Task Old_history_and_audit_are_deleted_and_recent_ones_kept() {
-        await SeedAsync(context => {
-            context.ChatInteractions.AddRange(Interaction(_old), Interaction(_recent));
-            context.ToolExecutionAudits.AddRange(Audit(_old), Audit(_recent));
-        });
-
-        var result = await PurgeAsync();
-
-        result.ChatInteractions.Should().Be(1);
-        result.ToolExecutionAudits.Should().Be(1);
-        await using var context = _database.CreateContext();
-        (await context.ChatInteractions.SingleAsync()).CreatedAt.Should().Be(_recent);
-        (await context.ToolExecutionAudits.SingleAsync()).CreatedAt.Should().Be(_recent);
-    }
-
-    [Fact]
-    public async Task Finished_sessions_go_with_their_messages_and_active_sessions_stay_whole() {
-        var closedLongAgo = Session(AgentSessionStatus.Closed, closedAt: _old);
-        var closedRecently = Session(AgentSessionStatus.Closed, closedAt: _recent);
-        var activeButIdle = Session(AgentSessionStatus.Active, closedAt: null);
-        await SeedAsync(context => {
-            context.AgentSessions.AddRange(closedLongAgo, closedRecently, activeButIdle);
-            context.AgentMessages.AddRange(Message(closedLongAgo, 1), Message(closedLongAgo, 2), Message(closedRecently, 1), Message(activeButIdle, 1));
-        });
-
-        var result = await PurgeAsync();
-
-        result.AgentSessions.Should().Be(1);
-        result.AgentMessages.Should().Be(2);
-        await using var context = _database.CreateContext();
-        (await context.AgentSessions.Select(x => x.Id).ToListAsync()).Should().BeEquivalentTo([closedRecently.Id, activeButIdle.Id]);
-        (await context.AgentMessages.Select(x => x.SessionId).ToListAsync()).Should().BeEquivalentTo([closedRecently.Id, activeButIdle.Id]);
-    }
-
-    [Fact]
     public async Task Only_finished_jobs_are_deleted() {
         await SeedAsync(context => context.AgentJobs.AddRange(
             Job(AgentJobStatus.Completed, _old),
@@ -77,8 +42,6 @@ public class DataRetentionStoreTests : IDisposable {
             context.ChatIdentities.Add(new ChatIdentity { Id = Guid.NewGuid(), Channel = "Telegram", ExternalUserId = "1", PrincipalId = principal.Id, CreatedAt = _old, LastSeenAt = _old });
             context.ChatConversations.Add(new ChatConversation { Id = Guid.NewGuid(), Channel = "Telegram", ExternalConversationId = "-100", CreatedAt = _old, LastSeenAt = _old });
             context.SessionTopics.Add(new SessionTopic { Id = Guid.NewGuid(), Channel = "Telegram", ChatId = "-100", PaneId = "p1", TerminalId = "t1", ThreadId = 7, Name = "api", CreatedAt = _old, UpdatedAt = _old });
-            context.AgentModeStates.Add(new AgentModeState { Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "-100", Enabled = true, CreatedAt = _old, LastActivityAt = _old });
-            context.McpServerConfigs.Add(new McpServerConfig { Id = Guid.NewGuid(), Name = "linear", Url = "https://mcp.linear.app/mcp", CreatedAt = _old });
             context.HerdrTranscriptMarks.Add(new HerdrTranscriptMarkRecord { TerminalId = "t1", TranscriptFile = "a.jsonl", Mark = 10, UpdatedAt = _old });
             context.HerdrDelegations.AddRange(Delegation("enCurso", endedAt: null), Delegation("terminada", endedAt: _old));
         });
@@ -91,8 +54,6 @@ public class DataRetentionStoreTests : IDisposable {
         (await context.ChatIdentities.CountAsync()).Should().Be(1);
         (await context.ChatConversations.CountAsync()).Should().Be(1);
         (await context.SessionTopics.CountAsync()).Should().Be(1);
-        (await context.AgentModeStates.CountAsync()).Should().Be(1);
-        (await context.McpServerConfigs.CountAsync()).Should().Be(1);
         (await context.HerdrTranscriptMarks.CountAsync()).Should().Be(1);
         (await context.HerdrDelegations.SingleAsync()).Id.Should().Be("enCurso");
     }
@@ -130,24 +91,6 @@ public class DataRetentionStoreTests : IDisposable {
         await using var context = _database.CreateContext();
         return await new DataRetentionStore(context).PurgeOlderThanAsync(_cutoff, _pendingCutoff);
     }
-
-    private static ChatInteraction Interaction(DateTime createdAt) => new() {
-        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", SenderId = "1", Status = "ok", CreatedAt = createdAt
-    };
-
-    private static ToolExecutionAudit Audit(DateTime createdAt) => new() {
-        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", SenderId = "1", ToolName = "herdr_list_sessions", PolicyDecision = "allow", Outcome = "ok", CreatedAt = createdAt
-    };
-
-
-    // Las sesiones activas quedan con actividad vieja a propósito: solo se borran las cerradas.
-    private static AgentSession Session(string status, DateTime? closedAt) => new() {
-        Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = "chat", Status = status, CreatedAt = _old.AddDays(-1), LastActivityAt = _old, ClosedAt = closedAt
-    };
-
-    private static AgentMessage Message(AgentSession session, int sequence) => new() {
-        Id = Guid.NewGuid(), SessionId = session.Id, Sequence = sequence, Role = "user", Text = "hola", CreatedAt = _old
-    };
 
     private static AgentJob Job(string status, DateTime? completedAt) => new() {
         Id = Guid.NewGuid(), Channel = "Telegram", ConversationId = Guid.NewGuid().ToString("N"), SenderId = "1", PayloadJson = "{}", Status = status, CreatedAt = _old, CompletedAt = completedAt
