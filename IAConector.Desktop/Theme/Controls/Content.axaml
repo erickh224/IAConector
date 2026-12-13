@@ -95,7 +95,8 @@
                              AutomationProperties.Name="{Binding (AutomationProperties.Name), RelativeSource={RelativeSource TemplatedParent}}"
                              AutomationProperties.HelpText="{TemplateBinding ValidationMessage}">
                         <TextBox.InnerRightContent>
-                            <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,2,0">
+                            <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,2,0" TextElement.FontFamily="{DynamicResource ContentControlThemeFontFamily}"
+                                        TextElement.FontSize="14">
                                 <ToggleButton Name="PART_Reveal" Classes="icon" IsChecked="{Binding IsRevealed, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
                                               AutomationProperties.Name="Mostrar u ocultar" ToolTip.Tip="Mostrar u ocultar">
                                     <Panel>
@@ -115,7 +116,7 @@
                     <StackPanel Name="PART_Validation" Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
                                 IsVisible="{Binding ValidationMessage, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <PathIcon Name="PART_ValidationIcon" Classes="Small" Data="{StaticResource Icon.InfoFilled}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top" />
-                        <TextBlock Name="PART_ValidationText" Classes="Caption" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
+                        <TextBlock Name="PART_ValidationText" FontSize="12" LineHeight="16" TextWrapping="Wrap" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
                     </StackPanel>
                 </StackPanel>
             </ControlTemplate>
@@ -125,6 +126,9 @@
         </Style>
         <Style Selector="^[IsRevealed=True] /template/ PathIcon#PART_EyeOffIcon">
             <Setter Property="IsVisible" Value="True" />
+        </Style>
+        <Style Selector="^ /template/ TextBlock#PART_ValidationText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
         <Style Selector="^:invalid /template/ PathIcon#PART_ValidationIcon">
             <Setter Property="Data" Value="{StaticResource Icon.ErrorCircleFilled}" />
@@ -155,11 +159,14 @@
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,6,0,0"
                                 IsVisible="{Binding ValidationMessage, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <PathIcon Name="PART_ValidationIcon" Classes="Small" Data="{StaticResource Icon.InfoFilled}" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top" />
-                        <TextBlock Name="PART_ValidationText" Classes="Caption" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
+                        <TextBlock Name="PART_ValidationText" FontSize="12" LineHeight="16" TextWrapping="Wrap" Text="{TemplateBinding ValidationMessage}" VerticalAlignment="Center" />
                     </StackPanel>
                 </StackPanel>
             </ControlTemplate>
         </Setter>
+        <Style Selector="^ /template/ TextBlock#PART_ValidationText">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
         <Style Selector="^:invalid /template/ PathIcon#PART_ValidationIcon">
             <Setter Property="Data" Value="{StaticResource Icon.ErrorCircleFilled}" />
             <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
@@ -260,7 +267,7 @@
                         </WrapPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6"
                                     IsVisible="{Binding ExpiresText, RelativeSource={RelativeSource TemplatedParent}, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                            <PathIcon Classes="Small" Data="{StaticResource Icon.Circle}" Width="12" Height="12" Foreground="{DynamicResource TextTertiaryBrush}" />
+                            <PathIcon Classes="Small" Data="{StaticResource Icon.Clock}" Width="14" Height="14" Foreground="{DynamicResource TextSecondaryBrush}" />
                             <TextBlock Classes="Caption" Text="{TemplateBinding ExpiresText}" />
                         </StackPanel>
                     </StackPanel>

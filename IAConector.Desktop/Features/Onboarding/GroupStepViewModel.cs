@@ -71,6 +71,10 @@ public sealed partial class GroupStepViewModel : PairingStepViewModel {
 
     protected override string WaitingText => "Esperando que agregues el bot a un grupo…";
 
+    protected override string? ProgressText(PairingInfo info) {
+        return info.State is PairingStates.NeedsTopics or PairingStates.NeedsRights ? "Esperando que lo cambies en Telegram…" : base.ProgressText(info);
+    }
+
     protected override bool IsSettledByConfiguration() {
         OnPropertyChanged(nameof(SettledText));
         return !Flow.IsShortFlow && Flow.Progress.HasGroup;

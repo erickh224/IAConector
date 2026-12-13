@@ -92,6 +92,10 @@ public abstract partial class PairingStepViewModel : OnboardingStepViewModel {
 
     protected abstract string WaitingText { get; }
 
+    protected virtual string? ProgressText(PairingInfo info) {
+        return info.State == PairingStates.Waiting ? WaitingText : info.Message;
+    }
+
     public override async Task EnterAsync() {
         ClearProblem();
         if(IsSettledByConfiguration()) {
@@ -262,7 +266,7 @@ public abstract partial class PairingStepViewModel : OnboardingStepViewModel {
             default:
                 QrState = QrCardState.Active;
                 IsWaiting = true;
-                StatusText = info.State == PairingStates.Waiting ? WaitingText : info.Message;
+                StatusText = ProgressText(info);
                 break;
         }
 
