@@ -1,6 +1,6 @@
 # Pruebas unitarias
 
-Las pruebas verifican la lógica sin levantar el bot ni conectarse a Telegram, Claude o herdr. Lo que toca la base
+Las pruebas verifican la lógica sin levantar el bot ni conectarse a Telegram, Claude Code o herdr. Lo que toca la base
 corre contra SQLite en memoria (o en un archivo temporal), con las migraciones reales aplicadas.
 
 ```powershell
@@ -27,14 +27,17 @@ IAConector.Tests/
 ├── Infra/                  → adaptador de Telegram: parser, Markdown, tablas, rate limit, errores de temas
 │   ├── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
 │   └── LocalControl/       → canal local: límites del protocolo, nombre del canal y de punta a punta por una tubería o socket reales
+├── Architecture/           → reglas que rompen la compilación de las pruebas: sin comentarios en producción
 ├── Modules/
-│   ├── ChatAssistant/      → detección de fallas de conectores MCP
-│   ├── Forum/              → sincronización herdr ↔ temas, opciones del foro
+│   ├── ChatCommands/       → despacho de comandos, textos y ayuda, temas sin sesión
+│   ├── ChatInbound/        → entrada de cada mensaje: mención, acceso, entrega al tema de una sesión, aviso fuera de ellas
+│   ├── Forum/              → sincronización herdr ↔ temas, opciones del foro, a qué sesión pertenece un tema
 │   ├── HerdrSessions/      → lectura de pantallas, actividad, delegación, modo de permisos
 │   ├── Identity/           → acceso al grupo del foro, reglas de administración del acceso
 │   ├── LocalAdmin/         → PIN (huella, pausa, reinicio), sesiones y autorización de los pedidos locales
-│   └── Mcp/                → alta y estado de servidores MCP
-└── Services/               → compuerta de aprobaciones
+│   ├── Pairing/            → vincular con Telegram por códigos
+│   └── SessionMedia/       → adjuntos a una sesión y archivos que devuelve
+└── Services/               → cola, retención, arranque automático, supervisor, configuración guiada, HTTP bajo demanda
 ```
 
 El proyecto referencia Application, Domain, IAConector.Abstractions y los adaptadores con lógica propia que vale la pena
@@ -63,7 +66,7 @@ y `IAConector.Desktop`. Los `Manager` son `internal`; Application los expone con
 
 | Sí | No (o con otro tipo de test) |
 |----|------------------------------|
-| Reglas de acceso, sincronización de temas, parseo de herdr y Telegram, políticas de tools | Llamadas reales a Telegram, Claude o herdr |
+| Reglas de acceso, sincronización de temas, parseo de herdr y Telegram | Llamadas reales a Telegram, Claude Code o herdr |
 | Errores esperados de APIs externas (tema borrado, 429, 409) simulados | El arranque del bot contra un bot de Telegram real |
 | Migraciones, cola de trabajos y retención contra SQLite (`Infra/Persistence`) | |
 | Formateo de mensajes con entradas reales | El arranque de `Program.cs` |

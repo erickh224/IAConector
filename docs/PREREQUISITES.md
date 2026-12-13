@@ -21,9 +21,8 @@ de tu sistema.
 
 | Herramienta | Para qué |
 |-------------|----------|
-| Claude Code CLI (`claude`) con sesión iniciada | Modo agente |
+| Claude Code CLI (`claude`) con sesión iniciada | El agente de cada sesión de herdr |
 | herdr | Sesiones de agentes, `/sesiones`, temas del foro |
-| Node.js (`npx`) | Servidores MCP locales como filesystem |
 | Microsoft Edge o Google Chrome | Botón «📄 PDF» bajo los turnos de una sesión (sin uno, el botón te lo explica; ruta propia en `Pdf:BrowserPath`) |
 
 ## macOS y Linux

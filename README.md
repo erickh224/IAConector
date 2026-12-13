@@ -1,8 +1,9 @@
 # IAConector
 
-Puente entre tus chats (Telegram, WhatsApp, Google Chat) y Claude. Corre en tu propio PC: le escribes al bot desde
-el teléfono y él conversa con Claude, usa tus conectores MCP, lee documentos locales y, si lo activas, maneja
-agentes de Claude Code que corren en tu máquina a través de herdr.
+Puente entre Telegram y los agentes de Claude Code que corren en tu PC a través de herdr. Le escribes al bot desde el
+teléfono y él le pasa tus mensajes a cada sesión, te trae sus respuestas, sus permisos y sus preguntas con botones, y
+te avisa cuando terminan. Cada sesión tiene su tema en un grupo de Telegram. No usa ninguna API de IA de pago: el
+trabajo lo hace Claude Code con tu sesión iniciada.
 
 ## Instalación en 3 pasos
 
@@ -28,31 +29,25 @@ desinstalación e instalación manual desde el código: **[docs/INSTALACION.md](
 
 | Área | Qué hace |
 |------|----------|
-| Chat con Claude | Conversa con historial por chat; `/nuevo` empieza de cero y `/estado` muestra tokens y modelo |
-| Adjuntos | Fotos, PDF y documentos de texto van a Claude; las notas de voz se transcriben (OpenAI) |
-| Canales | Telegram (privado y grupo con temas), WhatsApp Cloud API y Google Chat |
+| Canal | Telegram: chat privado y un supergrupo con temas (modo Forum). Fuera de las sesiones el bot responde comandos; no conversa |
 | Control de acceso | Owners por configuración, roles (`reader`, `operator`, `owner`); un desconocido queda pendiente y el owner lo aprueba o lo bloquea con botones en Telegram (`/acceso`) |
 | Administración desde el PC | `iaconector admin` muestra el estado del bot y aprueba, cambia de rol, bloquea o desbloquea personas desde una terminal, protegido por un PIN, por un canal local (tubería con nombre en Windows, socket Unix en macOS y Linux) que no abre ningún puerto; los owners reciben un aviso en Telegram de cada cambio |
 | Vincular con Telegram | Configura el bot sin escribir ids: un QR abre @BotFather para crear el bot, otro te registra como dueño y otro agrega el bot como administrador a tu grupo, que avisa en vivo si faltan los temas o el permiso de gestionarlos. Los códigos son de un solo uso y vencen a los 10 minutos. En la configuración guiada de la app de escritorio y con `iaconector vincular` en la terminal ([docs/INSTALACION.md](docs/INSTALACION.md#vincular-con-telegram-con-códigos-qr)) |
 | App de escritorio | `IAConector.Desktop`: una ventana para Windows, macOS y Linux. La primera vez es un asistente paso a paso (bot, dueño, grupo y espacio de trabajo, con QR) que retoma donde lo dejaste; después, un panel con **Inicio** (estado del bot, iniciar, reiniciar, detener, abrir el log), **Personas** (acceso con PIN) y **Configuración** (cambiar una parte sin repetir todo, tema claro u oscuro, configuración manual). Es otro cliente del mismo bot, por el canal local, sin reglas propias ([docs/DESKTOP.md](docs/DESKTOP.md)) |
-| Conectores MCP | Remotos (por ejemplo Linear) con token o OAuth vía `/mcp connect`; locales por stdio (por ejemplo filesystem) |
-| Documentos locales | Lista, busca, lee y envía archivos de una carpeta permitida |
-| Modo agente | `/agente on`: cada mensaje lo procesa Claude Code local, con acceso amplio a la máquina |
-| herdr | Lista sesiones, lee su pantalla, delega tareas a una pestaña, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
+| herdr | Lista sesiones, lee su pantalla, les escribe, cambia el modo de permisos y avisa cuando un agente termina o pide permiso |
 | Modo Forum (Telegram) | Un supergrupo con temas: General es la vista global y cada sesión de herdr tiene su tema, que se crea, renombra, cierra y reabre solo. En el tema llegan con botones los permisos que pida la sesión (si escribes mientras espera uno, vuelve el diálogo) y sus preguntas (AskUserQuestion: una opción por botón; en las de varias opciones, casillas ☑/☐ y «Enviar», o «Siguiente» si vienen más preguntas; «Otro…» te pide el texto y tu siguiente mensaje en esa conversación, antes de 5 min, se escribe como respuesta (si la pregunta ya se respondió por otro lado, tu mensaje sigue su camino normal; si el campo ya tiene texto escrito en la terminal, no se escribe encima); con varias preguntas llegan una tras otra y al final «Enviar respuestas»; la pregunta de una tarea pedida desde General o el privado también llega al tema, con los mismos botones), los turnos escritos en la terminal (completos, desde el transcript), «escribiendo…» y un avance en los turnos largos. Bajo cada turno terminado (de la terminal o pedido desde el chat) van «🔍 Pasos», si usó herramientas, con la lista de tools y lo que tocó cada una, y «📄 PDF», si la respuesta trae tablas, código o es larga, que la arma como PDF en este equipo con Edge o Chrome (ver `Pdf` en [APP-SETTINGS](docs/APP-SETTINGS.md)); solo el owner los usa y siguen sirviendo tras reiniciar el bot mientras exista el transcript |
 | Sesión controlador | Con `Herdr:Controller:Enabled`, siempre hay una pestaña de herdr con Claude Code (`controlador` por defecto) para pedirle desde su tema lo que no tiene comando. Si falta dos revisiones seguidas (al prender el PC o si la cerraste), el bot la vuelve a abrir en su carpeta, dentro de `Herdr:AllowedRootPath`, y acepta solo el aviso de confianza de Claude Code. Siempre es writable y tiene su tema como cualquier sesión. Si queda una pestaña con ese nombre pero sin Claude, no abre otra: arranca Claude en ella o ciérrala |
 | Archivos al agente | En el tema de una sesión, una foto, documento, audio o video (hasta 20 MB, el tope de Telegram) se guarda en `.iaconector/inbox` de la carpeta de la sesión y el agente recibe su ruta junto con la leyenda. Un álbum llega en un solo mensaje, antes que el texto que escribas después. El bot no toca ningún `.gitignore`: si no quieres que `.iaconector` termine en un commit, ignóralo tú. Si la carpeta de la sesión está fuera de `Herdr:AllowedRootPath`, se guarda en `inbox/<terminal>` dentro de la carpeta local de IAConector (`%LOCALAPPDATA%\IAConector` en Windows, `~/Library/Application Support/IAConector` en macOS, `~/.local/share/IAConector` en Linux) |
 | Archivos del agente | Si la respuesta final de un agente (de una tarea pedida desde el chat o de un turno escrito en la terminal que se reenvía a su tema) menciona imágenes (png, jpg, gif, webp) o PDF locales, por ruta absoluta o relativa a su carpeta, llegan después del texto y sin sonido: hasta 5, de hasta 10 MB cada una. Solo salen archivos dentro de `Herdr:AllowedRootPath` o de la carpeta de la sesión, ya resueltos los `..` y los enlaces, y cuyo contenido es de verdad una imagen o un PDF |
-| Política de tools | Cada tool se permite, se pregunta (botones de aprobación) o se niega según reglas |
-| Auditoría | Interacciones, tokens y uso de tools quedan en un archivo SQLite local; pasados `Retention:Days` (7 por defecto) se borran solos |
-| Trabajos durables | Los turnos largos van a una cola en base de datos con concurrencia; si el proceso se cae, se retoman al volver |
+| Datos | Personas, roles, temas de sesiones y la cola de mensajes en un archivo SQLite local; lo terminado se borra solo pasados `Retention:Days` (7 por defecto) |
+| Cola durable | Cada mensaje entra a una cola en base de datos con concurrencia; si el proceso se cae, se retoma al volver |
 
 Comandos del chat: `/ayuda` lista todos y el bot publica su menú «/» en Telegram al arrancar. En General los comandos
 de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van sin número.
 
 | Comando | Qué hace |
 |---------|----------|
-| `/nuevo` | Sin nada, conversación nueva con el asistente. `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; si lo escribes en un tema que creaste a mano y no tiene sesión, la sesión queda en ese tema. Solo owner y con `Herdr:AllowCreateSessions`. En el tema de una sesión, igual que `/limpiar` |
+| `/nuevo` | `/nuevo <carpeta o repo> [nombre]` abre una sesión de Claude Code en esa carpeta (dentro de `Herdr:AllowedRootPath`) y le crea su tema; si lo escribes en un tema que creaste a mano y no tiene sesión, la sesión queda en ese tema. Solo owner y con `Herdr:AllowCreateSessions`. En el tema de una sesión, igual que `/limpiar` |
 | `/agentes`, `/sesiones` | Las sesiones con su estado; `/agentes` pone primero las que esperan permiso y trae un botón a cada tema |
 | `/pantalla`, `/leer` | La pantalla actual de la sesión |
 | `/monitor` | Lo que se ve en ese tema. `/monitor 10-200` fija cuántas líneas leen `/pantalla`, `/leer`, el botón «👀 Ver» y la respuesta final o el aviso de fin cuando salen de la pantalla (sin transcript); `/monitor avance on\|off` prende o apaga el mensaje de avance que se edita cada minuto en los turnos largos (si lo apagas a mitad de un turno, deja de editarse y al terminar igual queda con el resumen). `/monitor` solo muestra cómo está. Se pierde al reiniciar |
@@ -63,12 +58,12 @@ de una sesión llevan su número (`/pantalla 3`); en el tema de la sesión van s
 | `/skills [filtro]` | Las skills de Claude Code de la sesión, con un botón que le manda `/<skill>` (hasta 20; filtra para ver otras) |
 | `/limpiar`, `/resumir` | Mandan `/clear` (con confirmación) y `/compact` al agente |
 | `/modo [auto\|manual]` | Ve o cambia el modo de permisos de la sesión |
-| `/estado`, `/quiensoy`, `/mcp`, `/agente` | Del asistente: tokens de la conversación, tu rol, conectores MCP y modo agente |
+| `/quiensoy` | Tu identidad y tu rol |
 | `/acceso [pendientes]` | Solo owner, en el chat privado: quién usa el bot, con botones para aprobar, cambiar el rol o bloquear |
 | `/version` | En General: la versión de IAConector que está corriendo (también sale al final de `/ayuda`) |
 
 En el tema de una sesión, lo demás va al agente: un `/comando` que no es del bot (`/compact`, `/help`, una skill) va tal
-cual, y con `//` va al agente aunque el bot tenga uno igual (`//estado` llega como `/estado`). El mensaje entregado se
+cual, y con `//` va al agente aunque el bot tenga uno igual (`//limpiar` llega como `/limpiar`). El mensaje entregado se
 marca con 👀; si respondes o citas otro mensaje, el agente recibe esa cita como contexto, y su respuesta final llega
 como respuesta a tu mensaje.
 
@@ -77,28 +72,20 @@ como respuesta a tu mensaje.
 - **No es un servicio en la nube.** Vive en tu PC: si el PC se apaga, el bot no responde. Si el proceso se cae,
   el arranque automático opcional lo vuelve a levantar ([INSTALACION.md](docs/INSTALACION.md#arranque-automático-opcional)).
 - **Una sola instancia.** Con polling de Telegram, dos procesos a la vez chocan (error 409). En un mismo PC lo
-  impide un candado: la segunda sale con código 3. Entre PCs distintos o con un contenedor, el candado no alcanza.
-- **El modo agente y herdr requieren la máquina local** con Claude Code y herdr instalados; no funcionan en un contenedor.
-- **No es una base de conocimiento con búsqueda semántica.** Los documentos locales se buscan por texto; no hay
-  embeddings ni citas a fuentes indexadas.
-- **No expone su propio servidor MCP**: consume conectores, no los publica.
-- **Los conectores MCP remotos sin credenciales no se usan.** Si uno falla al autenticar, queda marcado
-  «hay que reconectarlo» hasta que lo conectes de nuevo.
-- **WhatsApp y Google Chat son MVP**: funcionan, pero el canal más probado es Telegram. El modo Forum es solo de Telegram.
+  impide un candado: la segunda sale con código 3. Entre PCs distintos, el candado no alcanza.
+- **Necesita la máquina local** con Claude Code y herdr instalados; no corre en un contenedor ni en la nube.
+- **No es un asistente de chat.** Fuera del tema de una sesión no conversa: responde comandos y, a lo demás, un aviso
+  de cómo llegar a una sesión. Para preguntas sueltas está la sesión controlador.
+- **Solo Telegram.** WhatsApp y Google Chat salieron del producto (ver [Código retirado](#código-retirado)).
 - **Borrar un tema en Telegram no toca herdr.** La sesión sigue viva; el bot recrea el tema una vez y, si lo
   vuelves a borrar, lo deja en silencio.
-- **Un tema sin sesión no va al asistente.** Si creas un tema a mano y escribes en él, el bot no se lo pasa a la API de
-  Anthropic: avisa una vez (y otra vez cada 6 horas) que el tema no tiene sesión; al owner le avisa aparte, aunque
+- **Un tema sin sesión no hace nada solo.** Si creas un tema a mano y escribes en él, el bot avisa una vez (y otra vez cada 6 horas) que el tema no tiene sesión; al owner le avisa aparte, aunque
   otra persona haya escrito antes, para que vea los botones. Al owner, con
   `Herdr:AllowCreateSessions`, le ofrece «Abrir sesión aquí»: eliges la carpeta con un botón (las de las sesiones
   abiertas, los repos conocidos y las carpetas recientes de `Herdr:AllowedRootPath`) o la escribes, y la pestaña nueva
   queda en ese tema, sin crear otro. También ofrece vincular ahí una pestaña de herdr que se quedó sin tema (porque
   borraste el suyo). El tema toma el nombre de siempre, `<workspace> · <pestaña>`; si abres la sesión ahí, la pestaña
   lleva el nombre que le diste al tema.
-- **Si la API de Anthropic falla, el bot lo dice en corto.** Sin saldo, clave inválida o revocada, sin permiso, límite
-  de consultas o Anthropic sobrecargado: responde qué pasó y qué hacer, y el log guarda una línea con el request id,
-  sin la traza. Sin `Anthropic:ApiKey`, los mensajes fuera de las sesiones reciben una respuesta que lo explica; las
-  sesiones de herdr siguen funcionando igual.
 - **Límites de Telegram**: los mensajes largos se parten (4096 caracteres) y solo el primero suena; en grupos se respetan
   ~20 mensajes por minuto. El bot solo puede bajar archivos de hasta 20 MB.
 
@@ -106,12 +93,11 @@ como respuesta a tu mensaje.
 
 | Capa | Tecnología |
 |------|------------|
-| Runtime | .NET 10, Worker Service (Generic Host con hosted services; Kestrel solo cuando un webhook o una conexión OAuth lo necesita); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
+| Runtime | .NET 10, Worker Service (Generic Host con hosted services; Kestrel solo si Telegram usa webhook); se distribuye como ejecutable autocontenido de un solo archivo para Windows, macOS y Linux |
 | Persistencia | SQLite en un solo archivo (sin servidor ni Docker), EF Core (snake_case), Ardalis.Specification; migraciones automáticas al arrancar |
-| IA | Anthropic Messages API (chat), Claude Code CLI (modo agente), OpenAI speech-to-text (voz) |
-| Integraciones | Telegram Bot API (long polling o webhook, temas de foro), WhatsApp Cloud API, Google Chat, MCP (HTTP + OAuth, stdio), herdr CLI |
+| Integraciones | Telegram Bot API (long polling o webhook, temas de foro), herdr CLI, Claude Code (sus transcripts) |
+| App de escritorio | Avalonia, CommunityToolkit.Mvvm, QRCoder |
 | Pruebas | xUnit, AwesomeAssertions, Moq |
-| Opcional | Contenedor solo para el chat (Docker), Elastic APM |
 
 ## Estructura
 
@@ -119,18 +105,14 @@ como respuesta a tu mensaje.
 IAConector.sln
 ├── IAConector.Worker              → El ejecutable (Worker Service): subcomandos, composition root, hosted services (polling, cola, watchers) y HTTP bajo demanda
 ├── IAConector.Desktop             → App de escritorio (Avalonia): estado, configuración guiada y acceso con PIN, por el canal local
-├── IAConector.Application         → Casos de uso por módulo (ChatAssistant, Identity, Mcp, HerdrSessions, SessionTopics, ...)
+├── IAConector.Application         → Casos de uso por módulo (ChatInbound, ChatCommands, Identity, HerdrSessions, SessionTopics, ...)
 ├── IAConector.Domain              → Entidades
 ├── IAConector.Abstractions      → Contratos (ports) compartidos
 ├── IAConector.Infra.EntityFramework    → SQLite + EF Core + migraciones
-├── IAConector.Infra.Anthropic          → Cliente de la API de Claude
-├── IAConector.Infra.ClaudeCode         → Ejecuta Claude Code CLI en modo agente
-├── IAConector.Infra.Mcp                → Servidores MCP locales (stdio)
 ├── IAConector.Infra.Herdr              → Cliente de la CLI de herdr
 ├── IAConector.Infra.LocalControl       → Canal local de administración (tubería o socket Unix) y su cliente
-├── IAConector.Infra.Telegram / WhatsApp / GoogleChat → Adaptadores de canal
-├── IAConector.Infra.OpenAi             → Transcripción de voz
-├── IAConector.Infra.Documents          → Extracción de texto de adjuntos
+├── IAConector.Infra.Telegram           → Canal Telegram, configuración guiada y vinculación
+├── IAConector.Infra.Documents          → Respuestas de una sesión a PDF (Edge o Chrome sin interfaz)
 └── IAConector.Tests               → Pruebas unitarias, de la app de escritorio y de punta a punta del canal local
 ```
 
@@ -149,8 +131,8 @@ dotnet run --project IAConector.Worker --launch-profile worker
 dotnet run --project IAConector.Desktop                        # la app de escritorio
 ```
 
-En el log debe aparecer `Telegram polling started.` Con Telegram por polling la app no abre ningún puerto: solo lo hace
-para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo en `127.0.0.1` (sección `Http` de
+En el log debe aparecer `Telegram polling iniciado desde el offset …`. Con Telegram por polling la app no abre ningún puerto: solo lo hace
+si Telegram usa webhook, y por defecto solo en `127.0.0.1` (sección `Http` de
 [APP-SETTINGS.md](docs/APP-SETTINGS.md)). No hay base que instalar: al arrancar, el bot crea o actualiza
 `iaconector.db` en la carpeta de datos del usuario (ver [INSTALACION.md](docs/INSTALACION.md), sección 2).
 
@@ -163,7 +145,7 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 - Además lee tu `config.json` de usuario, el que escribe `iaconector setup` (`%APPDATA%\IAConector`,
   `~/Library/Application Support/IAConector` o `~/.config/IAConector`): pisa a `appsettings.json` y lo pisan
   `appsettings.<Entorno>.json` y las variables de entorno. Vive fuera del repo y, en macOS y Linux, con permisos `600`.
-- Nunca subas tokens del bot, llaves de Anthropic/OpenAI ni cadenas de conexión reales.
+- Nunca subas el token del bot ni el secreto del webhook.
 
 ## Documentación
 
@@ -177,5 +159,20 @@ para webhooks o mientras `/mcp connect` espera su respuesta, y por defecto solo 
 | [docs/PREREQUISITES.md](docs/PREREQUISITES.md) | SDK y herramientas de desarrollo |
 | [docs/UNIT-TESTING.md](docs/UNIT-TESTING.md) | Pruebas unitarias |
 | [docs/CODE-STYLE.md](docs/CODE-STYLE.md) | Formato y convenciones |
-| [docs/DOCKER.md](docs/DOCKER.md) | Correr solo el chat en un contenedor y qué funciona ahí |
 | [docs/Todo](docs/Todo) | Planes, backlog y riesgos de seguridad |
+
+## Código retirado
+
+En diciembre de 2026 el producto se recortó a lo que se usa: Telegram ↔ sesiones de Claude Code en herdr. Salieron los
+canales WhatsApp y Google Chat, el asistente general sobre la API de Anthropic (con su historial, la política y la
+auditoría de tools y los botones de aprobación), MCP, el modo agente con Claude Code local, el conocimiento local, la
+transcripción de voz con OpenAI, Elastic APM y los archivos de Docker.
+
+Nada se perdió:
+
+- El tag **`archivo/antes-del-recorte`** marca el último commit con todo eso, compilando y con sus pruebas en verde.
+- El repo local **`IAConector-referencias`** (junto a este, en `repos personal`) guarda cada módulo retirado en
+  `modules/<nombre>/` con sus pruebas y un README: qué hacía, qué puertos implementaba, sus claves de configuración, sus
+  paquetes y licencias, y cómo volver a conectarlo.
+- La base se actualiza sola al arrancar: la migración `RemoveAssistantTables` borra las tablas de esas funciones
+  (historial del asistente, modo agente, MCP y auditoría de tools). Personas, roles, temas y la cola no se tocan.

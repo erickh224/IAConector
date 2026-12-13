@@ -1,37 +1,28 @@
-# Todo — tablero de mejoras de IAConector
+# Todo — lo que falta en IAConector
 
-> Carpeta de trabajo del producto. Aquí vive **lo que falta**, no lo que ya existe.
-> Lo que el sistema hace hoy está en [`../PRODUCTO.md`](../PRODUCTO.md); la arquitectura en [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
-
-## Qué hay acá
+> Aquí vive **lo que falta**, no lo que ya existe. Lo que el sistema hace hoy está en [`../PRODUCTO.md`](../PRODUCTO.md)
+> y cómo está construido, en [`../ARCHITECTURE.md`](../ARCHITECTURE.md).
 
 | Archivo | Para qué |
 |---------|----------|
-| [`00-ARQUITECTURA-OBJETIVO.md`](00-ARQUITECTURA-OBJETIVO.md) | A dónde va el producto: "Claude con acceso a mi máquina desde el celular". Diagrama, piezas nuevas y las 5 decisiones de diseño que mandan. |
-| [`01-PLAN-AGENTE-LOCAL-MCP.md`](01-PLAN-AGENTE-LOCAL-MCP.md) | **El plan de implementación.** 6 fases, entregables por fase, archivos concretos a tocar, criterios de aceptación. |
-| [`02-AUTENTICACION-AUTORIZACION.md`](02-AUTENTICACION-AUTORIZACION.md) | Cómo se evita que cualquiera use el bot: identidades, roles, enrolamiento, grupos y aprobaciones. Detalle de la Fase 0. |
-| [`03-CLAUDE-LOCAL-Y-MCP.md`](03-CLAUDE-LOCAL-Y-MCP.md) | Guía práctica: cómo agregar MCP servers a la CLI de `claude` de esta máquina (Gmail, etc.) y cómo los usan `run_agent_task` y el modo agente — comandos verificados a mano, no supuestos. |
-| [`BACKLOG.md`](BACKLOG.md) | Todas las mejoras con ID (`IAC-XX`), prioridad y estado. Es el tablero: acá se agrega todo lo nuevo que se nos ocurra. |
-| [`RIESGOS-SEGURIDAD.md`](RIESGOS-SEGURIDAD.md) | Los P0 que hay que cerrar **antes** de darle a Claude shell y filesystem de la máquina. Leerlo antes de la Fase 3. |
+| [`BACKLOG.md`](BACKLOG.md) | Las mejoras pendientes con ID (`IAC-XX`), prioridad y estado |
+| [`RIESGOS-SEGURIDAD.md`](RIESGOS-SEGURIDAD.md) | Cada riesgo con lo que lo mitiga en el código (`archivo:línea`) o marcado como abierto |
+| [`02-AUTENTICACION-AUTORIZACION.md`](02-AUTENTICACION-AUTORIZACION.md) | El diseño original del control de acceso (agosto de 2026) |
+
+Los planes de las funciones retiradas en diciembre de 2026 (arquitectura objetivo con MCP y agente local, plan de
+implementación, guía de MCP en la CLI de `claude`) y el backlog de esa época están en el repo `IAConector-referencias`,
+carpeta `docs/planes`.
 
 ## Cómo se usa
 
-1. **Idea nueva** → una fila en `BACKLOG.md` con ID nuevo, prioridad y una línea de "por qué". Nada más.
-2. Si la idea es grande (varias sesiones de trabajo) → además un `02-PLAN-<tema>.md` acá y se enlaza desde el backlog.
-3. **Al empezar** un ítem: estado `🔨 En curso` en el backlog.
-4. **Al terminar**: estado `✅ Hecho` + una línea en la columna "Resultado" (commit, PR o archivo). No se borran filas: el backlog es también historial.
-5. Cuando una fase completa queda cerrada, se resume en `../PRODUCTO.md` (que describe el estado real) y acá queda el registro.
-
-## Estados
+1. **Idea nueva**: una fila en `BACKLOG.md` con ID nuevo, prioridad y una línea de por qué.
+2. **Al empezar**: estado `🔨`. **Al terminar**: `✅` y una línea en «Resultado» (commit o archivo).
+3. Cuando algo queda hecho, se refleja en `../PRODUCTO.md`.
 
 | Símbolo | Significado |
 |---------|-------------|
-| `⬜ Pendiente` | Aceptado, sin empezar |
-| `🔨 En curso` | Alguien lo está haciendo |
-| `✅ Hecho` | Mergeado y probado |
-| `🧊 Congelado` | Decidimos no hacerlo ahora (con motivo) |
-| `❌ Descartado` | No se hace (con motivo) |
-
-## Resumen de la meta (una línea)
-
-Pasar de **"bot de Telegram que le pregunta a Claude una cosa por vez"** a **"puesto de trabajo remoto: desde el celular le pido a Claude que trabaje en mi máquina, con sus herramientas locales y los MCP de Google/Linear/etc., con aprobación humana para lo peligroso y auditoría de todo"**.
+| `⬜` | Pendiente |
+| `🔨` | En curso |
+| `✅` | Hecho |
+| `🧊` | Congelado, con motivo |
+| `❌` | Descartado, con motivo |

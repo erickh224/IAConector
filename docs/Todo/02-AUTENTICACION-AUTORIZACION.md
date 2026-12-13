@@ -1,7 +1,9 @@
 # Autenticación y autorización del chatbot
 
-> Cómo evitar que cualquiera use el bot, y cómo decidir **qué** puede hacer cada quien.
-> Complementa [`RIESGOS-SEGURIDAD.md`](RIESGOS-SEGURIDAD.md) (amenazas) y la Fase 0 de [`01-PLAN-AGENTE-LOCAL-MCP.md`](01-PLAN-AGENTE-LOCAL-MCP.md).
+> Diseño de agosto de 2026, cuando el bot tenía varios canales y un asistente con herramientas. Sirve como
+> razonamiento del modelo de identidades y roles; lo que rige hoy está en [`../ARCHITECTURE.md`](../ARCHITECTURE.md#seguridad)
+> y en [`RIESGOS-SEGURIDAD.md`](RIESGOS-SEGURIDAD.md). El plan que cita (`01-PLAN-AGENTE-LOCAL-MCP.md`) está en el repo
+> `IAConector-referencias`, carpeta `docs/planes`.
 
 ---
 

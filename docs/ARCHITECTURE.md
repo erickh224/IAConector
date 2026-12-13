@@ -1,8 +1,9 @@
 # Arquitectura
 
-IAConector es un Worker Service de .NET 10 que corre en el PC del usuario. Recibe mensajes de canales de chat,
-decide si quien escribe tiene acceso, y los procesa con Claude: por la API de Anthropic (chat normal, con tools) o
-con Claude Code CLI (modo agente). También observa las sesiones de herdr y las refleja en Telegram.
+IAConector es un Worker Service de .NET 10 que corre en el PC del usuario. Une Telegram con las sesiones de Claude
+Code que corren en herdr: recibe los mensajes, decide si quien escribe tiene acceso, entrega a cada sesión lo que se
+escribe en su tema y refleja en Telegram lo que pasa en herdr. No llama a ninguna API de IA de pago: el trabajo lo
+hace Claude Code en tu PC.
 
 ## Un Worker Service, no una API web
 
@@ -13,13 +14,12 @@ del sistema), pero no trae un servidor HTTP: el trabajo lo hacen los *hosted ser
 proceso y corren hasta que se detiene.
 
 El bot es exactamente eso. Casi todo lo que hace sale de él: pide los mensajes a Telegram por long polling, toma
-turnos de la cola, revisa herdr cada pocos segundos y limpia el historial cada hora. Nadie tiene que llamarlo, así
+mensajes de la cola, revisa herdr cada pocos segundos y limpia lo viejo cada hora. Nadie tiene que llamarlo, así
 que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Service y no una API:
 
 - **Sin HTTP fijo.** No hay Kestrel escuchando al arrancar. `OnDemandHttpServer` (en `IAConector.Worker/Http`) es un
   hosted service más que abre un Kestrel en `127.0.0.1` (o en `Http:BindAddress`, puerto `Http:Port`) solo si hace
-  falta: todo el tiempo si hay un webhook habilitado (Telegram sin polling, WhatsApp o Google Chat), o mientras una
-  conexión OAuth de MCP espera su callback, y lo cierra cuando ya nadie lo necesita. Para eso el proyecto referencia
+  falta, es decir, si Telegram usa webhook en vez de polling (`Telegram:UsePolling: false`). Para eso el proyecto referencia
   el framework compartido `Microsoft.AspNetCore.App` (Kestrel y el ruteo de minimal APIs), sin MVC ni Swagger.
 - **Un solo ejecutable para el bot.** El mismo programa corre los subcomandos (`setup`, `notify`, `status`, `restart`, `stop`,
   `autostart`, `admin`, `--version`), que hacen su trabajo y salen sin levantar el host. `run --supervised` es el
@@ -37,7 +37,7 @@ que no necesita un puerto abierto. Por eso `IAConector.Worker` es un Worker Serv
 | `Program.cs` | Corto: un subcomando, o el host (log, configuración, candado de instancia única, servicios, migraciones y `RunAsync`) |
 | `Commands` | Los subcomandos del ejecutable y la configuración que leen sin levantar el host |
 | `Hosting` | Cómo se arma el host: log rotado, fuentes de configuración, candado, registro de servicios (también el del canal local) y preparación de la base |
-| `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y las rutas de webhooks y del callback OAuth |
+| `Http` | El HTTP bajo demanda: `OnDemandHttpServer`, el pipeline (errores, ruteo) y la ruta del webhook de Telegram |
 | `Services` | Los hosted services del chat, de herdr y del canal local (`Admin`), y el registro de los conectores de canal |
 
 El ejecutable se llama `iaconector` (`AssemblyName`): es el mismo comando que se usa en la terminal. Al actualizar, el
@@ -57,12 +57,12 @@ Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Tel
 
 | Capa | Proyecto | Responsabilidad |
 |------|----------|-----------------|
-| Worker | `IAConector.Worker` | El ejecutable del bot: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhooks y callback OAuth) |
+| Worker | `IAConector.Worker` | El ejecutable del bot: subcomandos, composition root (DI), hosted services y HTTP bajo demanda (webhook de Telegram) |
 | Desktop | `IAConector.Desktop` | La app de escritorio (Avalonia, MVVM): otro cliente del bot, con su propia composition root ([DESKTOP.md](DESKTOP.md)) |
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
-| Infra | `IAConector.Infra.*` | Adaptadores: base de datos, Claude, canales, herdr, MCP, voz, documentos |
+| Infra | `IAConector.Infra.*` | Adaptadores: base de datos, Telegram, herdr, canal local y PDF |
 
 Reglas:
 
@@ -86,75 +86,73 @@ Reglas:
 | Port (IAConector.Abstractions) | Adaptador |
 |----------------------------|-----------|
 | `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola, retención | `IAConector.Infra.EntityFramework` (SQLite) |
-| `IClaudeClient` | `IAConector.Infra.Anthropic` (Messages API; sus errores llegan como `ClaudeApiException`, ya clasificados: sin saldo, clave, permiso, límite, sobrecarga) |
-| `ILocalAgentRunner` | `IAConector.Infra.ClaudeCode` (ejecuta `claude -p`) |
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
-| `IChatInboundAdapter`, `IChatOutboundClient`, `IChatTopicGateway`, botones y aprobaciones | `IAConector.Infra.Telegram`, `IAConector.Infra.WhatsApp`, `IAConector.Infra.GoogleChat` |
-| Transcripción de voz | `IAConector.Infra.OpenAi` |
-| `IDocumentTextExtractor`, `ILocalKnowledgeStore`, `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
-| Servidores MCP locales | `IAConector.Infra.Mcp` (stdio) |
+| `IChatOutboundClient`, `IChatTopicGateway`, `IChatMediaDownloader`, `IChatReactions`, botones y «escribiendo…» | `IAConector.Infra.Telegram` |
+| `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
 | `ILocalControlHandler` y los contratos del protocolo (los implementa `Application`; el transporte los llama) | `IAConector.Infra.LocalControl` (tubería con nombre o socket Unix, y el cliente) |
 
 ## Flujo de un mensaje
 
 ```mermaid
 sequenceDiagram
-    participant Canal as Telegram / WhatsApp / Google Chat
+    participant TG as Telegram
     participant Bot as IAConector.Worker
-    participant Acc as ChatAccess
     participant Cola as agent_jobs (SQLite)
     participant Proc as AgentJobProcessorService
-    participant App as ChatAssistant
-    participant Claude as Claude (API o Claude Code)
+    participant In as ChatInbound
+    participant Herdr as Sesión de herdr (Claude Code)
 
-    Canal->>Bot: Polling (Telegram) o webhook
-    Bot->>Acc: ¿Quién es y qué rol tiene?
-    alt Comando (/ayuda, /sesiones, ...)
-        Bot-->>Canal: Respuesta directa
-    else Mensaje para Claude
-        Bot->>Cola: Encola el turno
-        Proc->>Cola: Toma el siguiente (uno por conversación a la vez)
-        Proc->>App: Procesa el turno
-        App->>Claude: Historial + adjuntos + tools permitidas
-        Claude-->>App: Respuesta (y llamadas a tools)
-        App-->>Canal: Respuesta, botones de aprobación si una tool lo pide
+    TG->>Bot: Polling o webhook
+    Bot->>Cola: Encola el mensaje (sin duplicados)
+    Proc->>Cola: Toma el siguiente (uno por conversación a la vez)
+    Proc->>In: HandleInboundAsync
+    In->>In: ¿Mencionan al bot? ¿Quién es y qué rol tiene?
+    alt Comando (/ayuda, /agentes, /si, ...)
+        In-->>TG: Respuesta directa
+    else Mensaje en el tema de una sesión
+        In->>Herdr: Escribe el texto (y la ruta de los adjuntos) en la pestaña
+        In-->>TG: Reacción 👀 en tu mensaje
+        Herdr-->>TG: La respuesta llega por HerdrActivityWatcherService
+    else Tema sin sesión
+        In-->>TG: Ofrece abrir o vincular una sesión ahí
+    else Fuera de las sesiones
+        In-->>TG: Un aviso fijo: cómo llegar a una sesión
     end
 ```
 
-- **La cola es durable**: si el proceso se cae a mitad de un turno, el trabajo sigue en `agent_jobs` y se retoma.
-- **Concurrencia**: hasta `AgentJobProcessor:MaxConcurrency` turnos en paralelo, nunca dos de la misma conversación.
-- **Política de tools**: antes de ejecutar una tool se consulta `ToolPolicy` (`allow`, `ask` con botones o `deny`),
-  y cada ejecución queda en `tool_execution_audits`.
+- **La cola es durable**: si el proceso se cae a mitad de un mensaje, el trabajo sigue en `agent_jobs` y se retoma.
+- **Concurrencia**: hasta `AgentJobProcessor:MaxConcurrency` mensajes en paralelo, nunca dos de la misma conversación.
+- **Fuera de las sesiones el bot no conversa.** El chat privado y el tema General responden comandos; a lo demás, un
+  aviso fijo (`OutsideSessionText`), que en los grupos sale como mucho una vez cada 6 horas por conversación. En un grupo sin temas el bot
+  solo atiende lo que lo menciona o es un comando.
 
 ## Procesos en segundo plano
 
 | Hosted service | Qué hace |
 |----------------|----------|
 | `TelegramPollingHostedService` | Long polling de Telegram (sin URL pública) |
-| `AgentJobProcessorService` | Procesa la cola de turnos |
+| `AgentJobProcessorService` | Procesa la cola de mensajes entrantes |
 | `HerdrActivityWatcherService` | Cada ~5 s revisa herdr: sincroniza los temas del foro y pone el estado del agente como ícono de su tema; en el tema de cada sesión muestra con botones el permiso que pida (aunque nadie la haya delegado), reenvía desde el transcript los turnos escritos en la terminal, mantiene «escribiendo…» y un mensaje de avance en los turnos largos. Sin tema, avisa por privado cuando un agente termina o pide permiso |
 | `HerdrDelegationWatcherService` | Sigue las tareas delegadas a una pestaña de herdr y devuelve el resultado al chat |
 | `HerdrControllerWatcherService` | Mantiene abierta la sesión controlador de herdr, si está habilitada |
 | `TelegramCommandMenuService` | Publica una vez, al arrancar, el menú «/» del bot |
 | `DataRetentionService` | Borra cada hora lo que pasó de `Retention:Days` |
-| `OnDemandHttpServer` | Abre y cierra el puerto HTTP según lo necesiten los webhooks o una conexión OAuth de MCP |
+| `OnDemandHttpServer` | Abre el puerto HTTP solo si Telegram usa webhook |
 | `LocalControlHostedService` | Atiende el canal local de administración mientras corre el bot; si no puede abrirlo, lo dice en el log y el bot sigue |
 
 ## Módulos de Application
 
 | Módulo | Qué contiene |
 |--------|--------------|
-| `ChatAssistant` | Orquestación del turno, comandos del chat, conectores MCP en el turno |
-| `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…), apertura de sesiones con /nuevo y los temas sin sesión (`UnboundTopicManager`: avisa una vez, no llama al asistente y ofrece abrir o vincular ahí una pestaña) |
+| `ChatInbound` | La entrada de cada mensaje (`ChatInboundAppService`): mención, acceso, comandos, entrega al tema de una sesión, temas sin sesión y el aviso fuera de las sesiones |
+| `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), su despacho (`ChatCommandManager`), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…), apertura de sesiones con /nuevo y los temas sin sesión (`UnboundTopicManager`: avisa una vez y ofrece abrir o vincular ahí una pestaña) |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
 | `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |
 | `Pairing` | Vincular con Telegram por deep link: códigos de un solo uso (`PairingCodes`), el estado de cada vinculación en memoria y lo que hace el bot al recibir `/start <código>` o al entrar a un grupo (`PairingCoordinator`), y la escritura de owners y grupo en `config.json` (`PairingConfigWriter`) |
-| `AgentMode` / `AgentSessions` | Modo agente (Claude Code) y sesiones por conversación |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
-| `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram |
-| `Mcp` | Servidores MCP remotos: alta desde config, OAuth, «hay que reconectarlo» |
-| `ToolPolicy` / `ToolAudit` | Reglas de aprobación y auditoría de tools |
-| `Workspaces` | Repositorios conocidos para el modo agente |
+| `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram y a qué sesión pertenece un tema (`ConversationScopeResolver`) |
+| `SessionMedia` | Adjuntos que van a una sesión (`.iaconector/inbox`) y archivos que la sesión menciona en su respuesta |
+| `Workspaces` | Repositorios conocidos, para elegir carpeta al abrir una sesión |
 
 ## Canal local de administración
 
@@ -253,14 +251,16 @@ ninguna dependencia fuera de .NET (`System.IO.Pipes`, `Socket` con `UnixDomainSo
   mismo.
 - SQLite guarda las fechas como texto en un formato fijo: ordenar y comparar por fecha funciona, y al leerlas vuelven
   marcadas como UTC.
-- `DataRetentionService` borra cada hora el historial y la auditoría anteriores a `Retention:Days`, y las solicitudes
-  de acceso sin aprobar de más de 30 días.
+- `DataRetentionService` borra cada hora los trabajos terminados de la cola y las delegaciones a herdr terminadas
+  antes de `Retention:Days`, y las solicitudes de acceso sin aprobar de más de 30 días.
 - Consultas con Ardalis.Specification sobre `IRepositoryAsync<T>`.
 - Auditoría de fechas en UTC aplicada por el `DbContext` al guardar.
 
-Tablas principales: `chat_identities`, `chat_principals`, `chat_conversations`, `chat_interactions`, `agent_jobs`,
-`agent_sessions`, `agent_messages`, `session_topics`, `herdr_delegations` (instrucciones a sesiones de herdr en curso,
-para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server_configs`, `tool_execution_audits`.
+Tablas: `chat_identities`, `chat_principals`, `chat_conversations`, `agent_jobs`, `session_topics`,
+`herdr_delegations` (instrucciones a sesiones de herdr en curso, para retomarlas tras un reinicio) y
+`herdr_transcript_marks`. La migración `RemoveAssistantTables` (diciembre de 2026) borró las del asistente que se
+retiró: `chat_interactions`, `agent_sessions`, `agent_messages`, `agent_mode_states`, `mcp_server_configs` y
+`tool_execution_audits`.
 
 ## Convenciones
 
@@ -279,12 +279,9 @@ para retomarlas tras un reinicio; las terminadas se borran al día), `mcp_server
   con vencimiento y versión del estado de la persona) o con `/acceso`.
 - **Administración local**: por el [canal local](#canal-local-de-administración), no por HTTP: solo tu usuario del
   sistema lo abre, y los cambios de acceso piden un PIN con pausa creciente tras los fallos.
-- **HTTP de entrada**: solo los webhooks de los canales y el callback OAuth de MCP, cada uno con su propia autenticación
-  (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)). No hay endpoints de administración, Swagger ni CORS. El puerto
-  lo abre `OnDemandHttpServer` solo si hay un webhook habilitado o una conexión OAuth en curso, y por defecto en
-  `127.0.0.1`.
-- **Secretos en disco**: los tokens de MCP se cifran con DataProtection. En Windows sus llaves quedan protegidas con
-  DPAPI; en macOS y Linux van en `~/.aspnet/DataProtection-Keys`, que al arrancar queda solo para tu usuario (700, archivos
-  600), igual que la base SQLite y `config.json`.
+- **HTTP de entrada**: solo el webhook de Telegram, con su secreto (ver [APP-SETTINGS.md](APP-SETTINGS.md#rutas-http)).
+  No hay endpoints de administración, Swagger ni CORS. El puerto lo abre `OnDemandHttpServer` solo si Telegram usa
+  webhook, y por defecto en `127.0.0.1`.
+- **Archivos solo para tu usuario**: en macOS y Linux la base SQLite y `config.json` quedan en `600`.
 - **Secretos**: solo en appsettings locales (ignorados por git) o variables de entorno.
 - Riesgos y pendientes: [Todo/RIESGOS-SEGURIDAD.md](Todo/RIESGOS-SEGURIDAD.md).

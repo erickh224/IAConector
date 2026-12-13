@@ -60,8 +60,8 @@ la línea de ese archivo).
 
 ## La configuración guiada (`iaconector setup`)
 
-1. Revisa que `herdr` y `claude` estén en el PATH y guarda su ruta completa, para que el bot los encuentre aunque
-   arranque solo (launchd, systemd y el Programador de tareas no siempre ven el PATH de tu terminal).
+1. Revisa que `herdr` y `claude` estén en el PATH y guarda la ruta completa de herdr, para que el bot lo encuentre
+   aunque arranque solo (launchd, systemd y el Programador de tareas no siempre ven el PATH de tu terminal).
 2. Te pide el **token del bot**: en Telegram abre **@BotFather**, envía `/newbot` y copia el token. Lo valida con
    Telegram antes de seguir.
 3. Te pide crear un **grupo con temas**: crea un grupo, agrega al bot, activa **Temas** en la configuración del grupo,
@@ -69,13 +69,12 @@ la línea de ese archivo).
    saca tu id de usuario (quedas como owner) y el del grupo. Si prefieres solo el chat privado, escríbele directo al bot.
    Sin escribir ids ni mensajes de prueba: [Vincular con Telegram](#vincular-con-telegram-con-códigos-qr).
 4. Te pregunta la **carpeta de trabajo**: el bot solo ve y abre sesiones de herdr dentro de ella.
-5. Te pregunta **a qué sesiones puede escribir** el bot (delegarles tareas, cerrarlas, cambiarles el modo): ninguna por
+5. Te pregunta **a qué sesiones puede escribir** el bot (mandarles mensajes, pararlas, cambiarles el modo): ninguna por
    ahora, todas (`*`) o los nombres de pestaña que indiques. Mirarlas siempre puede. Si repites el setup, Enter mantiene
    las que ya tenías y `-` las quita todas.
 6. Te pregunta el **nombre de tu asistente central** (por ejemplo Hermes; `controlador` por defecto): una pestaña de
    herdr con Claude Code que el bot mantiene siempre abierta en tu carpeta de trabajo, con su tema en Telegram, para
    pedirle lo que no tiene comando. `-` lo deja apagado.
-7. Opcional: la **llave de la API de Anthropic**, para conversar con Claude en el chat sin pasar por una sesión de herdr.
 
 Guarda todo en tu archivo de configuración de usuario, que el bot lee al arrancar:
 
@@ -134,7 +133,7 @@ La app abre el asistente sola mientras falte algo, y si sales a la mitad retoma 
    mensajes**. Cuando todo está bien, guarda el grupo en `Telegram:ForumChatId` con el modo Forum. En «¿No puedes
    escanear?» puedes detectar el grupo con un mensaje (la configuración manual) o seguir solo con el chat privado.
 5. **Tu espacio.** La carpeta de trabajo y el nombre de tu asistente central; en «Opciones avanzadas», las sesiones a
-   las que el bot puede escribir y la llave de Anthropic.
+   las que el bot puede escribir.
 6. **Protege la administración.** Si todavía no hay PIN, puedes crearlo aquí u omitirlo.
 7. **Listo.** Un resumen con «Cambiar» en cada fila; «Guardar y reiniciar el bot» cierra el proceso.
 
@@ -399,16 +398,13 @@ Ningún paso necesita subir credenciales al repo.
 | Herramienta | Para qué | ¿Obligatoria? |
 |-------------|----------|---------------|
 | .NET 10 SDK | Compilar y correr el bot | Sí |
-| Cuenta de Telegram | Crear el bot y usarlo | Sí, si usas Telegram |
-| Llave de la API de Anthropic | Chat normal con Claude | Sí |
-| Claude Code CLI con sesión iniciada | Modo agente (`/agente on`) | Opcional |
-| herdr | Ver y manejar sesiones de agentes | Opcional |
-| Node.js (`npx`) | Servidores MCP locales como filesystem | Opcional |
-| Llave de OpenAI | Transcribir notas de voz | Opcional |
+| Cuenta de Telegram | Crear el bot y usarlo | Sí |
+| herdr | Las sesiones de agentes que el bot muestra y maneja | Sí, para las sesiones |
+| Claude Code CLI con sesión iniciada | El agente que corre en cada sesión de herdr | Sí, para las sesiones |
 
 ## 2. Base de datos
 
-No hay que instalar nada. Todo (accesos, temas, cola de trabajos, historial) vive en un archivo SQLite que el bot
+No hay que instalar nada. Todo (accesos, temas, cola de mensajes) vive en un archivo SQLite que el bot
 crea al primer arranque y actualiza sola en cada versión nueva (migraciones automáticas). Por defecto está en la
 carpeta de datos del usuario:
 
@@ -425,10 +421,13 @@ para tu usuario.
 
 **Respaldo:** con el bot detenido, copia los tres archivos (o solo `iaconector.db` si los otros dos ya no están).
 
-**Retención:** cada hora se borran el historial de chat, las sesiones del asistente ya cerradas con sus mensajes, los
-trabajos terminados, la auditoría de tools y los logs de más de `Retention:Days` días (7 por defecto; `0` no borra
-nada). Nunca se borra lo que el bot necesita para funcionar: usuarios, accesos (personas, identidades, grupos), temas
-de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el estado del modo agente.
+**Retención:** cada hora se borran los trabajos terminados de la cola y las delegaciones a herdr terminadas de más de
+`Retention:Days` días (7 por defecto; `0` no borra nada). Nunca se borra lo que el bot necesita para funcionar:
+accesos (personas, identidades, grupos), temas de sesiones, delegaciones en curso ni marcas de transcript.
+
+**Al actualizar desde una versión anterior al recorte de diciembre de 2026**, la base borra sola las tablas del
+asistente retirado (historial de conversaciones, modo agente, conectores MCP y auditoría de tools). Personas, roles,
+temas y la cola quedan igual.
 
 ## 3. Crear el bot de Telegram
 
@@ -438,8 +437,7 @@ de sesiones, delegaciones en curso, marcas de transcript, conectores MCP ni el e
 4. Opcional, en BotFather:
    - `/setjoingroups` → **Enable**, si vas a usar el modo Forum.
    - No hace falta `/setcommands`: el bot publica su menú de comandos al arrancar (en todos los chats y en el
-     grupo de temas; ahí solo los que responde dentro de un tema, para no tapar los de Claude Code como `/mcp`.
-     `/estado`, `/mcp` y `/agente` se escriben igual en General y salen en `/ayuda`).
+     grupo de temas; ahí solo los que responde dentro de un tema, para no tapar los de Claude Code como `/mcp`).
 
 ### Tu id de usuario
 
@@ -487,8 +485,7 @@ Copy-Item appsettings.template.json appsettings.Production.json    # solo si vas
 Esos archivos están en `.gitignore`: quedan en tu máquina y **no se suben**.
 
 > Si venías de la versión en que el proyecto se llamaba `IAConector.Api`, mueve tus `appsettings.*.json` de esa carpeta
-> a `IAConector.Worker`. Con `dotnet run`, los conectores MCP que conectaste por OAuth piden `/mcp connect <nombre>`
-> una vez más: las llaves que cifran sus tokens dependen de la carpeta del proyecto. El programa instalado no cambia.
+> a `IAConector.Worker`. El programa instalado no cambia.
 
 Además, el bot lee tu archivo de configuración de usuario, el que escribe la configuración guiada
 (`%APPDATA%\IAConector\config.json` en Windows; ver [La configuración guiada](#la-configuración-guiada-iaconector-setup)).
@@ -500,7 +497,6 @@ programa instalado, los de su propia carpeta, aunque lo lances desde otra.
 
 | Clave | Valor |
 |-------|-------|
-| `Anthropic:ApiKey` | Tu llave de Anthropic |
 | `Telegram:Enabled` | `true` |
 | `Telegram:BotToken` | El token de BotFather |
 | `Telegram:BotUsername` | El usuario del bot, sin `@` |
@@ -542,21 +538,16 @@ Sin owners nadie puede usar el bot: el acceso es cerrado por defecto.
 | `TopicStatusIcons` | Ícono del tema según el estado del agente: trabajando, esperando, terminó, quieto. Cada valor es un emoji de los que Telegram admite para temas o su `custom_emoji_id`. Vacío: ese estado no cambia el ícono y queda el último puesto. `Enabled: false` lo apaga y los temas conservan el ícono que tenían |
 
 Los temas se llaman `<workspace> · <pestaña>` y se ajustan solos si cambias nombres en herdr. Si creas un tema a mano,
-el bot no lo usa para el asistente: te ofrece abrir ahí una sesión (con `Herdr:AllowCreateSessions`) o vincularle una
+el bot no hace nada con lo que escribas ahí: te ofrece abrir ahí una sesión (con `Herdr:AllowCreateSessions`) o vincularle una
 pestaña que no tenga tema, y desde ese momento el tema toma ese mismo formato de nombre.
 
 ### Opcionales
 
+Las sesiones de herdr están apagadas en el template (`Herdr:Enabled: false`); la configuración guiada las prende.
+
 | Sección | Para qué |
 |---------|----------|
-| `OpenAiSpeech:ApiKey` | Transcribir notas de voz |
-| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, delegar tareas y avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All` |
-| `AgentMode` / `ClaudeCode` | Modo agente: carpeta de trabajo, modo de permisos (`auto`), timeout y ruta del ejecutable `claude` |
-| `Mcp:Servers` | Conectores remotos. Sin `AuthorizationToken` se conectan por OAuth con `/mcp connect <nombre>`, que necesita `Mcp:PublicBaseUrl` alcanzable desde el navegador (`http://localhost:5180` si lo abres en la misma máquina). El puerto se abre solo mientras esa conexión espera |
-| `Mcp:Local` | Servidores locales por stdio: `Name`, `Command`, `Args`, `Enabled` |
-| `LocalKnowledge` | `RootPath` con la carpeta de documentos que el bot puede leer y enviar |
-| `ToolPolicy` | Reglas `allow` / `ask` / `deny` por nombre de tool (admite `*`) |
-| `WhatsApp` / `GoogleChat` | Otros canales; necesitan URL pública para el webhook: un túnel (cloudflared, ngrok) o un proxy inverso hacia `http://127.0.0.1:5180`. Con ellos apagados y Telegram por polling, la app no abre ningún puerto (ver `Http` en [APP-SETTINGS.md](APP-SETTINGS.md)) |
+| `Herdr` | `Enabled: true` para `/sesiones`, `/leer`, `/modo`, escribirle a una sesión desde su tema y los avisos de actividad. `AllowedRootPath` limita las carpetas. Por defecto (`WritableMode: Names` con la lista vacía) el bot solo mira las sesiones: para escribirles, pon sus nombres en `WritableSessionNames` o usa `WritableMode: All` |
 
 Detalle de cada clave: [APP-SETTINGS.md](APP-SETTINGS.md).
 
@@ -570,9 +561,8 @@ dotnet run --project IAConector.Worker --launch-profile worker
 
 En el log debe aparecer:
 
-- `Telegram polling started.`
+- `Telegram polling iniciado desde el offset …`
 - con Forum: `Telegram en modo Forum: grupo de temas -100...`
-- si un conector MCP no tiene credenciales: un aviso y no se usa hasta conectarlo.
 
 Corre **una sola instancia**: al arrancar, el bot toma un candado (`iaconector.lock` en `%LOCALAPPDATA%\IAConector`;
 en macOS, `~/Library/Application Support/IAConector`; en Linux, `~/.local/share/IAConector`).
@@ -615,7 +605,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 
 1. En el chat privado con el bot: `/start` y luego `/quiensoy`; debe mostrarte como `owner`.
 2. `/ayuda` lista los comandos.
-3. Escribe una pregunta normal: responde Claude.
+3. Escribe un texto cualquiera: el bot te dice cómo llegar a una sesión (fuera de ellas solo responde comandos).
 4. Con herdr activo: `/sesiones`. En modo Forum, a los pocos segundos aparece un tema por sesión, con el estado del agente como ícono.
 5. Con `Herdr:AllowCreateSessions: true`: `/nuevo <carpeta>` en General abre una sesión nueva y responde con el enlace a su tema.
 6. Con `Herdr:Controller:Enabled: true`: más o menos un minuto después de arrancar el bot (la segunda revisión que no la encuentra) aparece la pestaña `controlador` con Claude Code y su tema. Ciérrala en herdr y en uno o dos minutos vuelve a aparecer.
@@ -642,7 +632,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 
 | Síntoma | Causa probable |
 |---------|----------------|
-| `409 Conflict` en el log | Hay otra instancia (por ejemplo, en Docker o en otro PC) o un webhook activo; deja una sola |
+| `409 Conflict` en el log | Hay otra instancia (por ejemplo, en otro PC) o un webhook activo; deja una sola |
 | El bot sale enseguida con código 3 | Ya hay otra instancia en este PC con el candado; el log dice su PID |
 | El bot se cae y no vuelve | No tiene arranque automático o quedó detenido con `iaconector stop`: `iaconector status` lo dice y `iaconector restart` lo levanta |
 | El bot arranca y se cierra enseguida | Falla al arrancar (por ejemplo, configuración inválida); la causa está en las últimas líneas del log (`iaconector status`). Si el log no dice nada (falta `libicu`, por ejemplo), en Linux el error queda en `journalctl --user -u iaconector` |
@@ -654,12 +644,7 @@ distintos en el mismo PC, dale a cada uno su propio `Bot:InstanceLockPath` (una 
 | `/sesiones` dice «herdr no está corriendo» | Abre herdr; el bot lo vuelve a ver solo en la siguiente revisión |
 | El bot no responde y no hay error | Tu id no está en `Owners` y quedaste pendiente |
 | No se crean temas | Falta el permiso «Gestionar temas» o el `ForumChatId` no empieza con `-100` |
-| En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: el bot no le pasa ese texto al asistente. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema, y aparte para el owner |
-| «La cuenta de Anthropic no tiene saldo» | La API de Anthropic respondió que no hay créditos (`credit balance is too low`): carga créditos en console.anthropic.com o quita `Anthropic:ApiKey` para usar solo las sesiones de herdr. El log trae el request id para soporte |
-| «Anthropic no aceptó la clave» | `Anthropic:ApiKey` está mal copiada o la revocaron: crea otra en console.anthropic.com |
-| «Anthropic está limitando las consultas» o «está sobrecargado» | Límite de la cuenta o carga de Anthropic: espera unos minutos; no hace falta reiniciar el bot |
-| «No hay una clave de Anthropic configurada» | Falta `Anthropic:ApiKey`: el asistente de General está apagado; las sesiones de herdr funcionan igual |
-| «El conector X no autenticó» | Token vencido o ausente: `/mcp connect <nombre>` |
+| En un tema que creaste a mano el bot responde «Este tema no tiene una sesión de herdr» | Los temas son de las sesiones: sin una, el bot no hace nada con ese texto. Toca «Abrir sesión aquí» (owner, con `Herdr:AllowCreateSessions: true`) y elige la carpeta, escribe `/nuevo <carpeta>` en ese tema o vincula ahí una pestaña sin tema. El aviso sale una vez cada 6 horas por tema, y aparte para el owner |
 | Error al arrancar por la base | La carpeta de `Database:Path` no existe o no tiene permiso de escritura; el log dice qué archivo intentó abrir |
 | `database is locked` en el log | Otro programa tiene la base abierta con un candado (por ejemplo, un visor de SQLite con un cambio sin guardar); ciérralo |
 | `/sesiones` falla | herdr no está instalado o no está en el PATH (`Herdr:ExecutablePath`; `iaconector setup` guarda su ruta completa) |

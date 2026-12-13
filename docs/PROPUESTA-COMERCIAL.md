@@ -1,5 +1,10 @@
 # IAConector — Propuesta comercial
 
+> **Desactualizada desde el recorte de diciembre de 2026.** Esta propuesta vende el producto de agosto de 2026:
+> multicanal (WhatsApp, Google Chat), asistente sobre la API de Anthropic con voz, MCP y modo agente. Todo eso salió
+> del producto y su código está en el repo `IAConector-referencias`. Hoy IAConector es una herramienta personal para
+> manejar sesiones de Claude Code desde Telegram. Antes de usar este documento hay que rehacerlo (backlog `IAC-111`).
+
 > Documento de venta, no técnico. Describe qué vender, a quién, por qué, y cómo armar un precio real (Chile / Argentina) para las distintas formas de monetizar el producto.
 > Basado en el estado real del código a agosto 2026 (ver [`PRODUCTO.md`](PRODUCTO.md) para el detalle técnico). Las cifras de costos externos que no vienen de una fuente verificada en esta sesión están marcadas explícitamente como **estimado — verificar antes de cotizar en firme**; no son precios contractuales.
 

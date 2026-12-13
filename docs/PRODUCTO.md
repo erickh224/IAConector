@@ -2,44 +2,48 @@
 
 ## En una frase
 
-**Claude con acceso a tu máquina, desde el chat del teléfono**: conversas con Claude por Telegram (o WhatsApp /
-Google Chat) y, cuando lo autorizas, trabaja en tu PC —archivos, conectores, agentes de Claude Code en herdr— con
-aprobación para lo riesgoso y auditoría de cada acción.
+**Tus sesiones de Claude Code, desde el teléfono**: cada sesión que corre en herdr en tu PC tiene su tema en un grupo
+de Telegram; ahí ves lo que hace, le escribes, respondes sus permisos y preguntas con botones y te enteras cuando
+termina. No usa ninguna API de IA de pago.
 
 ## Para quién
 
 Para quien trabaja con agentes de código en su PC y quiere seguirlos y dirigirlos desde el teléfono: ver qué está
-haciendo cada uno, responderles, aprobar permisos, delegarles tareas y recibir aviso cuando terminan.
+haciendo cada uno, responderles, aprobar permisos, darles tareas y recibir aviso cuando terminan.
 
 ## Estado actual
 
 | Área | Estado |
 |------|--------|
-| Chat con Claude con historial, adjuntos y notas de voz | Hecho |
-| Telegram privado (polling, sin URL pública) | Hecho, el canal principal |
-| Modo Forum: un tema por sesión de herdr, sincronizado solo | Hecho |
-| Control de acceso: owners, roles, pendientes, grupos | Hecho; el owner aprueba o bloquea desde Telegram con botones y `/acceso` |
-| Conectores MCP remotos (token u OAuth) y locales (stdio) | Hecho; los que fallan quedan «hay que reconectarlo» |
-| Política de tools con botones de aprobación y auditoría | Hecho |
-| Modo agente con Claude Code local | Hecho |
-| herdr: leer, delegar, cambiar modo de permisos, avisos | Hecho |
-| Cola durable de turnos con concurrencia | Hecho |
-| Administración desde el PC: `iaconector admin` y la app de escritorio (estado, configuración guiada, acceso con PIN) | Hecho; falta el instalador de la app y su actualización automática |
-| WhatsApp y Google Chat | MVP: funcionan; los webhooks se rechazan sin firma válida (HMAC de Meta, JWT de Google) |
-| Base de conocimiento con búsqueda semántica | No: solo búsqueda por texto en una carpeta local |
-| Servidor MCP propio | No |
+| Telegram privado y grupo con temas (polling, sin URL pública; webhook opcional) | Hecho, el único canal |
+| Modo Forum: un tema por sesión de herdr, sincronizado solo, con el estado como ícono | Hecho |
+| Escribirle a una sesión desde su tema, con adjuntos, citas y reacciones | Hecho |
+| Permisos y preguntas de Claude Code con botones; `/si`, `/no`, `/k`, `/parar`, `/modo` | Hecho |
+| Turnos escritos en la terminal reflejados en el tema, avance de los turnos largos, «🔍 Pasos» y «📄 PDF» | Hecho |
+| Abrir sesiones desde el chat (`/nuevo`, «Abrir sesión aquí») y la sesión controlador siempre abierta | Hecho |
+| Control de acceso: owners, roles, pendientes con botones, `/acceso` | Hecho |
+| Administración desde el PC: `iaconector admin` y la app de escritorio (estado, configuración guiada con QR, acceso con PIN) | Hecho |
+| Instalación por sistema con arranque automático y supervisor | Hecho; falta el instalador de la app de escritorio y su actualización automática |
+| Cola durable de mensajes con concurrencia | Hecho |
+
+## Lo que salió en el recorte de diciembre de 2026
+
+WhatsApp, Google Chat, el asistente general sobre la API de Anthropic (historial, adjuntos, voz con OpenAI, política
+y auditoría de tools), MCP, el modo agente con Claude Code local sin herdr, el conocimiento local, Elastic APM y Docker.
+El código está en el repo `IAConector-referencias` y en el tag `archivo/antes-del-recorte` (ver el
+[README](../README.md#código-retirado)).
 
 ## Lo que viene
 
-El tablero completo, con prioridades y estado, está en [Todo/BACKLOG.md](Todo/BACKLOG.md). Lo más relevante:
+El tablero está en [Todo/BACKLOG.md](Todo/BACKLOG.md). Lo más relevante:
 
-- Que solo el dueño de un turno pueda aprobar sus botones en un grupo.
-- Rate limit por usuario.
-- Streaming y más tokens para tareas largas.
+- Instalador de la app de escritorio con actualización automática.
+- Revocar las llaves de los servicios que ya no se usan.
+- Rate limit por persona.
 
 ## Documentos relacionados
 
 - [README](../README.md): qué hace, límites y stack.
 - [INSTALACION.md](INSTALACION.md): puesta en marcha.
 - [ARCHITECTURE.md](ARCHITECTURE.md): cómo está construido.
-- [PROPUESTA-COMERCIAL.md](PROPUESTA-COMERCIAL.md): cómo se podría vender (documento de agosto 2026).
+- [PROPUESTA-COMERCIAL.md](PROPUESTA-COMERCIAL.md): la propuesta de agosto de 2026, para el producto anterior al recorte.
