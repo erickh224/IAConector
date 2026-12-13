@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
@@ -156,6 +157,34 @@ public sealed class DesktopControlsTests {
         hidden.Should().BeTrue();
         revealed.Should().BeTrue();
         invalidClass.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Clicking_the_eye_on_the_secret_box_shows_and_hides_the_text() {
+        var (afterFirstClick, afterSecondClick) = await DesktopHeadless.Session.Dispatch(async () => {
+            var box = new SecretBox { Text = "123:abc" };
+            var window = DesktopHeadless.Show(box, 400, 120, ThemeVariant.Light);
+            window.UpdateLayout();
+            var inner = box.GetVisualDescendants().OfType<TextBox>().First();
+            var eye = box.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>().Single(b => b.Name == "PART_Reveal");
+            var point = eye.TranslatePoint(new Point(eye.Bounds.Width / 2, eye.Bounds.Height / 2), window)!.Value;
+
+            async Task<bool> ClickAsync() {
+                window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
+                window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
+                await Task.Delay(20);
+                Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+                return box.IsRevealed && inner.RevealPassword;
+            }
+
+            var first = await ClickAsync();
+            var second = await ClickAsync();
+            window.Close();
+            return (first, second);
+        }, CancellationToken.None);
+
+        afterFirstClick.Should().BeTrue();
+        afterSecondClick.Should().BeFalse();
     }
 
     [Fact]

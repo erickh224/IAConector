@@ -97,14 +97,14 @@
                         <TextBox.InnerRightContent>
                             <StackPanel Orientation="Horizontal" Spacing="2" Margin="0,0,2,0" TextElement.FontFamily="{DynamicResource ContentControlThemeFontFamily}"
                                         TextElement.FontSize="14">
-                                <ToggleButton Name="PART_Reveal" Classes="icon" IsChecked="{Binding IsRevealed, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                <ToggleButton Name="PART_Reveal" Classes="icon" IsChecked="{Binding IsRevealed, RelativeSource={RelativeSource AncestorType=c:SecretBox}, Mode=TwoWay}"
                                               AutomationProperties.Name="Mostrar u ocultar" ToolTip.Tip="Mostrar u ocultar">
                                     <Panel>
                                         <PathIcon Name="PART_EyeIcon" Classes="Small" Data="{StaticResource Icon.Eye}" />
                                         <PathIcon Name="PART_EyeOffIcon" Classes="Small" Data="{StaticResource Icon.EyeOff}" IsVisible="False" />
                                     </Panel>
                                 </ToggleButton>
-                                <Button Name="PART_Paste" Classes="small subtle" IsVisible="{TemplateBinding CanPaste}" AutomationProperties.Name="Pegar">
+                                <Button Name="PART_Paste" Classes="small subtle" IsVisible="{Binding CanPaste, RelativeSource={RelativeSource AncestorType=c:SecretBox}}" AutomationProperties.Name="Pegar">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <PathIcon Classes="Small" Data="{StaticResource Icon.ClipboardPaste}" />
                                         <TextBlock Text="Pegar" VerticalAlignment="Center" />
