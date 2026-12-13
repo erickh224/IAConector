@@ -35,7 +35,7 @@ usa `1.0.0-dev.<fecha>`. Deja en `-Output` (por defecto `dist\velopack`, que no 
 | `IAConectorApp-win-Setup.exe` | El instalador que abre la persona | ~114 MB |
 | `IAConectorApp-<versión>-full.nupkg` | El paquete completo de esa versión | ~107 MB |
 | `IAConectorApp-<versión>-delta.nupkg` | Solo los cambios desde la versión anterior que ya estaba en `-Output` | depende del cambio (~2,3 MB entre dos compilaciones casi iguales) |
-| `IAConectorApp-win-Portable.zip` | La misma app sin instalar (no se actualiza sola) | ~107 MB |
+| `IAConectorApp-win-Portable.zip` | La misma app sin instalar: la descomprimes donde quieras, no crea accesos ni entrada para desinstalar y se actualiza igual desde la carpeta | ~107 MB |
 | `releases.win.json`, `RELEASES`, `assets.win.json` | El índice que leen las actualizaciones | < 1 KB |
 
 Arma cada versión nueva en la misma carpeta de salida: `vpk` usa las anteriores para el delta, y esa carpeta es la
@@ -71,8 +71,9 @@ carpeta del programa queda al lado de tus datos y no los contiene.
 
 La prueba `InstallLayoutTests` fija que la carpeta del programa nunca es igual ni contiene la de datos, la de
 configuración ni la del log, y que el script usa el mismo identificador. `Setup.exe --installto <carpeta>` instala en
-otra carpeta: no elijas `%LOCALAPPDATA%\IAConector` ni una que la contenga. Si pasa, Configuración → Actualizaciones lo
-avisa en rojo, porque desinstalar borraría tus datos.
+otra carpeta: no elijas `%LOCALAPPDATA%\IAConector` ni una que la contenga. Si la carpeta ya tiene archivos, `Setup.exe`
+pregunta si la sobrescribe y, si aceptas, la vacía al instalar; desinstalar también la vacía. Si igual queda así,
+Configuración → Actualizaciones lo avisa en rojo.
 
 El instalador no agrega `iaconector` al PATH. Para usar la terminal, llama al bot por su ruta
 (`& "$env:LOCALAPPDATA\IAConectorApp\current\iaconector.exe" status`) o instala además el paquete `.zip` (ver
@@ -114,19 +115,22 @@ una versión nueva, **Actualizar y reiniciar**:
 3. Lo detiene con el mismo plan que **Detener** (`iaconector stop`): primero el supervisor y, con arranque automático,
    la tarea queda en pausa para que no lo levante a mitad de la actualización. Nunca termina procesos por nombre. Si no
    lo puede detener, no actualiza nada y lo dice.
-4. Velopack cierra la app, reemplaza `current\` y la vuelve a abrir en la versión nueva.
+4. Velopack cierra la app, termina lo que siga corriendo desde la carpeta del programa (por ruta, no por nombre),
+   reemplaza `current\` y la vuelve a abrir en la versión nueva.
 5. La app nueva lee la nota y arranca el bot igual que antes: reactiva y corre la tarea, o lanza el supervisor o el bot
-   en segundo plano. Si estaba detenido, lo deja detenido. Si aplicar falla, lo vuelve a arrancar en el momento.
+   en segundo plano. Si estaba detenido, lo deja detenido. Si Velopack no puede ni empezar a aplicar, la app sigue
+   abierta, lo dice y vuelve a arrancar el bot en el momento. Si falla después de que la app se cerró, el bot vuelve a
+   arrancar la próxima vez que abras la app; hasta entonces, con arranque automático, la tarea queda en pausa.
 
-Una copia que no se instaló con `Setup.exe` (por ejemplo `dotnet run`) muestra «Sin instalador» y no busca
+Una copia que no viene del paquete de Velopack (por ejemplo `dotnet run`) muestra «Sin instalador» y no busca
 actualizaciones. Inicio → «Detalles técnicos» muestra la versión instalada.
 
 ### Desinstalar
 
-Desde Configuración de Windows → Aplicaciones → «IAConector Desktop» → Desinstalar. Antes de borrar, Velopack le avisa
-a la app, que en menos de 30 s quita la tarea `IAConector-app` si corre el `iaconector.exe` de esta instalación (una
-tarea del paquete `.zip` no se toca) y termina su supervisor; Velopack termina además lo que siga corriendo desde
-`current\`.
+Desde Configuración de Windows → Aplicaciones → «IAConector Desktop» → Desinstalar. Velopack primero termina lo que
+corre desde la carpeta del programa (la app y, si salen de `current\`, el bot y su supervisor). Después le avisa a la
+app, que en menos de 20 s quita la tarea `IAConector-app` si corre el `iaconector.exe` de esta instalación (una tarea
+del paquete `.zip` no se toca), y solo entonces borra la carpeta.
 
 - **Quita:** `%LOCALAPPDATA%\IAConectorApp` entera, los accesos y la entrada de Aplicaciones.
 - **Conserva:** `%LOCALAPPDATA%\IAConector` (base, PIN, logs, inbox), `%APPDATA%\IAConector\config.json`, la carpeta de
