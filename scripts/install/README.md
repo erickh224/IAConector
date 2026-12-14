@@ -56,9 +56,9 @@ arranque solo.
 | | Windows | macOS | Linux |
 |---|---|---|---|
 | Programa | `%LOCALAPPDATA%\Programs\IAConector` | `~/Library/Application Support/IAConector/app` | `${XDG_DATA_HOME:-~/.local/share}/IAConector/app` |
-| Tu configuración | `%APPDATA%\IAConector\config.json` | `~/Library/Application Support/IAConector/config.json` | `~/.config/IAConector/config.json` |
+| Tu configuración | `%APPDATA%\IAConector\config.json` | `~/Library/Application Support/IAConector/config.json` | `${XDG_CONFIG_HOME:-~/.config}/IAConector/config.json` |
 | Comando | `iaconector` (en tu PATH) | `~/.local/bin/iaconector` | `~/.local/bin/iaconector` |
-| Log (rota a los 5 MB, guarda 5) | `%LOCALAPPDATA%\IAConector\logs` | `~/Library/Application Support/IAConector/logs` | `~/.local/share/IAConector/logs` |
+| Log (rota a los 5 MB, guarda 5) | `%LOCALAPPDATA%\IAConector\logs` | `~/Library/Application Support/IAConector/logs` | `${XDG_DATA_HOME:-~/.local/share}/IAConector/logs` |
 
 Tu configuración guarda el token del bot: no la compartas. En macOS y Linux solo tu usuario puede leerla. Para cambiar
 algo, corre de nuevo `iaconector setup` (mantiene lo que no cambies) o edita el archivo; `config.example.json` muestra
@@ -81,7 +81,7 @@ Reinstalar conserva tu configuración y vuelve a correr la configuración guiada
 
 - Windows: `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\IAConector\uninstall.ps1"`
 - macOS: `sh ~/Library/Application\ Support/IAConector/app/uninstall.sh`
-- Linux: `sh ~/.local/share/IAConector/app/uninstall.sh`
+- Linux: `sh "${XDG_DATA_HOME:-$HOME/.local/share}/IAConector/app/uninstall.sh"`
 
 Tu configuración se conserva; agrega `-RemoveConfig` o `--remove-config` para borrarla también.
 

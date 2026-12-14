@@ -438,14 +438,14 @@ y así, y guarda los 5 más nuevos. Lo hace igual si lo arrancas a mano, desde e
 |---------|---------|
 | Windows | `%LOCALAPPDATA%\IAConector\logs` |
 | macOS | `~/Library/Application Support/IAConector/logs` |
-| Linux | `~/.local/share/IAConector/logs` |
+| Linux | `${XDG_DATA_HOME:-~/.local/share}/IAConector/logs` |
 
 `iaconector status` muestra las últimas líneas. Para seguirlo en vivo: `Get-Content
 "$env:LOCALAPPDATA\IAConector\logs\iaconector.log" -Tail 50 -Wait` (Windows) o `tail -f
-~/.local/share/IAConector/logs/iaconector.log` (Linux). Si rotó, el más nuevo es el de número más alto. La variable de
-entorno `IACONECTOR_LOG` cambia la ruta del archivo (acepta `%VARIABLES%`). El log nunca trae el token del bot, pero
-sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los `iaconector-app.log` y
-`iaconector.log.1` que dejaban las versiones anteriores se pueden borrar.
+"${XDG_DATA_HOME:-$HOME/.local/share}/IAConector/logs/iaconector.log"` (Linux). Si rotó, el más nuevo es el de número
+más alto. La variable de entorno `IACONECTOR_LOG` cambia la ruta del archivo (acepta `%VARIABLES%`). El log nunca trae
+el token del bot, pero sí ids y textos de los chats: en macOS y Linux su carpeta queda solo para tu usuario. Los
+`iaconector-app.log` y `iaconector.log.1` que dejaban las versiones anteriores se pueden borrar.
 
 ## Avisos desde la terminal (`iaconector notify`)
 
@@ -541,7 +541,7 @@ Con el paquete `.zip` o `.tar.gz`:
 |---------|---------|
 | Windows | `powershell -NoProfile -ExecutionPolicy Bypass -File "$env:LOCALAPPDATA\Programs\IAConector\uninstall.ps1"` |
 | macOS | `sh ~/Library/Application\ Support/IAConector/app/uninstall.sh` |
-| Linux | `sh ~/.local/share/IAConector/app/uninstall.sh` |
+| Linux | `sh "${XDG_DATA_HOME:-$HOME/.local/share}/IAConector/app/uninstall.sh"` |
 
 Quita el arranque automático, el comando, el PATH y la carpeta del programa. Tu configuración se conserva; con
 `-RemoveConfig` / `--remove-config` también se borra. En Windows, `uninstall.ps1` borra la tarea `IAConector-app` solo
