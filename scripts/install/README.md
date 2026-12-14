@@ -72,8 +72,10 @@ arma con `scripts/publish.ps1` o `scripts/publish.sh` del repo, y Releases llega
 
 Reinstalar conserva tu configuración y vuelve a correr la configuración guiada (salvo con `-NoSetup` o `--no-setup`):
 
-- Windows: detiene el bot que corre desde la carpeta del programa. Si la tarea `IAConector-app` existe, la vuelve a
-  registrar y arranca el bot con la versión nueva. Si no existe, el bot queda detenido: arráncalo con `iaconector`.
+- Windows: detiene el bot que corre desde la carpeta del programa. Si la tarea `IAConector-app` existe y corre el
+  `iaconector.exe` de esa carpeta, la vuelve a registrar y arranca el bot con la versión nueva. Si no existe, o corre
+  otra instalación (la app de escritorio), no la toca y el bot queda detenido: arráncalo con `iaconector`. Con
+  `-Autostart` la tarea pasa a esta carpeta aunque fuera de otra instalación, y lo avisa.
 - macOS y Linux: reemplaza el programa sin detener el bot. Con arranque automático lo reinicia con la versión nueva;
   sin él, el bot que corría sigue con la versión vieja hasta que lo reinicies.
 

@@ -169,8 +169,9 @@ Son dos formas de instalar lo mismo y conviene usar una. El instalador trae la a
 dos, la app usa siempre el `iaconector.exe` que viene con ella, y la tarea `IAConector-app` (una sola por usuario) corre
 el del último que activó el arranque automático. Ojo con dos casos:
 
-- Reinstalar el `.zip` con la tarea ya creada corre `iaconector autostart on` aunque no pongas `-Autostart`: la tarea
-  queda apuntando al `iaconector.exe` del `.zip`, aunque la hubiera activado la app.
+- Reinstalar el `.zip` sin `-Autostart` actualiza la tarea `IAConector-app` solo si corre el `iaconector.exe` del
+  `.zip`; si la había activado la app, la deja como está. Con `-Autostart` la pasa al `.zip` y lo avisa: desde ahí la
+  app ya no arranca sola hasta que vuelvas a activar su interruptor.
 - `uninstall.ps1` del `.zip` borra la tarea `IAConector-app` solo si corre el `iaconector.exe` del `.zip`: si la había
   activado la app, la deja. Si la tarea quedó apuntando al `.zip` (caso anterior), desinstalarlo la borra: vuelve a
   activarla con el interruptor de la app.
@@ -526,8 +527,8 @@ instalador otra vez. Reemplaza el programa, conserva tu configuración y vuelve 
 con `-NoSetup` / `--no-setup`). `iaconector --version` confirma la versión instalada.
 
 - **Windows:** detiene el bot que corre desde la carpeta del programa, haya o no arranque automático. Si la tarea
-  `IAConector-app` existe, la vuelve a registrar y arranca el bot con la versión nueva; si no, el bot queda detenido
-  hasta que corras `iaconector`.
+  `IAConector-app` existe y corre el `iaconector.exe` de esa carpeta, la vuelve a registrar y arranca el bot con la
+  versión nueva; si no existe o corre otra instalación (la app), el bot queda detenido hasta que corras `iaconector`.
 - **macOS y Linux:** reemplaza el programa sin detener el bot. Con arranque automático lo reinicia con la versión
   nueva; sin él, el bot que corría sigue con la versión vieja hasta que lo reinicies.
 

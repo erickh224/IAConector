@@ -15,8 +15,10 @@ arrancas el bot cuando quieras con "iaconector", y el arranque automático se ac
 Con la tarea instalada, "iaconector status", "iaconector restart" e "iaconector stop" la manejan. Si encuentra la tarea
 "IAConector" del arranque automático anterior (scripts\supervisor.ps1 del repo), la borra: quedaría compitiendo con esta.
 
-Si el bot ya corre desde -InstallPath, lo detiene para reemplazarlo; si la tarea "IAConector-app" ya estaba instalada,
-la vuelve a registrar (por si cambió su definición) y la arranca con la versión nueva. Volver a correrlo actualiza la instalación; tu configuración
+Si el bot ya corre desde -InstallPath, lo detiene para reemplazarlo; si la tarea "IAConector-app" ya estaba instalada y
+corre el iaconector.exe de -InstallPath, la vuelve a registrar (por si cambió su definición) y la arranca con la versión
+nueva. Si la tarea corre otra instalación (por ejemplo la app de escritorio), sin -Autostart la deja como está; con
+-Autostart la pasa a esta instalación y lo avisa. Volver a correrlo actualiza la instalación; tu configuración
 (%APPDATA%\IAConector\config.json) no se toca. -WhatIf muestra lo que haría sin cambiar nada.
 
 Para desinstalar: uninstall.ps1, que queda copiado en -InstallPath.
@@ -138,6 +140,38 @@ function Remove-LegacyAutostart {
     }
 }
 
+<#
+.SYNOPSIS
+Dice si alguna acción de la tarea arranca uno de estos programas. "iaconector autostart on" registra
+conhost.exe --headless "<iaconector.exe>" run --supervised, y las tareas de antes corrían
+conhost.exe --headless "<cmd.exe>" /d /s /c ""<IAConector.Api.exe>" >> ...": se miran el programa de la acción y cada
+ruta entre comillas de sus argumentos, como rutas completas y sin distinguir mayúsculas. Es la misma regla que usa
+uninstall.ps1.
+#>
+function Test-TaskRunsExecutable([object]$Task, [string[]]$Executables) {
+    $targets = @($Executables | ForEach-Object { [System.IO.Path]::GetFullPath($_) })
+    foreach($action in @($Task.Actions)) {
+        $execute = if($action.PSObject.Properties['Execute']) { [string]$action.Execute } else { '' }
+        $arguments = if($action.PSObject.Properties['Arguments']) { [string]$action.Arguments } else { '' }
+        $quoted = @([regex]::Matches($arguments, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+        foreach($candidate in @($execute) + $quoted) {
+            $path = [Environment]::ExpandEnvironmentVariables($candidate.Trim().Trim('"'))
+            if(-not $path -or -not [System.IO.Path]::IsPathRooted($path)) {
+                continue
+            }
+            try {
+                $full = [System.IO.Path]::GetFullPath($path)
+            } catch {
+                continue
+            }
+            if(@($targets | Where-Object { $_ -ieq $full }).Count -gt 0) {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
 function Register-Autostart {
     if($PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Registrar y arrancar con "iaconector autostart on"')) {
         & $targetExe autostart on
@@ -179,16 +213,23 @@ if(-not $NoSetup -and $PSCmdlet.ShouldProcess($targetExe, 'Correr la configuraci
     }
 }
 
-$existingTask = $null
-if(-not $Autostart) {
-    $existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-}
+$installedExecutables = @($targetExe, (Join-Path $InstallPath 'IAConector.Api.exe'))
+$existingTask = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
+$taskRunsThisInstall = $existingTask -and (Test-TaskRunsExecutable $existingTask $installedExecutables)
+$autostartActive = $false
 if($Autostart) {
+    if($existingTask -and -not $taskRunsThisInstall) {
+        Write-Warning "La tarea `"$TaskName`" arrancaba otra instalación de IAConector. Como pediste -Autostart, ahora arranca la de $InstallPath y la otra ya no arranca sola."
+    }
     Remove-LegacyAutostart
     Register-Autostart
-} elseif($existingTask) {
+    $autostartActive = $true
+} elseif($taskRunsThisInstall) {
     Write-Host "La tarea `"$TaskName`" ya estaba instalada: la actualizo y arranco el bot con la versión nueva."
     Register-Autostart
+    $autostartActive = $true
+} elseif($existingTask) {
+    Write-Host "La tarea `"$TaskName`" arranca otra instalación de IAConector (por ejemplo la app de escritorio): la dejo como está."
 }
 
 Write-Host ''
@@ -196,7 +237,7 @@ Write-Host 'Listo.'
 if($pathAdded) {
     Write-Host 'Abre una terminal nueva para usar el comando "iaconector" (el PATH se actualiza en las ventanas nuevas).'
 }
-if($Autostart -or $existingTask) {
+if($autostartActive) {
     Write-Host 'El bot ya corre en segundo plano y vuelve solo al iniciar sesión. Para verlo: iaconector status'
 } else {
     Write-Host 'Arranca el bot con: iaconector    (para que arranque solo al iniciar sesión, repite con -Autostart)'
