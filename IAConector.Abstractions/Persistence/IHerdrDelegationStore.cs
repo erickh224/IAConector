@@ -17,7 +17,6 @@ public sealed record StoredHerdrDelegation {
 
     public string? ReplyToMessageId { get; init; }
     public required string State { get; init; }
-    public bool Direct { get; init; }
     public required DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset? SentAt { get; init; }
     public DateTimeOffset? ResumedAt { get; init; }

@@ -31,8 +31,6 @@ public sealed class HerdrSessionsOptions {
 
     public int AskStepMilliseconds { get; set; } = 300;
 
-    public string DelegationReplyHint { get; set; } = "Tu respuesta final se le reenvía al usuario por Telegram, en su teléfono: hazla breve y con viñetas; si usas una tabla, que tenga hasta 3 columnas y celdas concisas.";
-
     public bool ActivityNotificationsEnabled { get; set; } = true;
 
     public int ActivityPollSeconds { get; set; } = 5;

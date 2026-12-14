@@ -114,21 +114,13 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private HerdrSessionsOptions Options => _options.CurrentValue;
 
-    public Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
-        return EnqueueAsync(session, instruction, requester, direct: false, cancellationToken);
-    }
-
-    public Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string text, HerdrRequester requester, CancellationToken cancellationToken = default) {
-        return EnqueueAsync(session, text, requester, direct: true, cancellationToken);
-    }
-
-    private async Task<HerdrDelegationTicket> EnqueueAsync(string session, string instruction, HerdrRequester requester, bool direct, CancellationToken cancellationToken) {
+    public async Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default) {
         var text = NormalizeInstruction(instruction);
         await EnsureLoadedAsync(_interactiveStoreBudget, cancellationToken);
         var target = await RequireWritableSessionAsync(session, cancellationToken);
         HerdrDelegationTicket ticket;
         using(await EnterLaneAsync(target.Key, cancellationToken)) {
-            if(FindRepeatedRequest(text, requester, direct, target) is { } repeated) {
+            if(FindRepeatedRequest(text, requester, target) is { } repeated) {
                 return repeated;
             }
 
@@ -140,8 +132,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 Number = target.Number,
                 Instruction = text,
                 Requester = requester,
-                CreatedAt = _timeProvider.GetUtcNow(),
-                Direct = direct
+                CreatedAt = _timeProvider.GetUtcNow()
             };
 
             int pendingBefore;
@@ -163,7 +154,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 ticket = new HerdrDelegationTicket(delegation.Id, target, false, 0);
             } else {
                 ticket = new HerdrDelegationTicket(delegation.Id, target, true, pendingBefore + 1);
-                if(direct && _loaded && IsBlocked(target.Agent.Status)) {
+                if(_loaded && IsBlocked(target.Agent.Status)) {
                     watch = await ReshowBlockedAsync(target, requester, cancellationToken);
                 }
             }
@@ -175,14 +166,14 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return ticket;
     }
 
-    private HerdrDelegationTicket? FindRepeatedRequest(string text, HerdrRequester requester, bool direct, HerdrSession target) {
+    private HerdrDelegationTicket? FindRepeatedRequest(string text, HerdrRequester requester, HerdrSession target) {
         if(requester.MessageId == null) {
             return null;
         }
 
         HerdrDelegationTicket? ticket = null;
         lock(_sync) {
-            var same = _delegations.FirstOrDefault(d => !d.IsWatch && d.Key == target.Key && IsSameRequest(d.Requester, d.Instruction, d.Direct, requester, text, direct));
+            var same = _delegations.FirstOrDefault(d => !d.IsWatch && d.Key == target.Key && IsSameRequest(d.Requester, d.Instruction, requester, text));
             if(same != null) {
                 var queued = same.State == HerdrDelegationState.Queued;
                 var position = queued ? _delegations.Where(d => d.Key == same.Key && d.State != HerdrDelegationState.Finished).TakeWhile(d => d != same).Count() + 1 : 0;
@@ -190,7 +181,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         }
 
-        if(ticket == null && _ended.Values.FirstOrDefault(e => KeyOf(e.TerminalId, e.PaneId) == target.Key && IsSameRequest(e.Requester, e.Instruction, e.Direct, requester, text, direct)) is { } ended) {
+        if(ticket == null && _ended.Values.FirstOrDefault(e => KeyOf(e.TerminalId, e.PaneId) == target.Key && IsSameRequest(e.Requester, e.Instruction, requester, text)) is { } ended) {
             ticket = new HerdrDelegationTicket(ended.Id, target, false, 0);
         }
 
@@ -205,10 +196,9 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         return terminalId.Length > 0 ? terminalId : paneId;
     }
 
-    private static bool IsSameRequest(HerdrRequester existing, string existingText, bool existingDirect, HerdrRequester requester, string text, bool direct) {
+    private static bool IsSameRequest(HerdrRequester existing, string existingText, HerdrRequester requester, string text) {
         return existing.MessageId != null
             && existing.Channel == requester.Channel
-            && existingDirect == direct
             && string.Equals(existing.MessageId, requester.MessageId, StringComparison.Ordinal)
             && string.Equals(existing.ConversationId, requester.ConversationId, StringComparison.Ordinal)
             && string.Equals(existingText, text, StringComparison.Ordinal);
@@ -302,7 +292,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             Instruction = string.Empty,
             Requester = requester,
             CreatedAt = now,
-            Direct = true,
             State = HerdrDelegationState.Sent,
             SentAt = now,
             SentSeq = session.Agent.StateSeq,
@@ -669,7 +658,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             Instruction = ended.Instruction,
             Requester = ended.Requester,
             CreatedAt = now,
-            Direct = ended.Direct,
             State = HerdrDelegationState.Sent,
             SentAt = now,
             SentSeq = session.Agent.StateSeq,
@@ -825,7 +813,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
         await _marks.FlushAsync(_interactiveStoreBudget, cancellationToken);
 
-        if(delegation.Direct && await ReactAsync(delegation.Requester, ChatReactionEmojis.Seen, cancellationToken)) {
+        if(await ReactAsync(delegation.Requester, ChatReactionEmojis.Seen, cancellationToken)) {
             return;
         }
 
@@ -838,8 +826,6 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
     }
 
     private async Task SendPromptAsync(HerdrDelegation delegation, HerdrSession session, CancellationToken cancellationToken) {
-        var hint = delegation.Direct ? null : Options.DelegationReplyHint?.Trim();
-        var prompt = string.IsNullOrEmpty(hint) ? delegation.Instruction : $"{delegation.Instruction}\n\n{hint}";
         delegation.TranscriptFile = _transcripts.Find(session.Agent.AgentSessionId);
         delegation.TranscriptMark = ClaudeTranscript.Size(delegation.TranscriptFile);
         delegation.State = HerdrDelegationState.Typing;
@@ -847,7 +833,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         _journal.Stage([delegation], IsTracked);
         await _journal.FlushAsync(_interactiveStoreBudget, cancellationToken);
         try {
-            await _herdrClient.PromptAsync(session.Agent.PaneId, prompt, cancellationToken);
+            await _herdrClient.PromptAsync(session.Agent.PaneId, delegation.Instruction, cancellationToken);
         } catch(InvalidOperationException) {
             delegation.State = HerdrDelegationState.Queued;
             delegation.SentAt = null;
@@ -1029,7 +1015,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         if(fromTranscript is { Answer.Length: > 0 }) {
             delegation.ReplyFiles = new HerdrReplyFiles(fromTranscript.Answer, session.Agent.Cwd);
             delegation.TurnButtons = HerdrTurnButtons.For(delegation.Requester.Channel, delegation.TranscriptFile, fromTranscript);
-            return FinishedFromTranscript(delegation, session, fromTranscript, elapsed);
+            return FinishedFromTranscript(delegation, fromTranscript);
         }
 
         AgentTurn turn;
@@ -1074,21 +1060,11 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
         }
     }
 
-    private string FinishedFromTranscript(HerdrDelegation delegation, HerdrSession session, ClaudeTranscriptTurn turn, TimeSpan elapsed) {
+    private string FinishedFromTranscript(HerdrDelegation delegation, ClaudeTranscriptTurn turn) {
         var maxChars = delegation.Requester.Channel == ChatChannel.Telegram ? _maxReplyChars : Math.Max(100, Options.DelegationReplyChars);
         var answer = turn.Answer.Length > maxChars ? $"{turn.Answer[..maxChars].TrimEnd()}\n\n{_truncatedReplyNote}" : turn.Answer;
         var footer = ClaudeTranscript.Footer(turn);
-        if(delegation.Direct) {
-            return footer.Length > 0 ? $"{answer}\n\n{footer}" : answer;
-        }
-
-        var text = new StringBuilder($"✅ {session.DisplayName} (#{session.Number}) terminó · {FormatElapsed(elapsed)}\n");
-        text.Append($"📝 {Preview(delegation.Instruction)}\n\n").Append(answer);
-        if(footer.Length > 0) {
-            text.Append("\n\n").Append(footer);
-        }
-
-        return text.ToString();
+        return footer.Length > 0 ? $"{answer}\n\n{footer}" : answer;
     }
 
     private Task<bool> NotifyAsync(HerdrDelegation delegation, string text, CancellationToken cancellationToken) {
@@ -1243,7 +1219,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                     .ToList();
                 repeated = _delegations
                     .Where(d => d.State == HerdrDelegationState.Queued && !d.IsWatch
-                        && stored.Any(r => r.Id != d.Id && KeyOf(r.TerminalId, r.PaneId) == d.Key && IsSameRequest(new HerdrRequester(r.Channel, r.ConversationId, r.UserId, r.ReplyToMessageId), r.Instruction, r.Direct, d.Requester, d.Instruction, d.Direct)))
+                        && stored.Any(r => r.Id != d.Id && KeyOf(r.TerminalId, r.PaneId) == d.Key && IsSameRequest(new HerdrRequester(r.Channel, r.ConversationId, r.UserId, r.ReplyToMessageId), r.Instruction, d.Requester, d.Instruction)))
                     .ToList();
                 foreach(var duplicate in repeated) {
                     _delegations.Remove(duplicate);
@@ -1256,7 +1232,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
                 }
 
                 foreach(var row in stored.Where(r => r.EndedAt != null && !_ended.ContainsKey(r.Id))) {
-                    Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, row.Direct, new HerdrRequester(row.Channel, row.ConversationId, row.UserId, row.ReplyToMessageId), row.EndedAt!.Value));
+                    Remember(new EndedHerdrDelegation(row.Id, row.TerminalId, row.PaneId, row.Instruction, new HerdrRequester(row.Channel, row.ConversationId, row.UserId, row.ReplyToMessageId), row.EndedAt!.Value));
                 }
 
                 _loaded = true;
@@ -1345,7 +1321,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
             }
         }
 
-        Remember(new EndedHerdrDelegation(delegation.Id, delegation.TerminalId, delegation.PaneId, delegation.Instruction, delegation.Direct, delegation.Requester, _timeProvider.GetUtcNow()));
+        Remember(new EndedHerdrDelegation(delegation.Id, delegation.TerminalId, delegation.PaneId, delegation.Instruction, delegation.Requester, _timeProvider.GetUtcNow()));
     }
 
     private void Remember(EndedHerdrDelegation ended) {
@@ -1481,7 +1457,7 @@ internal sealed partial class HerdrDelegationCoordinator : IHerdrDelegationCoord
 
     private readonly record struct HerdrButtonPress(string UserId, ChatRecipient? PressedIn);
 
-    private sealed record EndedHerdrDelegation(string Id, string TerminalId, string PaneId, string Instruction, bool Direct, HerdrRequester Requester, DateTimeOffset EndedAt);
+    private sealed record EndedHerdrDelegation(string Id, string TerminalId, string PaneId, string Instruction, HerdrRequester Requester, DateTimeOffset EndedAt);
 
     private sealed class LaneTurn(SemaphoreSlim lane) : IDisposable {
         private int _released;

@@ -73,7 +73,7 @@ public partial class HerdrDelegationCoordinatorTests {
     [Fact]
     public async Task A_session_whose_delegation_already_shows_the_dialog_is_left_to_it() {
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         var session = BlockedPrueba();
         await sut.TickAsync();
 
@@ -95,7 +95,7 @@ public partial class HerdrDelegationCoordinatorTests {
             })
             .Returns(Task.CompletedTask);
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "prepara el informe", _requester);
+        await sut.DelegateDirectAsync("2", "prepara el informe", _requester);
         SetPrueba("blocked", 11);
         await sut.TickAsync();
         var session = new HerdrSession(2, _pruebaAgent, "prueba", Writable: true);
@@ -113,7 +113,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task The_active_list_tells_a_watch_from_an_instruction_still_in_the_queue() {
         var sut = CreateSut();
         await sut.PresentBlockedAsync(BlockedPrueba(), ChatChannel.Telegram, _topic);
-        await sut.DelegateAsync("2", "corre los tests", _requester);
+        await sut.DelegateDirectAsync("2", "corre los tests", _requester);
 
         sut.ListActive().Select(d => (d.Following, d.IsWatch)).Should().Equal((true, true), (false, false));
     }
@@ -250,7 +250,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task Text_in_the_topic_while_a_delegation_from_another_chat_waits_copies_its_dialog_with_the_same_buttons() {
         var conversations = CaptureButtonConversations();
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         BlockedPrueba();
         await sut.TickAsync();
 
@@ -265,7 +265,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task Only_whoever_asked_the_other_chat_delegation_answers_its_dialog_from_the_topic() {
         CaptureButtonConversations();
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         BlockedPrueba();
         await sut.TickAsync();
         await sut.DelegateDirectAsync("2", "¿sigues?", _requester with { ConversationId = _topic, UserId = _operator });
@@ -280,7 +280,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task A_changed_dialog_of_an_other_chat_delegation_is_presented_again_to_both_chats() {
         var conversations = CaptureButtonConversations();
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         BlockedPrueba();
         await sut.TickAsync();
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(_overwriteScreen);

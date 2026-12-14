@@ -64,8 +64,6 @@ internal sealed class HerdrDelegation {
 
     public string PermissionSignature { get; set; } = string.Empty;
 
-    public bool Direct { get; init; }
-
     public bool IsWatch => Instruction.Length == 0;
 
     public string? TranscriptFile { get; set; }
@@ -118,7 +116,6 @@ internal sealed class HerdrDelegation {
             UserId = Requester.UserId,
             ReplyToMessageId = Requester.MessageId,
             State = State.ToString(),
-            Direct = Direct,
             CreatedAt = CreatedAt,
             SentAt = SentAt,
             ResumedAt = ResumedAt,
@@ -149,7 +146,6 @@ internal sealed class HerdrDelegation {
             Instruction = stored.Instruction,
             Requester = new HerdrRequester(stored.Channel, stored.ConversationId, stored.UserId, stored.ReplyToMessageId),
             State = Enum.TryParse<HerdrDelegationState>(stored.State, out var state) ? state : HerdrDelegationState.Queued,
-            Direct = stored.Direct,
             CreatedAt = stored.CreatedAt,
             SentAt = stored.SentAt,
             ResumedAt = stored.ResumedAt,

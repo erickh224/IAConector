@@ -37,8 +37,7 @@ public partial class HerdrDelegationCoordinatorTests {
         DelegationStartGraceSeconds = 20,
         DelegationTimeoutMinutes = 120,
         PermissionModeStepMilliseconds = 0,
-        AskStepMilliseconds = 0,
-        DelegationReplyHint = ""
+        AskStepMilliseconds = 0
     };
 
     private readonly List<string> _sentTexts = [];
@@ -103,16 +102,6 @@ public partial class HerdrDelegationCoordinatorTests {
 
     private void SetPrueba(string status, long seq) {
         _pruebaAgent = _pruebaAgent with { Status = status, StateSeq = seq };
-    }
-
-    [Fact]
-    public async Task DelegateDirectAsync_SendsTheTextAsIsWithoutTheReplyHint() {
-        _options.DelegationReplyHint = "Responde breve.";
-
-        var ticket = await CreateSut().DelegateDirectAsync("w1:p2", "¿en qué vas?", _requester);
-
-        ticket.Queued.Should().BeFalse();
-        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "¿en qué vas?", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -226,24 +215,6 @@ public partial class HerdrDelegationCoordinatorTests {
 
         messages.Should().ContainSingle().Which.Buttons.Select(b => b.Text).Should().Equal("🔍 Pasos", "📄 PDF");
         File.Delete(_transcriptFile);
-    }
-
-    [Fact]
-    public async Task Approved_delegation_keeps_its_header_and_adds_the_transcript_footer() {
-        _transcriptFile = NewTranscript();
-        var sut = CreateSut();
-        await sut.DelegateAsync("2", "revisa", _requester);
-        AppendTranscript(
-            """{"type":"user","message":{"content":"revisa"}}""",
-            """{"type":"assistant","message":{"content":[{"type":"text","text":"Todo en orden."}]}}""");
-
-        SetPrueba("working", 11);
-        await sut.TickAsync();
-        await FinishTurnAsync(sut);
-
-        var text = _sentTexts.Should().ContainSingle().Subject;
-        text.Should().StartWith("✅ prueba (#2) terminó");
-        text.Should().Contain("📝 revisa").And.EndWith("Todo en orden.");
     }
 
     private async Task FinishTurnAsync(IHerdrDelegationCoordinator sut, long seq = 12) {
@@ -531,7 +502,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task Button_of_the_next_delegation_is_handled_while_a_finished_reply_retry_is_stuck_in_the_chat() {
         var sut = await WorkingDirectDelegationAsync("Listo.");
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(_proceedScreen);
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         FailNextTexts(1);
         await FinishTurnAsync(sut);
         await sut.TickAsync();
@@ -566,7 +537,7 @@ public partial class HerdrDelegationCoordinatorTests {
                 return Task.CompletedTask;
             });
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         SetPrueba("blocked", 11);
 
         await sut.TickAsync();
@@ -589,7 +560,7 @@ public partial class HerdrDelegationCoordinatorTests {
         _transcriptFile = NewTranscript();
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(_proceedScreen);
         var sut = CreateSut();
-        var ticket = await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        var ticket = await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         _store.Rows[ticket.Id].State.Should().Be("Sent");
 
         SetPrueba("blocked", 11);
@@ -614,7 +585,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task A_tick_without_changes_writes_nothing() {
         SetPrueba("working", 10);
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "tarea", _requester);
+        await sut.DelegateDirectAsync("2", "tarea", _requester);
         var saves = _store.Saves;
 
         await sut.TickAsync();
@@ -705,7 +676,7 @@ public partial class HerdrDelegationCoordinatorTests {
         SetPrueba("working", 10);
         var sut = CreateSut();
 
-        var ticket = await sut.DelegateAsync("2", "tarea", _requester);
+        var ticket = await sut.DelegateDirectAsync("2", "tarea", _requester);
         await sut.TickAsync();
 
         ticket.Queued.Should().BeTrue();
@@ -1028,34 +999,25 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task DelegateAsync_ToReadOnlySession_ThrowsWithoutWriting() {
-        var act = () => CreateSut().DelegateAsync("1", "borra todo", _requester);
+    public async Task DelegateDirectAsync_ToReadOnlySession_ThrowsWithoutWriting() {
+        var act = () => CreateSut().DelegateDirectAsync("1", "borra todo", _requester);
 
         await act.Should().ThrowAsync<InvalidOperationException>().WithMessage("*solo lectura*");
         _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
-    public async Task DelegateAsync_ToIdleWritableSession_SendsPromptImmediately() {
-        var ticket = await CreateSut().DelegateAsync("2", "crea hola.txt", _requester);
+    public async Task DelegateDirectAsync_ToIdleWritableSession_SendsTheTextAsIsImmediately() {
+        var ticket = await CreateSut().DelegateDirectAsync("2", "¿en qué vas?", _requester);
 
         ticket.Queued.Should().BeFalse();
-        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "crea hola.txt", It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task DelegateAsync_WithReplyHint_AppendsItAfterInstruction() {
-        _options.DelegationReplyHint = "Responde breve.";
-
-        await CreateSut().DelegateAsync("2", "lista tareas", _requester);
-
-        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "lista tareas\n\nResponde breve.", It.IsAny<CancellationToken>()), Times.Once);
+        _herdrClientMock.Verify(x => x.PromptAsync("w1:p2", "¿en qué vas?", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task TickAsync_AfterAgentWorksAndFinishes_NotifiesSummary() {
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "crea hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "crea hola.txt", _requester);
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.History, It.IsAny<CancellationToken>()))
             .ReturnsAsync("❯ crea hola.txt\n● Write(hola.txt)\n● Listo, creé hola.txt.\n✻ Cooked for 4s");
 
@@ -1080,7 +1042,7 @@ public partial class HerdrDelegationCoordinatorTests {
     public async Task TickAsync_RightAfterSending_DoesNotFinishOnPreviousDoneState() {
         SetPrueba("done", 10);
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "crea hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "crea hola.txt", _requester);
 
         _time.Advance(TimeSpan.FromSeconds(3));
         await sut.TickAsync();
@@ -1090,11 +1052,11 @@ public partial class HerdrDelegationCoordinatorTests {
     }
 
     [Fact]
-    public async Task DelegateAsync_WhenSessionBusy_QueuesAndSendsWhenItFrees() {
+    public async Task DelegateDirectAsync_WhenSessionBusy_QueuesAndSendsWhenItFrees() {
         SetPrueba("working", 10);
         var sut = CreateSut();
 
-        var ticket = await sut.DelegateAsync("2", "segunda tarea", _requester);
+        var ticket = await sut.DelegateDirectAsync("2", "segunda tarea", _requester);
 
         ticket.Queued.Should().BeTrue();
         _herdrClientMock.Verify(x => x.PromptAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -1109,7 +1071,7 @@ public partial class HerdrDelegationCoordinatorTests {
     [Fact]
     public async Task TickAsync_WhenAgentBlocked_SendsPermissionButtonsAndButtonSendsKey() {
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync("Do you want to proceed?\n❯ 1. Yes\n  2. No");
 
@@ -1131,7 +1093,7 @@ public partial class HerdrDelegationCoordinatorTests {
     [Fact]
     public async Task HandleButtonAsync_FromAnotherUser_IsRejected() {
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync("¿Seguro?\n❯ 1. Sí\n  2. No");
         SetPrueba("blocked", 11);
@@ -1153,7 +1115,7 @@ public partial class HerdrDelegationCoordinatorTests {
         _herdrClientMock.Setup(x => x.ReadAsync("w1:p2", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>()))
             .ReturnsAsync(() => _screen);
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         SetPrueba("blocked", 11);
         await sut.TickAsync();
         return sut;
@@ -1312,7 +1274,7 @@ public partial class HerdrDelegationCoordinatorTests {
         _options.WritableSessionNames = ["prueba", "Soportes"];
         var sut = await BlockedWithButtonsAsync(_proceedScreen);
         var yes = _sentButtons.Single().Buttons[0].CallbackData;
-        await sut.DelegateAsync("1", "revisa", _requester);
+        await sut.DelegateDirectAsync("1", "revisa", _requester);
         var stuck = new TaskCompletionSource();
         _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>())).Returns(stuck.Task);
         _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => [_pruebaAgent]);
@@ -1332,7 +1294,7 @@ public partial class HerdrDelegationCoordinatorTests {
         var logger = new RecordingLogger<HerdrDelegationCoordinator>();
         var sut = CreateSut(logger);
         SetPrueba("working", 10);
-        await sut.DelegateAsync("2", "tarea", _requester);
+        await sut.DelegateDirectAsync("2", "tarea", _requester);
         _herdrClientMock.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."));
 
         await sut.TickAsync();
@@ -1411,7 +1373,7 @@ public partial class HerdrDelegationCoordinatorTests {
             .ThrowsAsync(new InvalidOperationException("herdr no respondió en 10s."))
             .ReturnsAsync("pantalla real sin menú");
         var sut = CreateSut();
-        await sut.DelegateAsync("2", "borra hola.txt", _requester);
+        await sut.DelegateDirectAsync("2", "borra hola.txt", _requester);
         SetPrueba("blocked", 11);
         await sut.TickAsync();
         var enter = _sentButtons.Single().Buttons.Single(b => b.Text.StartsWith("Enter", StringComparison.Ordinal)).CallbackData;

@@ -41,7 +41,7 @@ public sealed class HerdrDelegationStore : IHerdrDelegationStore {
         row.UserId = delegation.UserId;
         row.ReplyToMessageId = delegation.ReplyToMessageId;
         row.State = delegation.State;
-        row.Direct = delegation.Direct;
+        row.Direct = true;
         row.CreatedAt = delegation.CreatedAt.UtcDateTime;
         row.SentAt = delegation.SentAt?.UtcDateTime;
         row.ResumedAt = delegation.ResumedAt?.UtcDateTime;
@@ -83,7 +83,6 @@ public sealed class HerdrDelegationStore : IHerdrDelegationStore {
             UserId = row.UserId,
             ReplyToMessageId = row.ReplyToMessageId,
             State = row.State,
-            Direct = row.Direct,
             CreatedAt = AsUtc(row.CreatedAt),
             SentAt = row.SentAt is { } sent ? AsUtc(sent) : null,
             ResumedAt = row.ResumedAt is { } resumed ? AsUtc(resumed) : null,

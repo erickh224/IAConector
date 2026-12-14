@@ -5,7 +5,7 @@
 
 **Prioridades:** `P0` bloqueante · `P1` necesario · `P2` mejora clara · `P3` deseable.
 
-Última actualización: 2026-12-13 (docs al día con el código).
+Última actualización: 2026-12-14 (IAC-112 cerrado).
 
 | ID | Mejora | Prio | Estado | Notas / Resultado |
 |----|--------|------|--------|-------------------|
@@ -14,5 +14,5 @@
 | IAC-113 | Instalador en macOS y Linux, publicación en Releases, firma y actualización automática | P1 | ⬜ | En macOS y Linux la app se corre desde el código. No hay ningún tag `v*` publicado, así que Releases está vacío; `release.yml` tampoco arma el instalador de Windows. El instalador no está firmado (SmartScreen) y la app solo busca versiones cuando se lo pides. Toda dependencia nueva, revisada en su versión exacta (MIT, Apache o BSD) |
 | IAC-07 | Rate limit de mensajes entrantes por persona | P2 | ⬜ | Aplica también a personas autorizadas |
 | IAC-111 | Rehacer la propuesta comercial para el producto recortado | P2 | ⬜ | [PROPUESTA-COMERCIAL.md](../PROPUESTA-COMERCIAL.md) describe el producto de agosto de 2026 |
-| IAC-112 | Quitar la delegación no directa (`DelegateAsync`) | P3 | ⬜ | Sin uso en producción desde el recorte: solo la usaban las herramientas del asistente. Varias pruebas del ciclo de vida de una delegación la usan para armar el escenario; pasarlas a `DelegateDirectAsync` antes de borrarla |
+| IAC-112 | Quitar la delegación no directa (`DelegateAsync`) | P3 | ✅ | Toda delegación es directa: el texto llega a la sesión tal cual y la respuesta del transcript sale sin encabezado. Salió la opción `Herdr:DelegationReplyHint` (si queda en tu configuración, se ignora). La columna `direct` de `herdr_delegations` queda, sin migración: el bot ya no la lee y la guarda siempre en `true`, así una versión anterior lee bien las filas nuevas |
 | IAC-09h | Salir solo (`leaveChat`) de grupos no autorizados y avisar al owner | P3 | ⬜ | Hoy los ignora |

@@ -29,7 +29,7 @@ IAConector.Tests/
 │   ├── Documents/          → HTML del PDF (escapes, enlaces, tablas), búsqueda del navegador
 │   ├── Herdr/              → cliente de la CLI de herdr, su caché y el lanzador de procesos
 │   ├── LocalControl/       → canal local: límites del protocolo, nombre del canal y de punta a punta por una tubería o socket reales
-│   └── Persistence/        → SQLite con las migraciones reales: cola, retención, temas (`SqliteTestDatabase`)
+│   └── Persistence/        → SQLite con las migraciones reales: cola, retención, temas, delegaciones (`SqliteTestDatabase`)
 ├── Architecture/           → reglas que hacen fallar `dotnet test` (no la compilación): sin comentarios en producción
 ├── Modules/
 │   ├── ChatCommands/       → despacho de comandos, textos y ayuda, temas sin sesión

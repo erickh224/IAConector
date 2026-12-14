@@ -4,9 +4,7 @@ using IAConector.Application.Modules.SessionTopics;
 namespace IAConector.Application.Modules.HerdrSessions;
 
 public interface IHerdrDelegationCoordinator {
-    Task<HerdrDelegationTicket> DelegateAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default);
-
-    Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string text, HerdrRequester requester, CancellationToken cancellationToken = default);
+    Task<HerdrDelegationTicket> DelegateDirectAsync(string session, string instruction, HerdrRequester requester, CancellationToken cancellationToken = default);
 
     IReadOnlyList<HerdrDelegationSnapshot> ListActive();
 
