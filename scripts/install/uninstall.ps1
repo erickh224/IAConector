@@ -3,8 +3,10 @@
 Desinstala IAConector de tu usuario de Windows.
 
 .DESCRIPTION
-Borra la tarea programada "IAConector-app" si existe, detiene el bot que corre desde -InstallPath (por defecto
-%LOCALAPPDATA%\Programs\IAConector), quita esa carpeta del PATH de tu usuario y la borra. Tu configuración
+Borra la tarea programada "IAConector-app" si arranca el iaconector.exe de -InstallPath (por defecto
+%LOCALAPPDATA%\Programs\IAConector); si arranca otra instalación, como la del instalador de la app de escritorio
+(%LOCALAPPDATA%\IAConectorApp), la deja. Después detiene el bot que corre desde -InstallPath, quita esa carpeta del PATH
+de tu usuario y la borra. Tu configuración
 (%APPDATA%\IAConector\config.json, con el token del bot) se conserva para una próxima instalación; con -RemoveConfig
 también se borra. Los datos del bot (%LOCALAPPDATA%\IAConector) no se tocan. -WhatIf muestra lo que haría sin cambiar
 nada.
@@ -25,8 +27,42 @@ $ErrorActionPreference = 'Stop'
 $InstallPath = [System.IO.Path]::GetFullPath($InstallPath).TrimEnd('\')
 $configPath = if($env:IACONECTOR_CONFIG) { $env:IACONECTOR_CONFIG } else { Join-Path $env:APPDATA 'IAConector\config.json' }
 
+<#
+.SYNOPSIS
+Dice si alguna acción de la tarea arranca uno de estos programas. "iaconector autostart on" registra
+conhost.exe --headless "<iaconector.exe>" run --supervised, y las tareas de antes corrían
+conhost.exe --headless "<cmd.exe>" /d /s /c ""<IAConector.Api.exe>" >> ...": se miran el programa de la acción y cada
+ruta entre comillas de sus argumentos, como rutas completas y sin distinguir mayúsculas.
+#>
+function Test-TaskRunsExecutable([object]$Task, [string[]]$Executables) {
+    $targets = @($Executables | ForEach-Object { [System.IO.Path]::GetFullPath($_) })
+    foreach($action in @($Task.Actions)) {
+        $execute = if($action.PSObject.Properties['Execute']) { [string]$action.Execute } else { '' }
+        $arguments = if($action.PSObject.Properties['Arguments']) { [string]$action.Arguments } else { '' }
+        $quoted = @([regex]::Matches($arguments, '"([^"]+)"') | ForEach-Object { $_.Groups[1].Value })
+        foreach($candidate in @($execute) + $quoted) {
+            $path = [Environment]::ExpandEnvironmentVariables($candidate.Trim().Trim('"'))
+            if(-not $path -or -not [System.IO.Path]::IsPathRooted($path)) {
+                continue
+            }
+            try {
+                $full = [System.IO.Path]::GetFullPath($path)
+            } catch {
+                continue
+            }
+            if(@($targets | Where-Object { $_ -ieq $full }).Count -gt 0) {
+                return $true
+            }
+        }
+    }
+    return $false
+}
+
+$installedExecutables = @((Join-Path $InstallPath 'iaconector.exe'), (Join-Path $InstallPath 'IAConector.Api.exe'))
 $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-if($task -and $PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Borrar')) {
+if($task -and -not (Test-TaskRunsExecutable $task $installedExecutables)) {
+    Write-Host "La tarea `"$TaskName`" arranca otra instalación de IAConector, no la de $InstallPath`: la dejo."
+} elseif($task -and $PSCmdlet.ShouldProcess("Tarea programada $TaskName", 'Borrar')) {
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Unregister-ScheduledTask -TaskName $TaskName -Confirm:$false
     Write-Host "Tarea `"$TaskName`" borrada."

@@ -85,5 +85,6 @@ Reinstalar conserva tu configuración y vuelve a correr la configuración guiada
 
 Tu configuración se conserva; agrega `-RemoveConfig` o `--remove-config` para borrarla también.
 
-Ojo en Windows: `uninstall.ps1` borra la tarea `IAConector-app` sin revisar a qué programa apunta. Si el arranque
-automático lo activó la app de escritorio, también se pierde: vuelve a activarlo desde la app.
+En Windows, `uninstall.ps1` borra la tarea `IAConector-app` solo si corre el `iaconector.exe` de esta carpeta. Si el
+arranque automático lo activó la app de escritorio (la tarea corre `%LOCALAPPDATA%\IAConectorApp\current\iaconector.exe`),
+la deja y lo avisa.

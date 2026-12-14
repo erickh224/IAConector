@@ -171,8 +171,9 @@ el del último que activó el arranque automático. Ojo con dos casos:
 
 - Reinstalar el `.zip` con la tarea ya creada corre `iaconector autostart on` aunque no pongas `-Autostart`: la tarea
   queda apuntando al `iaconector.exe` del `.zip`, aunque la hubiera activado la app.
-- `uninstall.ps1` del `.zip` borra la tarea `IAConector-app` sin revisar a qué programa apunta: si la había activado la
-  app, también se pierde. Vuelve a activarla con el interruptor de la app.
+- `uninstall.ps1` del `.zip` borra la tarea `IAConector-app` solo si corre el `iaconector.exe` del `.zip`: si la había
+  activado la app, la deja. Si la tarea quedó apuntando al `.zip` (caso anterior), desinstalarlo la borra: vuelve a
+  activarla con el interruptor de la app.
 
 ## Windows con el paquete .zip (solo terminal)
 
@@ -543,8 +544,8 @@ Con el paquete `.zip` o `.tar.gz`:
 | Linux | `sh ~/.local/share/IAConector/app/uninstall.sh` |
 
 Quita el arranque automático, el comando, el PATH y la carpeta del programa. Tu configuración se conserva; con
-`-RemoveConfig` / `--remove-config` también se borra. En Windows, `uninstall.ps1` borra la tarea `IAConector-app` sin
-revisar a qué programa apunta: si la había activado la app de escritorio, también se pierde.
+`-RemoveConfig` / `--remove-config` también se borra. En Windows, `uninstall.ps1` borra la tarea `IAConector-app` solo
+si corre el `iaconector.exe` de esa carpeta: si la había activado la app de escritorio, la deja y lo avisa.
 
 ## Armar los paquetes
 
