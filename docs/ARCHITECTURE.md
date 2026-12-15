@@ -55,7 +55,7 @@ El proyecto partió de una plantilla en capas con contratos compartidos (ports) 
 Worker ──► Application ──► Domain
  │              └────────► IAConector.Abstractions (ports)
  ├──► IAConector.Infra.EntityFramework ──► IAConector.Abstractions + Domain
- └──► IAConector.Infra.Herdr, Telegram, LocalControl, Documents ──► IAConector.Abstractions
+ └──► IAConector.Infra.Herdr, Telegram, LocalControl, Documents, Whisper ──► IAConector.Abstractions
 
 Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Telegram (solo la configuración guiada)
 ```
@@ -67,7 +67,7 @@ Desktop ──► Application, Infra.LocalControl (cliente del canal), Infra.Tel
 | Application | `IAConector.Application` | Casos de uso por módulo (`Modules/<Módulo>`): Managers, AppServices, opciones |
 | Domain | `IAConector.Domain` | Entidades persistidas |
 | Abstractions | `IAConector.Abstractions` | Interfaces (ports) que Application usa y la infraestructura implementa |
-| Infra | `IAConector.Infra.*` | Adaptadores: base de datos, Telegram, herdr, canal local y PDF |
+| Infra | `IAConector.Infra.*` | Adaptadores: base de datos, Telegram, herdr, canal local, PDF y transcripción de notas de voz |
 
 Reglas:
 
@@ -99,6 +99,7 @@ Reglas:
 | `ITelegramPairingApi` | `IAConector.Infra.Telegram` (`getChat` y `getChatMember` para vincular el grupo) |
 | `ITelegramPairingInbox` (lo implementa `PairingCoordinator`, en `Application`; el sondeo y el webhook de Telegram lo llaman) | `IAConector.Infra.Telegram` |
 | `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
+| `IVoiceTranscriber` | `IAConector.Infra.Whisper` (OGG/Opus a PCM con Concentus y transcripción en la CPU con Whisper.net, que envuelve whisper.cpp; el modelo lo baja y verifica `WhisperModelStore`) |
 | `ILocalControlHandler` y los contratos del protocolo (los implementa `Application`; el transporte los llama) | `IAConector.Infra.LocalControl` (tubería con nombre o socket Unix, y el cliente) |
 
 ## Flujo de un mensaje
@@ -148,6 +149,7 @@ sequenceDiagram
 | `TelegramCommandMenuService` | Publica una vez, al arrancar, el menú «/» del bot |
 | `DataRetentionService` | Borra cada hora lo que pasó de `Retention:Days` |
 | `OnDemandHttpServer` | Abre el puerto HTTP solo si Telegram usa webhook |
+| `VoiceModelDownloadService` | Al arrancar, si `Voice:Enabled`, empieza a bajar en segundo plano el modelo de Whisper que falte (no frena el arranque) |
 | `LocalControlHostedService` | Atiende el canal local de administración mientras corre el bot; si no puede abrirlo, lo dice en el log y el bot sigue |
 
 ## Módulos de Application
@@ -161,7 +163,7 @@ sequenceDiagram
 | `Pairing` | Vincular con Telegram por deep link: códigos de un solo uso (`PairingCodes`), el estado de cada vinculación en memoria y lo que hace el bot al recibir `/start <código>` o al entrar a un grupo (`PairingCoordinator`), y la escritura de owners y grupo en `config.json` (`PairingConfigWriter`) |
 | `HerdrSessions` | Lectura de pantallas, delegación, modo de permisos, avisos de actividad, botones «🔍 Pasos» y «📄 PDF» de cada turno (el callback lleva el id del transcript y su rango de bytes, sin guardar nada en la base) |
 | `SessionTopics` | Sincronización herdr ↔ temas del foro de Telegram y a qué sesión pertenece un tema (`ConversationScopeResolver`) |
-| `SessionMedia` | Adjuntos que van a una sesión (`.iaconector/inbox`) y archivos que la sesión menciona en su respuesta |
+| `SessionMedia` | Adjuntos que van a una sesión (`.iaconector/inbox`), notas de voz transcritas con `IVoiceTranscriber` (el texto va a la sesión como un mensaje; si no se puede, la ruta del audio) y archivos que la sesión menciona en su respuesta |
 | `Workspaces` | Repositorios conocidos, para elegir carpeta al abrir una sesión |
 
 ## Canal local de administración

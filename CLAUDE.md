@@ -3,7 +3,7 @@
 Lee `docs/ARCHITECTURE.md` y `docs/CODE-STYLE.md` antes de cambiar código.
 
 El producto es Telegram ↔ sesiones de Claude Code en herdr. WhatsApp, Google Chat, el asistente sobre la API de
-Anthropic, MCP, el modo agente, el conocimiento local, la voz, Elastic APM, Docker, los restos de PostgreSQL, el radar
+Anthropic, MCP, el modo agente, el conocimiento local, la voz con OpenAI, Elastic APM, Docker, los restos de PostgreSQL, el radar
 de sesiones y el adaptador de webhook genérico salieron en diciembre de 2026: no los vuelvas a agregar sin que se
 pida. Su código está en el repo `IAConector-referencias` (junto a este) y en el tag `archivo/antes-del-recorte`.
 

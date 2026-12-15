@@ -28,8 +28,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package\package-wind
 ```
 
 El script publica `iaconector-desktop.exe` (la app, el ejecutable principal) e `iaconector.exe` (el bot) para
-`win-x64`, autocontenidos y de un solo archivo, en la misma carpeta, con `appsettings.json` (la plantilla, sin
-credenciales; nunca copia los appsettings de tu carpeta del proyecto). Después corre `vpk pack`, la herramienta de
+`win-x64`, autocontenidos y de un solo archivo, en la misma carpeta, con la carpeta `runtimes\win-x64` del bot
+(whisper.cpp, para las notas de voz) y `appsettings.json` (la plantilla, sin credenciales; nunca copia los appsettings
+de tu carpeta del proyecto). Después corre `vpk pack`, la herramienta de
 Velopack fijada en `.config/dotnet-tools.json` (versión 1.2.161; la instala `dotnet tool restore`). Sin `-Version`
 usa `1.0.0-dev.<fecha>`. Deja en `-Output` (por defecto `dist\velopack`, que no va al repo):
 
@@ -56,6 +57,7 @@ carpeta de actualizaciones.
 └── current\                    se reemplaza entera en cada actualización
     ├── iaconector-desktop.exe  la app
     ├── iaconector.exe          el bot (y la terminal: status, stop, autostart…)
+    ├── runtimes\win-x64\       whisper.cpp, para transcribir las notas de voz
     ├── appsettings.json        la plantilla; no la edites, se reemplaza al actualizar
     └── sq.version
 ```
@@ -209,7 +211,8 @@ la línea de ese archivo).
 
 ## Qué hace el instalador
 
-- Copia el programa a una carpeta de tu usuario (sin administrador ni `sudo`) y crea el comando `iaconector`:
+- Copia el programa, con su carpeta `runtimes` (las bibliotecas de whisper.cpp para las notas de voz), a una carpeta de
+  tu usuario (sin administrador ni `sudo`) y crea el comando `iaconector`:
 
   | | Programa | Comando |
   |---|---|---|
@@ -218,7 +221,8 @@ la línea de ese archivo).
   | Linux | `${XDG_DATA_HOME:-~/.local/share}/IAConector/app` | `~/.local/bin/iaconector` |
 
   Si `~/.local/bin` no está en tu PATH, el instalador te dice qué línea agregar a tu `~/.zshrc` o `~/.bashrc`. En macOS
-  le quita la cuarentena al programa y lo firma localmente, para que el sistema lo deje correr.
+  le quita la cuarentena al programa y a las bibliotecas de whisper.cpp y los firma localmente, para que el sistema los
+  deje correr.
 - Corre `iaconector setup`, la configuración guiada (`-NoSetup` / `--no-setup` se la salta).
 - No instala nada que arranque solo, salvo que lo pidas (ver [Arranque automático](#arranque-automático-opcional)); lo
   puedes activar después con `iaconector autostart on`.
@@ -226,6 +230,26 @@ la línea de ese archivo).
 `-WhatIf` (Windows) o `--dry-run` (macOS y Linux) muestran lo que haría sin cambiar nada. Para otra carpeta:
 `-InstallPath <carpeta>` en Windows; `--app-dir <carpeta>` (programa) y `--bin-dir <carpeta>` (comando) en macOS y
 Linux. `sh install.sh -h` lista las opciones.
+
+## Notas de voz: el primer arranque
+
+El bot transcribe en tu PC las notas de voz que mandas al tema de una sesión (ver `Voice` en
+[APP-SETTINGS.md](APP-SETTINGS.md)). Para eso necesita el modelo de Whisper, que no viene en el paquete:
+
+- **Al primer arranque lo baja solo**, en segundo plano y una sola vez: `ggml-small.bin`, ~466 MB, a `models` dentro de
+  la carpeta local de IAConector (`%LOCALAPPDATA%\IAConector\models` en Windows). Pide ~670 MB libres (el modelo y un
+  margen) y el log muestra el avance cada 10 %. Mientras baja, las notas de voz llegan a la sesión como audio, igual
+  que antes, y el bot te dice que todavía está bajando el modelo. Si se corta, no queda nada a medias: lo vuelve a
+  intentar con la próxima nota de voz, pasados 10 minutos, o al reiniciar el bot.
+- **Sin internet o sin espacio**, copia tú el archivo a esa carpeta o indica otro con `Voice:ModelPath`. Para no bajarlo
+  nunca, `Voice:Enabled: false`.
+- **Lo que necesita el equipo**: en Windows, el [Visual C++ Redistributable](https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist)
+  de 64 bits (2015-2022; suele estar, porque lo traen muchos programas); Whisper.net declara Windows 11 o Windows
+  Server 2022 como mínimo. En Linux, `libstdc++6`, `libgomp1` y glibc 2.31 o más nueva. En x64 la CPU debe tener AVX,
+  AVX2 y FMA. Si falta algo, la nota de voz llega como audio y el log dice qué no pudo cargar.
+- **Cuánto tarda**: en un Intel Core Ultra 7 155H, una nota de 6 segundos tarda unos 7 a 9 segundos con `small` (el
+  modelo procesa el audio en bloques de 30 s, así que una nota corta cuesta casi lo mismo que una de 30 s). `base` o
+  `tiny` son más rápidos y se equivocan más.
 
 ## La configuración guiada (`iaconector setup`)
 
@@ -569,8 +593,9 @@ sh scripts/publish.sh osx-arm64 --dist /tmp/dist --version 1.4.0
 
 Deja en `dist/` un `iaconector-<runtime>.zip` (Windows) o `.tar.gz` (macOS y Linux) por runtime: `win-x64`,
 `osx-arm64`, `osx-x64`, `linux-x64` y `linux-arm64`, más `SHA256SUMS`. Cada uno trae un ejecutable autocontenido de un
-solo archivo (~50 MB comprimido, sin necesidad de .NET en el equipo de destino), `appsettings.json` (la plantilla, sin
-credenciales), el instalador, el desinstalador, un README, `config.example.json` y `VERSION`. Nunca copia los
+solo archivo (~50 MB comprimido, sin necesidad de .NET en el equipo de destino), la carpeta `runtimes/<sistema>-<arquitectura>`
+con las bibliotecas de whisper.cpp de ese runtime (~2 MB, para las notas de voz; va suelta junto al ejecutable porque
+Whisper.net no las encuentra dentro del archivo único), `appsettings.json` (la plantilla, sin credenciales), el instalador, el desinstalador, un README, `config.example.json` y `VERSION`. Nunca copia los
 appsettings de tu carpeta del proyecto. Desde Windows el `.tar.gz` sale sin permisos de ejecución: el instalador se los
 pone. `-Version` / `--version` queda en el ejecutable (lo muestran `iaconector --version`, `/version` y el log al
 arrancar); sin él, la versión es la del proyecto con la fecha.
@@ -598,6 +623,7 @@ Ningún paso necesita subir credenciales al repo.
 | Cuenta de Telegram | Crear el bot y usarlo | Sí |
 | herdr | Las sesiones de agentes que el bot muestra y maneja | Sí, para las sesiones |
 | Claude Code CLI con sesión iniciada | El agente que corre en cada sesión de herdr | Sí, para las sesiones |
+| Visual C++ Redistributable x64 (Windows) | whisper.cpp, que transcribe las notas de voz ([Notas de voz](#notas-de-voz-el-primer-arranque)) | No: sin él, las notas de voz llegan como audio |
 
 ## 2. Base de datos
 
@@ -862,4 +888,6 @@ distintos en el mismo PC, dale a cada uno:
 | El log dice «Telegram está apagado y no hay configuración de usuario» | Falta correr `iaconector setup` (o configurar `Telegram` en appsettings) |
 | `iaconector setup`: «otro programa está leyendo los mensajes de este bot» | IAConector ya está corriendo, en este u otro PC, o el bot tiene un webhook: detenlo y reintenta |
 | macOS no deja abrir `iaconector` | Vuelve a correr `install.sh` (le quita la cuarentena y lo firma) o autorízalo en Ajustes > Privacidad y seguridad |
+| La respuesta a una nota de voz dice «falló la transcripción» | El log dice por qué: si no pudo cargar `whisper.dll` (o `libwhisper.so`), falta el Visual C++ Redistributable x64 en Windows o `libgomp1` en Linux, o la carpeta `runtimes` no está junto a `iaconector`: reinstala el paquete completo |
+| La respuesta a una nota de voz dice «todavía estoy bajando el modelo de voz» | Es el primer arranque: el log muestra el avance de `ggml-small.bin`. Si no avanza, revisa la conexión o copia el modelo a mano (ver [Notas de voz](#notas-de-voz-el-primer-arranque)) |
 | `iaconector: command not found` | `~/.local/bin` no está en tu PATH (macOS y Linux) o abriste la terminal antes de instalar (Windows) |
