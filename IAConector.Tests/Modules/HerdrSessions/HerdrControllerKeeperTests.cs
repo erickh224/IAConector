@@ -1,4 +1,5 @@
 using AwesomeAssertions;
+using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
 using IAConector.Application.Modules.HerdrSessions;
@@ -28,6 +29,8 @@ public class HerdrControllerKeeperTests : IDisposable {
     private readonly HerdrSessionsOptions _options;
     private readonly List<HerdrAgent> _agents = [];
     private readonly List<HerdrTab> _tabs = [];
+    private readonly List<HerdrPane> _panes = [];
+    private readonly List<IChatBotProfile> _botProfiles = [];
     private readonly List<string> _keys = [];
     private string _screen = _trustOnYes;
     private TaskCompletionSource _agentReady = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -42,8 +45,12 @@ public class HerdrControllerKeeperTests : IDisposable {
         };
         _herdr.Setup(x => x.ListAgentsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _agents.ToList());
         _herdr.Setup(x => x.ListTabsAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _tabs.ToList());
+        _herdr.Setup(x => x.ListPanesAsync(It.IsAny<CancellationToken>())).ReturnsAsync(() => _panes.ToList());
         _herdr.Setup(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .Callback<string, string, string, CancellationToken>((workspace, _, label, _) => _tabs.Add(new HerdrTab("w2:t7", workspace, label)))
+            .Callback<string, string, string, CancellationToken>((workspace, cwd, label, _) => {
+                _tabs.Add(new HerdrTab("w2:t7", workspace, label));
+                _panes.Add(new HerdrPane(_pane, "w2:t7", workspace, "", cwd));
+            })
             .ReturnsAsync(_pane);
         _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(() => _agentReady.Task);
         _herdr.Setup(x => x.ReadAsync(_pane, It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync(() => _screen);
@@ -152,16 +159,214 @@ public class HerdrControllerKeeperTests : IDisposable {
     }
 
     [Fact]
-    public async Task A_tab_with_its_name_but_without_claude_is_not_duplicated_and_is_reported_once() {
-        _tabs.Add(new HerdrTab("w1:t1", "w1", "controlador"));
+    public async Task A_tab_with_its_name_left_without_claude_gets_claude_back_in_its_own_pane_after_two_checks() {
+        _tabs.Add(new HerdrTab("w2:t7", "w2", "controlador"));
+        _panes.Add(new HerdrPane(_pane, "w2:t7", "w2", "", Control));
         var sut = CreateSut();
 
-        for(var i = 0; i < 4; i++) {
-            await sut.CheckAsync();
-        }
+        await sut.CheckAsync();
+        _herdr.Verify(x => x.StartAgentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        await sut.CheckAsync();
 
+        _herdr.Verify(x => x.StartAgentAsync(_pane, "controlador", It.IsAny<CancellationToken>()), Times.Once);
         _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
-        _logger.Entries.Where(e => e.Level == LogLevel.Warning).Should().ContainSingle().Which.Message.Should().Contain("sin Claude Code");
+        _herdr.Verify(x => x.CloseTabAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _identity.TerminalId.Should().Be("term_ctl");
+    }
+
+    [Fact]
+    public async Task A_tab_with_its_name_where_claude_does_not_start_again_is_left_alone_and_another_is_opened() {
+        _tabs.Add(new HerdrTab("w1:t1", "w1", "controlador"));
+        _panes.Add(new HerdrPane("w1:p1", "w1:t1", "w1", "", Control + Path.DirectorySeparatorChar));
+        _herdr.Setup(x => x.StartAgentAsync("w1:p1", It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HerdrException(HerdrErrorKind.Timeout, "la terminal no está en el prompt"));
+        _herdr.Setup(x => x.ReadAsync("w1:p1", It.IsAny<int>(), HerdrReadSource.Visible, It.IsAny<CancellationToken>())).ReturnsAsync("PS C:\\> vim notas.txt");
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        var delay = await sut.CheckAsync();
+
+        _herdr.Verify(x => x.CloseTabAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), Path.Combine(_root, "control"), "controlador", It.IsAny<CancellationToken>()), Times.Once);
+        _identity.TerminalId.Should().Be("term_ctl");
+        delay.Should().Be(_interval);
+    }
+
+    [Fact]
+    public async Task A_tab_with_its_name_whose_terminal_moved_out_of_the_folder_is_not_touched() {
+        var elsewhere = Directory.CreateDirectory(Path.Combine(_root, "otro"));
+        _tabs.Add(new HerdrTab("w1:t1", "w1", "controlador"));
+        _panes.Add(new HerdrPane("w1:p1", "w1:t1", "w1", "", elsewhere.FullName));
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        await sut.CheckAsync();
+
+        _herdr.Verify(x => x.StartAgentAsync("w1:p1", It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdr.Verify(x => x.CloseTabAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), Control, "controlador", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_tab_where_claude_came_back_between_two_listings_is_taken_as_it_is() {
+        _tabs.Add(new HerdrTab("w2:t7", "w2", "controlador"));
+        _panes.Add(new HerdrPane(_pane, "w2:t7", "w2", "claude", Control));
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session!.Agent.PaneId.Should().Be(_pane);
+        _herdr.Verify(x => x.StartAgentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData("Hermes", "hermes")]
+    [InlineData("Mi Asistente", "mi-asistente")]
+    [InlineData("Señor_2", "se-or_2")]
+    [InlineData("2 Bot", "controlador")]
+    [InlineData("🤖", "controlador")]
+    public void The_herdr_agent_name_is_a_slug_of_the_tab_name(string name, string agent) {
+        HerdrControllerKeeper.AgentName(name).Should().Be(agent);
+    }
+
+    [Fact]
+    public async Task Opening_now_does_not_wait_for_two_checks_and_returns_the_session() {
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session!.Agent.TerminalId.Should().Be("term_ctl");
+        opening.Problem.Should().BeNull();
+        _herdr.Verify(x => x.CreateTabAsync("", Path.Combine(_root, "control"), "controlador", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Opening_now_starts_claude_again_in_a_tab_left_without_it() {
+        _tabs.Add(new HerdrTab("w2:t7", "w2", "controlador"));
+        _panes.Add(new HerdrPane(_pane, "w2:t7", "w2", "", Control));
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session.Should().NotBeNull();
+        _herdr.Verify(x => x.StartAgentAsync(_pane, "controlador", It.IsAny<CancellationToken>()), Times.Once);
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Opening_now_with_the_controller_already_open_opens_nothing() {
+        _tabs.Add(new HerdrTab("w2:t7", "w2", "controlador"));
+        _agents.Add(new HerdrAgent(_pane, "w2", "w2:t7", "claude", "idle", "", _root, false, TerminalId: "term_ctl"));
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session!.Agent.PaneId.Should().Be(_pane);
+        _herdr.Verify(x => x.CreateTabAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _herdr.Verify(x => x.StartAgentAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Opening_now_says_why_when_claude_does_not_start() {
+        _screen = "Do you want to proceed?\n❯ 1. Yes\n  2. No";
+        _herdr.Setup(x => x.StartAgentAsync(_pane, It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new HerdrException(HerdrErrorKind.Timeout, "no quedó listo"));
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session.Should().BeNull();
+        opening.Problem.Should().Contain("no quedó listo");
+        _herdr.Verify(x => x.CloseTabAsync("w2:t7", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Opening_now_with_the_controller_off_says_so_without_calling_herdr() {
+        _options.Controller.Enabled = false;
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Session.Should().BeNull();
+        opening.Problem.Should().Contain("Herdr:Controller:Enabled");
+        _herdr.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Without_a_configured_name_it_takes_the_name_of_the_bot() {
+        _options.Controller.Name = " ";
+        var profile = new Mock<IChatBotProfile>();
+        profile.Setup(x => x.GetDisplayNameAsync(It.IsAny<CancellationToken>())).ReturnsAsync("Hermes");
+        _botProfiles.Add(profile.Object);
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        await sut.CheckAsync();
+
+        _herdr.Verify(x => x.CreateTabAsync("", Path.Combine(_root, "control"), "Hermes", It.IsAny<CancellationToken>()), Times.Once);
+        _herdr.Verify(x => x.StartAgentAsync(_pane, "hermes", It.IsAny<CancellationToken>()), Times.Once);
+        _identity.Name.Should().Be("Hermes");
+        profile.Verify(x => x.GetDisplayNameAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task A_configured_name_wins_over_the_name_of_the_bot() {
+        var profile = new Mock<IChatBotProfile>();
+        profile.Setup(x => x.GetDisplayNameAsync(It.IsAny<CancellationToken>())).ReturnsAsync("Hermes");
+        _botProfiles.Add(profile.Object);
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+
+        _identity.Name.Should().Be("controlador");
+        profile.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task A_bot_name_that_is_not_a_valid_tab_name_disables_the_controller_with_one_error() {
+        _options.Controller.Name = "";
+        var profile = new Mock<IChatBotProfile>();
+        profile.Setup(x => x.GetDisplayNameAsync(It.IsAny<CancellationToken>())).ReturnsAsync("🤖 Bot!");
+        _botProfiles.Add(profile.Object);
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        await sut.CheckAsync();
+
+        _herdr.VerifyNoOtherCalls();
+        _identity.Active.Should().BeFalse();
+        _logger.Entries.Where(e => e.Level == LogLevel.Error).Should().ContainSingle().Which.Message.Should().Contain("«🤖 Bot!»").And.Contain("Herdr:Controller:Name");
+    }
+
+    [Fact]
+    public async Task When_telegram_does_not_give_the_bot_name_it_retries_on_the_next_check() {
+        _options.Controller.Name = "";
+        var fail = true;
+        var profile = new Mock<IChatBotProfile>();
+        profile.Setup(x => x.GetDisplayNameAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => fail ? throw new HttpRequestException("sin red") : "Hermes");
+        _botProfiles.Add(profile.Object);
+        var sut = CreateSut();
+
+        await sut.CheckAsync();
+        var whileFailing = _identity.Active;
+        fail = false;
+        await sut.CheckAsync();
+
+        whileFailing.Should().BeFalse();
+        _identity.Active.Should().BeTrue();
+        _identity.Name.Should().Be("Hermes");
+        _logger.Entries.Where(e => e.Level == LogLevel.Error).Should().ContainSingle().Which.Message.Should().Contain("sin red");
+    }
+
+    [Fact]
+    public async Task Without_a_configured_name_or_a_bot_the_controller_stays_off() {
+        _options.Controller.Name = "";
+        var sut = CreateSut();
+
+        var opening = await sut.OpenNowAsync();
+
+        opening.Problem.Should().Contain("no hay un bot de Telegram");
+        _herdr.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -314,6 +519,8 @@ public class HerdrControllerKeeperTests : IDisposable {
         }
     }
 
+    private string Control => Path.Combine(_root, "control");
+
     private static TimeSpan Minutes(int minutes) => TimeSpan.FromMinutes(minutes);
 
     private HerdrControllerKeeper CreateSut() {
@@ -325,6 +532,7 @@ public class HerdrControllerKeeperTests : IDisposable {
             _identity,
             services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>(),
             _topics.Object,
+            _botProfiles,
             new StaticOptions<HerdrSessionsOptions>(_options),
             TimeProvider.System,
             _logger) { SessionWaitInterval = TimeSpan.Zero };

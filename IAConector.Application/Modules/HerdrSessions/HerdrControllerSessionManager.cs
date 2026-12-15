@@ -8,16 +8,19 @@ internal sealed class HerdrControllerSessionManager : IHerdrControllerSessionMan
 
     private readonly IHerdrSessionManager _sessions;
     private readonly HerdrControllerIdentity _identity;
+    private readonly IHerdrControllerKeeper _keeper;
     private readonly HerdrSessionsOptions _options;
     private readonly ILogger<HerdrControllerSessionManager> _logger;
 
     public HerdrControllerSessionManager(
         IHerdrSessionManager sessions,
         HerdrControllerIdentity identity,
+        IHerdrControllerKeeper keeper,
         IOptions<HerdrSessionsOptions> options,
         ILogger<HerdrControllerSessionManager> logger) {
         _sessions = sessions;
         _identity = identity;
+        _keeper = keeper;
         _options = options.Value;
         _logger = logger;
     }
@@ -28,7 +31,7 @@ internal sealed class HerdrControllerSessionManager : IHerdrControllerSessionMan
             return null;
         }
 
-        var name = controller.Name.Trim();
+        var name = _identity.NameOr(controller);
         if(!_identity.Active) {
             return new HerdrControllerTarget(name, null);
         }
@@ -46,6 +49,19 @@ internal sealed class HerdrControllerSessionManager : IHerdrControllerSessionMan
             .Where(s => s.Writable && _identity.Matches(s.Agent, s.TabLabel, controller))
             .OrderByDescending(s => known.Length > 0 && string.Equals(s.Agent.TerminalId, known, StringComparison.Ordinal))
             .FirstOrDefault();
-        return new HerdrControllerTarget(name, session);
+        return new HerdrControllerTarget(name, session, CanOpen: session == null);
+    }
+
+    public HerdrControllerTarget? FindForTopic(string terminalId, string topicName) {
+        var controller = _options.Controller;
+        if(!_options.Enabled || !_identity.OwnsTopic(terminalId, topicName, controller)) {
+            return null;
+        }
+
+        return new HerdrControllerTarget(_identity.NameOr(controller), null, CanOpen: _identity.TerminalId.Length == 0);
+    }
+
+    public Task<HerdrControllerOpening> OpenAsync(CancellationToken cancellationToken = default) {
+        return _keeper.OpenNowAsync(cancellationToken);
     }
 }

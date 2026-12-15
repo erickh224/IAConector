@@ -104,6 +104,7 @@ public class HerdrAgentListParserTests {
         var parsers = new Action[] {
             () => HerdrAgentListParser.Parse(output),
             () => HerdrAgentListParser.ParseTabs(output),
+            () => HerdrAgentListParser.ParsePanes(output),
             () => HerdrAgentListParser.ParseWorkspaces(output),
             () => HerdrAgentListParser.ParseCreatedRootPaneId(output)
         };
@@ -111,6 +112,16 @@ public class HerdrAgentListParserTests {
         foreach(var parse in parsers) {
             parse.Should().Throw<HerdrException>().Which.Kind.Should().Be(HerdrErrorKind.InvalidResponse);
         }
+    }
+
+    [Fact]
+    public void ParsePanes_TellsAPaneWithClaudeFromAShellPane() {
+        const string output = """{"id":"cli:pane:list","result":{"panes":[{"agent":"claude","agent_status":"idle","pane_id":"w6:p1","tab_id":"w6:t1","workspace_id":"w6"},{"agent_status":"unknown","pane_id":"w6:p3","tab_id":"w6:t3","workspace_id":"w6"},{"tab_id":"w6:t4"}],"type":"pane_list"}}""";
+
+        var panes = HerdrAgentListParser.ParsePanes(output);
+
+        panes.Should().Equal(new HerdrPane("w6:p1", "w6:t1", "w6", "claude"), new HerdrPane("w6:p3", "w6:t3", "w6", ""));
+        panes.Select(p => p.HasAgent).Should().Equal(true, false);
     }
 
     [Fact]

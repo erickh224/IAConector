@@ -95,7 +95,7 @@ Reglas:
 |----------------------------|-----------|
 | `IUnitOfWork`, `IRepositoryAsync<T>`, stores de sesiones/temas/cola, retención | `IAConector.Infra.EntityFramework` (SQLite) |
 | `IHerdrClient` | `IAConector.Infra.Herdr` (CLI de herdr) |
-| `IChatOutboundClient`, `IChatFileSender`, `IChatProgressReporter`, `IChatTextRequest`, `IChatTopicGateway`, `IChatMediaDownloader`, `IChatReactions`, botones y «escribiendo…» | `IAConector.Infra.Telegram` |
+| `IChatOutboundClient`, `IChatFileSender`, `IChatProgressReporter`, `IChatTextRequest`, `IChatTopicGateway`, `IChatMediaDownloader`, `IChatReactions`, `IChatBotProfile` (nombre visible del bot), botones y «escribiendo…» | `IAConector.Infra.Telegram` |
 | `ITelegramPairingApi` | `IAConector.Infra.Telegram` (`getChat` y `getChatMember` para vincular el grupo) |
 | `ITelegramPairingInbox` (lo implementa `PairingCoordinator`, en `Application`; el sondeo y el webhook de Telegram lo llaman) | `IAConector.Infra.Telegram` |
 | `IMarkdownPdfRenderer` | `IAConector.Infra.Documents` (el PDF con Edge o Chrome sin interfaz) |
@@ -144,7 +144,11 @@ sequenceDiagram
   una sesión (`DelegateDirectAsync`, con el privado como quien pidió), así que la respuesta vuelve al privado. La
   delegación reclama ese tramo del transcript, por eso el espejo no lo repite en el tema de la sesión controlador; sus
   preguntas (AskUserQuestion) sí llegan también al tema, como las de una skill mandada desde General. Si la sesión
-  controlador no está abierta, el aviso dice que no está disponible. En un grupo sin temas el bot
+  controlador no está abierta, el bot avisa «⏳ Abriendo <nombre>…», la abre en ese momento con
+  `IHerdrControllerKeeper.OpenNowAsync` (el mismo `HerdrControllerKeeper` de la revisión periódica, con un candado para
+  que los dos no abran dos pestañas) y le entrega el mensaje; si no puede, responde por qué y que el mensaje no llegó.
+  Lo mismo pasa con un mensaje en el tema de la sesión controlador cuando ese tema quedó cerrado o sin sesión. Si su configuración no sirve o herdr
+  no responde, el aviso dice que no está disponible. En un grupo sin temas el bot
   solo atiende lo que lo menciona o es un comando.
 
 ## Procesos en segundo plano
@@ -155,7 +159,7 @@ sequenceDiagram
 | `AgentJobProcessorService` | Procesa la cola de mensajes entrantes |
 | `HerdrActivityWatcherService` | Cada ~5 s revisa herdr: sincroniza los temas del foro y pone el estado del agente como ícono de su tema; en el tema de cada sesión muestra con botones el permiso que pida (aunque nadie la haya delegado), reenvía desde el transcript los turnos escritos en la terminal, mantiene «escribiendo…» y un mensaje de avance en los turnos largos. Sin tema, avisa por privado cuando un agente termina o pide permiso |
 | `HerdrDelegationWatcherService` | Sigue las tareas delegadas a una pestaña de herdr y devuelve el resultado al chat |
-| `HerdrControllerWatcherService` | Mantiene abierta la sesión controlador de herdr, si está habilitada |
+| `HerdrControllerWatcherService` | Mantiene abierta la sesión controlador de herdr, si está habilitada: la abre si falta y vuelve a arrancar Claude en su pestaña si quedó sin él. Con `Herdr:Controller:Name` vacío, la nombra como el bot (`IChatBotProfile`, `getMe` de Telegram) |
 | `TelegramCommandMenuService` | Publica una vez, al arrancar, el menú «/» del bot |
 | `DataRetentionService` | Borra cada hora lo que pasó de `Retention:Days` |
 | `OnDemandHttpServer` | Abre el puerto HTTP solo si Telegram usa webhook |

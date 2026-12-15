@@ -36,6 +36,7 @@ public static class ServiceCollectionExtensions {
         services.AddSingleton<TelegramTypingKeeper>();
         services.AddSingleton<TelegramCommandMenuPublisher>();
         services.AddSingleton<ITelegramPairingApi, TelegramPairingApi>();
+        services.AddSingleton<IChatBotProfile, TelegramBotProfile>();
         return services;
     }
 }

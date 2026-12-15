@@ -849,8 +849,10 @@ distintos en el mismo PC, dale a cada uno:
 5. Con `Herdr:AllowCreateSessions: true`: `/nuevo <carpeta>` en General abre una sesión nueva y responde con el enlace a su tema.
 6. Con `Herdr:Controller:Enabled: true`: más o menos un minuto después de arrancar el bot (la segunda revisión que no la encuentra) aparece la pestaña `controlador` con Claude Code y su tema. Ciérrala en herdr y en uno o dos minutos vuelve a aparecer.
    Escríbele al bot por privado «¿qué sesiones hay abiertas?»: tu mensaje recibe 👀 y la respuesta de la sesión controlador
-   llega al privado, como respuesta a tu mensaje (no se repite en su tema). Mientras la pestaña no está, el bot te
-   contesta que la sesión controlador no está disponible.
+   llega al privado, como respuesta a tu mensaje (no se repite en su tema). Si cierras la pestaña y le escribes
+   enseguida, el bot responde «⏳ Abriendo controlador…», la abre y le entrega tu mensaje cuando Claude está listo. Si
+   escribes `/exit` en ella, a los uno o dos minutos el bot vuelve a arrancar Claude en esa misma pestaña (si su terminal sigue en la carpeta del
+   controlador; si hiciste `cd` a otra, no la toca y abre otra pestaña).
 
 ## 9. Dar acceso a otras personas
 

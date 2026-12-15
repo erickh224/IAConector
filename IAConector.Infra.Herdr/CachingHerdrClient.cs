@@ -30,6 +30,10 @@ internal sealed class CachingHerdrClient : IHerdrClient {
         return _tabs.GetAsync(_inner.ListTabsAsync, Lifetime, cancellationToken);
     }
 
+    public Task<IReadOnlyList<HerdrPane>> ListPanesAsync(CancellationToken cancellationToken = default) {
+        return _inner.ListPanesAsync(cancellationToken);
+    }
+
     public Task<IReadOnlyList<HerdrWorkspace>> ListWorkspacesAsync(CancellationToken cancellationToken = default) {
         return _workspaces.GetAsync(_inner.ListWorkspacesAsync, Lifetime, cancellationToken);
     }

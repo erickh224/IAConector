@@ -91,7 +91,7 @@ public interface ITelegramBotApi {
     Task<bool> EditForumTopicIconAsync(string chatId, long messageThreadId, string customEmojiId, CancellationToken cancellationToken = default);
 }
 
-public sealed record TelegramBotUser(long Id, string? Username);
+public sealed record TelegramBotUser(long Id, string? Username, string? FirstName = null);
 
 public sealed record TelegramChatDetails(long Id, string Type, string? Title, bool IsForum, long? MigratedToChatId);
 

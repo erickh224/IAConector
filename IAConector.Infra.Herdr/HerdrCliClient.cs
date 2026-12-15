@@ -40,6 +40,11 @@ internal sealed partial class HerdrCliClient : IHerdrClient {
         return HerdrAgentListParser.ParseTabs(output);
     }
 
+    public async Task<IReadOnlyList<HerdrPane>> ListPanesAsync(CancellationToken cancellationToken = default) {
+        var output = await RunAsync(["pane", "list"], cancellationToken);
+        return HerdrAgentListParser.ParsePanes(output);
+    }
+
     public async Task<IReadOnlyList<HerdrWorkspace>> ListWorkspacesAsync(CancellationToken cancellationToken = default) {
         var output = await RunAsync(["workspace", "list"], cancellationToken);
         return HerdrAgentListParser.ParseWorkspaces(output);

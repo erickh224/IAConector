@@ -49,6 +49,18 @@ public static class HerdrAgentListParser {
             .ToList();
     }
 
+    public static IReadOnlyList<HerdrPane> ParsePanes(string json) {
+        using var document = ParseDocument(json);
+        if(!TryGetResultArray(document.RootElement, "panes", out var panes)) {
+            return [];
+        }
+
+        return panes.EnumerateArray()
+            .Select(pane => new HerdrPane(GetString(pane, "pane_id"), GetString(pane, "tab_id"), GetString(pane, "workspace_id"), GetString(pane, "agent"), GetString(pane, "cwd")))
+            .Where(pane => pane.PaneId.Length > 0)
+            .ToList();
+    }
+
     public static IReadOnlyList<HerdrWorkspace> ParseWorkspaces(string json) {
         using var document = ParseDocument(json);
         if(!TryGetResultArray(document.RootElement, "workspaces", out var workspaces)) {

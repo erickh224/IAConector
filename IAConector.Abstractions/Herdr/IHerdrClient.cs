@@ -5,6 +5,8 @@ public interface IHerdrClient {
 
     Task<IReadOnlyList<HerdrTab>> ListTabsAsync(CancellationToken cancellationToken = default);
 
+    Task<IReadOnlyList<HerdrPane>> ListPanesAsync(CancellationToken cancellationToken = default);
+
     Task<IReadOnlyList<HerdrWorkspace>> ListWorkspacesAsync(CancellationToken cancellationToken = default);
 
     Task<string> ReadAsync(string paneId, int lines, HerdrReadSource source, CancellationToken cancellationToken = default);

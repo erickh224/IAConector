@@ -37,7 +37,7 @@ public sealed class TelegramBotApi : ITelegramBotApi {
 
     public async Task<TelegramBotUser> GetMeAsync(CancellationToken cancellationToken = default) {
         var result = await CallAsync("getMe", new Dictionary<string, object?>(), cancellationToken);
-        return new TelegramBotUser(result.GetProperty("id").GetInt64(), OptionalString(result, "username"));
+        return new TelegramBotUser(result.GetProperty("id").GetInt64(), OptionalString(result, "username"), OptionalString(result, "first_name"));
     }
 
     public async Task<TelegramChatDetails> GetChatAsync(string chatId, CancellationToken cancellationToken = default) {

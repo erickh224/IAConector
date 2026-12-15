@@ -82,7 +82,8 @@ internal class BotStatusManager : IBotStatusManager {
 
     private ControllerStatusInfo Controller(HerdrSessionsOptions options) {
         var controller = options.Controller;
-        var name = controller.Name.Trim();
+        var resolved = _controller.NameOr(controller);
+        var name = resolved.Length > 0 ? resolved : "nombre del bot";
         if(!options.Enabled || !controller.Enabled) {
             return new ControllerStatusInfo(false, name, ControllerStates.Disabled);
         }

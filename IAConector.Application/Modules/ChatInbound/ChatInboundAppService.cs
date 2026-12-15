@@ -120,6 +120,10 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
             return (false, null);
         }
 
+        if((topic.IsClosed || topic.Number == null) && _controllerSessions.FindForTopic(topic.TerminalId, topic.Name) is { } controller) {
+            return await OpenControllerAndDeliverAsync(message, controller.Name, announce: controller.CanOpen, cancellationToken);
+        }
+
         if(topic.IsClosed) {
             return (true, $"⚠️ La sesión «{topic.Name}» está cerrada: no le entregué tu mensaje. Escribe en el tema de otra sesión o abre una con /nuevo <carpeta>.");
         }
@@ -140,12 +144,31 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
             return (false, null);
         }
 
-        if(controller.Session is not { } session) {
+        if(controller.Session is { } session) {
+            _logger.LogInformation("Mensaje {MessageId} del chat privado: va a la sesión controlador «{Name}».", message.MessageId, controller.Name);
+            return await DeliverToSessionAsync(message, session.Key, cancellationToken);
+        }
+
+        if(!controller.CanOpen) {
             _logger.LogInformation("Mensaje {MessageId} del chat privado: la sesión controlador «{Name}» no está disponible.", message.MessageId, controller.Name);
             return (true, OutsideSessionText.ControllerUnavailable(controller.Name));
         }
 
-        _logger.LogInformation("Mensaje {MessageId} del chat privado: va a la sesión controlador «{Name}».", message.MessageId, controller.Name);
+        return await OpenControllerAndDeliverAsync(message, controller.Name, announce: true, cancellationToken);
+    }
+
+    private async Task<(bool Handled, string? Reply)> OpenControllerAndDeliverAsync(InboundChatMessage message, string name, bool announce, CancellationToken cancellationToken) {
+        if(announce) {
+            _logger.LogInformation("Mensaje {MessageId}: la sesión controlador «{Name}» no está abierta; la abro para entregárselo.", message.MessageId, name);
+            await SendSimpleReplyAsync(message, $"⏳ Abriendo {name}…", cancellationToken);
+        }
+
+        var opening = await _controllerSessions.OpenAsync(cancellationToken);
+        if(opening.Session is not { } session) {
+            _logger.LogWarning("Mensaje {MessageId}: no pude abrir la sesión controlador «{Name}»: {Problem}", message.MessageId, name, opening.Problem);
+            return (true, OutsideSessionText.ControllerNotOpened(name, opening.Problem));
+        }
+
         return await DeliverToSessionAsync(message, session.Key, cancellationToken);
     }
 
