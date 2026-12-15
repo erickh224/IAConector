@@ -4,7 +4,8 @@ Arma el instalador de Windows de IAConector (app de escritorio y bot en un solo 
 
 .DESCRIPTION
 Publica iaconector-desktop.exe (la app, ejecutable principal) e iaconector.exe (el bot) para win-x64, autocontenidos y
-de un solo archivo, en la misma carpeta, junto con appsettings.json (la plantilla, sin credenciales). Después corre
+de un solo archivo, en la misma carpeta, junto con la carpeta runtimes del bot (las bibliotecas nativas de whisper.cpp
+para transcribir notas de voz) y appsettings.json (la plantilla, sin credenciales). Después corre
 "vpk pack" (la herramienta de Velopack fijada en .config/dotnet-tools.json) y deja en -Output:
 
   IAConectorApp-win-Setup.exe      el instalador que corre la persona (sin administrador)
@@ -16,8 +17,8 @@ de un solo archivo, en la misma carpeta, junto con appsettings.json (la plantill
 %USERPROFILE%\IAConector-actualizaciones), "Buscar actualizaciones" ve la versión nueva. Deja ahí las versiones
 anteriores: vpk las usa para armar el delta.
 
-Nunca copia los appsettings de la carpeta del proyecto, que pueden tener credenciales: solo los dos ejecutables y la
-plantilla. Los archivos sin firmar hacen que Windows SmartScreen avise al abrir Setup.exe (ver docs/INSTALACION.md).
+Nunca copia los appsettings de la carpeta del proyecto, que pueden tener credenciales: solo los dos ejecutables, la
+carpeta runtimes y la plantilla. Los archivos sin firmar hacen que Windows SmartScreen avise al abrir Setup.exe (ver docs/INSTALACION.md).
 
 .EXAMPLE
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts\package\package-windows.ps1 -Version 1.4.0
@@ -85,6 +86,10 @@ function Publish-Executable([string]$Project, [string]$ExeName, [string]$Name) {
         throw "La publicación no dejó $ExeName en $publishDir."
     }
     Copy-Item -LiteralPath $exe -Destination $packDir
+    $nativeRuntimes = Join-Path $publishDir 'runtimes'
+    if(Test-Path -LiteralPath $nativeRuntimes) {
+        Copy-Item -LiteralPath $nativeRuntimes -Destination $packDir -Recurse
+    }
     Remove-Item -LiteralPath $publishDir -Recurse -Force
 }
 
@@ -95,7 +100,7 @@ try {
     Publish-Executable $botProject $botExe 'bot'
     Copy-Item -LiteralPath $template -Destination (Join-Path $packDir 'appsettings.json')
 
-    $expected = @($mainExe, $botExe, 'appsettings.json') | Sort-Object
+    $expected = @($mainExe, $botExe, 'appsettings.json', 'runtimes') | Sort-Object
     $actual = @(Get-ChildItem -LiteralPath $packDir -Force | ForEach-Object { $_.Name }) | Sort-Object
     if(($expected -join '|') -ne ($actual -join '|')) {
         throw "La carpeta del paquete trae algo que no esperaba: $($actual -join ', ')."

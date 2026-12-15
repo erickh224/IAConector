@@ -5,7 +5,8 @@ Arma los paquetes de IAConector para instalar con el instalador (lo mismo que sc
 .DESCRIPTION
 Por cada runtime de -Runtime (por defecto win-x64, osx-arm64, osx-x64, linux-x64 y linux-arm64) publica un ejecutable
 autocontenido de un solo archivo (no hace falta .NET en el equipo de destino) y lo deja en -DistPath (por defecto
-<repo>\dist) como iaconector-<runtime>.zip (Windows) o .tar.gz (macOS y Linux), junto con appsettings.json (la
+<repo>\dist) como iaconector-<runtime>.zip (Windows) o .tar.gz (macOS y Linux), junto con la carpeta runtimes (las
+bibliotecas nativas de whisper.cpp para transcribir notas de voz, solo las de ese runtime), appsettings.json (la
 plantilla, sin credenciales), el instalador, el desinstalador, un README, config.example.json y un archivo VERSION.
 Nunca copia los appsettings de la carpeta del proyecto, que pueden tener credenciales. Al terminar escribe SHA256SUMS
 con el hash de cada paquete de -DistPath, en el formato de sha256sum.
@@ -128,6 +129,11 @@ function New-ReleasePackage([string]$Rid, [string]$Dist, [string]$Description) {
 
     New-Item -ItemType Directory -Path $packageDir -Force | Out-Null
     Copy-Item -LiteralPath $exe -Destination $packageDir
+    $nativeRuntimes = Join-Path $publishDir 'runtimes'
+    if(-not (Test-Path -LiteralPath $nativeRuntimes)) {
+        throw "La publicación de $Rid no dejó la carpeta runtimes (whisper.cpp) en $publishDir."
+    }
+    Copy-Item -LiteralPath $nativeRuntimes -Destination $packageDir -Recurse
     Copy-Item -LiteralPath (Join-Path $RepoPath 'IAConector.Worker\appsettings.template.json') -Destination (Join-Path $packageDir 'appsettings.json')
     Copy-Item -LiteralPath (Join-Path $installSource 'README.md') -Destination $packageDir
     Copy-Item -LiteralPath (Join-Path $installSource 'config.example.json') -Destination $packageDir

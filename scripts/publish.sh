@@ -101,9 +101,12 @@ package() {
         -p:DebugType=None -p:DebugSymbols=false ${VERSION:+"-p:Version=$VERSION"}
     [ -f "$staging/publish/$exe" ] || { echo "La publicación de $rid no dejó $exe." >&2; exit 1; }
 
+    [ -d "$staging/publish/runtimes" ] || { echo "La publicación de $rid no dejó la carpeta runtimes (whisper.cpp)." >&2; exit 1; }
+
     mkdir -p "$package_dir"
     cp "$staging/publish/$exe" "$package_dir/"
     chmod 755 "$package_dir/$exe"
+    cp -R "$staging/publish/runtimes" "$package_dir/"
     cp "$REPO/IAConector.Worker/appsettings.template.json" "$package_dir/appsettings.json"
     cp "$INSTALL_SOURCE/README.md" "$INSTALL_SOURCE/config.example.json" "$package_dir/"
     for script in $scripts; do

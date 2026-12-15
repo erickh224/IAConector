@@ -3,7 +3,7 @@
 Instala IAConector para tu usuario de Windows, sin permisos de administrador, y corre la configuración guiada.
 
 .DESCRIPTION
-Copia iaconector.exe y appsettings.json de esta carpeta a -InstallPath (por defecto
+Copia iaconector.exe, la carpeta runtimes (whisper.cpp, para las notas de voz) y appsettings.json de esta carpeta a -InstallPath (por defecto
 %LOCALAPPDATA%\Programs\IAConector), crea ahí el acceso "iaconector" y agrega esa carpeta al PATH de tu usuario. Después
 corre "iaconector setup", que pide el token del bot y detecta tu grupo; con -NoSetup se lo salta.
 
@@ -194,6 +194,15 @@ if($PSCmdlet.ShouldProcess($InstallPath, 'Copiar IAConector')) {
         if(Test-Path -LiteralPath $path) {
             Copy-Item -LiteralPath $path -Destination $InstallPath -Force
         }
+    }
+    $sourceRuntimes = Join-Path $source 'runtimes'
+    if(Test-Path -LiteralPath $sourceRuntimes) {
+        $targetRuntimes = Join-Path $InstallPath 'runtimes'
+        if(Test-Path -LiteralPath $targetRuntimes) {
+            Remove-Item -LiteralPath $targetRuntimes -Recurse -Force
+        }
+        Copy-Item -LiteralPath $sourceRuntimes -Destination $InstallPath -Recurse -Force
+        Get-ChildItem -LiteralPath $targetRuntimes -File -Recurse | Unblock-File
     }
     Unblock-File -LiteralPath $targetExe
     foreach($legacy in @($legacyLauncher, (Join-Path $InstallPath 'IAConector.Api.exe'))) {

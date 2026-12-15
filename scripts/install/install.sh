@@ -80,12 +80,25 @@ copy_files() {
             run cp "$SOURCE_DIR/$file" "$APP_DIR/$file"
         fi
     done
+    # Las bibliotecas de whisper.cpp con las que el bot transcribe las notas de voz.
+    if [ -d "$SOURCE_DIR/runtimes" ]; then
+        run rm -rf "$APP_DIR/runtimes"
+        run cp -R "$SOURCE_DIR/runtimes" "$APP_DIR/runtimes"
+    fi
     if [ "$OS" = "Darwin" ]; then
         # Un binario bajado del navegador queda en cuarentena, y en Apple Silicon tiene que estar firmado (aunque sea
-        # con una firma local) para que macOS lo deje correr.
+        # con una firma local) para que macOS lo deje correr. Lo mismo vale para las bibliotecas de whisper.cpp.
         run xattr -d com.apple.quarantine "$TARGET_EXE" 2>/dev/null || true
+        if [ -d "$APP_DIR/runtimes" ]; then
+            run xattr -dr com.apple.quarantine "$APP_DIR/runtimes" 2>/dev/null || true
+        fi
         if command -v codesign >/dev/null 2>&1; then
             run codesign --force --sign - "$TARGET_EXE" 2>/dev/null || echo "No pude firmar $TARGET_EXE; si macOS no lo deja abrir, autorízalo en Ajustes > Privacidad y seguridad."
+            for library in "$APP_DIR"/runtimes/*/*.dylib; do
+                if [ -f "$library" ]; then
+                    run codesign --force --sign - "$library" 2>/dev/null || echo "No pude firmar $library: las notas de voz pueden quedar sin transcribir."
+                fi
+            done
         fi
     fi
     run mkdir -p "$BIN_DIR"

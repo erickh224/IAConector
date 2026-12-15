@@ -38,4 +38,17 @@
 		<ProjectReference Include="..\IAConector.Infra.Whisper\IAConector.Infra.Whisper.csproj" />
 	</ItemGroup>
 
+	<Target Name="PublishWhisperRuntimeBesideExecutable" AfterTargets="ComputeResolvedFilesToPublishList" Condition="'$(RuntimeIdentifier)' != ''">
+		<PropertyGroup>
+			<WhisperRuntimeFolder>runtimes/$(RuntimeIdentifier.Replace('osx-', 'macos-'))/</WhisperRuntimeFolder>
+		</PropertyGroup>
+		<ItemGroup>
+			<_WhisperRuntimeFile Include="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(ResolvedFileToPublish.RelativePath)').Replace('\', '/').StartsWith('runtimes/')) And $([System.String]::Copy('%(ResolvedFileToPublish.Filename)').Contains('whisper'))" />
+			<_WhisperRuntimeKept Include="@(_WhisperRuntimeFile)" Condition="$([System.String]::Copy('%(_WhisperRuntimeFile.RelativePath)').Replace('\', '/').StartsWith('$(WhisperRuntimeFolder)'))" ExcludeFromSingleFile="true" />
+			<_WhisperMetalShader Include="@(ResolvedFileToPublish)" Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'ggml-metal.metal'" />
+			<ResolvedFileToPublish Remove="@(_WhisperRuntimeFile);@(_WhisperMetalShader)" />
+			<ResolvedFileToPublish Include="@(_WhisperRuntimeKept)" />
+		</ItemGroup>
+	</Target>
+
 </Project>
