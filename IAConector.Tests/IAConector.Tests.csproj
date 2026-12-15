@@ -37,6 +37,7 @@
 		<ProjectReference Include="..\IAConector.Infra.Herdr\IAConector.Infra.Herdr.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.LocalControl\IAConector.Infra.LocalControl.csproj" />
 		<ProjectReference Include="..\IAConector.Infra.Telegram\IAConector.Infra.Telegram.csproj" />
+		<ProjectReference Include="..\IAConector.Infra.Whisper\IAConector.Infra.Whisper.csproj" />
 	</ItemGroup>
 
 </Project>

@@ -6,8 +6,10 @@ using IAConector.Infra.Documents;
 using IAConector.Infra.EntityFramework;
 using IAConector.Infra.Herdr;
 using IAConector.Infra.Telegram;
+using IAConector.Infra.Whisper;
 using IAConector.Worker.Http;
 using IAConector.Worker.Services.Chat;
+using IAConector.Worker.Services.Voice;
 using Serilog;
 
 namespace IAConector.Worker.Hosting;
@@ -34,6 +36,8 @@ internal static class BotServiceRegistration {
         services.AddPdfRendering(configuration);
         services.AddTelegram(configuration);
         services.AddChatConnectors();
+        services.AddWhisperTranscription(configuration);
+        services.AddHostedService<VoiceModelDownloadService>();
     }
 
     private static void AddChatBackgroundServices(this IServiceCollection services, IConfiguration configuration) {

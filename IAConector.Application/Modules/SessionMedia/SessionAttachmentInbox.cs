@@ -1,6 +1,8 @@
 using System.Globalization;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
+using IAConector.Abstractions.Speech;
+using IAConector.Application.Modules.ChatCommands;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Options;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,6 +24,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
     private readonly IEnumerable<IChatMediaDownloader> _downloaders;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
     private readonly IEnumerable<IChatReactions> _reactions;
+    private readonly IVoiceTranscriber _voiceTranscriber;
     private readonly IOptionsMonitor<HerdrSessionsOptions> _options;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<SessionAttachmentInbox> _logger;
@@ -35,6 +38,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         IEnumerable<IChatMediaDownloader> downloaders,
         IEnumerable<IChatOutboundClient> outboundClients,
         IEnumerable<IChatReactions> reactions,
+        IVoiceTranscriber voiceTranscriber,
         IOptionsMonitor<HerdrSessionsOptions> options,
         TimeProvider timeProvider,
         ILogger<SessionAttachmentInbox> logger) {
@@ -43,6 +47,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         _downloaders = downloaders;
         _outboundClients = outboundClients;
         _reactions = reactions;
+        _voiceTranscriber = voiceTranscriber;
         _options = options;
         _timeProvider = timeProvider;
         _logger = logger;
@@ -59,7 +64,9 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         try {
             var batch = await SaveAsync(message, sessionSelector, cancellationToken);
             if(album == null) {
-                var reply = await DeliverAsync(sessionSelector, RequesterOf(message), batch.Paths, batch.Caption, batch.Failures, cancellationToken);
+                var reply = IsVoiceNote(message) && batch.Paths.Count == 1
+                    ? await DeliverVoiceNoteAsync(sessionSelector, message, batch, cancellationToken)
+                    : await DeliverAsync(sessionSelector, RequesterOf(message), batch.Paths, batch.Caption, batch.Failures, cancellationToken);
                 return reply.Length == 0 ? null : reply;
             }
 
@@ -205,19 +212,69 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         IReadOnlyList<string> failures,
         CancellationToken cancellationToken) {
         var lines = new List<string>();
-        if(paths.Count > 0) {
-            try {
-                var ticket = await _coordinator.DelegateDirectAsync(sessionSelector, BuildPrompt(caption, paths), requester, cancellationToken);
-                if(!await ReactAsync(requester, ticket.Queued ? ChatReactionEmojis.Queued : ChatReactionEmojis.Seen, cancellationToken)) {
-                    lines.Add(Acknowledge(ticket, paths.Count));
-                }
-            } catch(InvalidOperationException ex) {
-                lines.Add($"⚠️ {ex.Message}");
-            }
+        if(paths.Count > 0 && await DelegateAsync(sessionSelector, requester, BuildPrompt(caption, paths), DeliveryNoun.Files(paths.Count), cancellationToken) is { } outcome) {
+            lines.Add(outcome);
         }
 
         lines.AddRange(failures.Select(failure => $"⚠️ {failure}"));
         return string.Join("\n", lines);
+    }
+
+    private async Task<string> DeliverVoiceNoteAsync(string sessionSelector, InboundChatMessage message, AttachmentBatch batch, CancellationToken cancellationToken) {
+        var requester = RequesterOf(message);
+        var transcription = await TranscribeAsync(batch.Paths[0], cancellationToken);
+        var lines = new List<string>();
+        string? outcome;
+        if(transcription.HasText) {
+            lines.Add($"🎙️ Entendí: {transcription.Text}");
+            var said = string.IsNullOrWhiteSpace(batch.Caption) ? transcription.Text : $"{batch.Caption}\n\n{transcription.Text}";
+            outcome = await DelegateAsync(sessionSelector, requester, SessionTopicPrompt.Build(said, message.QuotedText), DeliveryNoun.Message, cancellationToken);
+        } else {
+            lines.Add($"🎙️ No la transcribí: {WhyNotTranscribed(transcription.Outcome)}. Al agente le llega el audio.");
+            outcome = await DelegateAsync(sessionSelector, requester, BuildPrompt(batch.Caption, batch.Paths), DeliveryNoun.Files(1), cancellationToken);
+        }
+
+        if(outcome != null) {
+            lines.Add(outcome);
+        }
+
+        lines.AddRange(batch.Failures.Select(failure => $"⚠️ {failure}"));
+        return string.Join("\n", lines);
+    }
+
+    private async Task<VoiceTranscription> TranscribeAsync(string path, CancellationToken cancellationToken) {
+        try {
+            return await _voiceTranscriber.TranscribeAsync(path, cancellationToken);
+        } catch(Exception ex) when(ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) {
+            _logger.LogWarning(ex, "No se pudo transcribir la nota de voz {Path}.", path);
+            return VoiceTranscription.Unavailable(VoiceTranscriptionOutcome.Failed);
+        }
+    }
+
+    private static string WhyNotTranscribed(VoiceTranscriptionOutcome outcome) {
+        return outcome switch {
+            VoiceTranscriptionOutcome.Disabled => "la transcripción de notas de voz está apagada",
+            VoiceTranscriptionOutcome.ModelDownloading => "todavía estoy bajando el modelo de voz",
+            VoiceTranscriptionOutcome.ModelUnavailable => "no tengo el modelo de voz, revisa el log del bot",
+            VoiceTranscriptionOutcome.TooLong => "la nota de voz es más larga de lo que transcribo",
+            VoiceTranscriptionOutcome.Transcribed => "no distinguí palabras en el audio",
+            _ => "falló la transcripción, revisa el log del bot"
+        };
+    }
+
+    private async Task<string?> DelegateAsync(string sessionSelector, HerdrRequester requester, string prompt, DeliveryNoun noun, CancellationToken cancellationToken) {
+        try {
+            var ticket = await _coordinator.DelegateDirectAsync(sessionSelector, prompt, requester, cancellationToken);
+            return await ReactAsync(requester, ticket.Queued ? ChatReactionEmojis.Queued : ChatReactionEmojis.Seen, cancellationToken)
+                ? null
+                : Acknowledge(ticket, noun);
+        } catch(InvalidOperationException ex) {
+            return $"⚠️ {ex.Message}";
+        }
+    }
+
+    private static bool IsVoiceNote(InboundChatMessage message) {
+        return message.Attachments.Count == 1 && message.Attachments[0].IsVoiceNote;
     }
 
     private async Task<bool> ReactAsync(HerdrRequester requester, string emoji, CancellationToken cancellationToken) {
@@ -234,16 +291,15 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
             : $"{body}\n\nArchivos adjuntos:\n{string.Join("\n", paths.Select(path => $"- {path}"))}";
     }
 
-    private static string Acknowledge(HerdrDelegationTicket ticket, int files) {
+    private static string Acknowledge(HerdrDelegationTicket ticket, DeliveryNoun noun) {
         if(!ticket.Queued) {
-            return files == 1 ? "📤 Enviado." : $"📤 Envié {files} archivos.";
+            return noun.Sent;
         }
 
         var reason = ticket.Session.Agent.Status.Equals("blocked", StringComparison.OrdinalIgnoreCase)
             ? "está esperando un permiso: respóndelo (/si, /no) y"
             : "está ocupada:";
-        var what = files == 1 ? "tu archivo" : $"tus {files} archivos";
-        return $"⏳ {ticket.Session.DisplayName} {reason} le envío {what} apenas se libere.";
+        return $"⏳ {ticket.Session.DisplayName} {reason} le envío {noun.Queued} apenas se libere.";
     }
 
     public Task FlushPendingAsync(ChatChannel channel, string conversationId, CancellationToken cancellationToken = default) {
@@ -430,6 +486,14 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
 
     private static string Capitalize(string text) {
         return text.Length == 0 || text[0] == '«' ? text : char.ToUpperInvariant(text[0]) + text[1..];
+    }
+
+    private sealed record DeliveryNoun(string Sent, string Queued) {
+        public static readonly DeliveryNoun Message = new("📤 Enviado.", "tu mensaje");
+
+        public static DeliveryNoun Files(int count) {
+            return count == 1 ? new DeliveryNoun("📤 Enviado.", "tu archivo") : new DeliveryNoun($"📤 Envié {count} archivos.", $"tus {count} archivos");
+        }
     }
 
     private sealed class AttachmentBatch(string messageId, long order, string? caption) {

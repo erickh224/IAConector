@@ -134,7 +134,7 @@ public static class TelegramUpdateParser {
             var fileName = document.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
             attachments.Add(CreateAttachment(document, mime, fileName));
         } else if(messageElement.TryGetProperty("voice", out var voice)) {
-            attachments.Add(CreateAttachment(voice, "audio/ogg", "voice.ogg"));
+            attachments.Add(CreateAttachment(voice, "audio/ogg", "voice.ogg", isVoiceNote: true));
         } else if(messageElement.TryGetProperty("audio", out var audio)) {
             var mime = audio.TryGetProperty("mime_type", out var mimeProp) ? mimeProp.GetString() ?? "audio/mpeg" : "audio/mpeg";
             var fileName = audio.TryGetProperty("file_name", out var nameProp) ? nameProp.GetString() : null;
@@ -259,14 +259,15 @@ public static class TelegramUpdateParser {
         return !options.RequireTriggerInGroups;
     }
 
-    private static ChatAttachment CreateAttachment(JsonElement media, string mimeType, string? fileName) {
+    private static ChatAttachment CreateAttachment(JsonElement media, string mimeType, string? fileName, bool isVoiceNote = false) {
         var fileId = media.TryGetProperty("file_id", out var idProp) ? idProp.GetString() ?? string.Empty : string.Empty;
         long? size = media.TryGetProperty("file_size", out var sizeProp) && sizeProp.TryGetInt64(out var s) ? s : null;
         return new ChatAttachment {
             ExternalMediaId = fileId,
             MimeType = mimeType,
             FileName = fileName,
-            SizeBytes = size
+            SizeBytes = size,
+            IsVoiceNote = isVoiceNote
         };
     }
 }

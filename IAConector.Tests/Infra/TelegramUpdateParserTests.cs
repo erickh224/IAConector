@@ -190,6 +190,18 @@ public class TelegramUpdateParserTests {
     }
 
     [Fact]
+    public void Voice_note_is_marked_as_one_and_an_audio_file_is_not() {
+        var voice = Parse("""{"message":{"message_id":72,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"voice":{"file_id":"n1","mime_type":"audio/ogg","duration":4,"file_size":9000}}}""", _forum);
+        var audio = Parse("""{"message":{"message_id":73,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"audio":{"file_id":"a1","file_name":"reunion.mp3","mime_type":"audio/mpeg","file_size":9000}}}""", _forum);
+
+        var note = voice!.Attachments.Should().ContainSingle().Subject;
+        note.IsVoiceNote.Should().BeTrue();
+        note.FileName.Should().Be("voice.ogg");
+        note.MimeType.Should().Be("audio/ogg");
+        audio!.Attachments.Should().ContainSingle().Which.IsVoiceNote.Should().BeFalse();
+    }
+
+    [Fact]
     public void Video_comes_as_an_attachment_with_its_name_and_size() {
         var message = Parse("""{"message":{"message_id":71,"chat":{"id":1001,"type":"private"},"from":{"id":1001},"video":{"file_id":"v1","file_name":"demo.mp4","mime_type":"video/mp4","file_size":2048}}}""", _forum);
 

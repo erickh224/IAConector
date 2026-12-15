@@ -13,5 +13,8 @@
 		<CommunityToolkitMvvmVersion>8.4.2</CommunityToolkitMvvmVersion>
 		<QRCoderVersion>1.6.0</QRCoderVersion>
 		<VelopackVersion>1.2.161</VelopackVersion>
+		<WhisperNetVersion>1.9.1</WhisperNetVersion>
+		<ConcentusVersion>2.2.3</ConcentusVersion>
+		<ConcentusOggFileVersion>1.0.7</ConcentusOggFileVersion>
 	</PropertyGroup>
 </Project>

@@ -3,6 +3,7 @@ using AwesomeAssertions;
 using IAConector.Abstractions.Chat;
 using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
+using IAConector.Abstractions.Speech;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Application.Modules.SessionMedia;
 using IAConector.Application.Options;
@@ -26,6 +27,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     private readonly Mock<IHerdrDelegationCoordinator> _coordinator = new();
     private readonly Mock<IChatMediaDownloader> _downloader = new();
     private readonly Mock<IChatOutboundClient> _outbound = new();
+    private readonly Mock<IVoiceTranscriber> _transcriber = new();
     private readonly List<string> _prompts = [];
     private readonly List<OutboundChatMessage> _replies = [];
     private readonly List<IChatReactions> _reactions = [];
@@ -302,6 +304,138 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
         _prompts[1].Should().StartWith("y el informe");
     }
 
+    [Fact]
+    public async Task Voice_note_is_transcribed_echoed_and_its_text_reaches_the_agent_like_a_message() {
+        var reactions = AcceptingReactions();
+        Transcribes(VoiceTranscription.Transcribed("revisa por qué falla el build"));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Be("🎙️ Entendí: revisa por qué falla el build");
+        _prompts.Should().ContainSingle().Which.Should().Be("revisa por qué falla el build");
+        var saved = Directory.GetFiles(Path.Combine(_sessionFolder, ".iaconector", "inbox")).Should().ContainSingle().Subject;
+        saved.Should().EndWith("-voice.ogg");
+        _transcriber.Verify(x => x.TranscribeAsync(saved, It.IsAny<CancellationToken>()), Times.Once);
+        reactions.Verify(x => x.ReactAsync(_conversation, "7", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+        _requesters.Should().ContainSingle().Which.MessageId.Should().Be("7");
+    }
+
+    [Fact]
+    public async Task Voice_note_with_a_caption_sends_the_caption_and_then_the_transcript() {
+        AcceptingReactions();
+        Transcribes(VoiceTranscription.Transcribed("y después corre las pruebas"));
+
+        await CreateSut().AcceptAsync(Message("7", "primero compila", VoiceNote()), _terminal);
+
+        _prompts.Should().ContainSingle().Which.Should().Be("primero compila\n\ny después corre las pruebas");
+    }
+
+    [Fact]
+    public async Task Voice_note_answering_a_message_carries_the_quote_like_a_text() {
+        AcceptingReactions();
+        Transcribes(VoiceTranscription.Transcribed("sí, hazlo"));
+        var message = Message("7", null, VoiceNote());
+
+        await CreateSut().AcceptAsync(new InboundChatMessage {
+            MessageId = message.MessageId,
+            Channel = message.Channel,
+            ConversationId = message.ConversationId,
+            ThreadId = message.ThreadId,
+            Sender = message.Sender,
+            Attachments = message.Attachments,
+            QuotedText = "¿Borro la rama vieja?"
+        }, _terminal);
+
+        _prompts.Should().ContainSingle().Which.Should().Be("En respuesta a:\n> ¿Borro la rama vieja?\n\nsí, hazlo");
+    }
+
+    [Fact]
+    public async Task Transcribed_voice_note_without_reactions_also_says_it_was_sent() {
+        Transcribes(VoiceTranscription.Transcribed("hola"));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Be("🎙️ Entendí: hola\n📤 Enviado.");
+    }
+
+    [Fact]
+    public async Task Transcribed_voice_note_to_a_busy_session_is_queued_as_a_message() {
+        _queued = true;
+        Transcribes(VoiceTranscription.Transcribed("hola"));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Be("🎙️ Entendí: hola\n⏳ Soportes está ocupada: le envío tu mensaje apenas se libere.");
+    }
+
+    [Theory]
+    [InlineData(VoiceTranscriptionOutcome.Disabled, "la transcripción de notas de voz está apagada")]
+    [InlineData(VoiceTranscriptionOutcome.ModelDownloading, "todavía estoy bajando el modelo de voz")]
+    [InlineData(VoiceTranscriptionOutcome.ModelUnavailable, "no tengo el modelo de voz, revisa el log del bot")]
+    [InlineData(VoiceTranscriptionOutcome.TooLong, "la nota de voz es más larga de lo que transcribo")]
+    [InlineData(VoiceTranscriptionOutcome.Failed, "falló la transcripción, revisa el log del bot")]
+    public async Task Voice_note_that_cannot_be_transcribed_reaches_the_agent_as_an_audio_file(VoiceTranscriptionOutcome outcome, string reason) {
+        AcceptingReactions();
+        Transcribes(VoiceTranscription.Unavailable(outcome));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", "mira", VoiceNote()), _terminal);
+
+        reply.Should().Be($"🎙️ No la transcribí: {reason}. Al agente le llega el audio.");
+        var saved = Directory.GetFiles(Path.Combine(_sessionFolder, ".iaconector", "inbox")).Should().ContainSingle().Subject;
+        _prompts.Should().ContainSingle().Which.Should().Be($"mira\n\nArchivo adjunto: {saved}");
+    }
+
+    [Fact]
+    public async Task Voice_note_with_an_empty_transcript_falls_back_to_the_audio_file() {
+        AcceptingReactions();
+        Transcribes(VoiceTranscription.Transcribed("   "));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Be("🎙️ No la transcribí: no distinguí palabras en el audio. Al agente le llega el audio.");
+        _prompts.Should().ContainSingle().Which.Should().StartWith("Te envié un archivo\n\nArchivo adjunto: ").And.EndWith("-voice.ogg");
+    }
+
+    [Fact]
+    public async Task Transcriber_that_throws_never_loses_the_voice_note() {
+        _transcriber.Setup(x => x.TranscribeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("whisper"));
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Be("🎙️ No la transcribí: falló la transcripción, revisa el log del bot. Al agente le llega el audio.\n📤 Enviado.");
+        _prompts.Should().ContainSingle().Which.Should().EndWith("-voice.ogg");
+    }
+
+    [Fact]
+    public async Task Audio_file_that_is_not_a_voice_note_keeps_going_as_a_file() {
+        AcceptingReactions();
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, new ChatAttachment { ExternalMediaId = "a1", MimeType = "audio/mpeg", FileName = "reunion.mp3", SizeBytes = 3 }), _terminal);
+
+        reply.Should().BeNull();
+        _transcriber.Verify(x => x.TranscribeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _prompts.Should().ContainSingle().Which.Should().StartWith("Te envié un archivo\n\nArchivo adjunto: ").And.EndWith("-reunion.mp3");
+    }
+
+    [Fact]
+    public async Task Voice_note_that_could_not_be_saved_is_not_transcribed() {
+        _session = _session with { Writable = false };
+
+        var reply = await CreateSut().AcceptAsync(Message("7", null, VoiceNote()), _terminal);
+
+        reply.Should().Contain("solo lectura");
+        _transcriber.Verify(x => x.TranscribeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+        _prompts.Should().BeEmpty();
+    }
+
+    private void Transcribes(VoiceTranscription transcription) {
+        _transcriber.Setup(x => x.TranscribeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(transcription);
+    }
+
+    private static ChatAttachment VoiceNote() {
+        return new ChatAttachment { ExternalMediaId = "v1", MimeType = "audio/ogg", FileName = "voice.ogg", SizeBytes = 3, IsVoiceNote = true };
+    }
+
     private SessionAttachmentInbox CreateSut(TimeProvider? time = null, TimeSpan? albumWindow = null) {
         var services = new ServiceCollection();
         services.AddSingleton(_sessions.Object);
@@ -313,6 +447,7 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
             [_downloader.Object],
             [_outbound.Object],
             _reactions,
+            _transcriber.Object,
             new StaticOptions<HerdrSessionsOptions>(options),
             time ?? new ManualTimeProvider(),
             NullLogger<SessionAttachmentInbox>.Instance) {

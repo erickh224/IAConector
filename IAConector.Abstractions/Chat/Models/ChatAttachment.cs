@@ -6,4 +6,5 @@ public sealed class ChatAttachment {
     public string? FileName { get; init; }
     public long? SizeBytes { get; init; }
     public string? DownloadUrl { get; init; }
+    public bool IsVoiceNote { get; init; }
 }
