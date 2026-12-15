@@ -124,6 +124,10 @@ sequenceDiagram
         In->>Herdr: Escribe el texto (y la ruta de los adjuntos) en la pestaña
         In-->>TG: Reacción 👀 en tu mensaje
         Herdr-->>TG: La respuesta llega por HerdrActivityWatcherService
+    else Chat privado del owner, con la sesión controlador activa
+        In->>Herdr: Escribe el texto (o los adjuntos, o la nota de voz transcrita) en la pestaña controlador
+        In-->>TG: Reacción 👀 en tu mensaje
+        Herdr-->>TG: La respuesta vuelve al privado por HerdrDelegationWatcherService
     else Tema sin sesión
         In-->>TG: Ofrece abrir o vincular una sesión ahí
     else Fuera de las sesiones
@@ -134,7 +138,13 @@ sequenceDiagram
 - **La cola es durable**: si el proceso se cae a mitad de un mensaje, el trabajo sigue en `agent_jobs` y se retoma.
 - **Concurrencia**: hasta `AgentJobProcessor:MaxConcurrency` mensajes en paralelo, nunca dos de la misma conversación.
 - **Fuera de las sesiones el bot no conversa.** El chat privado y el tema General responden comandos; a lo demás, un
-  aviso fijo (`OutsideSessionText`), que en los grupos sale como mucho una vez cada 6 horas por conversación. En un grupo sin temas el bot
+  aviso fijo (`OutsideSessionText`), que en los grupos sale como mucho una vez cada 6 horas por conversación. La
+  excepción es el chat privado de un owner con la sesión controlador activa (`Herdr:Controller:AnswerPrivateChat`,
+  `true` por defecto): lo que no es comando va a la pestaña controlador por el mismo camino que un mensaje en el tema de
+  una sesión (`DelegateDirectAsync`, con el privado como quien pidió), así que la respuesta vuelve al privado. La
+  delegación reclama ese tramo del transcript, por eso el espejo no lo repite en el tema de la sesión controlador; sus
+  preguntas (AskUserQuestion) sí llegan también al tema, como las de una skill mandada desde General. Si la sesión
+  controlador no está abierta, el aviso dice que no está disponible. En un grupo sin temas el bot
   solo atiende lo que lo menciona o es un comando.
 
 ## Procesos en segundo plano
@@ -156,7 +166,7 @@ sequenceDiagram
 
 | Módulo | Qué contiene |
 |--------|--------------|
-| `ChatInbound` | La entrada de cada mensaje (`ChatInboundAppService`): mención, acceso, comandos, entrega al tema de una sesión, temas sin sesión y el aviso fuera de las sesiones |
+| `ChatInbound` | La entrada de cada mensaje (`ChatInboundAppService`): mención, acceso, comandos, entrega al tema de una sesión, el chat privado del owner a la sesión controlador (`HerdrControllerSessionManager` la encuentra), temas sin sesión y el aviso fuera de las sesiones |
 | `ChatCommands` | Catálogo único de comandos (ayuda y menú de Telegram), su despacho (`ChatCommandManager`), comandos sobre una sesión (/si, /no, /k, /pantalla, /skills, /limpiar…), apertura de sesiones con /nuevo y los temas sin sesión (`UnboundTopicManager`: avisa una vez y ofrece abrir o vincular ahí una pestaña) |
 | `Identity` | Identidades, roles, conversaciones permitidas, owners de bootstrap; `AccessAdminManager` con `/acceso` y sus botones; `AccessAdministrationManager` con las reglas para listar, aprobar, cambiar el rol, bloquear y desbloquear, que usan igual `/acceso` y el canal local |
 | `LocalAdmin` | PIN de administración (`AdminPinFile`), sesiones en memoria (`AdminSessions`), estado del bot (`BotStatusManager`), el despacho de los pedidos del canal local (`LocalAdminRequestHandler`) y los textos en español que muestran la terminal y la app (`LocalAdminText`) |

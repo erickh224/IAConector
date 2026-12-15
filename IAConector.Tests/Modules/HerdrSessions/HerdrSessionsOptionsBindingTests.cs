@@ -23,4 +23,17 @@ public class HerdrSessionsOptionsBindingTests {
         options.Enabled.Should().BeTrue();
         options.DelegationReplyChars.Should().Be(1200);
     }
+
+    [Fact]
+    public void The_controller_answers_the_private_chat_unless_the_config_says_otherwise() {
+        Bind(new Dictionary<string, string?> { ["Herdr:Controller:Enabled"] = "true" }).Controller.AnswerPrivateChat.Should().BeTrue();
+        Bind(new Dictionary<string, string?> { ["Herdr:Controller:AnswerPrivateChat"] = "false" }).Controller.AnswerPrivateChat.Should().BeFalse();
+    }
+
+    private static HerdrSessionsOptions Bind(Dictionary<string, string?> values) {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
+        var services = new ServiceCollection();
+        services.Configure<HerdrSessionsOptions>(configuration.GetSection(HerdrSessionsOptions.SectionName));
+        return services.BuildServiceProvider().GetRequiredService<IOptions<HerdrSessionsOptions>>().Value;
+    }
 }

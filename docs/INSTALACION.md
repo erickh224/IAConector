@@ -267,7 +267,8 @@ El bot transcribe en tu PC las notas de voz que mandas al tema de una sesión (v
    las que ya tenías y `-` las quita todas.
 6. Te pregunta el **nombre de tu asistente central** (por ejemplo Hermes; `controlador` por defecto): una pestaña de
    herdr con Claude Code que el bot mantiene siempre abierta en tu carpeta de trabajo, con su tema en Telegram, para
-   pedirle lo que no tiene comando. `-` lo deja apagado.
+   pedirle lo que no tiene comando. También te responde en tu chat privado con el bot: lo que le escribas ahí, y no sea
+   comando, le llega a ella (`Herdr:Controller:AnswerPrivateChat`, `true` por defecto). `-` lo deja apagado.
 
 Guarda todo en tu archivo de configuración de usuario, que el bot lee al arrancar:
 
@@ -842,10 +843,14 @@ distintos en el mismo PC, dale a cada uno:
 
 1. En el chat privado con el bot: `/start` y luego `/quiensoy`; debe mostrarte como `owner`.
 2. `/ayuda` lista los comandos.
-3. Escribe un texto cualquiera: el bot te dice cómo llegar a una sesión (fuera de ellas solo responde comandos).
+3. Escribe un texto cualquiera: sin la sesión controlador, el bot te dice cómo llegar a una sesión (fuera de ellas solo
+   responde comandos); con ella, el texto le llega y su respuesta vuelve al privado (ver el paso 6).
 4. Con herdr activo: `/sesiones`. En modo Forum, a los pocos segundos aparece un tema por sesión, con el estado del agente como ícono.
 5. Con `Herdr:AllowCreateSessions: true`: `/nuevo <carpeta>` en General abre una sesión nueva y responde con el enlace a su tema.
 6. Con `Herdr:Controller:Enabled: true`: más o menos un minuto después de arrancar el bot (la segunda revisión que no la encuentra) aparece la pestaña `controlador` con Claude Code y su tema. Ciérrala en herdr y en uno o dos minutos vuelve a aparecer.
+   Escríbele al bot por privado «¿qué sesiones hay abiertas?»: tu mensaje recibe 👀 y la respuesta de la sesión controlador
+   llega al privado, como respuesta a tu mensaje (no se repite en su tema). Mientras la pestaña no está, el bot te
+   contesta que la sesión controlador no está disponible.
 
 ## 9. Dar acceso a otras personas
 

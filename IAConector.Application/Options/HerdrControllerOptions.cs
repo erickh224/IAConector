@@ -14,6 +14,8 @@ public sealed partial class HerdrControllerOptions {
 
     public int CheckIntervalSeconds { get; set; } = 60;
 
+    public bool AnswerPrivateChat { get; set; } = true;
+
     public static bool IsValidName(string? name) {
         return name != null && NamePattern().IsMatch(name.Trim());
     }

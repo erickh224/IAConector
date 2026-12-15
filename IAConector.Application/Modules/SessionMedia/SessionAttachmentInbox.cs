@@ -86,7 +86,7 @@ internal sealed class SessionAttachmentInbox : ISessionAttachmentInbox {
         var batch = new AttachmentBatch(message.MessageId, OrderOf(message), message.Text?.Trim());
         var session = await FindSessionAsync(sessionSelector, cancellationToken);
         if(session == null) {
-            batch.Failures.Add("No encuentro abierta la sesión de este tema: no guardé el archivo.");
+            batch.Failures.Add("No encuentro abierta la sesión: no guardé el archivo.");
             return batch;
         }
 

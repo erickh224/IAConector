@@ -321,6 +321,22 @@ public sealed class SessionAttachmentInboxTests : IDisposable {
     }
 
     [Fact]
+    public async Task Voice_note_from_the_private_chat_is_echoed_there_and_its_answer_goes_back_there() {
+        var reactions = AcceptingReactions();
+        Transcribes(VoiceTranscription.Transcribed("qué sesiones están ocupadas"));
+        var voice = new InboundChatMessage { MessageId = "8", Channel = ChatChannel.Telegram, ConversationId = "1001", Sender = new ChatUser { Id = "1001" }, Attachments = [VoiceNote()] };
+
+        var reply = await CreateSut().AcceptAsync(voice, _terminal);
+
+        reply.Should().Be("🎙️ Entendí: qué sesiones están ocupadas");
+        _prompts.Should().ContainSingle().Which.Should().Be("qué sesiones están ocupadas");
+        var requester = _requesters.Should().ContainSingle().Subject;
+        requester.ConversationId.Should().Be("1001");
+        requester.MessageId.Should().Be("8");
+        reactions.Verify(x => x.ReactAsync("1001", "8", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public async Task Voice_note_with_a_caption_sends_the_caption_and_then_the_transcript() {
         AcceptingReactions();
         Transcribes(VoiceTranscription.Transcribed("y después corre las pruebas"));

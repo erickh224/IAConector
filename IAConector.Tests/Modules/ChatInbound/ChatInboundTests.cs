@@ -24,6 +24,7 @@ public class ChatInboundTests {
 
     private const string _forumChatId = "-1009876543210";
     private const string _conversation = _forumChatId + ":45";
+    private const string _controllerTerminal = "term_h";
 
     private readonly InMemorySessionTopicMap _map = new();
     private readonly Mock<IHerdrSessionManager> _sessions = new();
@@ -35,6 +36,7 @@ public class ChatInboundTests {
     private readonly Mock<ISessionAttachmentInbox> _attachments = new();
     private readonly List<string> _replies = [];
     private readonly UnboundTopicFixture _unbound;
+    private readonly HerdrControllerIdentity _controller = new();
     private string _role = ChatRoles.Owner;
 
     public ChatInboundTests() {
@@ -269,6 +271,216 @@ public class ChatInboundTests {
         keyboard.Verify(x => x.SendKeyboardAsync(_conversation, It.IsAny<string>(), It.IsAny<IReadOnlyList<IReadOnlyList<ChatButton>>>(), "7", It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    [Fact]
+    public async Task Owner_text_in_the_private_chat_goes_to_the_controller_and_its_answer_is_tied_to_that_chat() {
+        ControllerOpen();
+        DeliversToController(queued: false);
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("¿qué sesiones siguen ocupadas?"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync(
+            _controllerTerminal,
+            "¿qué sesiones siguen ocupadas?",
+            It.Is<HerdrRequester>(r => r.Channel == ChatChannel.Telegram && r.ConversationId == "1001" && r.UserId == "1001" && r.MessageId == "8"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _replies.Should().Equal("📤 Enviado.");
+    }
+
+    [Fact]
+    public async Task Private_text_to_the_controller_is_acknowledged_with_a_reaction() {
+        var reactions = Reactions(accepts: true);
+        ControllerOpen();
+        DeliversToController(queued: false);
+
+        var reply = await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        reply.Should().BeNull();
+        _replies.Should().BeEmpty();
+        reactions.Verify(x => x.ReactAsync("1001", "8", ChatReactionEmojis.Seen, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Private_text_to_a_controller_waiting_for_a_permission_says_it_waits() {
+        Reactions(accepts: false);
+        ControllerOpen("blocked");
+        DeliversToController(queued: true, status: "blocked");
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("y luego esto"));
+
+        _replies.Should().ContainSingle().Which.Should().Contain("Hermes").And.Contain("esperando un permiso").And.Contain("/si");
+    }
+
+    [Fact]
+    public async Task Private_text_that_the_controller_cannot_take_gets_the_reason_instead_of_being_lost() {
+        ControllerOpen();
+        _coordinator.Setup(x => x.DelegateDirectAsync(_controllerTerminal, It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("No existe la sesión 'term_h'."));
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        _replies.Should().Equal("⚠️ No existe la sesión 'term_h'.");
+    }
+
+    [Fact]
+    public async Task A_file_in_the_private_chat_goes_to_the_controller_inbox() {
+        ControllerOpen();
+        var message = PrivateWith(new ChatAttachment { ExternalMediaId = "p1", MimeType = "image/jpeg" }, "mira este error");
+        _attachments.Setup(x => x.AcceptAsync(message, _controllerTerminal, It.IsAny<CancellationToken>())).ReturnsAsync("📤 Enviado.");
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(message);
+
+        _attachments.Verify(x => x.AcceptAsync(message, _controllerTerminal, It.IsAny<CancellationToken>()), Times.Once);
+        _replies.Should().Equal("📤 Enviado.");
+    }
+
+    [Fact]
+    public async Task A_voice_note_in_the_private_chat_goes_to_the_controller_and_its_echo_comes_back_there() {
+        ControllerOpen();
+        var message = PrivateWith(new ChatAttachment { ExternalMediaId = "v1", MimeType = "audio/ogg", FileName = "voice.ogg", IsVoiceNote = true });
+        _attachments.Setup(x => x.AcceptAsync(message, _controllerTerminal, It.IsAny<CancellationToken>())).ReturnsAsync("🎙️ Entendí: revisa el build");
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(message);
+
+        _outbound.Verify(x => x.SendTextAsync(It.Is<OutboundChatMessage>(m => m.ConversationId == "1001" && m.ReplyToMessageId == "8" && m.Text == "🎙️ Entendí: revisa el build"), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Commands_in_the_private_chat_keep_answering_as_commands() {
+        ControllerOpen();
+        _commands.Setup(x => x.TryExecuteAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>())).ReturnsAsync(ChatCommandResult.Text("2 sesiones"));
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("/agentes"));
+
+        _replies.Should().Equal("2 sesiones");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_slash_command_the_bot_does_not_have_reaches_the_controller_like_in_its_topic() {
+        ControllerOpen();
+        DeliversToController(queued: false);
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("/compact@mi_bot"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync(_controllerTerminal, "/compact", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Someone_who_is_not_owner_gets_the_same_hint_in_private_with_the_controller_on() {
+        _role = ChatRoles.Operator;
+        ControllerOpen();
+
+        var reply = await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        reply!.Text.Should().Contain("solo respondo comandos").And.NotContain("Hermes");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task The_general_topic_and_other_groups_keep_the_hint_with_the_controller_on() {
+        ControllerOpen();
+        var sut = CreateSut(controller: Hermes());
+
+        var general = await sut.HandleInboundAsync(General("hola"));
+        var group = await sut.HandleInboundAsync(new InboundChatMessage { MessageId = "9", Channel = ChatChannel.Telegram, ConversationId = "-100555", Sender = new ChatUser { Id = "1001" }, Text = "@bot hola", IsBotMentioned = true, IsGroupConversation = true });
+
+        general!.Text.Should().Contain("no hay una sesión de Claude Code");
+        group!.Text.Should().Contain("no hay una sesión de Claude Code");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+        _attachments.Verify(x => x.AcceptAsync(It.IsAny<InboundChatMessage>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task With_the_controller_off_or_kept_out_of_the_private_chat_the_hint_stays(bool enabled, bool answerPrivateChat) {
+        ControllerOpen();
+
+        var reply = await CreateSut(controller: new HerdrControllerOptions { Enabled = enabled, Name = "Hermes", AnswerPrivateChat = answerPrivateChat }).HandleInboundAsync(Private("hola"));
+
+        reply!.Text.Should().Contain("no hay una sesión de Claude Code").And.Contain("/nuevo <carpeta>");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task With_herdr_off_the_private_chat_keeps_the_herdr_hint() {
+        ControllerOpen();
+
+        var reply = await CreateSut(herdrEnabled: false, controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        reply!.Text.Should().Contain("Herdr:Enabled");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_controller_that_is_not_configured_right_says_it_is_not_available_by_its_name() {
+        ControllerOpen();
+        _controller.Active = false;
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        _replies.Should().ContainSingle().Which.Should().Contain("«Hermes» no está disponible").And.Contain("no le entregué tu mensaje");
+        _coordinator.Verify(x => x.DelegateDirectAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task A_controller_tab_that_is_not_open_says_it_is_not_available_and_keeps_the_file_out() {
+        ControllerOpen();
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([Session("w3:pF", "term_a")]);
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(PrivateWith(new ChatAttachment { ExternalMediaId = "p1", MimeType = "image/jpeg" }));
+
+        _replies.Should().ContainSingle().Which.Should().Contain("«Hermes» no está disponible");
+        _attachments.Verify(x => x.AcceptAsync(It.IsAny<InboundChatMessage>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Herdr_not_answering_says_the_controller_is_not_available() {
+        ControllerOpen();
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("herdr no responde"));
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        _replies.Should().ContainSingle().Which.Should().Contain("«Hermes» no está disponible");
+    }
+
+    [Fact]
+    public async Task Two_tabs_with_the_controller_name_send_to_the_terminal_the_bot_keeps_open() {
+        var kept = ControllerOpen();
+        var other = kept with { Number = 2, Agent = kept.Agent with { PaneId = "w2:pH", TerminalId = "term_otra" } };
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([other, kept]);
+        DeliversToController(queued: false);
+
+        await CreateSut(controller: Hermes()).HandleInboundAsync(Private("hola"));
+
+        _coordinator.Verify(x => x.DelegateDirectAsync(_controllerTerminal, "hola", It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    private HerdrSession ControllerOpen(string status = "idle") {
+        _controller.Active = true;
+        _controller.TerminalId = _controllerTerminal;
+        var hermes = HermesSession(status);
+        _sessions.Setup(x => x.ListAsync(It.IsAny<CancellationToken>())).ReturnsAsync([Session("w3:pF", "term_a"), hermes]);
+        return hermes;
+    }
+
+    private void DeliversToController(bool queued, string status = "idle") {
+        _coordinator.Setup(x => x.DelegateDirectAsync(_controllerTerminal, It.IsAny<string>(), It.IsAny<HerdrRequester>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new HerdrDelegationTicket("d1", HermesSession(status), queued, queued ? 1 : 0));
+    }
+
+    private static HerdrSession HermesSession(string status) {
+        return new HerdrSession(1, new HerdrAgent("w1:pH", "w1", "w1:tH", "claude", status, "Claude Code", @"C:\src", false, TerminalId: _controllerTerminal), "Hermes", true);
+    }
+
+    private static HerdrControllerOptions Hermes(bool answerPrivateChat = true) {
+        return new HerdrControllerOptions { Enabled = true, Name = "Hermes", AnswerPrivateChat = answerPrivateChat };
+    }
+
+    private static InboundChatMessage PrivateWith(ChatAttachment attachment, string? caption = null) {
+        return new InboundChatMessage { MessageId = "8", Channel = ChatChannel.Telegram, ConversationId = "1001", Sender = new ChatUser { Id = "1001" }, Text = caption, IsBotMentioned = true, Attachments = [attachment] };
+    }
+
     private HerdrSession OpenTopic(string status) {
         _map.SaveAsync("Telegram", _forumChatId, new SessionTopicLink("w3:pD", 45, "Soportes", SessionTopicState.Open, TerminalId: "term_a")).Wait();
         var session = Session("w3:pF", "term_a") is var s ? s with { Agent = s.Agent with { Status = status } } : null!;
@@ -383,7 +595,7 @@ public class ChatInboundTests {
         };
     }
 
-    private ChatInboundAppService CreateSut(bool directTopicMessages = true, bool herdrEnabled = true) {
+    private ChatInboundAppService CreateSut(bool directTopicMessages = true, bool herdrEnabled = true, HerdrControllerOptions? controller = null) {
         var access = new Mock<IChatAccessAppService>();
         access.Setup(x => x.AuthorizeAsync(It.IsAny<InboundChatMessage>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(ChatAccessDecision.Allow(_role, Guid.NewGuid()));
@@ -391,13 +603,16 @@ public class ChatInboundTests {
         user.Setup(x => x.IsAtLeast(It.IsAny<string>())).Returns((string role) => ChatRoles.IsAtLeast(_role, role));
         var forum = new TelegramForumOptions { Mode = TelegramMode.Forum, ForumChatId = _forumChatId };
         var resolver = new ConversationScopeResolver(_map, _sessions.Object, new StaticOptions<TelegramForumOptions>(forum), NullLogger<ConversationScopeResolver>.Instance);
+        var herdrOptions = Microsoft.Extensions.Options.Options.Create(new HerdrSessionsOptions { Enabled = herdrEnabled, DirectTopicMessages = directTopicMessages, Controller = controller ?? new HerdrControllerOptions() });
+        var controllerSessions = new HerdrControllerSessionManager(_sessions.Object, _controller, herdrOptions, NullLogger<HerdrControllerSessionManager>.Instance);
 
         return new ChatInboundAppService(
             access.Object,
             _commands.Object,
             _coordinator.Object,
             resolver,
-            Microsoft.Extensions.Options.Options.Create(new HerdrSessionsOptions { Enabled = herdrEnabled, DirectTopicMessages = directTopicMessages }),
+            controllerSessions,
+            herdrOptions,
             user.Object,
             [_outbound.Object],
             _reactions,

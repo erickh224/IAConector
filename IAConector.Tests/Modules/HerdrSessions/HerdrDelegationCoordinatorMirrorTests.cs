@@ -1,6 +1,7 @@
 using AwesomeAssertions;
 using IAConector.Application.Modules.HerdrSessions;
 using IAConector.Abstractions.Chat;
+using IAConector.Abstractions.Chat.Models;
 using IAConector.Abstractions.Herdr;
 using IAConector.Abstractions.Persistence;
 using Moq;
@@ -29,6 +30,33 @@ public partial class HerdrDelegationCoordinatorTests {
         await FinishTurnAsync(sut);
 
         _sentTexts.Should().ContainSingle().Which.Should().StartWith("Listo.");
+        (await MirrorWindowAsync()).Should().Be(new HerdrMirrorWindow(ClaudeTranscript.Size(_transcriptFile), null, false));
+    }
+
+    [Fact]
+    public async Task A_message_from_the_private_chat_is_answered_there_once_and_the_topic_mirror_never_repeats_it() {
+        var messages = new List<OutboundChatMessage>();
+        _outboundMock.Setup(x => x.SendTextAsync(It.IsAny<OutboundChatMessage>(), It.IsAny<CancellationToken>()))
+            .Callback<OutboundChatMessage, CancellationToken>((m, _) => messages.Add(m))
+            .Returns(Task.CompletedTask);
+        _transcriptFile = NewTranscript();
+        var sut = CreateSut();
+        await sut.DelegateDirectAsync("2", "¿qué hay pendiente?", new HerdrRequester(ChatChannel.Telegram, "1001", _owner, "70"));
+        AppendTranscript(
+            """{"type":"user","message":{"content":"¿qué hay pendiente?"}}""",
+            """{"type":"assistant","message":{"content":[{"type":"text","text":"Nada pendiente."}]}}""");
+        SetPrueba("working", 11);
+        await sut.TickAsync();
+
+        (await MirrorWindowAsync()).Should().Be(new HerdrMirrorWindow(0, 0, false));
+
+        await FinishTurnAsync(sut);
+        await sut.TickAsync();
+
+        var answer = messages.Should().ContainSingle().Subject;
+        answer.ConversationId.Should().Be("1001");
+        answer.ReplyToMessageId.Should().Be("70");
+        answer.Text.Should().StartWith("Nada pendiente.");
         (await MirrorWindowAsync()).Should().Be(new HerdrMirrorWindow(ClaudeTranscript.Size(_transcriptFile), null, false));
     }
 

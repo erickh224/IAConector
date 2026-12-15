@@ -46,7 +46,7 @@ public static class ChatCommandHelp {
         }
 
         lines.Add("");
-        lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. Fuera de las sesiones solo respondo comandos.");
+        lines.Add("En el tema de una sesión los comandos no llevan número y el resto de lo que escribas va al agente. En el chat privado del owner, lo que no es comando va a la sesión controlador, si está activa y atiende el privado. Fuera de eso solo respondo comandos.");
         lines.Add("");
         lines.Add(AppVersion.Banner);
         return string.Join("\n", lines);

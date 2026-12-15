@@ -20,6 +20,7 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
     private readonly IChatCommandManager _commandManager;
     private readonly IHerdrDelegationCoordinator _herdrDelegationCoordinator;
     private readonly IConversationScopeResolver _scopeResolver;
+    private readonly IHerdrControllerSessionManager _controllerSessions;
     private readonly HerdrSessionsOptions _herdrOptions;
     private readonly ICurrentChatUser _currentChatUser;
     private readonly IEnumerable<IChatOutboundClient> _outboundClients;
@@ -36,6 +37,7 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
         IChatCommandManager commandManager,
         IHerdrDelegationCoordinator herdrDelegationCoordinator,
         IConversationScopeResolver scopeResolver,
+        IHerdrControllerSessionManager controllerSessions,
         IOptions<HerdrSessionsOptions> herdrOptions,
         ICurrentChatUser currentChatUser,
         IEnumerable<IChatOutboundClient> outboundClients,
@@ -50,6 +52,7 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
         _commandManager = commandManager;
         _herdrDelegationCoordinator = herdrDelegationCoordinator;
         _scopeResolver = scopeResolver;
+        _controllerSessions = controllerSessions;
         _herdrOptions = herdrOptions.Value;
         _currentChatUser = currentChatUser;
         _outboundClients = outboundClients;
@@ -86,6 +89,11 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
             return direct.Reply == null ? null : await SendSimpleReplyAsync(message, direct.Reply, cancellationToken);
         }
 
+        var controller = await TryDeliverToControllerAsync(message, cancellationToken);
+        if(controller.Handled) {
+            return controller.Reply == null ? null : await SendSimpleReplyAsync(message, controller.Reply, cancellationToken);
+        }
+
         if(await _unboundTopics.TryHandleAsync(message, cancellationToken) is { } unbound) {
             return unbound.Reply == null ? null : await SendCommandReplyAsync(message, unbound, cancellationToken);
         }
@@ -104,9 +112,7 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
     }
 
     private async Task<(bool Handled, string? Reply)> TryDeliverToSessionTopicAsync(InboundChatMessage message, CancellationToken cancellationToken) {
-        var hasAttachments = message.Attachments.Count > 0;
-        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null
-            || (!hasAttachments && string.IsNullOrWhiteSpace(message.Text)) || !IsHerdrAvailable()) {
+        if(!_herdrOptions.DirectTopicMessages || message.ThreadId == null || !HasContent(message) || !IsHerdrAvailable()) {
             return (false, null);
         }
 
@@ -122,15 +128,37 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
             return (true, $"⚠️ No encuentro abierta la sesión «{topic.Name}» en herdr: no le entregué tu mensaje.");
         }
 
-        if(hasAttachments) {
-            return (true, await _sessionAttachments.AcceptAsync(message, topic.Selector, cancellationToken));
+        return await DeliverToSessionAsync(message, topic.Selector, cancellationToken);
+    }
+
+    private async Task<(bool Handled, string? Reply)> TryDeliverToControllerAsync(InboundChatMessage message, CancellationToken cancellationToken) {
+        if(message.IsGroupConversation || message.ThreadId != null || !HasContent(message) || !IsHerdrAvailable()) {
+            return (false, null);
+        }
+
+        if(await _controllerSessions.FindForPrivateChatAsync(cancellationToken) is not { } controller) {
+            return (false, null);
+        }
+
+        if(controller.Session is not { } session) {
+            _logger.LogInformation("Mensaje {MessageId} del chat privado: la sesión controlador «{Name}» no está disponible.", message.MessageId, controller.Name);
+            return (true, OutsideSessionText.ControllerUnavailable(controller.Name));
+        }
+
+        _logger.LogInformation("Mensaje {MessageId} del chat privado: va a la sesión controlador «{Name}».", message.MessageId, controller.Name);
+        return await DeliverToSessionAsync(message, session.Key, cancellationToken);
+    }
+
+    private async Task<(bool Handled, string? Reply)> DeliverToSessionAsync(InboundChatMessage message, string selector, CancellationToken cancellationToken) {
+        if(message.Attachments.Count > 0) {
+            return (true, await _sessionAttachments.AcceptAsync(message, selector, cancellationToken));
         }
 
         await _sessionAttachments.FlushPendingAsync(message.Channel, message.ConversationId, cancellationToken);
         try {
             var requester = new HerdrRequester(message.Channel, message.ConversationId, message.Sender.Id, message.MessageId);
-            var prompt = SessionTopicPrompt.Build(message.Text, message.QuotedText);
-            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(topic.Selector, prompt, requester, cancellationToken);
+            var prompt = SessionTopicPrompt.Build(message.Text ?? string.Empty, message.QuotedText);
+            var ticket = await _herdrDelegationCoordinator.DelegateDirectAsync(selector, prompt, requester, cancellationToken);
             if(!ticket.Queued) {
                 return await ReactAsync(message, ChatReactionEmojis.Seen, cancellationToken) ? (true, null) : (true, "📤 Enviado.");
             }
@@ -159,6 +187,10 @@ internal sealed class ChatInboundAppService : IChatInboundAppService {
     private async Task<bool> ReactAsync(InboundChatMessage message, string emoji, CancellationToken cancellationToken) {
         var reactions = _reactions.FirstOrDefault(r => r.Channel == message.Channel);
         return reactions != null && await reactions.ReactAsync(message.ConversationId, message.MessageId, emoji, cancellationToken);
+    }
+
+    private static bool HasContent(InboundChatMessage message) {
+        return message.Attachments.Count > 0 || !string.IsNullOrWhiteSpace(message.Text);
     }
 
     private bool IsHerdrAvailable() {

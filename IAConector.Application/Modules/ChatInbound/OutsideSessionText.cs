@@ -13,4 +13,8 @@ internal static class OutsideSessionText {
             ? $"{_noSession} Escribe en el tema de una sesión o abre una con /nuevo <carpeta>. /agentes muestra las sesiones y /ayuda, todo lo que puedo hacer."
             : $"{_noSession} La integración con herdr está apagada (Herdr:Enabled). /ayuda muestra lo que puedo hacer.";
     }
+
+    public static string ControllerUnavailable(string name) {
+        return $"ℹ️ La sesión controlador «{name}» no está disponible ahora, así que no le entregué tu mensaje. Revisa que esté abierta en herdr (o el log del bot) y vuelve a escribir, o escribe en el tema de una sesión. /agentes muestra las sesiones y /ayuda, todo lo que puedo hacer.";
+    }
 }
